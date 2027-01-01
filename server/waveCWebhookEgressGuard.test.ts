@@ -256,3 +256,29 @@ test('[WCC-WEBHOOK-09] non-standard ports are refused; refusal payloads are stru
   const allowedPort = await assessWaveCWebhookTarget('https://hooks.example.com:8443/notify', { lookup: PUBLIC_LOOKUP });
   assert.equal(allowedPort.ok, true);
 });
+
+test('[WCC-WEBHOOK-10] the Teredo 2001::/32 prefix is blocked explicitly', async () => {
+  // Teredo addresses carry an obfuscated IPv4 client address inside 2001::/32; the guard's
+  // documentation-prefix check (2001:0db8) does NOT cover this range, so it is refused explicitly.
+  for (const teredo of [
+    '2001::1',
+    '2001:0:4136:e378:8000:63bf:3fff:fdd2',
+    '2001:0000:0000:0000:0000:0000:0000:0001',
+  ]) {
+    assert.equal(isWaveCBlockedIpv6(teredo), true, teredo);
+  }
+  const teredoTarget = await assessWaveCWebhookTarget(
+    'https://hooks.example.com/notify',
+    { lookup: lookupReturning('2001:0:4136:e378:8000:63bf:3fff:fdd2') }
+  );
+  assert.equal(teredoTarget.ok, false);
+  if (!teredoTarget.ok) {
+    assert.equal(teredoTarget.code, 'WEBHOOK_TARGET_PRIVATE_ADDRESS');
+  }
+  // A genuine public address in the same /16-looking neighbourhood is still allowed.
+  const publicTarget = await assessWaveCWebhookTarget(
+    'https://hooks.example.com/notify',
+    { lookup: lookupReturning('2001:4860:4860::8888') }
+  );
+  assert.equal(publicTarget.ok, true);
+});

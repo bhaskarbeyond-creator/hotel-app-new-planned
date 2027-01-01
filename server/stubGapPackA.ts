@@ -9,8 +9,20 @@
  * Everything here is a pure function of its inputs (clock is passed in as epoch ms), so the same
  * inputs always yield the same windows, transitions, CSV bytes and signatures. The DB-backed runners
  * live in stubGapPackAApi.ts and call these functions.
+ *
+ * Delivery-time SSRF enforcement (audit finding P0-4): `preflightWebhookEgressTarget` and
+ * `vetWebhookRedirectHop` wrap the wave-c egress guard (`waveCWebhookEgressGuard.ts`) so every
+ * outbound webhook fetch — and every redirect hop — is resolved and vetted BEFORE the request is
+ * issued. A private, loopback, link-local, metadata, NAT64/6to4-embedded or Teredo target fails
+ * closed: the sender is never called.
  */
 import crypto from 'node:crypto';
+import {
+  assessWaveCWebhookRedirect,
+  assessWaveCWebhookTarget,
+  type WaveCWebhookEgressOptions,
+  type WaveCWebhookDnsEntry,
+} from './waveCWebhookEgressGuard';
 
 // ── A. SLA timers ───────────────────────────────────────────────────────────
 
@@ -293,6 +305,65 @@ export function assertSafeWebhookTargetUrl(
   }
   if (!host.includes('.') && !/^\d/.test(host)) return { ok: false, code: 'INVALID_TARGET_URL' };
   return { ok: true, url: parsed.toString() };
+}
+
+/**
+ * Delivery-time egress pre-flight (audit finding P0-4). Wraps `assessWaveCWebhookTarget`: resolves
+ * the target DNS and refuses any private, loopback, link-local, metadata, NAT64/6to4-embedded or
+ * Teredo address BEFORE a fetch is issued. The dispatcher MUST call this immediately before every
+ * outbound request and dial one of the returned `pinned` addresses (DNS-rebinding defence).
+ */
+export type WebhookEgressPreflight =
+  | { ok: true; url: string; pinned: WaveCWebhookDnsEntry[] }
+  | { ok: false; code: string; error: string };
+
+export async function preflightWebhookEgressTarget(
+  rawUrl: string,
+  options: WaveCWebhookEgressOptions = {}
+): Promise<WebhookEgressPreflight> {
+  const result = await assessWaveCWebhookTarget(rawUrl, options);
+  if (!result.ok) return { ok: false, code: result.code, error: result.error };
+  return { ok: true, url: result.url.toString(), pinned: result.pinned };
+}
+
+/**
+ * Delivery-time redirect vetting (audit finding P0-4). Wraps `assessWaveCWebhookRedirect`: every
+ * redirect hop is re-resolved and re-vetted; anything beyond the hard-capped hop count or pointing
+ * at a private/loopback/Teredo address is refused.
+ */
+export async function vetWebhookRedirectHop(
+  input: { location: string; hop: number; options?: WaveCWebhookEgressOptions }
+): Promise<WebhookEgressPreflight> {
+  const result = await assessWaveCWebhookRedirect(input);
+  if (!result.ok) return { ok: false, code: result.code, error: result.error };
+  return { ok: true, url: result.url.toString(), pinned: result.pinned };
+}
+
+/**
+ * Sender wrapper that enforces the egress pre-flight: a target that fails vetting is refused with
+ * `WEBHOOK_EGRESS_REJECTED` and the underlying sender is NEVER called — the fetch cannot happen.
+ */
+export function createEgressGuardedSender(
+  sender: (input: {
+    url: string;
+    headers: Record<string, string>;
+    body: string;
+    timeoutMs: number;
+  }) => Promise<{ ok: boolean; statusCode?: number; errorCode?: string }>,
+  options: WaveCWebhookEgressOptions = {}
+) {
+  return async (input: {
+    url: string;
+    headers: Record<string, string>;
+    body: string;
+    timeoutMs: number;
+  }): Promise<{ ok: boolean; statusCode?: number; errorCode?: string }> => {
+    const preflight = await preflightWebhookEgressTarget(input.url, options);
+    if (!preflight.ok) {
+      return { ok: false, errorCode: 'WEBHOOK_EGRESS_REJECTED' };
+    }
+    return sender({ ...input, url: preflight.url });
+  };
 }
 
 /**
