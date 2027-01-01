@@ -160,6 +160,12 @@ import { maskNetworkPrefix } from './v4SessionPolicyEvaluator';
 import { isRejectedPiiKey } from './v4AuditEventDigestChain';
 import { computeDeterministicBackoff } from './v4WebhookRetryPolicy';
 import { resolveSloThresholds } from './v4SloAndAlertThresholds';
+// [V4-WIRE-CORE-T15] Core-lane security libraries: the inbound webhook digest, the rate-limit bucket model
+// and the webhook secret-posture probe are all observability-only here — no status code, response body,
+// auth decision, MFA gate or RLS query changes.
+import { computePayloadSha256 } from './v4InboundEventDeduper';
+import { classifyRouteBucket, normalizeRouteForRateLimit } from './v4SlidingWindowRateLimiter';
+import { DEFAULT_WEBHOOK_MAX_SKEW_SEC, isNonPlaceholderWebhookSecret } from './v4WebhookCryptoGuard';
 
 function isAuthorizedBearer(authHeader: string | undefined, expectedToken: string): boolean {
   if (!authHeader || !expectedToken) return false;
@@ -467,13 +473,19 @@ function buildMethodNotAllowedAuditFields(
   tier: RateLimitTier,
   maskedNetworkPrefix: string,
   allow: readonly string[],
-  method: string
+  method: string,
+  pathname: string
 ): Record<string, string> {
   const policy = getTierPolicy(tier);
   const candidate: Record<string, string> = {
     abuseTier: tier,
     abuseWindowSec: String(policy.windowSec),
     abuseMaxRequests: String(policy.maxRequests),
+    // [V4-WIRE-CORE-T15] The security-bucket vocabulary the limiter itself uses, so a 405 log line can be
+    // correlated with limiter metrics instead of only with the hospitality tier. `normalizeRouteForRateLimit`
+    // strips the query string and canonicalises id segments, so no request data reaches the log.
+    rateBucket: classifyRouteBucket(pathname, method),
+    rateLimitKey: normalizeRouteForRateLimit(pathname),
     clientNetPrefix: maskedNetworkPrefix,
     allowedMethods: formatMethodAllowList(allow),
     attemptedMethod: method,
@@ -492,13 +504,23 @@ function buildMethodNotAllowedAuditFields(
  * repeated rejections of the same provider event surface the same retry window in logs and no request
  * identifier can change it. Observability only — the HTTP response is untouched.
  */
-function webhookRetryHint(rawBody: Buffer, requestPath: string): Record<string, string> {
-  const payloadDigest = crypto.createHash('sha256').update(rawBody).digest('hex');
+function webhookRetryHint(
+  rawBody: Buffer,
+  requestPath: string,
+  configuredSecret: string
+): Record<string, string> {
+  // Same function the inbound event deduper uses for its replay keys, so a rejection log line and a dedupe
+  // record for the same delivery carry the same digest by construction.
+  const payloadDigest = computePayloadSha256(rawBody);
   const backoff = computeDeterministicBackoff({ attempt: 1, seedKey: `${requestPath}:${payloadDigest}` });
   return {
     payloadDigest16: payloadDigest.slice(0, 16),
     retryDelayMs: String(backoff.delayMs),
     retryWindowMs: `${backoff.jitterMinMs}-${backoff.jitterMaxMs}`,
+    // [V4-WIRE-CORE-T15] Distinguishes "provider signed with a key we do not trust" from "operator deployed a
+    // placeholder secret", which is the difference between an incident and an attack. The response is unchanged.
+    secretPosture: isNonPlaceholderWebhookSecret(configuredSecret) ? 'NON_PLACEHOLDER' : 'PLACEHOLDER_OR_MISSING',
+    skewPolicySec: String(DEFAULT_WEBHOOK_MAX_SKEW_SEC),
   };
 }
 
@@ -878,7 +900,8 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
             classifyHospitalityRouteTier(method, url),
             maskNetworkPrefix(policyPeer(req)),
             serverRouteAllowedMethods(url) ?? [],
-            method
+            method,
+            url
           )
         );
       } else if (durationMs > SLO_LATENCY_BUDGET_MS && url.startsWith('/api/')) {
@@ -1001,7 +1024,7 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
         if(cookies.length!==1)return null;const nonce=cookies[0].slice(publicCsrfCookieName.length+1),match=/^([A-Za-z0-9_-]{43})\.([0-9]{13})$/.exec(nonce);
         if(!match||!verifyPublicCsrf(csrfMac(nonce),r))return null;
         if(r.method==='POST'&&(typeof r.headers['x-csrf-token']!=='string'||!verifyPublicCsrf(r.headers['x-csrf-token'],r)))return null;
-        return crypto.createHash('sha256').update(nonce).digest('hex');
+        return computePayloadSha256(nonce);
       }})) return;
 
       if (
@@ -1440,7 +1463,7 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
               provider: 'meta_whatsapp',
               route: '/api/integrations/whatsapp/webhook',
               reason: sigCheck.reason,
-              ...webhookRetryHint(rawBuf, '/api/integrations/whatsapp/webhook'),
+              ...webhookRetryHint(rawBuf, '/api/integrations/whatsapp/webhook', whatsappAppSecret),
             },
             'webhook_ingress_rejected'
           );
@@ -1471,7 +1494,7 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
           ...parsed.statuses.map((s) => `wa:sts:${s.wabaId}:${s.id}:${s.status}`),
         ];
         if (waKeys.length === 0) {
-          waKeys.push(`wa:raw:${crypto.createHash('sha256').update(rawBuf).digest('hex')}`);
+          waKeys.push(`wa:raw:${computePayloadSha256(rawBuf)}`);
         }
         let allDuplicates = true;
         for (const k of waKeys) {
@@ -1676,7 +1699,7 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
               provider: 'razorpay_payments',
               route: '/api/integrations/razorpay/payments/webhook',
               reason: sigCheck.reason,
-              ...webhookRetryHint(rawBuf, '/api/integrations/razorpay/payments/webhook'),
+              ...webhookRetryHint(rawBuf, '/api/integrations/razorpay/payments/webhook', razorpayPaymentsWebhookSecret),
             },
             'webhook_ingress_rejected'
           );
@@ -1921,7 +1944,7 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
         const rawEventId =
           typeof parsed.id === 'string' && parsed.id.trim()
             ? parsed.id.trim()
-            : `fp_${crypto.createHash('sha256').update(rawBuf).digest('hex')}`;
+            : `fp_${computePayloadSha256(rawBuf)}`;
         const eventType = typeof parsed.event === 'string' && parsed.event.trim() ? parsed.event.trim() : 'unknown';
 
         // P1-03: Never return HTTP 200 accepted when durable webhook persistence is unavailable
