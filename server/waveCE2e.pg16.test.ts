@@ -363,8 +363,11 @@ test('Wave C real PG16 local records, candidate routes, RBAC, CSRF, idempotency,
     await db.query(`INSERT INTO ${P}dispute_cases(tenant_id,id,booking_id,opened_by_user_id,dispute_kind,status,claimed_paise,summary,sla_due_at) VALUES($1,$2,$3,$4,'QUALITY','CLOSED',0,'Resolved agency service issue',now())`,[a.tenantId,closed,book,owner]);
   });
   const sess=await login(agencyPeer);const post=(path:string,data:unknown,h:Record<string,string>={})=>fetch(base+path,{method:'POST',headers:{Cookie:sess.cookie,Origin:base,'Content-Type':'application/json','X-CSRF-Token':sess.csrf,'Idempotency-Key':key(),...h},body:JSON.stringify(data)});
-  const start=await post('/api/v1/auth/mfa/enroll/start',{});assert.equal(start.status,200,await start.clone().text());const e=await start.json() as any;
-  assert.equal((await post('/api/v1/auth/mfa/enroll/confirm',{enrollmentToken:e.enrollmentToken,code:generateTotpCode(base32Decode(e.secretBase32),Date.now())})).status,200);
+  // Owner-approved Option 1 (cross-org Maker != Checker): the AGENCY maker files only. The checker is an independent
+  // active BUYER (never the maker) who enrolls MFA and decides with an intent-bound step-up grant.
+  const checkerSess=await login(buyerPeer);const checkerPost=(path:string,data:unknown,h:Record<string,string>={})=>fetch(base+path,{method:'POST',headers:{Cookie:checkerSess.cookie,Origin:base,'Content-Type':'application/json','X-CSRF-Token':checkerSess.csrf,'Idempotency-Key':key(),...h},body:JSON.stringify(data)});
+  const start=await checkerPost('/api/v1/auth/mfa/enroll/start',{});assert.equal(start.status,200,await start.clone().text());const e=await start.json() as any;
+  assert.equal((await checkerPost('/api/v1/auth/mfa/enroll/confirm',{enrollmentToken:e.enrollmentToken,code:generateTotpCode(base32Decode(e.secretBase32),Date.now())})).status,200);
   for(const [id,target,value] of [['agency.onboarding.agreements',profile,'a'.repeat(64)],['agency.disputes.appeals',closed,'REMAND']] as const){
    const payload={targetRef:target,reason:'Review local source',value};
    assert.equal((await call(id,'AGENCY','POST',payload,key(),undefined,{'X-CSRF-Token':'invalid'})).status,403);
@@ -372,9 +375,10 @@ test('Wave C real PG16 local records, candidate routes, RBAC, CSRF, idempotency,
    const r=await call(id,'AGENCY','POST',payload);assert.equal(r.status,200,id+' '+await r.clone().text());const review=(await r.json() as any).data.id,decision={version:1,decision:'APPROVED',reason:'Independent local review'};
    assert.equal((await call(id+'/'+review+'/decide','AGENCY','POST',decision,key(),1)).status,403);
    const path=route(id)+'/'+review+'/decide';assert.equal((await post(path,decision,{'If-Match':'"1"'})).status,403);
-   const grant=await post('/api/v1/auth/mfa/step-up',{action:'WAVE_C_BATCH3_DECIDE',method:'POST',path,targetId:review,body:decision});assert.equal(grant.status,200,id+' '+await grant.clone().text());
-   const decided=await post(path,decision,{'If-Match':'"1"','X-MFA-Step-Up':(await grant.json() as any).stepUpToken});assert.equal(decided.status,200,id+' '+await decided.clone().text());
-   assert.equal((await post(path,decision,{'If-Match':'"1"'})).status,409);
+   assert.equal((await post('/api/v1/auth/mfa/step-up',{action:'WAVE_C_APPEAL_CHECKER_DECIDE',method:'POST',path,targetId:review,body:decision})).status,403);
+   const grant=await checkerPost('/api/v1/auth/mfa/step-up',{action:'WAVE_C_APPEAL_CHECKER_DECIDE',method:'POST',path,targetId:review,body:decision});assert.equal(grant.status,200,id+' '+await grant.clone().text());
+   const decided=await checkerPost(path,decision,{'If-Match':'"1"','X-MFA-Step-Up':(await grant.json() as any).stepUpToken});assert.equal(decided.status,200,id+' '+await decided.clone().text());
+   assert.equal((await checkerPost(path,decision,{'If-Match':'"1"'})).status,409);
    const read=(await (await call(id,'AGENCY')).json() as any).data;assert.equal(read.find((p:any)=>p.id===review).status,'APPROVED');
   }
  });

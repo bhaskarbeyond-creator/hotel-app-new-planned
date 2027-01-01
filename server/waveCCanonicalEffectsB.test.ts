@@ -389,13 +389,13 @@ test('[CEB-07] agency.onboarding.agreements CAS-updates profile VERIFIED; agency
   const reviewId = uuid(), profileId = uuid();
   tx.proposals.set(reviewId, { id: reviewId, destination_id: 'agency.onboarding.agreements', target_id: profileId, maker_id: f.agency, source_version: 1, requested_value: agreementDigest });
   tx.agencyReviews.set(reviewId, { id: reviewId, review_kind: 'AGREEMENT', agency_id: f.agency, target_id: profileId, maker_id: f.agency, source_version: 1, requested_value: agreementDigest });
-  tx.agencyReviewDecisions.set(reviewId, { checker_id: f.agencyPeer, decision: 'APPROVED', grant_hash: grant, intent_digest: intent, reason: 'Countersigned' });
+  tx.agencyReviewDecisions.set(reviewId, { checker_id: f.checker, decision: 'APPROVED', grant_hash: grant, intent_digest: intent, reason: 'Countersigned' });
   tx.profiles.set(profileId, { id: profileId, user_id: f.agency, status: 'SUBMITTED', row_version: 1 });
   tx.teamMembers.set(`${f.agency}:${f.agencyPeer}`, { member_state: 'ACTIVE' });
   tx.invitations.push({ id: uuid(), target_user_id: f.agencyPeer, scope_id: f.agency });
   const agreementReq: CanonicalEffectBRequest = {
     ...baseRequest(f, 'agency.onboarding.agreements', reviewId),
-    actorId: f.agencyPeer, actorRole: 'AGENCY', requestedValue: agreementDigest,
+    actorId: f.checker, actorRole: 'ADMIN', requestedValue: agreementDigest,
   };
   const agreement = await applyCanonicalEffectB(asClient(tx), agreementReq);
   assert.equal(agreement.effectCode, 'AGREEMENT_COUNTERSIGNED');

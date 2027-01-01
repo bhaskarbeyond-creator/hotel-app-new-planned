@@ -46,7 +46,7 @@ export interface CanonicalEffectBRequest {
   /** Authenticated session subject (UUID); 401 when absent/inactive. */
   actorId: string;
   /** Claimed role from the authenticated session; re-verified against the canonical users row. */
-  actorRole: 'ADMIN' | 'AGENCY';
+  actorRole: 'ADMIN' | 'AGENCY' | 'BUYER';
   workflowId: CanonicalEffectsBWorkflow;
   /** Proposal / prevention plan / hold version id (UUID). */
   decisionId: string;
@@ -137,14 +137,14 @@ export async function assertCanonicalEffectsBRole(db: PoolClient): Promise<void>
   if (!guard || guard.role !== 'app_runtime' || guard.rolsuper || guard.rolbypassrls) fail(503, 'DB_ROLE_UNSAFE');
 }
 
-async function assertActor(db: PoolClient, tenantId: string, actorId: string, requiredRole: 'ADMIN' | 'AGENCY'): Promise<void> {
+async function assertActor(db: PoolClient, tenantId: string, actorId: string, allowedRoles: readonly string[]): Promise<void> {
   const user = await one<{ role: string; active: boolean }>(
     db,
     `SELECT role, active FROM ${P}users WHERE tenant_id=$1 AND id=$2`,
     [tenantId, actorId]
   );
   if (!user || !user.active) fail(401, 'ACTOR_UNAUTHENTICATED');
-  if (user.role !== requiredRole) fail(403, 'FORBIDDEN');
+  if (!allowedRoles.includes(user.role)) fail(403, 'FORBIDDEN');
 }
 
 async function agencyScope(db: PoolClient, tenantId: string, actorId: string, ownerId: string): Promise<boolean> {
@@ -402,7 +402,7 @@ async function applyCertifications(
 }
 
 async function applySignedAgreement(
-  db: PoolClient, tenantId: string, actorId: string, decision: DecisionRow,
+  db: PoolClient, tenantId: string, actorId: string, actorRole: 'ADMIN' | 'AGENCY' | 'BUYER', decision: DecisionRow,
   reason: string
 ): Promise<AppliedEffect> {
   if (decision.decision !== 'APPROVED') fail(422, 'INVALID_DECISION');
@@ -415,7 +415,9 @@ async function applySignedAgreement(
     [tenantId, decision.target_id]);
   if (!src || src.row_version !== version) fail(sourceStatus(src), sourceStatus(src) === 404 ? 'NOT_FOUND' : 'SOURCE_CHANGED');
   if (decision.agency_id && decision.agency_id !== src.agency_id) fail(404, 'NOT_FOUND');
-  if (!(await agencyScope(db, tenantId, actorId, src.agency_id))) fail(403, 'FORBIDDEN');
+  // Team-membership scope applies to AGENCY actors only. A cross-org ADMIN/BUYER checker is tenant-scoped by RLS and
+  // bound to this decision (checker_id = actor, maker != checker), so it is not a team member.
+  if (actorRole === 'AGENCY' && !(await agencyScope(db, tenantId, actorId, src.agency_id))) fail(403, 'FORBIDDEN');
   const updated = await db.query(
     `UPDATE ${P}onboarding_profiles SET status='VERIFIED', row_version=row_version+1, updated_at=now()
       WHERE tenant_id=$1 AND id=$2 AND row_version=$3 AND status IN ('SUBMITTED','VERIFIED') RETURNING id`,
@@ -508,7 +510,7 @@ async function applyCanonicalEffectBInner(
   if (typeof req.tenantId !== 'string' || typeof req.actorId !== 'string' || !req.tenantId || !req.actorId) fail(401, 'ACTOR_UNAUTHENTICATED');
   const tenantId = uuid(req.tenantId);
   const actorId = uuid(req.actorId);
-  if (req.actorRole !== 'ADMIN' && req.actorRole !== 'AGENCY') fail(401, 'UNAUTHENTICATED');
+  if (req.actorRole !== 'ADMIN' && req.actorRole !== 'AGENCY' && req.actorRole !== 'BUYER') fail(401, 'UNAUTHENTICATED');
   if (!(CANONICAL_EFFECTS_B_WORKFLOWS as readonly string[]).includes(req.workflowId)) fail(422, 'UNKNOWN_WORKFLOW');
   const workflowId = req.workflowId;
   const decisionId = uuid(req.decisionId);
@@ -525,9 +527,14 @@ async function applyCanonicalEffectBInner(
 
   // Auth first, then role/scope, then idempotency lookup before any mutation guard.
   await assertCanonicalEffectsBRole(db);
-  const requiredRole = workflowId.startsWith('agency.') ? 'AGENCY' : 'ADMIN';
-  if (req.actorRole !== requiredRole) fail(403, 'FORBIDDEN');
-  await assertActor(db, tenantId, actorId, requiredRole);
+  // Cross-org Maker != Checker (owner-approved Option 1): AGENCY-filed agreement reviews are decided by an
+  // independent ADMIN or BUYER checker (loadDecision enforces checker_id = actor and maker != checker; the
+  // journal trigger 033x re-verifies the same binding). Holds stay AGENCY-only and are refused before any write.
+  const allowedRoles: readonly ('ADMIN' | 'AGENCY' | 'BUYER')[] =
+    workflowId === 'agency.onboarding.agreements' ? ['ADMIN', 'BUYER']
+      : workflowId.startsWith('agency.') ? ['AGENCY'] : ['ADMIN'];
+  if (!allowedRoles.includes(req.actorRole)) fail(403, 'FORBIDDEN');
+  await assertActor(db, tenantId, actorId, allowedRoles);
   await lock(db, `wave-c-ceb:${tenantId}:${workflowId}:${decisionId}`);
 
   const prior = await one<{
@@ -576,7 +583,7 @@ async function applyCanonicalEffectBInner(
     } else if (workflowId === 'admin.compliance.certifications') {
       applied = await applyCertifications(db, tenantId, actorId, d, reason, idempotencyKey);
     } else if (workflowId === 'agency.onboarding.agreements') {
-      applied = await applySignedAgreement(db, tenantId, actorId, d, reason);
+      applied = await applySignedAgreement(db, tenantId, actorId, req.actorRole, d, reason);
     } else {
       fail(422, 'UNKNOWN_WORKFLOW');
     }

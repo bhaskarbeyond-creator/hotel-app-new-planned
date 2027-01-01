@@ -176,7 +176,7 @@ async function seed(owner: Pool): Promise<FixtureWithGrants> {
        VALUES($1,$2,$3,$4,$5,$6)`,
       [f.tenantA, uuid(), inviteId, H('5'), idem(), H('4')]
     );
-    // Agency agreement review (maker = owner, checker = peer) with real step-up grant.
+    // Agency agreement review (maker = AGENCY owner, checker = independent ADMIN, cross-org Maker != Checker) with real step-up grant.
     await c.query(
       `INSERT INTO ${P}wave_c_agency_reviews
          (tenant_id,id,agency_id,maker_id,target_id,review_kind,source_version,requested_value,reason)
@@ -207,12 +207,12 @@ async function seed(owner: Pool): Promise<FixtureWithGrants> {
        VALUES($1,$2,$3,$4,2,'APPROVED','Independent remediation approval',$5,$6)`,
       [f.tenantA, f.preventionPlan, f.adminMaker, f.adminChecker, g4.grantHash, g4.intentDigest]
     );
-    const g5 = await grantRow(c, f.agencyPeer, 'agreement');
+    const g5 = await grantRow(c, f.adminChecker, 'agreement');
     await c.query(
       `INSERT INTO ${P}wave_c_agency_review_decisions
          (tenant_id,proposal_id,maker_id,checker_id,version,decision,reason,grant_hash,intent_digest)
        VALUES($1,$2,$3,$4,2,'APPROVED','Independent agreement approval',$5,$6)`,
-      [f.tenantA, f.agreementReview, f.agencyOwner, f.agencyPeer, g5.grantHash, g5.intentDigest]
+      [f.tenantA, f.agreementReview, f.agencyOwner, f.adminChecker, g5.grantHash, g5.intentDigest]
     );
     return { g1, g2, g3, g4, g5 };
   });
@@ -334,7 +334,7 @@ test('[CEB-PG16-02] Live: all 6 workflows execute atomic canonical mutations, ex
 
   // 5. agency agreement CAS-updates onboarding_profiles to VERIFIED go-live gate.
   const agreement = await inTenant(f.tenantA, db => applyCanonicalEffectB(db, {
-    tenantId: f.tenantA, actorId: f.agencyPeer, actorRole: 'AGENCY', workflowId: 'agency.onboarding.agreements',
+    tenantId: f.tenantA, actorId: f.adminChecker, actorRole: 'ADMIN', workflowId: 'agency.onboarding.agreements',
     decisionId: f.agreementReview, expectedVersion: 1, decision: 'APPROVED',
     reason: 'Independent agreement approval', idempotencyKey: idem(),
     grantHash: f.grants.g5.grantHash, intentDigest: f.grants.g5.intentDigest, requestedValue: AGREEMENT_DIGEST,

@@ -28,16 +28,17 @@ export const FORBIDDEN_ROLE_VALUES = [
   'INTERNAL',
 ] as const;
 
+// Must match PUBLIC_CATALOG_SLUGS served by server/v4PendingPublicApi.ts (GET /api/v1/public/catalog/<slug>).
 export const PUBLIC_CATALOG_ENDPOINTS_9 = [
-  '/api/v1/public/catalog/overview',
-  '/api/v1/public/catalog/how-it-works',
-  '/api/v1/public/catalog/cities',
-  '/api/v1/public/catalog/roles',
-  '/api/v1/public/catalog/zero-fee',
-  '/api/v1/public/catalog/hotels',
-  '/api/v1/public/catalog/agencies',
-  '/api/v1/public/catalog/workers',
-  '/api/v1/public/catalog/pricing',
+  '/api/v1/public/catalog/public.overview.home',
+  '/api/v1/public/catalog/public.overview.cities',
+  '/api/v1/public/catalog/public.overview.zero-fee',
+  '/api/v1/public/catalog/public.hotels.overview',
+  '/api/v1/public/catalog/public.hotels.demo',
+  '/api/v1/public/catalog/public.agencies.overview',
+  '/api/v1/public/catalog/public.security.architecture',
+  '/api/v1/public/catalog/public.security.audit',
+  '/api/v1/public/catalog/public.pricing.overview',
 ] as const;
 
 export const BUYER_PENDING_ENDPOINTS_7 = [

@@ -2873,8 +2873,9 @@ async function validateStepUpActionAndTarget(input: {
   }
 
   if (action === 'WAVE_C_APPEAL_CHECKER_DECIDE') {
-    // Cross-org appeal checker: an ADMIN or BUYER decides an AGENCY-filed appeal response (maker != checker).
-    const match = targetPath.match(/^\/api\/v1\/(?:wave-c-bindings\/agency\/disputes\/appeals|stub-gap-pack-b\/appeal-responses)\/([^/]+)\/decide$/);
+    // Cross-org checker: an ADMIN or BUYER decides an AGENCY-filed review (maker != checker). Covers agency
+    // onboarding agreements, agency appeal reviews, and stub-gap appeal responses.
+    const match = targetPath.match(/^\/api\/v1\/(?:wave-c-bindings\/agency\/(?:disputes\/appeals|onboarding\/agreements)|stub-gap-pack-b\/appeal-responses)\/([^/]+)\/decide$/);
     if ((claims.role !== 'ADMIN' && claims.role !== 'BUYER') || targetMethod !== 'POST' || !match) {
       throw new ProductApiError(
         403,

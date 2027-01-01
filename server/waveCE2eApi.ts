@@ -100,9 +100,10 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
    });send(res,200,{ok:true,data:result});return true;
   }
   const auth=await authenticateProductRequest(req,ctx.productApiCtx);if(!auth.ok)return fail(auth.status,auth.error);
-  // Cross-org checker exception: ADMIN/BUYER may reach ONLY the POST decide of agency.disputes.appeals (maker is AGENCY).
-  const crossOrgAppealChecker=id==='agency.disputes.appeals'&&Boolean(decide)&&method==='POST'&&(auth.claims.role==='ADMIN'||auth.claims.role==='BUYER');
-  if((auth.claims.role!==c.surface&&!crossOrgAppealChecker)||auth.authMethod!=='cookie')return fail(403,'FORBIDDEN');
+  // Cross-org checker exception (owner-approved Option 1): ADMIN/BUYER may reach ONLY the POST decide of
+  // agency.onboarding.agreements and agency.disputes.appeals. The maker is AGENCY and is never the checker.
+  const crossOrgAgencyChecker=(id==='agency.disputes.appeals'||id==='agency.onboarding.agreements')&&Boolean(decide)&&method==='POST'&&(auth.claims.role==='ADMIN'||auth.claims.role==='BUYER');
+  if((auth.claims.role!==c.surface&&!crossOrgAgencyChecker)||auth.authMethod!=='cookie')return fail(403,'FORBIDDEN');
   const tenant=uuid(auth.claims.tenantId),actor=uuid(auth.claims.sub);if(!ctx.pool)return fail(503,'DB_UNAVAILABLE');
   const payload=method==='GET'?null:await body(req);
   let key='';if(payload){const h=req.headers['idempotency-key'];if(typeof h!=='string'||!/^gm25_(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$/.test(h))return fail(422,'IDEMPOTENCY_KEY_REQUIRED');key=h;}
@@ -152,7 +153,8 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
       await getOrInitAdminMfaService(ctx.productApiCtx).consumeActionStepUp({tenantId:tenant,userId:actor,sessionDigest:resolveSessionDigestForMfa(auth),intentDigest:intent,stepUpToken:grant,nowMs:ctx.productApiCtx.nowMs(),txClient:db});
       return {grantHash:hashOpaqueToken(grant),intent};
     };
-    const result=id==='agency.disputes.appeals'?(decide?await appealQueueDecide(db,actor,tenant,uuid(tail[3]),version(req),payload,consume):await appealQueueCreate(db,actor,tenant,payload)):decide?await batch3QueueDecide(db,id,actor,tenant,uuid(tail[3]),version(req),payload,safe,consume):await batch3QueueCreate(db,id,actor,tenant,payload,safe);
+    const checkerReview=Boolean(decide)&&crossOrgAgencyChecker&&!(id==='agency.disputes.appeals'&&(await db.query(`SELECT 1 FROM ${P}stub_gap_appeal_responses WHERE id=$1`,[uuid(tail[3])])).rowCount);
+    const result=checkerReview?await crossOrgAgencyReviewDecide(db,id,actor,tenant,uuid(tail[3]),version(req),payload,safe,consume):id==='agency.disputes.appeals'?(decide?await appealQueueDecide(db,actor,tenant,uuid(tail[3]),version(req),payload,consume):await appealQueueCreate(db,actor,tenant,payload)):decide?await batch3QueueDecide(db,id,actor,tenant,uuid(tail[3]),version(req),payload,safe,consume):await batch3QueueCreate(db,id,actor,tenant,payload,safe);
     ({subject,status,v}=result);
    }else if(c.shell==='table'){let result;if(id==='buyer.venues.map'||id==='buyer.venues.zones'){result=venueAction?await venueTableUpdate(db,actor,tenant,uuid(tail[3]),version(req),payload):await venueTableWrite(db,actor,tenant,payload);}else if(id==='buyer.invoices.gst-downloads'){result=await gstTableWrite(db,actor,tenant,payload,key);}else if(id==='buyer.analytics.exports'){result=await analyticsTableWrite(db,actor,tenant,payload,key);}else{result=await batch2TableWrite(db,c,actor,tenant,payload,safe,draftAction?{id:uuid(tail[3]),version:version(req),method:tail.length===5?'submit':'edit'}:undefined);}({subject,status,v}=result);
    }else if(queueIds.includes(id)){
@@ -197,4 +199,30 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
   if(c.shell==='preference'&&typeof result==='object'&&result!==null&&'version' in result)res.setHeader('ETag','"'+result.version+'"');
   send(res,200,{ok:true,data:result});return true;
  }catch(e){if(e instanceof HttpError||e instanceof AdminMfaError||e instanceof Batch2Error)send(res,e.status,{ok:false,code:e.code});else if(typeof e==='object'&&e&&'code' in e&&e.code==='23514'&&'constraint' in e&&e.constraint==='wave_c_booking_quota')send(res,409,{ok:false,code:'QUOTA_EXCEEDED'});else{console.error('[wave-c-bindings] operation failed',typeof e==='object'&&e&&'code' in e?String(e.code).replace(/[^A-Z0-9]/g,'').slice(0,16):'UNKNOWN');send(res,503,{ok:false,code:'DB_UNAVAILABLE'});}return true;}
+}
+
+// Cross-org Maker != Checker for AGENCY-filed reviews (agency.onboarding.agreements, agency.disputes.appeals).
+// The checker must be an active ADMIN or BUYER of the tenant and never the maker. The step-up grant is consumed
+// and intent-bound (WAVE_C_APPEAL_CHECKER_DECIDE). The DB trigger (033ab) re-verifies the same invariants.
+async function crossOrgAgencyReviewDecide(db:PoolClient,id:string,actor:string,tenant:string,target:string,version:number,p:Record<string,unknown>,safe:(x:unknown)=>string,consume:(action:string)=>Promise<{grantHash:string;intent:string}>){
+ const kind=id==='agency.onboarding.agreements'?'AGREEMENT':'APPEAL';
+ await lock(db,'wave-c-agency-decision:'+tenant+':'+target);
+ const plan=(await db.query(`SELECT maker_id,agency_id,target_id,source_version FROM ${P}wave_c_agency_reviews WHERE id=$1 AND review_kind=$2`,[target,kind])).rows[0];
+ if(!plan)fail(404,'NOT_FOUND');
+ if(String(plan.maker_id).toLowerCase()===actor.toLowerCase())fail(403,'SELF_APPROVAL_FORBIDDEN');
+ const checker=(await db.query(`SELECT 1 FROM ${P}users WHERE tenant_id=$1::uuid AND id=$2::uuid AND role IN ('ADMIN','BUYER') AND active`,[tenant,actor])).rowCount;
+ if(!checker)fail(404,'NOT_FOUND');
+ if(version!==1||p.version!==1||(await db.query(`SELECT 1 FROM ${P}wave_c_agency_review_decisions WHERE proposal_id=$1`,[target])).rowCount)fail(409,'STALE_VERSION');
+ if(Object.keys(p).sort().join(',')!=='decision,reason,version')fail(422,'INVALID_DECISION');
+ if(p.decision!=='APPROVED'&&p.decision!=='REJECTED')fail(422,'INVALID_DECISION');
+ const reason=safe(p.reason);if(reason.length<3)fail(422,'INVALID_REASON');
+ const src=kind==='AGREEMENT'
+  ?(await db.query(`SELECT row_version AS version,status AS prior FROM ${P}onboarding_profiles WHERE id=$1 AND profile_kind='AGENCY'`,[plan.target_id])).rows[0]
+  :(await db.query(`SELECT row_version AS version,status AS prior FROM ${P}dispute_cases WHERE id=$1 AND status='CLOSED'`,[plan.target_id])).rows[0];
+ if(!src)fail(404,'NOT_FOUND');
+ if(kind==='AGREEMENT'&&src.prior!=='SUBMITTED'&&src.prior!=='VERIFIED')fail(409,'SOURCE_CHANGED');
+ if(Number(src.version)!==Number(plan.source_version))fail(409,'SOURCE_CHANGED');
+ const grant=await consume('WAVE_C_APPEAL_CHECKER_DECIDE');
+ await db.query(`INSERT INTO ${P}wave_c_agency_review_decisions(tenant_id,proposal_id,maker_id,checker_id,version,decision,reason,grant_hash,intent_digest) VALUES($1,$2,$3,$4,2,$5,$6,$7,$8)`,[tenant,target,plan.maker_id,actor,p.decision,reason,grant.grantHash,grant.intent]);
+ return {subject:target,status:String(p.decision),v:2};
 }
