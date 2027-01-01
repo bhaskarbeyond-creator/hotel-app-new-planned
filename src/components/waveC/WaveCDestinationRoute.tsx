@@ -14,6 +14,7 @@ import { createWaveCDraftBridge, type WaveCDraftBridge, type WaveCDraftRestore }
 import { waveCLocaleDrafts, type WaveCRestoreDraftResult, type WaveCPreservedDraftSnapshot } from '../../domain/waveCLocaleDraftPreserver';
 import { useI18n } from '../../i18n';
 const names = {en:'English',te:'తెలుగు',hi:'हिन्दी',ta:'தமிழ்',kn:'ಕನ್ನಡ'} as const;
+const loadingCopy = {en:'Loading language content…',te:'భాషా కంటెంట్ లోడ్ అవుతోంది…',hi:'भाषा सामग्री लोड हो रही है…',ta:'மொழி உள்ளடக்கம் தரவிறக்கமாகிறது…',kn:'ಭಾಷೆಯ ವಿಷಯ ಲೋಡ್ ಆಗುತ್ತಿದೆ…'} as const;
 /** Authenticated principal scoping for in-memory locale-draft preservation (never persisted). */
 export interface WaveCDraftPrincipal {tenantId:string;userId:string;role:string}
 export default function WaveCDestinationRoute({navKey,surface,onBack,onNavigate,sessionsPanel,draftPrincipal}: {navKey:string;surface:AppSurface;onBack:()=>void;onNavigate?:(path:string)=>void;sessionsPanel?:ReactNode;draftPrincipal?:WaveCDraftPrincipal}) {
@@ -54,7 +55,7 @@ export default function WaveCDestinationRoute({navKey,surface,onBack,onNavigate,
     if(!draftPrincipal||!contract)return;
     waveCLocaleDrafts.clearDraft({tenantId:draftPrincipal.tenantId,userId:draftPrincipal.userId,role:draftPrincipal.role,routeId:id,formId:contract.shell});
   },[draftPrincipal,id,contract]);
-  if (!dictionary) return <div role="status" aria-live="polite" aria-busy={!failed||undefined} lang={locale} className="wavec-root wavec-surface">{failed ? ({en:'Language content unavailable. Return and try again.',te:'భాషా కంటెంట్ అందుబాటులో లేదు. తిరిగి ప్రయత్నించండి.',hi:'भाषा सामग्री उपलब्ध नहीं है। वापस जाकर पुनः प्रयास करें।',ta:'மொழி உள்ளடக்கம் கிடைக்கவில்லை. திரும்பிச் சென்று மீண்டும் முயலவும்.',kn:'ಭಾಷೆಯ ವಿಷಯ ಲಭ್ಯವಿಲ್ಲ. ಹಿಂದಿರುಗಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'}[locale]) : '…'}{failed&&<button type="button" className="ao-focus min-h-11 min-w-11 border rounded px-3" onClick={onBack}>{names[locale]} · ←</button>}</div>;
+  if (!dictionary) return <div role="status" aria-live="polite" aria-busy={!failed||undefined} lang={locale} className="wavec-root wavec-surface">{failed ? ({en:'Language content unavailable. Return and try again.',te:'భాషా కంటెంట్ అందుబాటులో లేదు. తిరిగి ప్రయత్నించండి.',hi:'भाषा सामग्री उपलब्ध नहीं है। वापस जाकर पुनः प्रयास करें।',ta:'மொழி உள்ளடக்கம் கிடைக்கவில்லை. திரும்பிச் சென்று மீண்டும் முயலவும்.',kn:'ಭಾಷೆಯ ವಿಷಯ ಲಭ್ಯವಿಲ್ಲ. ಹಿಂದಿರುಗಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'}[locale]) : loadingCopy[locale]}{failed&&<button type="button" className="ao-focus min-h-11 min-w-11 border rounded px-3" onClick={onBack}>{names[locale]} · ←</button>}</div>;
   const t=(key:string)=>{const entry=dictionary['ui.'+key];if(!entry)throw new Error('Missing Wave C translation');return entry.title;};
   if ((!contract || contract.surface!==surface) && !(id==='public'&&surface==='PUBLIC'&&onNavigate)) return <p role="status" lang={locale} className="wavec-root wavec-surface">{t('unavailable')}</p>;
   const copy=dictionary[id];

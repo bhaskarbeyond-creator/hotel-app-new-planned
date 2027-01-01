@@ -573,17 +573,17 @@ test.describe('AtithiOps V4 Market-Ready 19-Category Suite', () => {
         /₹0 worker fee forever · No worker wallet · Direct bank DBT/i
       );
 
-      const teBtn = page.locator('button[aria-label="Switch language to Telugu"]:visible').first();
+      const teBtn = page.locator('button[aria-label*="Switch language to Telugu"]:visible').first();
       await teBtn.click();
       await expect(page.locator('html')).toHaveAttribute('lang', 'te');
       await expect(page.locator('[role="group"][aria-label="భాష"]:visible').first()).toBeVisible();
 
-      const hiBtn = page.locator('button[aria-label="Switch language to Hindi"]:visible').first();
+      const hiBtn = page.locator('button[aria-label*="Switch language to Hindi"]:visible').first();
       await hiBtn.click();
       await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
       await expect(page.locator('[role="group"][aria-label="भाषा"]:visible').first()).toBeVisible();
 
-      const enBtn = page.locator('button[aria-label="Switch language to English"]:visible').first();
+      const enBtn = page.locator('button[aria-label*="Switch language to English"]:visible').first();
       await enBtn.click();
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     }
@@ -591,7 +591,7 @@ test.describe('AtithiOps V4 Market-Ready 19-Category Suite', () => {
     // Localized workspace sign-in heading & Indic line-height parity on /login
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/login');
-    await page.locator('button[aria-label="Switch language to Telugu"]:visible').first().click();
+    await page.locator('button[aria-label*="Switch language to Telugu"]:visible').first().click();
     const h1 = page.locator('h1');
     await expect(h1).toContainText('AtithiOps లో సైన్ ఇన్ చేయండి');
     const teLineHeightRatio = await h1.evaluate((el) => {
@@ -600,9 +600,9 @@ test.describe('AtithiOps V4 Market-Ready 19-Category Suite', () => {
     });
     expect(teLineHeightRatio).toBeGreaterThanOrEqual(1.2);
 
-    await page.locator('button[aria-label="Switch language to Hindi"]:visible').first().click();
+    await page.locator('button[aria-label*="Switch language to Hindi"]:visible').first().click();
     await expect(h1).toContainText('AtithiOps में साइन इन करें');
-    await page.locator('button[aria-label="Switch language to English"]:visible').first().click();
+    await page.locator('button[aria-label*="Switch language to English"]:visible').first().click();
 
     // Zero raw k<5 / k>=5 statistical privacy jargon anywhere in DOM text
     const landingText = await page.evaluate(() => document.body.innerText);

@@ -1,0 +1,2450 @@
+{
+  "safety.title": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:916,1069,1222,2950,2978,3014",
+    "en": "Safety, SOS & Privacy Console",
+    "te": "భద్రత, SOS & గోప్యతా కన్సోల్",
+    "hi": "सुरक्षा, SOS और गोपनीयता कंसोल",
+    "ta": "பாதுகாப்பு, SOS & தனியுரிமை பணியகம்",
+    "kn": "ಸುರಕ್ಷತೆ, SOS ಮತ್ತು ಗೌಪ್ಯತೆ ಕನ್ಸೋಲ್"
+  },
+  "safety.subtitle": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:917-918,1070-1071,1223-1224,2984",
+    "en": "SOS alerts, masked incident log, zero-fee worker fairness appeals, and DPDP 2023 consent/erasure controls.",
+    "te": "SOS హెచ్చరికలు, మాస్క్ చేసిన ఘటనల లాగ్, ₹0 రుసుము వర్కర్ అప్పీళ్లు మరియు DPDP 2023 గోప్యతా నియంత్రణలు.",
+    "hi": "SOS अलर्ट, मास्क्ड घटना लॉग, ₹0 शुल्क वर्कर अपील और DPDP 2023 सहमति/इरेज़र नियंत्रण।",
+    "ta": "SOS எச்சரிக்கைகள், மறைக்கப்பட்ட நிகழ்வுப் பதிவு, ₹0 கட்டண பணியாளர் மேல்முறையீடுகள் மற்றும் DPDP 2023 ஒப்புதல்/நீக்கல் கட்டுப்பாடுகள்.",
+    "kn": "SOS ಎಚ್ಚರಿಕೆಗಳು, ಮರೆಮಾಡಿದ ಘಟನೆಗಳ ಲಾಗ್, ₹0 ಶುಲ್ಕದ ಕಾರ್ಮಿಕ ಮೇಲ್ಮನವಿಗಳು ಮತ್ತು DPDP 2023 ಸಮ್ಮತಿ/ಅಳಿಸುವಿಕೆ ನಿಯಂತ್ರಣಗಳು."
+  },
+  "safety.unauthPrompt": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:919-920,1072-1073,1225-1226,2951",
+    "en": "Sign in with an active workspace session to access Safety, SOS, Appeals, and DPDP controls.",
+    "te": "భద్రత, SOS, అప్పీళ్లు మరియు DPDP నియంత్రణల కోసం సక్రియ వర్క్‌స్పేస్ సెషన్‌తో సైన్ ఇన్ చేయండి.",
+    "hi": "सुरक्षा, SOS, अपील और DPDP नियंत्रणों तक पहुँचने के लिए सक्रिय वर्कस्पेस सत्र के साथ साइन इन करें।",
+    "ta": "பாதுகாப்பு, SOS, மேல்முறையீடுகள் மற்றும் DPDP கட்டுப்பாடுகளை அணுக செயலில் உள்ள பணியிட அமர்வில் உள்நுழையவும்.",
+    "kn": "ಸುರಕ್ಷತೆ, SOS, ಮೇಲ್ಮನವಿಗಳು ಮತ್ತು DPDP ನಿಯಂತ್ರಣಗಳನ್ನು ಪ್ರವೇಶಿಸಲು ಸಕ್ರಿಯ ಕಾರ್ಯಕ್ಷೇತ್ರ ಸೆಷನ್‌ನೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "safety.zeroFeePill": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:921,1074,1227,2981",
+    "en": "₹0 worker fee · Direct DBT",
+    "te": "₹0 వర్కర్ ఫీజు · డైరెక్ట్ DBT",
+    "hi": "₹0 वर्कर शुल्क · डायरेक्ट DBT",
+    "ta": "₹0 பணியாளர் கட்டணம் · நேரடி DBT",
+    "kn": "₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ · ನೇರ DBT"
+  },
+  "safety.noPiiPill": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:922,1075,1228,2982",
+    "en": "Zero GPS / Zero raw PII",
+    "te": "GPS లేదు / రా PII లేదు",
+    "hi": "कोई GPS / कच्चा PII नहीं",
+    "ta": "GPS இல்லை / மூல PII இல்லை",
+    "kn": "GPS ಇಲ್ಲ / ಕಚ್ಚಾ PII ಇಲ್ಲ"
+  },
+  "safety.refreshBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:923,1076,1229,3007",
+    "en": "Refresh Safety Data",
+    "te": "భద్రత డేటా రిఫ్రెష్ చేయి",
+    "hi": "सुरक्षा डेटा रीफ़्रेश करें",
+    "ta": "பாதுகாப்புத் தரவைப் புதுப்பி",
+    "kn": "ಸುರಕ್ಷತೆ ಡೇಟಾ ರಿಫ್ರೆಶ್ ಮಾಡಿ"
+  },
+  "safety.retryBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:924,1077,1230,3177,3432,3615,3838,4113",
+    "en": "Retry",
+    "te": "మళ్లీ ప్రయత్నించు",
+    "hi": "पुनः प्रयास करें",
+    "ta": "மீண்டும் முயற்சி செய்",
+    "kn": "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ"
+  },
+  "safety.lastVerifiedLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:925,1078,1231,2986",
+    "en": "Last verified",
+    "te": "చివరి ధృవీకరణ",
+    "hi": "अंतिम सत्यापन",
+    "ta": "கடைசி சரிபார்ப்பு",
+    "kn": "ಕೊನೆಯ ಪರಿಶೀಲನೆ"
+  },
+  "safety.syncUnknown": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:926,1079,1232,2965",
+    "en": "UNVERIFIED · Fetch required",
+    "te": "ధృవీకరించబడలేదు · లోడ్ అవసరం",
+    "hi": "असत्यापित · लोड आवश्यक",
+    "ta": "சரிபார்க்கப்படவில்லை · பெறுதல் தேவை",
+    "kn": "ಪರಿಶೀಲಿಸಲಾಗಿಲ್ಲ · ಲೋಡ್ ಅಗತ್ಯವಿದೆ"
+  },
+  "safety.syncVerifying": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:927,1080,1233,2960",
+    "en": "SYNCING · Checking safety records",
+    "te": "సింక్ అవుతోంది · భద్రత రికార్డులు తనిఖీ",
+    "hi": "सिंक हो रहा है · सुरक्षा रिकॉर्ड जाँच",
+    "ta": "ஒத்திசைக்கிறது · பாதுகாப்புப் பதிவுகள் சரிபார்ப்பு",
+    "kn": "ಸಿಂಕ್ ಆಗುತ್ತಿದೆ · ಸುರಕ್ಷತೆ ದಾಖಲೆಗಳ ಪರಿಶೀಲನೆ"
+  },
+  "safety.syncVerified": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:928,1081,1234,2958",
+    "en": "VERIFIED SNAPSHOT",
+    "te": "ధృవీకరించిన స్నాప్‌షాట్",
+    "hi": "सत्यापित स्नैपशॉट",
+    "ta": "சரிபார்க்கப்பட்ட நிலைப்படம்",
+    "kn": "ಪರಿಶೀಲಿಸಿದ ಸ್ನ್ಯಾಪ್‌ಶಾಟ್"
+  },
+  "safety.syncStale": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:929,1082,1235,2962",
+    "en": "STALE · Refresh needed",
+    "te": "పాత డేటా · రిఫ్రెష్ అవసరం",
+    "hi": "पुराना डेटा · रीफ़्रेश आवश्यक",
+    "ta": "பழைய தரவு · புதுப்பிப்பு தேவை",
+    "kn": "ಹಳೆಯ ಡೇಟಾ · ರಿಫ್ರೆಶ್ ಅಗತ್ಯವಿದೆ"
+  },
+  "safety.syncUnavailable": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:930,1083,1236,2964",
+    "en": "UNAVAILABLE",
+    "te": "అందుబాటులో లేదు",
+    "hi": "अनुपलब्ध",
+    "ta": "கிடைக்கவில்லை",
+    "kn": "ಲಭ್ಯವಿಲ್ಲ"
+  },
+  "safety.resourceUnavailable": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:931-932,1084-1085,1237-1238,3168,3423,3606,3829,4104",
+    "en": "Unavailable — could not verify records from server (Unknown is not zero).",
+    "te": "అందుబాటులో లేదు — సర్వర్ నుండి రికార్డులు నిర్ధారించలేకపోయాము (తెలియకపోవడం సున్నా కాదు).",
+    "hi": "अनुपलब्ध — सर्वर से रिकॉर्ड सत्यापित नहीं हो सके (अज्ञात का अर्थ शून्य नहीं है)।",
+    "ta": "கிடைக்கவில்லை — சேவையகத்திலிருந்து பதிவுகளைச் சரிபார்க்க முடியவில்லை (தெரியாதது என்பது பூஜ்ஜியம் அல்ல).",
+    "kn": "ಲಭ್ಯವಿಲ್ಲ — ಸರ್ವರ್‌ನಿಂದ ದಾಖಲೆಗಳನ್ನು ಪರಿಶೀಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ (ತಿಳಿದಿಲ್ಲ ಎಂದರೆ ಸೊನ್ನೆ ಅಲ್ಲ)."
+  },
+  "safety.resourceLoading": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:933,1086,1239,3248,3438,3621,3844,4119",
+    "en": "Checking server records…",
+    "te": "సర్వర్ రికార్డులు తనిఖీ చేస్తోంది…",
+    "hi": "सर्वर रिकॉर्ड जाँचे जा रहे हैं…",
+    "ta": "சேவையகப் பதிவுகள் சரிபார்க்கப்படுகின்றன…",
+    "kn": "ಸರ್ವರ್ ದಾಖಲೆಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ…"
+  },
+  "safety.tabs.summary": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:935,1088,1241,3052",
+    "en": "Overview & Zones",
+    "te": "సారాంశం & జోన్లు",
+    "hi": "सारांश व ज़ोन",
+    "ta": "மேலோட்டம் & மண்டலங்கள்",
+    "kn": "ಅವಲೋಕನ ಮತ್ತು ವಲಯಗಳು"
+  },
+  "safety.tabs.sos": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:936,1089,1242,3052",
+    "en": "SOS Alerts",
+    "te": "SOS హెచ్చరికలు",
+    "hi": "SOS अलर्ट",
+    "ta": "SOS எச்சரிக்கைகள்",
+    "kn": "SOS ಎಚ್ಚರಿಕೆಗಳು"
+  },
+  "safety.tabs.incidents": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:937,1090,1243,3052",
+    "en": "Incidents",
+    "te": "ఘటనలు",
+    "hi": "घटनाएँ",
+    "ta": "நிகழ்வுகள்",
+    "kn": "ಘಟನೆಗಳು"
+  },
+  "safety.tabs.appeals": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:938,1091,1244,3052",
+    "en": "Fairness Appeals",
+    "te": "న్యాయ అప్పీళ్లు",
+    "hi": "निष्पक्षता अपील",
+    "ta": "நியாய மேல்முறையீடுகள்",
+    "kn": "ನ್ಯಾಯಸಮ್ಮತ ಮೇಲ್ಮನವಿಗಳು"
+  },
+  "safety.tabs.dpdp": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:939,1092,1245,3052",
+    "en": "DPDP Privacy",
+    "te": "DPDP గోప్యత",
+    "hi": "DPDP गोपनीयता",
+    "ta": "DPDP தனியுரிமை",
+    "kn": "DPDP ಗೌಪ್ಯತೆ"
+  },
+  "safety.kpiUnackedSos": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:941,1094,1247,3184",
+    "en": "Unacked SOS Alerts",
+    "te": "ధృవీకరించని SOS హెచ్చరికలు",
+    "hi": "अस्वीकृत SOS अलर्ट",
+    "ta": "உறுதிசெய்யப்படாத SOS எச்சரிக்கைகள்",
+    "kn": "ದೃಢೀಕರಿಸದ SOS ಎಚ್ಚರಿಕೆಗಳು"
+  },
+  "safety.kpiTotalSosPrefix": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:942,1095,1248,3189",
+    "en": "Total SOS",
+    "te": "మొత్తం SOS",
+    "hi": "कुल SOS",
+    "ta": "மொத்த SOS",
+    "kn": "ಒಟ್ಟು SOS"
+  },
+  "safety.kpiAckedPrefix": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:943,1096,1249,3190",
+    "en": "Acked",
+    "te": "ధృవీకరించినవి",
+    "hi": "स्वीकृत",
+    "ta": "உறுதிசெய்யப்பட்டது",
+    "kn": "ದೃಢೀಕರಿಸಿದವು"
+  },
+  "safety.kpiOpenIncidents": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:944,1097,1250,3194",
+    "en": "Open Incidents",
+    "te": "తెరిచి ఉన్న ఘటనలు",
+    "hi": "खुली घटनाएँ",
+    "ta": "திறந்த நிகழ்வுகள்",
+    "kn": "ತೆರೆದ ಘಟನೆಗಳು"
+  },
+  "safety.kpiReviewPrefix": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:945,1098,1251,3199",
+    "en": "Review",
+    "te": "సమీక్ష",
+    "hi": "समीक्षा",
+    "ta": "மதிப்பாய்வு",
+    "kn": "ಪರಿಶೀಲನೆ"
+  },
+  "safety.kpiClosedPrefix": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:946,1099,1252,3200",
+    "en": "Closed",
+    "te": "మూసివేసినవి",
+    "hi": "बंद",
+    "ta": "மூடப்பட்டது",
+    "kn": "ಮುಚ್ಚಿದವು"
+  },
+  "safety.kpiOpenAppeals": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:947,1100,1253,3204",
+    "en": "Open Appeals",
+    "te": "తెరిచి ఉన్న అప్పీళ్లు",
+    "hi": "खुली अपीलें",
+    "ta": "திறந்த மேல்முறையீடுகள்",
+    "kn": "ತೆರೆದ ಮೇಲ್ಮನವಿಗಳು"
+  },
+  "safety.kpiAppealsPrivateHint": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:948,1101,1254,3214",
+    "en": "Worker & Admin private fairness channel",
+    "te": "వర్కర్ & అడ్మిన్ ప్రైవేట్ న్యాయ ఛానల్",
+    "hi": "वर्कर व एडमिन निजी निष्पक्षता चैनल",
+    "ta": "பணியாளர் & நிர்வாகி தனிப்பட்ட நியாயப் பிரிவு",
+    "kn": "ಕಾರ್ಮಿಕ ಮತ್ತು ನಿರ್ವಾಹಕ ಖಾಸಗಿ ನ್ಯಾಯ ವಾಹಿನಿ"
+  },
+  "safety.kpiAppealsZeroFeeHint": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:949,1102,1255,3215",
+    "en": "₹0 worker fee appeal queue",
+    "te": "₹0 వర్కర్ ఫీజు అప్పీల్ క్యూ",
+    "hi": "₹0 वर्कर शुल्क अपील कतार",
+    "ta": "₹0 பணியாளர் கட்டண மேல்முறையீட்டு வரிசை",
+    "kn": "₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕದ ಮೇಲ್ಮನವಿ ಸರತಿ"
+  },
+  "safety.kpiPendingDpdp": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:950,1103,1256,3219",
+    "en": "Pending DPDP Requests",
+    "te": "పెండింగ్ DPDP అభ్యర్థనలు",
+    "hi": "लंबित DPDP अनुरोध",
+    "ta": "நிலுவையிலுள்ள DPDP கோரிக்கைகள்",
+    "kn": "ಬಾಕಿ ಇರುವ DPDP ವಿನಂತಿಗಳು"
+  },
+  "safety.poshAcked": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:951,1104,1257,3225",
+    "en": "POSH Charter: Acknowledged",
+    "te": "POSH చార్టర్: ధృవీకరించబడింది",
+    "hi": "POSH चार्टर: स्वीकृत",
+    "ta": "POSH சாசனம்: ஒப்புக்கொள்ளப்பட்டது",
+    "kn": "POSH ಚಾರ್ಟರ್: ಅಂಗೀಕರಿಸಲಾಗಿದೆ"
+  },
+  "safety.poshPending": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:952,1105,1258,3227",
+    "en": "POSH Charter: Pending",
+    "te": "POSH చార్టర్: పెండింగ్",
+    "hi": "POSH चार्टर: लंबित",
+    "ta": "POSH சாசனம்: நிலுவையில்",
+    "kn": "POSH ಚಾರ್ಟರ್: ಬಾಕಿ ಇದೆ"
+  },
+  "safety.privacyStatutoryHint": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:953,1106,1259,3228",
+    "en": "Privacy & statutory compliance",
+    "te": "గోప్యత & చట్టబద్ధ సమ్మతి",
+    "hi": "गोपनीयता व वैधानिक अनुपालन",
+    "ta": "தனியுரிமை & சட்டப்பூர்வ இணக்கம்",
+    "kn": "ಗೌಪ್ಯತೆ ಮತ್ತು ಶಾಸನಬದ್ಧ ಅನುಸರಣೆ"
+  },
+  "safety.m3SectionTitle": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:954,1107,1260,3237",
+    "en": "M3 k>=5 Coarse Zone Supply Density",
+    "te": "M3 k>=5 స్థూల జోన్ సరఫరా సాంద్రత",
+    "hi": "M3 k>=5 स्थूल ज़ोन आपूर्ति घनत्व",
+    "ta": "M3 k>=5 பொது மண்டலப் பணியாளர் அடர்த்தி",
+    "kn": "M3 k>=5 ಸ್ಥೂಲ ವಲಯ ಪೂರೈಕೆ ಸಾಂದ್ರತೆ"
+  },
+  "safety.m3SectionDesc": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:955-956,1108-1109,1261-1262,3238",
+    "en": "Strict coarse bands (<5, 5-9, 10-14, 15+, UNKNOWN). Exact worker headcounts and GPS are never exposed; Unknown is not zero.",
+    "te": "స్థూల బ్యాండ్‌లు (<5, 5-9, 10-14, 15+, UNKNOWN) మాత్రమే. ఖచ్చితమైన కార్మికుల సంఖ్య లేదా GPS చూపబడదు; తెలియకపోవడం సున్నా కాదు.",
+    "hi": "केवल स्थूल बैंड (<5, 5-9, 10-14, 15+, UNKNOWN)। सटीक कामगार संख्या या GPS कभी साझा नहीं होते; अज्ञात शून्य नहीं है।",
+    "ta": "கண்டிப்பான பொதுப் பிரிவுகள் (<5, 5-9, 10-14, 15+, UNKNOWN) மட்டுமே. சரியான பணியாளர் எண்ணிக்கை மற்றும் GPS ஒருபோதும் காட்டப்படாது; தெரியாதது என்பது பூஜ்ஜியம் அல்ல.",
+    "kn": "ಕಟ್ಟುನಿಟ್ಟಾದ ಸ್ಥೂಲ ಶ್ರೇಣಿಗಳು (<5, 5-9, 10-14, 15+, UNKNOWN) ಮಾತ್ರ. ನಿಖರವಾದ ಕಾರ್ಮಿಕರ ಸಂಖ್ಯೆ ಮತ್ತು GPS ಎಂದಿಗೂ ಬಹಿರಂಗವಾಗುವುದಿಲ್ಲ; ತಿಳಿದಿಲ್ಲ ಎಂದರೆ ಸೊನ್ನೆ ಅಲ್ಲ."
+  },
+  "safety.m3NoZones": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:957,1110,1263,3254",
+    "en": "No active venue geofence zones configured yet for this tenant.",
+    "te": "ఈ టెనెంట్ కోసం ఇంకా సక్రియ వేదిక జియోఫెన్స్ జోన్లు సెట్ కాలేదు.",
+    "hi": "इस टेनेंट के लिए अभी कोई सक्रिय वेन्यू जियोफ़ेंस ज़ोन कॉन्फ़िगर नहीं है।",
+    "ta": "இந்த வாடகையாளருக்கு இன்னும் செயலில் உள்ள இட ஜியோஃபென்ஸ் மண்டலங்கள் அமைக்கப்படவில்லை.",
+    "kn": "ಈ ಟೆನೆಂಟ್‌ಗೆ ಇನ್ನೂ ಯಾವುದೇ ಸಕ್ರಿಯ ಸ್ಥಳ ಜಿಯೋಫೆನ್ಸ್ ವಲಯಗಳನ್ನು ಹೊಂದಿಸಲಾಗಿಲ್ಲ."
+  },
+  "safety.m3ThresholdWithheld": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:958-959,1111-1112,1264-1265,3251",
+    "en": "M3 k>=5 privacy threshold not verified — zone metrics withheld (Unknown is not zero).",
+    "te": "M3 k>=5 గోప్యతా పరిమితి ధృవీకరించబడలేదు — జోన్ గణాంకాలు నిలిపివేయబడ్డాయి (తెలియకపోవడం సున్నా కాదు).",
+    "hi": "M3 k>=5 गोपनीयता सीमा सत्यापित नहीं है — ज़ोन आँकड़े रोके गए हैं (अज्ञात शून्य नहीं है)।",
+    "ta": "M3 k>=5 தனியுரிமை வரம்பு சரிபார்க்கப்படவில்லை — மண்டல அளவீடுகள் நிறுத்திவைக்கப்பட்டுள்ளன (தெரியாதது பூஜ்ஜியம் அல்ல).",
+    "kn": "M3 k>=5 ಗೌಪ್ಯತಾ ಮಿತಿ ಪರಿಶೀಲಿಸಲಾಗಿಲ್ಲ — ವಲಯ ಅಂಕಿಅಂಶಗಳನ್ನು ತಡೆಹಿಡಿಯಲಾಗಿದೆ (ತಿಳಿದಿಲ್ಲ ಎಂದರೆ ಸೊನ್ನೆ ಅಲ್ಲ)."
+  },
+  "safety.m3ZoneCol": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:960,1113,1266,3260",
+    "en": "Zone Code",
+    "te": "జోన్ కోడ్",
+    "hi": "ज़ोन कोड",
+    "ta": "மண்டலக் குறியீடு",
+    "kn": "ವಲಯ ಕೋಡ್"
+  },
+  "safety.m3BandCol": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:961,1114,1267,3261",
+    "en": "M3 Supply Band",
+    "te": "M3 సరఫరా బ్యాండ్",
+    "hi": "M3 आपूर्ति बैंड",
+    "ta": "M3 பணியாளர் பிரிவு",
+    "kn": "M3 ಪೂರೈಕೆ ಶ್ರೇಣಿ"
+  },
+  "safety.m3StatusCol": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:962,1115,1268,3262",
+    "en": "Privacy Status",
+    "te": "గోప్యతా స్థితి",
+    "hi": "गोपनीयता स्थिति",
+    "ta": "தனியுரிமை நிலை",
+    "kn": "ಗೌಪ್ಯತಾ ಸ್ಥಿತಿ"
+  },
+  "safety.m3BandVerified": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:963,1116,1269,3277",
+    "en": "K-anonymity band verified",
+    "te": "K-అనానిమిటీ బ్యాండ్ ధృవీకరించబడింది",
+    "hi": "K-गुमनामी बैंड सत्यापित",
+    "ta": "K-அநாமதேயப் பிரிவு சரிபார்க்கப்பட்டது",
+    "kn": "K-ಅನಾಮಧೇಯ ಶ್ರೇಣಿ ಪರಿಶೀಲಿಸಲಾಗಿದೆ"
+  },
+  "safety.sosTriggerTitle": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:964,1117,1270,3299",
+    "en": "Trigger Urgent Worker SOS",
+    "te": "అత్యవసర వర్కర్ SOS పంపండి",
+    "hi": "तत्काल वर्कर SOS भेजें",
+    "ta": "அவசர பணியாளர் SOS அனுப்பு",
+    "kn": "ತುರ್ತು ಕಾರ್ಮಿಕ SOS ಕಳುಹಿಸಿ"
+  },
+  "safety.sosPendingAckPill": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:965,1118,1271,3301",
+    "en": "Ack Pending Until Responder Confirms",
+    "te": "రెస్పాండర్ నిర్ధారించే వరకు పెండింగ్‌లో ఉంటుంది",
+    "hi": "रिस्पॉन्डर पुष्टि तक लंबित",
+    "ta": "பதிலளிப்பவர் உறுதிப்படுத்தும் வரை நிலுவையில்",
+    "kn": "ಪ್ರತಿಕ್ರಿಯೆಗಾರರು ದೃಢೀಕರಿಸುವವರೆಗೆ ಬಾಕಿ ಇದೆ"
+  },
+  "safety.sosRecordedPendingMsg": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:47-48,966,1119,1272,2206,3311",
+    "en": "SOS recorded — responder acknowledgement pending",
+    "te": "SOS నమోదైంది — రెస్పాండర్ నిర్ధారణ పెండింగ్‌లో ఉంది",
+    "hi": "SOS दर्ज हो गया — रिस्पॉन्डर की पुष्टि लंबित है",
+    "ta": "SOS பதிவு செய்யப்பட்டது — பதிலளிப்பவரின் உறுதிப்படுத்தல் நிலுவையில் உள்ளது",
+    "kn": "SOS ದಾಖಲಾಗಿದೆ — ಪ್ರತಿಕ್ರಿಯೆಗಾರರ ದೃಢೀಕರಣ ಬಾಕಿ ಇದೆ"
+  },
+  "safety.sosNotSentBanner": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:967-968,1120-1121,1273-1274,3326",
+    "en": "NOT SENT: Fix the details above or call emergency services (112) immediately.",
+    "te": "పంపబడలేదు: పై వివరాలను సరిచేయండి లేదా వెంటనే అత్యవసర సేవలు (112) కు కాల్ చేయండి.",
+    "hi": "नहीं भेजा गया: ऊपर दिए गए विवरण सुधारें या तुरंत आपातकालीन सेवाओं (112) पर कॉल करें।",
+    "ta": "அனுப்பப்படவில்லை: மேலேயுள்ள விவரங்களைச் சரிசெய்யவும் அல்லது உடனே அவசர உதவி (112) அழைக்கவும்.",
+    "kn": "ಕಳುಹಿಸಲಾಗಿಲ್ಲ: ಮೇಲಿನ ವಿವರಗಳನ್ನು ಸರಿಪಡಿಸಿ ಅಥವಾ ತಕ್ಷಣ ತುರ್ತು ಸೇವೆಗಳಿಗೆ (112) ಕರೆ ಮಾಡಿ."
+  },
+  "safety.sosUnconfirmedBanner": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:969-970,1122-1123,1275-1276,3326",
+    "en": "DELIVERY UNCONFIRMED: Server confirmation was not verified. Retry with the exact same request key or call 112 immediately.",
+    "te": "డెలివరీ నిర్ధారించబడలేదు: సర్వర్ నిర్ధారణ అందలేదు. అదే రిక్వెస్ట్ కీతో మళ్లీ ప్రయత్నించండి లేదా వెంటనే 112 కు కాల్ చేయండి.",
+    "hi": "डिलीवरी अपुष्ट: सर्वर पुष्टि सत्यापित नहीं हुई। उसी अनुरोध कुंजी से पुनः प्रयास करें या तुरंत 112 पर कॉल करें।",
+    "ta": "விநியோகம் உறுதிப்படுத்தப்படவில்லை: சேவையக உறுதிப்படுத்தல் சரிபார்க்கப்படவில்லை. அதே கோரிக்கை விசையுடன் மீண்டும் முயற்சிக்கவும் அல்லது உடனே 112 ஐ அழைக்கவும்.",
+    "kn": "ತಲುಪಿಸುವಿಕೆ ದೃಢೀಕರಿಸಲಾಗಿಲ್ಲ: ಸರ್ವರ್ ದೃಢೀಕರಣ ಪರಿಶೀಲಿಸಲಾಗಿಲ್ಲ. ಅದೇ ವಿನಂತಿ ಕೀಲಿಯೊಂದಿಗೆ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ ಅಥವಾ ತಕ್ಷಣ 112 ಗೆ ಕರೆ ಮಾಡಿ."
+  },
+  "safety.sosCall112Btn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:971,1124,1277,2996,3348,3403",
+    "en": "Call 112 Emergency",
+    "te": "112 అత్యవసర కాల్",
+    "hi": "112 आपातकालीन कॉल",
+    "ta": "112 அவசர அழைப்பு",
+    "kn": "112 ತುರ್ತು ಕರೆ"
+  },
+  "safety.sosRetrySameKeyBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:972,1125,1278,3339",
+    "en": "Retry Same SOS Request",
+    "te": "అదే SOS అభ్యర్థన మళ్లీ పంపండి",
+    "hi": "वही SOS अनुरोध पुनः भेजें",
+    "ta": "அதே SOS கோரிக்கையை மீண்டும் அனுப்பு",
+    "kn": "ಅದೇ SOS ವಿನಂತಿಯನ್ನು ಮತ್ತೆ ಕಳುಹಿಸಿ"
+  },
+  "safety.sosZoneLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:973,1126,1279,3357",
+    "en": "Coarse Venue Zone (no exact GPS)",
+    "te": "స్థూల వేదిక జోన్ (ఖచ్చితమైన GPS లేదు)",
+    "hi": "स्थूल वेन्यू ज़ोन (सटीक GPS नहीं)",
+    "ta": "பொது இட மண்டலம் (சரியான GPS இல்லை)",
+    "kn": "ಸ್ಥೂಲ ಸ್ಥಳ ವಲಯ (ನಿಖರ GPS ಇಲ್ಲ)"
+  },
+  "safety.sosZonePlaceholder": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:974,1127,1280,3365",
+    "en": "Enter coarse zone (e.g. Banquet Entry / Kitchen Corridor)",
+    "te": "స్థూల జోన్ పేరు నమోదు చేయండి (ఉదా. బాంక్వెట్ ఎంట్రీ / కిచెన్ కారిడార్)",
+    "hi": "स्थूल ज़ोन दर्ज करें (उदा. बैंक्वेट प्रवेश / किचन कॉरिडोर)",
+    "ta": "பொது மண்டலத்தை உள்ளிடவும் (எ.கா. விருந்து நுழைவாயில் / சமையலறை நடைபாதை)",
+    "kn": "ಸ್ಥೂಲ ವಲಯವನ್ನು ನಮೂದಿಸಿ (ಉದಾ. ಬ್ಯಾಂಕ್ವೆಟ್ ಪ್ರವೇಶ / ಅಡುಗೆಮನೆ ಕಾರಿಡಾರ್)"
+  },
+  "safety.sosBookingLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:975,1128,1281,3371,3552,3755",
+    "en": "Shift Booking (optional)",
+    "te": "షిఫ్ట్ బుకింగ్ (ఐచ్ఛికం)",
+    "hi": "शिफ़्ट बुकिंग (वैकल्पिक)",
+    "ta": "ஷிப்ட் முன்பதிவு (விருப்பத்திற்குரியது)",
+    "kn": "ಶಿಫ್ಟ್ ಬುಕಿಂಗ್ (ಐಚ್ಛಿಕ)"
+  },
+  "safety.sosGeneralBookingOption": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:976,1129,1282,3379",
+    "en": "General Venue SOS",
+    "te": "సాధారణ వేదిక SOS",
+    "hi": "सामान्य वेन्यू SOS",
+    "ta": "பொது இட SOS",
+    "kn": "ಸಾಮಾನ್ಯ ಸ್ಥಳ SOS"
+  },
+  "safety.sosSubmitBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:977,1130,1283,3395",
+    "en": "Send Urgent SOS",
+    "te": "అత్యవసర SOS పంపండి",
+    "hi": "तत्काल SOS भेजें",
+    "ta": "அவசர SOS அனுப்பு",
+    "kn": "ತುರ್ತು SOS ಕಳುಹಿಸಿ"
+  },
+  "safety.sosSendingBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:978,1131,1284,3395",
+    "en": "Sending SOS…",
+    "te": "SOS పంపుతోంది…",
+    "hi": "SOS भेजा जा रहा है…",
+    "ta": "SOS அனுப்பப்படுகிறது…",
+    "kn": "SOS ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ…"
+  },
+  "safety.sosListTitle": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:979,1132,1285,3412",
+    "en": "Recorded SOS Alerts",
+    "te": "నమోదైన SOS హెచ్చరికలు",
+    "hi": "दर्ज SOS अलर्ट",
+    "ta": "பதிவான SOS எச்சரிக்கைகள்",
+    "kn": "ದಾಖಲಾದ SOS ಎಚ್ಚರಿಕೆಗಳು"
+  },
+  "safety.sosEmptyScope": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:980,1133,1286,3440",
+    "en": "No SOS alerts recorded in this scope.",
+    "te": "ఈ పరిధిలో SOS హెచ్చరికలు నమోదు కాలేదు.",
+    "hi": "इस दायरे में कोई SOS अलर्ट दर्ज नहीं है।",
+    "ta": "இந்த வரம்பில் SOS எச்சரிக்கைகள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಈ ವ್ಯಾಪ್ತಿಯಲ್ಲಿ ಯಾವುದೇ SOS ಎಚ್ಚರಿಕೆಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "safety.sosZonePrefix": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:981,1134,1287,3451",
+    "en": "Zone",
+    "te": "జోన్",
+    "hi": "ज़ोन",
+    "ta": "மண்டலம்",
+    "kn": "ವಲಯ"
+  },
+  "safety.sosLatestAckPrefix": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:982,1135,1288,3465",
+    "en": "Latest Ack",
+    "te": "తాజా నిర్ధారణ",
+    "hi": "नवीनतम पुष्टि",
+    "ta": "சமீபத்திய உறுதிப்படுத்தல்",
+    "kn": "ಇತ್ತೀಚಿನ ದೃಢೀಕರಣ"
+  },
+  "safety.sosAckBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:983,1136,1289,3472,3488",
+    "en": "Acknowledge SOS Now",
+    "te": "SOS తక్షణమే ధృవీకరించండి",
+    "hi": "तुरंत SOS स्वीकार करें",
+    "ta": "SOS ஐ இப்போது உறுதிப்படுத்து",
+    "kn": "SOS ಅನ್ನು ಈಗ ದೃಢೀಕರಿಸಿ"
+  },
+  "safety.sosAckingBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:984,1137,1290,3488",
+    "en": "Acknowledging…",
+    "te": "ధృవీకరిస్తోంది…",
+    "hi": "स्वीकार किया जा रहा है…",
+    "ta": "உறுதிப்படுத்தப்படுகிறது…",
+    "kn": "ದೃಢೀಕರಿಸಲಾಗುತ್ತಿದೆ…"
+  },
+  "safety.sosAckNotePlaceholder": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:985,1138,1291,3477",
+    "en": "Optional responder note (leave blank to ack immediately, or 3–300 safe chars)",
+    "te": "ఐచ్ఛిక రెస్పాండర్ నోట్ (తక్షణ ధృవీకరణకు ఖాళీగా ఉంచండి, లేదా 3–300 సురక్షిత అక్షరాలు)",
+    "hi": "वैकल्पिक रिस्पॉन्डर टिप्पणी (तुरंत पुष्टि के लिए खाली छोड़ें, या 3–300 सुरक्षित अक्षर)",
+    "ta": "விருப்ப பதிலளிப்பவர் குறிப்பு (உடனே உறுதிப்படுத்த காலியாக விடவும், அல்லது 3–300 பாதுகாப்பான எழுத்துகள்)",
+    "kn": "ಐಚ್ಛಿಕ ಪ್ರತಿಕ್ರಿಯೆಗಾರರ ಟಿಪ್ಪಣಿ (ತಕ್ಷಣ ದೃಢೀಕರಿಸಲು ಖಾಲಿ ಬಿಡಿ, ಅಥವಾ 3–300 ಸುರಕ್ಷಿತ ಅಕ್ಷರಗಳು)"
+  },
+  "safety.sosAckSuccess": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:986,1139,1292,2289",
+    "en": "SOS acknowledged immediately (zero MFA wait).",
+    "te": "SOS తక్షణమే ధృవీకరించబడింది (MFA వేచి లేకుండా).",
+    "hi": "SOS तुरंत स्वीकृत (बिना MFA प्रतीक्षा)।",
+    "ta": "SOS உடனடியாக உறுதிப்படுத்தப்பட்டது (MFA காத்திருப்பு இல்லை).",
+    "kn": "SOS ತಕ್ಷಣ ದೃಢೀಕರಿಸಲಾಗಿದೆ (MFA ಕಾಯುವಿಕೆ ಇಲ್ಲ)."
+  },
+  "safety.sosImmediateBadge": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:987,1140,1293,3413",
+    "en": "Immediate Ack · No MFA Wait",
+    "te": "తక్షణ ధృవీకరణ · MFA వేచి లేదు",
+    "hi": "तत्काल पुष्टि · बिना MFA प्रतीक्षा",
+    "ta": "உடனடி உறுதி · MFA காத்திருப்பு இல்லை",
+    "kn": "ತಕ್ಷಣ ದೃಢೀಕರಣ · MFA ಕಾಯುವಿಕೆ ಇಲ್ಲ"
+  },
+  "safety.sosLoadMoreBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:988,1141,1294,3502",
+    "en": "Load More SOS Alerts",
+    "te": "మరిన్ని SOS హెచ్చరికలు లోడ్ చేయి",
+    "hi": "और SOS अलर्ट लोड करें",
+    "ta": "மேலும் SOS எச்சரிக்கைகளை ஏற்று",
+    "kn": "ಹೆಚ್ಚಿನ SOS ಎಚ್ಚರಿಕೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಿ"
+  },
+  "safety.incidentCreateTitle": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:989,1142,1295,3517",
+    "en": "Log Safety Incident",
+    "te": "భద్రతా ఘటన నమోదు చేయి",
+    "hi": "सुरक्षा घटना दर्ज करें",
+    "ta": "பாதுகாப்பு நிகழ்வைப் பதிவு செய்",
+    "kn": "ಸುರಕ್ಷತೆ ಘಟನೆ ದಾಖಲಿಸಿ"
+  },
+  "safety.incidentRefLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:990,1143,1296,3522",
+    "en": "Masked Reference (e.g. INC-A1B2C3)",
+    "te": "మాస్క్ చేసిన రిఫరెన్స్ (ఉదా. INC-A1B2C3)",
+    "hi": "मास्क्ड संदर्भ (उदा. INC-A1B2C3)",
+    "ta": "மறைக்கப்பட்ட குறிப்பு (எ.கா. INC-A1B2C3)",
+    "kn": "ಮರೆಮಾಡಿದ ಉಲ್ಲೇಖ (ಉದಾ. INC-A1B2C3)"
+  },
+  "safety.incidentCategoryLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:991,1144,1297,3535",
+    "en": "Category",
+    "te": "వర్గం",
+    "hi": "श्रेणी",
+    "ta": "வகை",
+    "kn": "ವರ್ಗ"
+  },
+  "safety.incidentGeneralOption": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:992,1145,1298,3560",
+    "en": "General Venue Incident",
+    "te": "సాధారణ వేదిక ఘటన",
+    "hi": "सामान्य वेन्यू घटना",
+    "ta": "பொது இட நிகழ்வு",
+    "kn": "ಸಾಮಾನ್ಯ ಸ್ಥಳ ಘಟನೆ"
+  },
+  "safety.incidentSummaryLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:993,1146,1299,3570",
+    "en": "Safe Summary (3–300 chars, zero PII/GPS)",
+    "te": "సురక్షిత సారాంశం (3–300 అక్షరాలు, PII/GPS లేకుండా)",
+    "hi": "सुरक्षित सारांश (3–300 अक्षर, PII/GPS नहीं)",
+    "ta": "பாதுகாப்பான சுருக்கம் (3–300 எழுத்துகள், PII/GPS இல்லை)",
+    "kn": "ಸುರಕ್ಷಿತ ಸಾರಾಂಶ (3–300 ಅಕ್ಷರಗಳು, PII/GPS ಇಲ್ಲ)"
+  },
+  "safety.incidentSummaryPlaceholder": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:994,1147,1300,3578",
+    "en": "e.g. Service corridor floor spill cleared; zero injury reported.",
+    "te": "ఉదా. సర్వీస్ కారిడార్ ఫ్లోర్ శుభ్రం చేయబడింది; గాయాలు లేవు.",
+    "hi": "उदा. सर्विस कॉरिडोर का फर्श साफ किया गया; कोई चोट नहीं।",
+    "ta": "எ.கா. சேவை நடைபாதை தரையில் சிந்தியது சுத்தம் செய்யப்பட்டது; காயம் இல்லை.",
+    "kn": "ಉದಾ. ಸೇವಾ ಕಾರಿಡಾರ್ ನೆಲದ ಚೆಲ್ಲುವಿಕೆಯನ್ನು ಸ್ವಚ್ಛಗೊಳಿಸಲಾಗಿದೆ; ಯಾವುದೇ ಗಾಯ ವರದಿಯಾಗಿಲ್ಲ."
+  },
+  "safety.incidentSubmitBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:995,1148,1301,3590",
+    "en": "Report Incident",
+    "te": "ఘటన నమోదు చేయి",
+    "hi": "घटना दर्ज करें",
+    "ta": "நிகழ்வைப் புகாரளி",
+    "kn": "ಘಟನೆ ವರದಿ ಮಾಡಿ"
+  },
+  "safety.incidentSubmittingBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:996,1149,1302,3590",
+    "en": "Reporting…",
+    "te": "నమోదు అవుతోంది…",
+    "hi": "दर्ज हो रहा है…",
+    "ta": "புகாரளிக்கப்படுகிறது…",
+    "kn": "ವರದಿ ಮಾಡಲಾಗುತ್ತಿದೆ…"
+  },
+  "safety.incidentRegisterTitle": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:997,1150,1303,3597",
+    "en": "Incident Register",
+    "te": "ఘటనల రిజిస్టర్",
+    "hi": "घटना रजिस्टर",
+    "ta": "நிகழ்வுப் பதிவேடு",
+    "kn": "ಘಟನೆಗಳ ನೋಂದಣಿ"
+  },
+  "safety.incidentEmptyScope": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:998,1151,1304,3623",
+    "en": "No incidents recorded in this scope.",
+    "te": "ఈ పరిధిలో ఘటనలు నమోదు కాలేదు.",
+    "hi": "इस दायरे में कोई घटना दर्ज नहीं है।",
+    "ta": "இந்த வரம்பில் நிகழ்வுகள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಈ ವ್ಯಾಪ್ತಿಯಲ್ಲಿ ಯಾವುದೇ ಘಟನೆಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "safety.incidentDraftPlaceholder": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:999,1152,1305,3665",
+    "en": "Review or closure reason (5–300 safe chars)",
+    "te": "సమీక్ష లేదా మూసివేత కారణం (5–300 సురక్షిత అక్షరాలు)",
+    "hi": "समीक्षा या समापन कारण (5–300 सुरक्षित अक्षर)",
+    "ta": "மதிப்பாய்வு அல்லது மூடும் காரணம் (5–300 பாதுகாப்பான எழுத்துகள்)",
+    "kn": "ಪರಿಶೀಲನೆ ಅಥವಾ ಮುಚ್ಚುವ ಕಾರಣ (5–300 ಸುರಕ್ಷಿತ ಅಕ್ಷರಗಳು)"
+  },
+  "safety.incidentLoadMoreBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1000,1153,1306,3714",
+    "en": "Load More Incidents",
+    "te": "మరిన్ని ఘటనలు లోడ్ చేయి",
+    "hi": "और घटनाएँ लोड करें",
+    "ta": "மேலும் நிகழ்வுகளை ஏற்று",
+    "kn": "ಹೆಚ್ಚಿನ ಘಟನೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಿ"
+  },
+  "safety.proposeBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1001,1154,1307,3676,3910",
+    "en": "Propose Review",
+    "te": "సమీక్ష ప్రతిపాదించు",
+    "hi": "समीक्षा प्रस्तावित करें",
+    "ta": "மதிப்பாய்வை முன்மொழி",
+    "kn": "ಪರಿಶೀಲನೆ ಪ್ರಸ್ತಾಪಿಸಿ"
+  },
+  "safety.closeIncidentBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1002,1155,1308,3691",
+    "en": "Commit Close (5-min MFA)",
+    "te": "మూసివేత ఖరారు (5-నిమి MFA)",
+    "hi": "समापन पक्का करें (5-मि MFA)",
+    "ta": "மூடுவதை உறுதி செய் (5-நிமி MFA)",
+    "kn": "ಮುಚ್ಚುವಿಕೆಯನ್ನು ದೃಢೀಕರಿಸಿ (5-ನಿಮಿಷ MFA)"
+  },
+  "safety.appealCreateTitle": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1003,1156,1309,3731",
+    "en": "Submit ₹0 Worker Fairness Appeal",
+    "te": "₹0 వర్కర్ న్యాయ అప్పీల్ సమర్పించండి",
+    "hi": "₹0 वर्कर निष्पक्षता अपील जमा करें",
+    "ta": "₹0 பணியாளர் நியாய மேல்முறையீடு சமர்ப்பி",
+    "kn": "₹0 ಕಾರ್ಮಿಕ ನ್ಯಾಯಸಮ್ಮತ ಮೇಲ್ಮನವಿ ಸಲ್ಲಿಸಿ"
+  },
+  "safety.appealZeroFeePill": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1004,1157,1310,3733",
+    "en": "₹0 Fee Forever",
+    "te": "ఎల్లప్పుడూ ₹0 ఫీజు",
+    "hi": "सदैव ₹0 शुल्क",
+    "ta": "எப்போதும் ₹0 கட்டணம்",
+    "kn": "ಶಾಶ್ವತವಾಗಿ ₹0 ಶುಲ್ಕ"
+  },
+  "safety.appealKindLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1005,1158,1311,3738",
+    "en": "Appeal Type",
+    "te": "అప్పీల్ రకం",
+    "hi": "अपील प्रकार",
+    "ta": "மேல்முறையீட்டு வகை",
+    "kn": "ಮೇಲ್ಮನವಿ ಪ್ರಕಾರ"
+  },
+  "safety.appealGeneralOption": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1006,1159,1312,3763",
+    "en": "General Shift Appeal",
+    "te": "సాధారణ షిఫ్ట్ అప్పీల్",
+    "hi": "सामान्य शिफ़्ट अपील",
+    "ta": "பொது ஷிப்ட் மேல்முறையீடு",
+    "kn": "ಸಾಮಾನ್ಯ ಶಿಫ್ಟ್ ಮೇಲ್ಮನವಿ"
+  },
+  "safety.appealReasonLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1007,1160,1313,3773",
+    "en": "Safe Appeal Reason (5–300 chars, zero PII/GPS)",
+    "te": "సురక్షిత అప్పీల్ కారణం (5–300 అక్షరాలు, PII/GPS లేకుండా)",
+    "hi": "सुरक्षित अपील कारण (5–300 अक्षर, PII/GPS नहीं)",
+    "ta": "பாதுகாப்பான மேல்முறையீட்டு காரணம் (5–300 எழுத்துகள், PII/GPS இல்லை)",
+    "kn": "ಸುರಕ್ಷಿತ ಮೇಲ್ಮನವಿ ಕಾರಣ (5–300 ಅಕ್ಷರಗಳು, PII/GPS ಇಲ್ಲ)"
+  },
+  "safety.appealReasonPlaceholder": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1008,1161,1314,3781",
+    "en": "e.g. Gate scan queued during lobby network drop; check-in verified by duty lead.",
+    "te": "ఉదా. లాబీ నెట్‌వర్క్ అంతరాయంతో గేట్ స్కాన్ ఆలస్యమైంది; డ్యూటీ లీడ్ తనిఖీ చేశారు.",
+    "hi": "उदा. लॉबी नेटवर्क ड्रॉप के कारण गेट स्कैन कतार में रहा; ड्यूटी लीड ने चेक-इन सत्यापित किया।",
+    "ta": "எ.கா. லாபி நெட்வொர்க் தடையால் கேட் ஸ்கேன் வரிசையில் நின்றது; பணித் தலைவர் செக்-இன் சரிபார்த்தார்.",
+    "kn": "ಉದಾ. ಲಾಬಿ ನೆಟ್‌ವರ್ಕ್ ಸಮಸ್ಯೆಯಿಂದ ಗೇಟ್ ಸ್ಕ್ಯಾನ್ ಕ್ಯೂ ಆಗಿದೆ; ಡ್ಯೂಟಿ ಲೀಡ್ ಚೆಕ್-ಇನ್ ಪರಿಶೀಲಿಸಿದ್ದಾರೆ."
+  },
+  "safety.appealSubmitBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1009,1162,1315,3793",
+    "en": "Submit Fairness Appeal",
+    "te": "న్యాయ అప్పీల్ సమర్పించు",
+    "hi": "निष्पक्षता अपील जमा करें",
+    "ta": "நியாய மேல்முறையீடு சமர்ப்பி",
+    "kn": "ನ್ಯಾಯಸಮ್ಮತ ಮೇಲ್ಮನವಿ ಸಲ್ಲಿಸಿ"
+  },
+  "safety.appealSubmittingBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1010,1163,1316,3793",
+    "en": "Submitting…",
+    "te": "సమర్పిస్తోంది…",
+    "hi": "जमा हो रहा है…",
+    "ta": "சமர்ப்பிக்கப்படுகிறது…",
+    "kn": "ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ…"
+  },
+  "safety.appealListTitle": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1011,1164,1317,3802",
+    "en": "Worker Fairness Appeals",
+    "te": "వర్కర్ న్యాయ అప్పీళ్లు",
+    "hi": "वर्कर निष्पक्षता अपीलें",
+    "ta": "பணியாளர் நியாய மேல்முறையீடுகள்",
+    "kn": "ಕಾರ್ಮಿಕ ನ್ಯಾಯಸಮ್ಮತ ಮೇಲ್ಮನವಿಗಳು"
+  },
+  "safety.appealFilter.ALL": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1012,1165,1318,3816",
+    "en": "ALL",
+    "te": "అన్నీ",
+    "hi": "सभी",
+    "ta": "அனைத்தும்",
+    "kn": "ಎಲ್ಲಾ"
+  },
+  "safety.appealFilter.OPEN": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1012,1165,1318,3816",
+    "en": "OPEN",
+    "te": "తెరిచినవి",
+    "hi": "खुली",
+    "ta": "திறந்தவை",
+    "kn": "ತೆರೆದಿರುವವು"
+  },
+  "safety.appealFilter.RESOLVED": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1012,1165,1318,3816",
+    "en": "RESOLVED",
+    "te": "పరిష్కరించినవి",
+    "hi": "निपटाई गई",
+    "ta": "தீர்க்கப்பட்டவை",
+    "kn": "ಪರಿಹರಿಸಿದವು"
+  },
+  "safety.appealEmptyFilter": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1013,1166,1319,3846",
+    "en": "No worker appeals match this filter.",
+    "te": "ఈ ఫిల్టర్‌కు సరిపోయే వర్కర్ అప్పీళ్లు లేవు.",
+    "hi": "इस फ़िल्टर से कोई वर्कर अपील मेल नहीं खाती।",
+    "ta": "இந்த வடிகட்டிக்குப் பொருந்தும் பணியாளர் மேல்முறையீடுகள் இல்லை.",
+    "kn": "ಈ ಫಿಲ್ಟರ್‌ಗೆ ಹೊಂದಿಕೆಯಾಗುವ ಯಾವುದೇ ಕಾರ್ಮಿಕ ಮೇಲ್ಮನವಿಗಳಿಲ್ಲ."
+  },
+  "safety.appealOutcomePrefix": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1014,1167,1320,3882",
+    "en": "Outcome",
+    "te": "ఫలితం",
+    "hi": "परिणाम",
+    "ta": "முடிவு",
+    "kn": "ಫಲಿತಾಂಶ"
+  },
+  "safety.appealDraftPlaceholder": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1015,1168,1321,3899",
+    "en": "Review or ruling note (5–300 safe chars)",
+    "te": "సమీక్ష లేదా తీర్పు నోట్ (5–300 సురక్షిత అక్షరాలు)",
+    "hi": "समीक्षा या निर्णय टिप्पणी (5–300 सुरक्षित अक्षर)",
+    "ta": "மதிப்பாய்வு அல்லது தீர்ப்புக் குறிப்பு (5–300 பாதுகாப்பான எழுத்துகள்)",
+    "kn": "ಪರಿಶೀಲನೆ ಅಥವಾ ತೀರ್ಪಿನ ಟಿಪ್ಪಣಿ (5–300 ಸುರಕ್ಷಿತ ಅಕ್ಷರಗಳು)"
+  },
+  "safety.appealLoadMoreBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1016,1169,1322,3955",
+    "en": "Load More Appeals",
+    "te": "మరిన్ని అప్పీళ్లు లోడ్ చేయి",
+    "hi": "और अपीलें लोड करें",
+    "ta": "மேலும் மேல்முறையீடுகளை ஏற்று",
+    "kn": "ಹೆಚ್ಚಿನ ಮೇಲ್ಮನವಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಿ"
+  },
+  "safety.upholdBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1017,1170,1323,3921",
+    "en": "Uphold Appeal (MFA)",
+    "te": "అప్పీల్ ఆమోదించు (MFA)",
+    "hi": "अपील स्वीकारें (MFA)",
+    "ta": "மேல்முறையீட்டை ஏற்றுக்கொள் (MFA)",
+    "kn": "ಮೇಲ್ಮನವಿ ಎತ್ತಿಹಿಡಿ (MFA)"
+  },
+  "safety.dismissBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1018,1171,1324,3930",
+    "en": "Dismiss Appeal (MFA)",
+    "te": "అప్పీల్ తిరస్కరించు (MFA)",
+    "hi": "अपील खारिज करें (MFA)",
+    "ta": "மேல்முறையீட்டைத் தள்ளுபடி செய் (MFA)",
+    "kn": "ಮೇಲ್ಮನವಿ ವಜಾಗೊಳಿಸಿ (MFA)"
+  },
+  "safety.makerCheckerLockHint": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1019-1020,1172-1173,1325-1326,2621,2666,2709,3685,3697,3938,4248,4260",
+    "en": "Maker != Checker rule: You submitted this proposal/request and cannot decide it.",
+    "te": "Maker != Checker నియమం: ఈ ప్రతిపాదన/అభ్యర్థనను మీరే సమర్పించారు కాబట్టి మీరే తుది నిర్ణయం తీసుకోలేరు.",
+    "hi": "Maker != Checker नियम: आपने यह प्रस्ताव/अनुरोध स्वयं जमा किया है, इसलिए आप इस पर अंतिम निर्णय नहीं ले सकते।",
+    "ta": "Maker != Checker விதி: இந்த முன்மொழிவு/கோரிக்கையை நீங்களே சமர்ப்பித்ததால் முடிவெடுக்க முடியாது.",
+    "kn": "Maker != Checker ನಿಯಮ: ಈ ಪ್ರಸ್ತಾವನೆ/ವಿನಂತಿಯನ್ನು ನೀವೇ ಸಲ್ಲಿಸಿರುವುದರಿಂದ ನೀವೇ ನಿರ್ಧರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ."
+  },
+  "safety.dpdpConsentTitle": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1021,1174,1327,3971",
+    "en": "Record or Withdraw DPDP Consent",
+    "te": "DPDP సమ్మతి నమోదు లేదా ఉపసంహరణ",
+    "hi": "DPDP सहमति दर्ज या वापस लें",
+    "ta": "DPDP ஒப்புதலைப் பதிவு செய் அல்லது திரும்பப் பெறு",
+    "kn": "DPDP ಸಮ್ಮತಿ ದಾಖಲಿಸಿ ಅಥವಾ ಹಿಂಪಡೆಯಿರಿ"
+  },
+  "safety.dpdpPurposeLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1022,1175,1328,3976",
+    "en": "Processing Purpose",
+    "te": "వినియోగ ఉద్దేశ్యం",
+    "hi": "प्रोसेसिंग उद्देश्य",
+    "ta": "செயலாக்க நோக்கம்",
+    "kn": "ಸಂಸ್ಕರಣಾ ಉದ್ದೇಶ"
+  },
+  "safety.dpdpActionTypeLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1023,1176,1329,3989",
+    "en": "Action Type",
+    "te": "చర్య రకం",
+    "hi": "कार्रवाई प्रकार",
+    "ta": "செயல் வகை",
+    "kn": "ಕ್ರಿಯೆಯ ಪ್ರಕಾರ"
+  },
+  "safety.dpdpConsentOptions.CONSENT": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1025,1178,1331,3999",
+    "en": "CONSENT (Grant)",
+    "te": "CONSENT (అనుమతి)",
+    "hi": "CONSENT (अनुमति)",
+    "ta": "CONSENT (அனுமதி)",
+    "kn": "CONSENT (ಅನುಮತಿ)"
+  },
+  "safety.dpdpConsentOptions.WITHDRAW": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1026,1179,1332,3999",
+    "en": "WITHDRAW (Revoke)",
+    "te": "WITHDRAW (ఉపసంహరణ)",
+    "hi": "WITHDRAW (वापसी)",
+    "ta": "WITHDRAW (திரும்பப் பெறல்)",
+    "kn": "WITHDRAW (ಹಿಂಪಡೆಯುವಿಕೆ)"
+  },
+  "safety.dpdpConsentOptions.EXPORT": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1027,1180,1333,3999",
+    "en": "EXPORT (Consent Copy)",
+    "te": "EXPORT (సమ్మతి కాపీ)",
+    "hi": "EXPORT (सहमति प्रति)",
+    "ta": "EXPORT (ஒப்புதல் நகல்)",
+    "kn": "EXPORT (ಸಮ್ಮತಿ ಪ್ರತಿ)"
+  },
+  "safety.dpdpRequestTitle": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1029,1182,1335,4019",
+    "en": "Submit DPDP Data Export / Erasure Request",
+    "te": "DPDP డేటా ఎగుమతి / తొలగింపు అభ్యర్థన సమర్పించండి",
+    "hi": "DPDP डेटा निर्यात / विलोपन अनुरोध जमा करें",
+    "ta": "DPDP தரவு ஏற்றுமதி / நீக்கல் கோரிக்கையைச் சமர்ப்பி",
+    "kn": "DPDP ಡೇಟಾ ರಫ್ತು / ಅಳಿಸುವಿಕೆ ವಿನಂತಿ ಸಲ್ಲಿಸಿ"
+  },
+  "safety.dpdpReqKindLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1030,1183,1336,4025",
+    "en": "Request Kind",
+    "te": "అభ్యర్థన రకం",
+    "hi": "अनुरोध प्रकार",
+    "ta": "கோரிக்கை வகை",
+    "kn": "ವಿನಂತಿಯ ಪ್ರಕಾರ"
+  },
+  "safety.dpdpKindOptions.EXPORT": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1031,1184,1337,4035",
+    "en": "DATA EXPORT",
+    "te": "డేటా ఎగుమతి",
+    "hi": "डेटा निर्यात",
+    "ta": "தரவு ஏற்றுமதி",
+    "kn": "ಡೇಟಾ ರಫ್ತು"
+  },
+  "safety.dpdpKindOptions.ERASURE": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1031,1184,1337,4035",
+    "en": "ERASURE REQUEST",
+    "te": "డేటా తొలగింపు అభ్యర్థన",
+    "hi": "डेटा विलोपन अनुरोध",
+    "ta": "தரவு நீக்கல் கோரிக்கை",
+    "kn": "ಡೇಟಾ ಅಳಿಸುವಿಕೆ ವಿನಂತಿ"
+  },
+  "safety.dpdpRetentionLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1032,1185,1338,4042,4197",
+    "en": "Statutory Retention Until (optional)",
+    "te": "చట్టబద్ధ నిల్వ గడువు తేదీ (ఐచ్ఛికం)",
+    "hi": "वैधानिक प्रतिधारण तिथि (वैकल्पिक)",
+    "ta": "சட்டப்பூர்வ சேமிப்பு காலாவதி (விருப்பத்திற்குரியது)",
+    "kn": "ಶಾಸನಬದ್ಧ ಧಾರಣ ಅವಧಿ (ಐಚ್ಛಿಕ)"
+  },
+  "safety.dpdpReasonLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1033,1186,1339,4055",
+    "en": "Reason Note (5–250 safe chars, zero PII/GPS)",
+    "te": "కారణ నోట్ (5–250 సురక్షిత అక్షరాలు, PII/GPS లేకుండా)",
+    "hi": "कारण नोट (5–250 सुरक्षित अक्षर, PII/GPS नहीं)",
+    "ta": "காரணக் குறிப்பு (5–250 பாதுகாப்பான எழுத்துகள், PII/GPS இல்லை)",
+    "kn": "ಕಾರಣದ ಟಿಪ್ಪಣಿ (5–250 ಸುರಕ್ಷಿತ ಅಕ್ಷರಗಳು, PII/GPS ಇಲ್ಲ)"
+  },
+  "safety.dpdpReasonPlaceholder": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1034,1187,1340,4063",
+    "en": "e.g. Requesting summary of stored shift consent logs.",
+    "te": "ఉదా. నిల్వ చేసిన షిఫ్ట్ సమ్మతి లాగ్‌ల సారాంశం కోరుతున్నాను.",
+    "hi": "उदा. संग्रहीत शिफ़्ट सहमति लॉग का सारांश अनुरोधित।",
+    "ta": "எ.கா. சேமிக்கப்பட்ட ஷிப்ட் ஒப்புதல் பதிவுகளின் சுருக்கத்தைக் கோருகிறேன்.",
+    "kn": "ಉದಾ. ಸಂಗ್ರಹಿಸಿದ ಶಿಫ್ಟ್ ಸಮ್ಮತಿ ಲಾಗ್‌ಗಳ ಸಾರಾಂಶವನ್ನು ವಿನಂತಿಸಲಾಗುತ್ತಿದೆ."
+  },
+  "safety.dpdpLegalHoldCheckLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1035,1188,1341,4074",
+    "en": "Flag active statutory legal hold (blocks erasure completion)",
+    "te": "సక్రియ చట్టపరమైన లీగల్ హోల్డ్ గుర్తించు (తొలగింపు పూర్తిని ఆపుతుంది)",
+    "hi": "सक्रिय वैधानिक लीगल होल्ड चिह्नित करें (विलोपन पूर्ण होने से रोकता है)",
+    "ta": "செயலில் உள்ள சட்டப்பூர்வ தடையைக் குறி (நீக்கல் முடிப்பதைத் தடுக்கும்)",
+    "kn": "ಸಕ್ರಿಯ ಶಾಸನಬದ್ಧ ಕಾನೂನು ತಡೆ ಗುರುತಿಸಿ (ಅಳಿಸುವಿಕೆ ಪೂರ್ಣಗೊಳ್ಳುವುದನ್ನು ತಡೆಯುತ್ತದೆ)"
+  },
+  "safety.dpdpHistoryTitlePrefix": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1036,1189,1342,4093",
+    "en": "Privacy Requests",
+    "te": "గోప్యతా అభ్యర్థనలు",
+    "hi": "गोपनीयता अनुरोध",
+    "ta": "தனியுரிமைக் கோரிக்கைகள்",
+    "kn": "ಗೌಪ್ಯತೆ ವಿನಂತಿಗಳು"
+  },
+  "safety.dpdpConsentsWord": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1037,1190,1343,4094",
+    "en": "Consents",
+    "te": "సమ్మతులు",
+    "hi": "सहमतियाँ",
+    "ta": "ஒப்புதல்கள்",
+    "kn": "ಸಮ್ಮತಿಗಳು"
+  },
+  "safety.dpdpEmptyRequests": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1038,1191,1344,4121",
+    "en": "No DPDP export or erasure requests submitted yet.",
+    "te": "DPDP ఎగుమతి లేదా తొలగింపు అభ్యర్థనలు ఇంకా సమర్పించబడలేదు.",
+    "hi": "अभी तक कोई DPDP निर्यात या विलोपन अनुरोध जमा नहीं हुआ।",
+    "ta": "DPDP ஏற்றுமதி அல்லது நீக்கல் கோரிக்கைகள் எதுவும் இன்னும் சமர்ப்பிக்கப்படவில்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ DPDP ರಫ್ತು ಅಥವಾ ಅಳಿಸುವಿಕೆ ವಿನಂತಿಗಳನ್ನು ಸಲ್ಲಿಸಲಾಗಿಲ್ಲ."
+  },
+  "safety.dpdpLegalHoldBadge": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1039,1192,1345,4153",
+    "en": "LEGAL HOLD",
+    "te": "లీగల్ హోల్డ్",
+    "hi": "लीगल होल्ड",
+    "ta": "சட்டத் தடை",
+    "kn": "ಕಾನೂನು ತಡೆ"
+  },
+  "safety.dpdpRetainPrefix": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1040,1193,1346,4158",
+    "en": "Retain <=",
+    "te": "నిల్వ <=",
+    "hi": "प्रतिधारण <=",
+    "ta": "சேமிப்பு <=",
+    "kn": "ಧಾರಣ ಅವಧಿ <="
+  },
+  "safety.dpdpLegalHoldLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1041,1194,1347,4225",
+    "en": "Legal Hold",
+    "te": "లీగల్ హోల్డ్",
+    "hi": "लीगल होल्ड",
+    "ta": "சட்டத் தடை",
+    "kn": "ಕಾನೂನು ತಡೆ"
+  },
+  "safety.dpdpDecisionPlaceholder": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1042,1195,1348,4231,4239",
+    "en": "Decision audit note (5–250 safe chars)",
+    "te": "నిర్ణయ ఆడిట్ నోట్ (5–250 సురక్షిత అక్షరాలు)",
+    "hi": "निर्णय ऑडिट नोट (5–250 सुरक्षित अक्षर)",
+    "ta": "தீர்வு தணிக்கைக் குறிப்பு (5–250 பாதுகாப்பான எழுத்துகள்)",
+    "kn": "ನಿರ್ಧಾರ ಲೆಕ್ಕಪರಿಶೋಧನಾ ಟಿಪ್ಪಣಿ (5–250 ಸುರಕ್ಷಿತ ಅಕ್ಷರಗಳು)"
+  },
+  "safety.dpdpLoadMoreBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1043,1196,1349,4276",
+    "en": "Load More DPDP Requests",
+    "te": "మరిన్ని DPDP అభ్యర్థనలు లోడ్ చేయి",
+    "hi": "और DPDP अनुरोध लोड करें",
+    "ta": "மேலும் DPDP கோரிக்கைகளை ஏற்று",
+    "kn": "ಹೆಚ್ಚಿನ DPDP ವಿನಂತಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಿ"
+  },
+  "safety.dpdpPurposeCol": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1044,1197,1350,4287",
+    "en": "Purpose",
+    "te": "ఉద్దేశ్యం",
+    "hi": "उद्देश्य",
+    "ta": "நோக்கம்",
+    "kn": "ಉದ್ದೇಶ"
+  },
+  "safety.dpdpTypeCol": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1045,1198,1351,4288",
+    "en": "Type",
+    "te": "రకం",
+    "hi": "प्रकार",
+    "ta": "வகை",
+    "kn": "ಪ್ರಕಾರ"
+  },
+  "safety.dpdpLocaleCol": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1046,1199,1352,4289",
+    "en": "Locale",
+    "te": "భాష",
+    "hi": "भाषा",
+    "ta": "மொழி",
+    "kn": "ಭಾಷೆ"
+  },
+  "safety.dpdpPolicyCol": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1047,1200,1353,4290",
+    "en": "Policy",
+    "te": "పాలసీ",
+    "hi": "नीति",
+    "ta": "கொள்கை",
+    "kn": "ನೀತಿ"
+  },
+  "safety.dpdpGrantedLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1048,1201,1354,4300;DpdpConsentPanel.tsx:420",
+    "en": "GRANTED",
+    "te": "ఆమోదించబడింది",
+    "hi": "स्वीकृत",
+    "ta": "வழங்கப்பட்டது",
+    "kn": "ನೀಡಲಾಗಿದೆ"
+  },
+  "safety.dpdpWithdrawnLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1049,1202,1355,4300",
+    "en": "WITHDRAWN",
+    "te": "ఉపసంహరించబడింది",
+    "hi": "वापस ली गई",
+    "ta": "திரும்பப் பெறப்பட்டது",
+    "kn": "ಹಿಂಪಡೆಯಲಾಗಿದೆ"
+  },
+  "safety.dpdpSubmitConsentBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1050,1203,1356,4011",
+    "en": "Save Consent Entry",
+    "te": "సమ్మతి నమోదు సేవ్ చేయి",
+    "hi": "सहमति प्रविष्टि सहेजें",
+    "ta": "ஒப்புதல் பதிவைச் சேமி",
+    "kn": "ಸಮ್ಮತಿ ನಮೂದು ಉಳಿಸಿ"
+  },
+  "safety.dpdpSavingBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1051,1204,1357,4011",
+    "en": "Saving…",
+    "te": "సేవ్ అవుతోంది…",
+    "hi": "सहेजा जा रहा है…",
+    "ta": "சேமிக்கப்படுகிறது…",
+    "kn": "ಉಳಿಸಲಾಗುತ್ತಿದೆ…"
+  },
+  "safety.dpdpSubmitRequestBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1052,1205,1358,4084",
+    "en": "Submit Privacy Request",
+    "te": "గోప్యతా అభ్యర్థన సమర్పించు",
+    "hi": "गोपनीयता अनुरोध भेजें",
+    "ta": "தனியுரிமைக் கோரிக்கையைச் சமர்ப்பி",
+    "kn": "ಗೌಪ್ಯತೆ ವಿನಂತಿ ಸಲ್ಲಿಸಿ"
+  },
+  "safety.dpdpSubmittingBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1053,1206,1359,4084",
+    "en": "Submitting…",
+    "te": "సమర్పిస్తోంది…",
+    "hi": "भेजा जा रहा है…",
+    "ta": "சமர்ப்பிக்கப்படுகிறது…",
+    "kn": "ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ…"
+  },
+  "safety.dpdpDecideBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1054,1207,1360,4176,4254",
+    "en": "Record DPDP Decision",
+    "te": "DPDP నిర్ణయం నమోదు చేయి",
+    "hi": "DPDP निर्णय दर्ज करें",
+    "ta": "DPDP முடிவைப் பதிவு செய்",
+    "kn": "DPDP ನಿರ್ಧಾರ ದಾಖಲಿಸಿ"
+  },
+  "safety.mfaPromptTitle": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1055,1208,1361,3095",
+    "en": "5-Minute MFA Step-Up Verification",
+    "te": "5-నిమిషాల MFA స్టెప్-అప్ ధృవీకరణ",
+    "hi": "5-मिनट MFA स्टेप-अप सत्यापन",
+    "ta": "5-நிமிட MFA உயர்மட்டச் சரிபார்ப்பு",
+    "kn": "5-ನಿಮಿಷದ MFA ಸ್ಟೆಪ್-ಅಪ್ ಪರಿಶೀಲನೆ"
+  },
+  "safety.mfaPromptDesc": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1056-1057,1209-1210,1362-1363,3098",
+    "en": "Terminal safety closures, appeal rulings, and DPDP COMPLETED/REJECTED outcomes require enrolled TOTP MFA step-up.",
+    "te": "తుది భద్రతా మూసివేతలు, అప్పీల్ తీర్పులు మరియు DPDP COMPLETED/REJECTED నిర్ణయాలకు నమోదు చేసిన TOTP MFA స్టెప్-అప్ తప్పనిసరి.",
+    "hi": "अंतिम सुरक्षा समापन, अपील निर्णय और DPDP COMPLETED/REJECTED परिणामों के लिए नामांकित TOTP MFA स्टेप-अप आवश्यक है।",
+    "ta": "இறுதிப் பாதுகாப்பு மூடல்கள், மேல்முறையீட்டுத் தீர்ப்புகள் மற்றும் DPDP COMPLETED/REJECTED முடிவுகளுக்குப் பதிவுசெய்யப்பட்ட TOTP MFA சரிபார்ப்பு தேவை.",
+    "kn": "ಅಂತಿಮ ಸುರಕ್ಷತಾ ಮುಚ್ಚುವಿಕೆಗಳು, ಮೇಲ್ಮನವಿ ತೀರ್ಪುಗಳು ಮತ್ತು DPDP COMPLETED/REJECTED ಫಲಿತಾಂಶಗಳಿಗೆ ನೋಂದಾಯಿತ TOTP MFA ಸ್ಟೆಪ್-ಅಪ್ ಅಗತ್ಯವಿದೆ."
+  },
+  "safety.mfaOpenSettingsBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1058,1211,1364,3107",
+    "en": "Open MFA Settings",
+    "te": "MFA సెట్టింగ్స్ తెరువు",
+    "hi": "MFA सेटिंग्स खोलें",
+    "ta": "MFA அமைப்புகளைத் திற",
+    "kn": "MFA ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ತೆರೆಯಿರಿ"
+  },
+  "safety.mfaTotpLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1059,1212,1365,3119",
+    "en": "6-digit TOTP Code (optional if already verified in session)",
+    "te": "6-అంకెల TOTP కోడ్ (సెషన్‌లో ఇప్పటికే ధృవీకరించబడితే ఐచ్ఛికం)",
+    "hi": "6-अंकों का TOTP कोड (यदि सत्र में पहले ही सत्यापित है तो वैकल्पिक)",
+    "ta": "6-இலக்க TOTP குறியீடு (அமர்வில் ஏற்கனவே சரிபார்க்கப்பட்டிருந்தால் விருப்பத்திற்குரியது)",
+    "kn": "6-ಅಂಕಿಯ TOTP ಕೋಡ್ (ಸೆಷನ್‌ನಲ್ಲಿ ಈಗಾಗಲೇ ಪರಿಶೀಲಿಸಿದ್ದರೆ ಐಚ್ಛಿಕ)"
+  },
+  "safety.mfaNotEnrolledFailClosed": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1060-1061,1213-1214,1366-1367,2850",
+    "en": "MFA enrollment required: Terminal admin decisions cannot proceed without enrolled MFA step-up.",
+    "te": "MFA నమోదు తప్పనిసరి: నమోదైన MFA స్టెప్-అప్ లేకుండా తుది అడ్మిన్ నిర్ణయాలు కొనసాగవు.",
+    "hi": "MFA नामांकन आवश्यक: नामांकित MFA स्टेप-अप के बिना अंतिम एडमिन निर्णय आगे नहीं बढ़ सकते।",
+    "ta": "MFA பதிவு அவசியம்: பதிவுசெய்யப்பட்ட MFA சரிபார்ப்பு இல்லாமல் இறுதி நிர்வாகி முடிவுகளைத் தொடர முடியாது.",
+    "kn": "MFA ನೋಂದಣಿ ಅಗತ್ಯ: ನೋಂದಾಯಿತ MFA ಸ್ಟೆಪ್-ಅಪ್ ಇಲ್ಲದೆ ಅಂತಿಮ ನಿರ್ವಾಹಕ ನಿರ್ಧಾರಗಳು ಮುಂದುವರಿಯಲು ಸಾಧ್ಯವಿಲ್ಲ."
+  },
+  "safety.mfaVerifyAndCommitBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1062,1215,1368,3135",
+    "en": "Verify & Commit Decision",
+    "te": "ధృవీకరించి నిర్ణయం నమోదు చేయి",
+    "hi": "सत्यापित कर निर्णय सहेजें",
+    "ta": "சரிபார்த்து முடிவைப் பதிவு செய்",
+    "kn": "ಪರಿಶೀಲಿಸಿ ನಿರ್ಧಾರ ದೃಢೀಕರಿಸಿ"
+  },
+  "safety.mfaVerifyingBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1063,1216,1369,3135",
+    "en": "Verifying…",
+    "te": "ధృవీకరిస్తోంది…",
+    "hi": "सत्यापन जारी…",
+    "ta": "சரிபார்க்கப்படுகிறது…",
+    "kn": "ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ…"
+  },
+  "safety.mfaCancelBtn": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1064,1217,1370,3144",
+    "en": "Cancel",
+    "te": "రద్దు చేయి",
+    "hi": "रद्द करें",
+    "ta": "ரத்து செய்",
+    "kn": "ರದ್ದುಮಾಡಿ"
+  },
+  "safety.footerPoshReminder": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1065,1218,1371,4322",
+    "en": "POSH Dignity Charter & DPDP Act 2023 controls enforced server-side.",
+    "te": "POSH గౌరవ చార్టర్ & DPDP చట్టం 2023 నియంత్రణలు సర్వర్‌లో అమలు చేయబడతాయి.",
+    "hi": "POSH गरिमा चार्टर और DPDP अधिनियम 2023 नियंत्रण सर्वर पर लागू हैं।",
+    "ta": "POSH கண்ணிய சாசனம் & DPDP சட்டம் 2023 கட்டுப்பாடுகள் சேவையகத்தில் செயல்படுத்தப்படுகின்றன.",
+    "kn": "POSH ಘನತೆ ಚಾರ್ಟರ್ ಮತ್ತು DPDP ಕಾಯಿದೆ 2023 ನಿಯಂತ್ರಣಗಳನ್ನು ಸರ್ವರ್‌ನಲ್ಲಿ ಜಾರಿಗೊಳಿಸಲಾಗಿದೆ."
+  },
+  "safety.footerNoPiiReminder": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1066,1219,1372,4326",
+    "en": "Zero raw Aadhaar, PAN, phone, or exact GPS permitted in text logs.",
+    "te": "టెక్స్ట్ లాగ్‌లలో అసలు ఆధార్, PAN, ఫోన్ నంబర్ లేదా ఖచ్చితమైన GPS అనుమతించబడదు.",
+    "hi": "टेक्स्ट लॉग में कच्चा आधार, PAN, फ़ोन नंबर या सटीक GPS अनुमत नहीं है।",
+    "ta": "உரைப் பதிவுகளில் முழு ஆதார், PAN, தொலைபேசி எண் அல்லது சரியான GPS அனுமதிக்கப்படாது.",
+    "kn": "ಪಠ್ಯ ಲಾಗ್‌ಗಳಲ್ಲಿ ಪೂರ್ಣ ಆಧಾರ್, PAN, ಫೋನ್ ಸಂಖ್ಯೆ ಅಥವಾ ನಿಖರ GPS ಅನುಮತಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "safety.sosDefaultAckReason": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:49,718",
+    "en": "SOS acknowledged — responder review active.",
+    "te": "SOS ధృవీకరించబడింది — రెస్పాండర్ సమీక్ష సక్రియంగా ఉంది.",
+    "hi": "SOS स्वीकृत — रिस्पॉन्डर समीक्षा सक्रिय है।",
+    "ta": "SOS உறுதிப்படுத்தப்பட்டது — பதிலளிப்பவர் ஆய்வு செயலில் உள்ளது.",
+    "kn": "SOS ದೃಢೀಕರಿಸಲಾಗಿದೆ — ಪ್ರತಿಕ್ರಿಯೆಗಾರರ ಪರಿಶೀಲನೆ ಸಕ್ರಿಯವಾಗಿದೆ."
+  },
+  "safety.err.schemaValidation": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:308",
+    "en": "{label} failed schema validation.",
+    "te": "{label} స్కీమా ధృవీకరణ విఫలమైంది.",
+    "hi": "{label} स्कीमा सत्यापन विफल रहा।",
+    "ta": "{label} திட்ட சரிபார்ப்பு தோல்வியடைந்தது.",
+    "kn": "{label} ಸ್ಕೀಮಾ ಪರಿಶೀಲನೆ ವಿಫಲವಾಗಿದೆ."
+  },
+  "safety.err.textSafeCharsRange": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:470",
+    "en": "Text must be {minLen}-{maxLen} safe characters.",
+    "te": "టెక్స్ట్ {minLen}-{maxLen} సురక్షిత అక్షరాల మధ్య ఉండాలి.",
+    "hi": "टेक्स्ट {minLen}-{maxLen} सुरक्षित अक्षरों के बीच होना चाहिए।",
+    "ta": "உரை {minLen}-{maxLen} பாதுகாப்பான எழுத்துகளாக இருக்க வேண்டும்.",
+    "kn": "ಪಠ್ಯವು {minLen}-{maxLen} ಸುರಕ್ಷಿತ ಅಕ್ಷರಗಳ ನಡುವೆ ಇರಬೇಕು."
+  },
+  "safety.err.controlChars": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:477",
+    "en": "Text cannot contain control characters or line breaks.",
+    "te": "టెక్స్ట్‌లో కంట్రోల్ అక్షరాలు లేదా లైన్ బ్రేక్‌లు ఉండకూడదు.",
+    "hi": "टेक्स्ट में कंट्रोल अक्षर या लाइन ब्रेक नहीं हो सकते।",
+    "ta": "உரையில் கட்டுப்பாட்டு எழுத்துகள் அல்லது வரி முறிவுகள் இருக்கக் கூடாது.",
+    "kn": "ಪಠ್ಯದಲ್ಲಿ ನಿಯಂತ್ರಣ ಅಕ್ಷರಗಳು ಅಥವಾ ಸಾಲು ವಿಭಜನೆಗಳು ಇರಬಾರದು."
+  },
+  "safety.err.textRange": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:485",
+    "en": "Text must be {minLen}-{maxLen} characters.",
+    "te": "టెక్స్ట్ {minLen}-{maxLen} అక్షరాల మధ్య ఉండాలి.",
+    "hi": "टेक्स्ट {minLen}-{maxLen} अक्षरों का होना चाहिए।",
+    "ta": "உரை {minLen}-{maxLen} எழுத்துகளாக இருக்க வேண்டும்.",
+    "kn": "ಪಠ್ಯವು {minLen}-{maxLen} ಅಕ್ಷರಗಳಾಗಿರಬೇಕು."
+  },
+  "safety.err.gpsCoords": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:499",
+    "en": "Exact GPS latitude/longitude coordinates are not allowed.",
+    "te": "ఖచ్చితమైన GPS అక్షాంశ/రేఖాంశ కోఆర్డినేట్‌లు అనుమతించబడవు.",
+    "hi": "सटीक GPS अक्षांश/देशांतर निर्देशांक अनुमत नहीं हैं।",
+    "ta": "சரியான GPS அட்சரேகை/தீர்க்கரேகை ஆயங்கள் அனுமதிக்கப்படாது.",
+    "kn": "ನಿಖರವಾದ GPS ಅಕ್ಷಾಂಶ/ರೇಖಾಂಶ ನಿರ್ದೇಶಾಂಕಗಳನ್ನು ಅನುಮತಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "safety.err.emailOrHandle": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:506",
+    "en": "Email addresses, UPI handles, or phone links are not allowed.",
+    "te": "ఇమెయిల్ చిరునామాలు, UPI హ్యాండిల్స్ లేదా ఫోన్ లింక్‌లు అనుమతించబడవు.",
+    "hi": "ईमेल पते, UPI हैंडल या फ़ोन लिंक अनुमत नहीं हैं।",
+    "ta": "மின்னஞ்சல் முகவரிகள், UPI முகவரிகள் அல்லது தொலைபேசி இணைப்புகள் அனுமதிக்கப்படாது.",
+    "kn": "ಇಮೇಲ್ ವಿಳಾಸಗಳು, UPI ಹ್ಯಾಂಡಲ್‌ಗಳು ಅಥವಾ ಫೋನ್ ಲಿಂಕ್‌ಗಳನ್ನು ಅನುಮತಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "safety.err.pan": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:513",
+    "en": "PAN identifiers are not allowed in free-text safety fields.",
+    "te": "ఉచిత టెక్స్ట్ భద్రత ఫీల్డ్‌లలో PAN గుర్తింపులు అనుమతించబడవు.",
+    "hi": "मुक्त-टेक्स्ट सुरक्षा फ़ील्ड में PAN पहचानकर्ता अनुमत नहीं हैं।",
+    "ta": "இலவச உரைப் பாதுகாப்புப் புலங்களில் PAN அடையாளங்கள் அனுமதிக்கப்படாது.",
+    "kn": "ಮುಕ್ತ-ಪಠ್ಯ ಸುರಕ್ಷತಾ ಕ್ಷೇತ್ರಗಳಲ್ಲಿ PAN ಗುರುತಿಸುವಿಕೆಗಳನ್ನು ಅನುಮತಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "safety.err.aadhaar": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:520",
+    "en": "12-digit Aadhaar numbers are not allowed.",
+    "te": "12-అంకెల ఆధార్ నంబర్లు అనుమతించబడవు.",
+    "hi": "12-अंकों के आधार नंबर अनुमत नहीं हैं।",
+    "ta": "12-இலக்க ஆதார் எண்கள் அனுமதிக்கப்படாது.",
+    "kn": "12-ಅಂಕಿಯ ಆಧಾರ್ ಸಂಖ್ಯೆಗಳನ್ನು ಅನುಮತಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "safety.err.phone": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:527",
+    "en": "Mobile or phone numbers are not allowed.",
+    "te": "మొబైల్ లేదా ఫోన్ నంబర్లు అనుమతించబడవు.",
+    "hi": "मोबाइल या फ़ोन नंबर अनुमत नहीं हैं।",
+    "ta": "மொபைல் அல்லது தொலைபேசி எண்கள் அனுமதிக்கப்படாது.",
+    "kn": "ಮೊಬೈಲ್ ಅಥವಾ ಫೋನ್ ಸಂಖ್ಯೆಗಳನ್ನು ಅನುಮತಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "safety.err.tokenSecret": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:540",
+    "en": "OTPs, PINs, passwords, or tokens are not allowed.",
+    "te": "OTPలు, PINలు, పాస్‌వర్డ్‌లు లేదా టోకెన్‌లు అనుమతించబడవు.",
+    "hi": "OTP, PIN, पासवर्ड या टोकन अनुमत नहीं हैं।",
+    "ta": "OTPகள், PINகள், கடவுச்சொற்கள் அல்லது டோக்கன்கள் அனுமதிக்கப்படாது.",
+    "kn": "OTPಗಳು, PINಗಳು, ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಅಥವಾ ಟೋಕನ್‌ಗಳನ್ನು ಅನುಮತಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "safety.err.sensitiveDigits": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:552",
+    "en": "Phone numbers or 12-digit identifiers are not allowed.",
+    "te": "ఫోన్ నంబర్లు లేదా 12-అంకెల గుర్తింపు సంఖ్యలు అనుమతించబడవు.",
+    "hi": "फ़ोन नंबर या 12-अंकों के पहचानकर्ता अनुमत नहीं हैं।",
+    "ta": "தொலைபேசி எண்கள் அல்லது 12-இலக்க அடையாள எண்கள் அனுமதிக்கப்படாது.",
+    "kn": "ಫೋನ್ ಸಂಖ್ಯೆಗಳು ಅಥವಾ 12-ಅಂಕಿಯ ಗುರುತಿಸುವಿಕೆಗಳನ್ನು ಅನುಮತಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "safety.zoneBandUnknownWithheld": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:635",
+    "en": "UNKNOWN (k<5 / withheld)",
+    "te": "UNKNOWN (k<5 / నిలిపివేయబడింది)",
+    "hi": "UNKNOWN (k<5 / रोका गया)",
+    "ta": "UNKNOWN (k<5 / நிறுத்திவைக்கப்பட்டது)",
+    "kn": "UNKNOWN (k<5 / ತಡೆಹಿಡಿಯಲಾಗಿದೆ)"
+  },
+  "safety.zoneBandLowK": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:636",
+    "en": "{band} (k<5 band)",
+    "te": "{band} (k<5 బ్యాండ్)",
+    "hi": "{band} (k<5 बैंड)",
+    "ta": "{band} (k<5 பிரிவு)",
+    "kn": "{band} (k<5 ಶ್ರೇಣಿ)"
+  },
+  "safety.zoneSuppressionNote": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:638",
+    "en": "M3 k>=5 suppressed — Unknown is not zero",
+    "te": "M3 k>=5 దాచబడింది — తెలియకపోవడం సున్నా కాదు",
+    "hi": "M3 k>=5 छिपाया गया — अज्ञात शून्य नहीं है",
+    "ta": "M3 k>=5 மறைக்கப்பட்டது — தெரியாதது பூஜ்ஜியம் அல்ல",
+    "kn": "M3 k>=5 ಮರೆಮಾಡಲಾಗಿದೆ — ತಿಳಿದಿಲ್ಲ ಎಂದರೆ ಸೊನ್ನೆ ಅಲ್ಲ"
+  },
+  "safety.zoneBandVerifiedLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:643",
+    "en": "{band} band",
+    "te": "{band} బ్యాండ్",
+    "hi": "{band} बैंड",
+    "ta": "{band} பிரிவு",
+    "kn": "{band} ಶ್ರೇಣಿ"
+  },
+  "safety.err.requestFailedStatus": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:770,773",
+    "en": "Request failed ({status})",
+    "te": "అభ్యర్థన విఫలమైంది ({status})",
+    "hi": "अनुरोध विफल ({status})",
+    "ta": "கோரிக்கை தோல்வி ({status})",
+    "kn": "ವಿನಂತಿ ವಿಫಲವಾಗಿದೆ ({status})"
+  },
+  "safety.err.endpointUnreachable": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:1786,2144",
+    "en": "Unable to reach safety endpoint.",
+    "te": "భద్రతా ఎండ్‌పాయింట్‌కు చేరుకోలేకపోయాము.",
+    "hi": "सुरक्षा एंडपॉइंट तक नहीं पहुँच सके।",
+    "ta": "பாதுகாப்பு முனையத்தை அடைய முடியவில்லை.",
+    "kn": "ಸುರಕ್ಷತೆ ಎಂಡ್‌ಪಾಯಿಂಟ್ ತಲುಪಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "safety.err.loadMoreFailed": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2029",
+    "en": "Failed loading additional records.",
+    "te": "అదనపు రికార్డుల లోడింగ్ విఫలమైంది.",
+    "hi": "अतिरिक्त रिकॉर्ड लोड करने में विफल।",
+    "ta": "கூடுதல் பதிவுகளை ஏற்றுவது தோல்வியடைந்தது.",
+    "kn": "ಹೆಚ್ಚುವರಿ ದಾಖಲೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ವಿಫಲವಾಗಿದೆ."
+  },
+  "safety.err.sosTimedOut": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2127",
+    "en": "SOS request timed out before server confirmation.",
+    "te": "సర్వర్ నిర్ధారణకు ముందే SOS అభ్యర్థన గడువు ముగిసింది.",
+    "hi": "सर्वर पुष्टि से पहले SOS अनुरोध का समय समाप्त हो गया।",
+    "ta": "சேவையக உறுதிப்படுத்தலுக்கு முன் SOS கோரிக்கை காலாவதியானது.",
+    "kn": "ಸರ್ವರ್ ದೃಢೀಕರಣಕ್ಕೂ ಮೊದಲು SOS ವಿನಂತಿಯ ಸಮಯ ಮೀರಿದೆ."
+  },
+  "safety.err.requestAborted": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2136",
+    "en": "Request superseded or cancelled.",
+    "te": "అభ్యర్థన భర్తీ చేయబడింది లేదా రద్దు చేయబడింది.",
+    "hi": "अनुरोध प्रतिस्थापित या रद्द किया गया।",
+    "ta": "கோரிக்கை மாற்றப்பட்டது அல்லது ரத்து செய்யப்பட்டது.",
+    "kn": "ವಿನಂತಿಯನ್ನು ಬದಲಾಯಿಸಲಾಗಿದೆ ಅಥವಾ ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ."
+  },
+  "safety.err.workerOnlySos": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2224,2249",
+    "en": "FORBIDDEN: Only WORKER accounts can trigger worker SOS alerts.",
+    "te": "అనుమతి లేదు: కేవలం WORKER ఖాతాలు మాత్రమే వర్కర్ SOS హెచ్చరికలను పంపగలవు.",
+    "hi": "निषिद्ध: केवल WORKER खाते ही वर्कर SOS अलर्ट भेज सकते हैं।",
+    "ta": "தடைசெய்யப்பட்டது: WORKER கணக்குகள் மட்டுமே பணியாளர் SOS எச்சரிக்கைகளை அனுப்ப முடியும்.",
+    "kn": "ನಿಷೇಧಿತ: WORKER ಖಾತೆಗಳು ಮಾತ್ರ ಕಾರ್ಮಿಕ SOS ಎಚ್ಚರಿಕೆಗಳನ್ನು ಕಳುಹಿಸಬಹುದು."
+  },
+  "safety.err.workerSelfAckForbidden": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2265",
+    "en": "Workers cannot acknowledge their own SOS alerts.",
+    "te": "కార్మికులు తమ స్వంత SOS హెచ్చరికలను తామే ధృవీకరించలేరు.",
+    "hi": "कामगार अपने स्वयं के SOS अलर्ट स्वीकार नहीं कर सकते।",
+    "ta": "பணியாளர்கள் தங்கள் சொந்த SOS எச்சரிக்கைகளைத் தாங்களே உறுதிப்படுத்த முடியாது.",
+    "kn": "ಕಾರ್ಮಿಕರು ತಮ್ಮದೇ SOS ಎಚ್ಚರಿಕೆಗಳನ್ನು ತಾವೇ ದೃಢೀಕರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ."
+  },
+  "safety.err.ackFailed": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2293",
+    "en": "Unable to acknowledge SOS.",
+    "te": "SOS ధృవీకరించడం సాధ్యం కాలేదు.",
+    "hi": "SOS स्वीकार करने में असमर्थ।",
+    "ta": "SOS ஐ உறுதிப்படுத்த முடியவில்லை.",
+    "kn": "SOS ಅನ್ನು ದೃಢೀಕರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "safety.err.invalidMaskedRef": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2315",
+    "en": "Masked reference must match e.g. INC-A1B2C3 (2-4 letters, hyphen, 4-8 hex chars).",
+    "te": "మాస్క్ చేసిన రిఫరెన్స్ INC-A1B2C3 లాగా ఉండాలి (2-4 అక్షరాలు, హైఫన్, 4-8 హెక్స్ అక్షరాలు).",
+    "hi": "मास्क्ड संदर्भ INC-A1B2C3 जैसा होना चाहिए (2-4 अक्षर, हाइफ़न, 4-8 हेक्स अक्षर)।",
+    "ta": "மறைக்கப்பட்ட குறிப்பு எ.கா. INC-A1B2C3 போல் இருக்க வேண்டும் (2-4 எழுத்துகள், இடைக்கோடு, 4-8 ஹெக்ஸ் எழுத்துகள்).",
+    "kn": "ಮರೆಮಾಡಿದ ಉಲ್ಲೇಖವು ಉದಾ. INC-A1B2C3 ನಂತಿರಬೇಕು (2-4 ಅಕ್ಷರಗಳು, ಹೈಫನ್, 4-8 ಹೆಕ್ಸ್ ಅಕ್ಷರಗಳು)."
+  },
+  "safety.status.incidentReported": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2346",
+    "en": "Incident {refMasked} reported.",
+    "te": "ఘటన {refMasked} నమోదైంది.",
+    "hi": "घटना {refMasked} दर्ज की गई।",
+    "ta": "நிகழ்வு {refMasked} புகாரளிக்கப்பட்டது.",
+    "kn": "ಘಟನೆ {refMasked} ವರದಿಯಾಗಿದೆ."
+  },
+  "safety.err.incidentCreateFailed": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2350",
+    "en": "Unable to report incident.",
+    "te": "ఘటన నమోదు చేయడం సాధ్యం కాలేదు.",
+    "hi": "घटना दर्ज करने में असमर्थ।",
+    "ta": "நிகழ்வைப் புகாரளிக்க முடியவில்லை.",
+    "kn": "ಘಟನೆ ವರದಿ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "safety.status.incidentProposalSubmitted": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2391",
+    "en": "Proposal submitted for {refMasked}; second admin required to close.",
+    "te": "{refMasked} కోసం ప్రతిపాదన సమర్పించబడింది; మూసివేయడానికి రెండవ అడ్మిన్ అవసరం.",
+    "hi": "{refMasked} के लिए प्रस्ताव जमा; बंद करने के लिए दूसरे एडमिन की आवश्यकता है।",
+    "ta": "{refMasked} க்கான முன்மொழிவு சமர்ப்பிக்கப்பட்டது; மூட இரண்டாவது நிர்வாகி தேவை.",
+    "kn": "{refMasked} ಗೆ ಪ್ರಸ್ತಾವನೆ ಸಲ್ಲಿಸಲಾಗಿದೆ; ಮುಚ್ಚಲು ಎರಡನೇ ನಿರ್ವಾಹಕರು ಅಗತ್ಯವಿದೆ."
+  },
+  "safety.err.incidentProposeFailed": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2396",
+    "en": "Unable to submit incident proposal.",
+    "te": "ఘటన ప్రతిపాదన సమర్పించలేకపోయాము.",
+    "hi": "घटना प्रस्ताव जमा करने में असमर्थ।",
+    "ta": "நிகழ்வு முன்மொழிவைச் சமர்ப்பிக்க முடியவில்லை.",
+    "kn": "ಘಟನೆ ಪ್ರಸ್ತಾವನೆ ಸಲ್ಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "safety.status.appealSubmitted": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2440",
+    "en": "Zero-fee fairness appeal submitted.",
+    "te": "₹0 ఫీజు న్యాయ అప్పీల్ సమర్పించబడింది.",
+    "hi": "₹0 शुल्क निष्पक्षता अपील जमा की गई।",
+    "ta": "₹0 கட்டண நியாய மேல்முறையீடு சமர்ப்பிக்கப்பட்டது.",
+    "kn": "₹0 ಶುಲ್ಕದ ನ್ಯಾಯಸಮ್ಮತ ಮೇಲ್ಮನವಿ ಸಲ್ಲಿಸಲಾಗಿದೆ."
+  },
+  "safety.err.appealCreateFailed": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2444",
+    "en": "Unable to submit appeal.",
+    "te": "అప్పీల్ సమర్పించడం సాధ్యం కాలేదు.",
+    "hi": "अपील जमा करने में असमर्थ।",
+    "ta": "மேல்முறையீட்டைச் சமர்ப்பிக்க முடியவில்லை.",
+    "kn": "ಮೇಲ್ಮನವಿ ಸಲ್ಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "safety.status.appealProposalLogged": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2484",
+    "en": "Appeal review proposal logged; second admin required for ruling.",
+    "te": "అప్పీల్ సమీక్ష ప్రతిపాదన నమోదైంది; తీర్పు కోసం రెండవ అడ్మిన్ అవసరం.",
+    "hi": "अपील समीक्षा प्रस्ताव दर्ज; निर्णय के लिए दूसरे एडमिन की आवश्यकता है।",
+    "ta": "மேல்முறையீட்டு ஆய்வு முன்மொழிவு பதிவானது; தீர்ப்புக்கு இரண்டாவது நிர்வாகி தேவை.",
+    "kn": "ಮೇಲ್ಮನವಿ ಪರಿಶೀಲನೆ ಪ್ರಸ್ತಾವನೆ ದಾಖಲಾಗಿದೆ; ತೀರ್ಪಿಗೆ ಎರಡನೇ ನಿರ್ವಾಹಕರು ಅಗತ್ಯವಿದೆ."
+  },
+  "safety.err.appealProposeFailed": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2488",
+    "en": "Unable to submit appeal proposal.",
+    "te": "అప్పీల్ ప్రతిపాదన సమర్పించలేకపోయాము.",
+    "hi": "अपील प्रस्ताव जमा करने में असमर्थ।",
+    "ta": "மேல்முறையீட்டு முன்மொழிவைச் சமர்ப்பிக்க முடியவில்லை.",
+    "kn": "ಮೇಲ್ಮನವಿ ಪ್ರಸ್ತಾವನೆ ಸಲ್ಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "safety.status.dpdpConsentRecorded": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2534",
+    "en": "DPDP {requestType} consent entry recorded.",
+    "te": "DPDP {requestType} సమ్మతి నమోదు చేయబడింది.",
+    "hi": "DPDP {requestType} सहमति प्रविष्टि दर्ज की गई।",
+    "ta": "DPDP {requestType} ஒப்புதல் பதிவு செய்யப்பட்டது.",
+    "kn": "DPDP {requestType} ಸಮ್ಮತಿ ನಮೂದು ದಾಖಲಾಗಿದೆ."
+  },
+  "safety.err.consentFailed": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2538",
+    "en": "Unable to record consent.",
+    "te": "సమ్మతి నమోదు చేయడం సాధ్యం కాలేదు.",
+    "hi": "सहमति दर्ज करने में असमर्थ।",
+    "ta": "ஒப்புதலைப் பதிவு செய்ய முடியவில்லை.",
+    "kn": "ಸಮ್ಮತಿಯನ್ನು ದಾಖಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "safety.err.invalidRetentionDate": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2564,2727",
+    "en": "Retention date must be YYYY-MM-DD format.",
+    "te": "నిల్వ తేదీ YYYY-MM-DD ఫార్మాట్‌లో ఉండాలి.",
+    "hi": "प्रतिधारण तिथि YYYY-MM-DD प्रारूप में होनी चाहिए।",
+    "ta": "சேமிப்புத் தேதி YYYY-MM-DD வடிவத்தில் இருக்க வேண்டும்.",
+    "kn": "ಧಾರಣ ದಿನಾಂಕವು YYYY-MM-DD ಸ್ವರೂಪದಲ್ಲಿರಬೇಕು."
+  },
+  "safety.status.dpdpRequestQueued": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2587",
+    "en": "DPDP {requestKind} request queued.",
+    "te": "DPDP {requestKind} అభ్యర్థన క్యూలో చేర్చబడింది.",
+    "hi": "DPDP {requestKind} अनुरोध कतार में जोड़ा गया।",
+    "ta": "DPDP {requestKind} கோரிக்கை வரிசையில் சேர்க்கப்பட்டது.",
+    "kn": "DPDP {requestKind} ವಿನಂತಿ ಸರತಿಯಲ್ಲಿ ಸೇರಿಸಲಾಗಿದೆ."
+  },
+  "safety.err.dpdpRequestFailed": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2591",
+    "en": "Unable to submit DPDP request.",
+    "te": "DPDP అభ్యర్థన సమర్పించడం సాధ్యం కాలేదు.",
+    "hi": "DPDP अनुरोध जमा करने में असमर्थ।",
+    "ta": "DPDP கோரிக்கையைச் சமர்ப்பிக்க முடியவில்லை.",
+    "kn": "DPDP ವಿನಂತಿಯನ್ನು ಸಲ್ಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "safety.err.proposalRequiredIncident": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2609",
+    "en": "Submit a closure proposal first before terminal close.",
+    "te": "తుది మూసివేతకు ముందుగా మూసివేత ప్రతిపాదనను సమర్పించండి.",
+    "hi": "अंतिम समापन से पहले एक समापन प्रस्ताव जमा करें।",
+    "ta": "இறுதி மூடலுக்கு முன் முதலில் மூடல் முன்மொழிவைச் சமர்ப்பிக்கவும்.",
+    "kn": "ಅಂತಿಮ ಮುಚ್ಚುವಿಕೆಗೆ ಮೊದಲು ಮುಚ್ಚುವ ಪ್ರಸ್ತಾವನೆಯನ್ನು ಸಲ್ಲಿಸಿ."
+  },
+  "safety.err.incidentStateInvalid": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2622",
+    "en": "This incident cannot be decided in its current state.",
+    "te": "ప్రస్తుత స్థితిలో ఈ ఘటనపై నిర్ణయం తీసుకోలేము.",
+    "hi": "इस घटना पर इसकी वर्तमान स्थिति में निर्णय नहीं लिया जा सकता।",
+    "ta": "இந்த நிகழ்வின் தற்போதைய நிலையில் முடிவெடுக்க முடியாது.",
+    "kn": "ಪ್ರಸ್ತುತ ಸ್ಥಿತಿಯಲ್ಲಿ ಈ ಘಟನೆಯ ಬಗ್ಗೆ ನಿರ್ಧರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ."
+  },
+  "safety.mfaLabel.closeIncident": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2640",
+    "en": "Close Incident {refMasked}",
+    "te": "ఘటన {refMasked} మూసివేయి",
+    "hi": "घटना {refMasked} बंद करें",
+    "ta": "நிகழ்வு {refMasked} மூடு",
+    "kn": "ಘಟನೆ {refMasked} ಮುಚ್ಚಿ"
+  },
+  "safety.err.proposalRequiredAppeal": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2654",
+    "en": "Submit a review proposal first before recording an appeal ruling.",
+    "te": "అప్పీల్ తీర్పు నమోదు చేసే ముందుగా సమీక్ష ప్రతిపాదనను సమర్పించండి.",
+    "hi": "अपील निर्णय दर्ज करने से पहले समीक्षा प्रस्ताव जमा करें।",
+    "ta": "மேல்முறையீட்டுத் தீர்ப்பைப் பதிவு செய்யும் முன் ஆய்வு முன்மொழிவைச் சமர்ப்பிக்கவும்.",
+    "kn": "ಮೇಲ್ಮನವಿ ತೀರ್ಪನ್ನು ದಾಖಲಿಸುವ ಮೊದಲು ಪರಿಶೀಲನೆ ಪ್ರಸ್ತಾವನೆಯನ್ನು ಸಲ್ಲಿಸಿ."
+  },
+  "safety.err.appealStateInvalid": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2667",
+    "en": "This appeal cannot be decided in its current state.",
+    "te": "ప్రస్తుత స్థితిలో ఈ అప్పీల్‌పై నిర్ణయం తీసుకోలేము.",
+    "hi": "इस अपील पर इसकी वर्तमान स्थिति में निर्णय नहीं लिया जा सकता।",
+    "ta": "இந்த மேல்முறையீட்டின் தற்போதைய நிலையில் முடிவெடுக்க முடியாது.",
+    "kn": "ಪ್ರಸ್ತುತ ಸ್ಥಿತಿಯಲ್ಲಿ ಈ ಮೇಲ್ಮನವಿಯ ಬಗ್ಗೆ ನಿರ್ಧರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ."
+  },
+  "safety.mfaLabel.appealDecision": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2685",
+    "en": "{decision} {appealKind} Appeal",
+    "te": "{decision} {appealKind} అప్పీల్",
+    "hi": "{decision} {appealKind} अपील",
+    "ta": "{decision} {appealKind} மேல்முறையீடு",
+    "kn": "{decision} {appealKind} ಮೇಲ್ಮನವಿ"
+  },
+  "safety.err.dpdpClosedOrRequiresAdmin": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2710",
+    "en": "DPDP request is already closed or requires ADMIN role.",
+    "te": "DPDP అభ్యర్థన ఇప్పటికే మూసివేయబడింది లేదా ADMIN పాత్ర అవసరం.",
+    "hi": "DPDP अनुरोध पहले से बंद है या इसके लिए ADMIN भूमिका आवश्यक है।",
+    "ta": "DPDP கோரிக்கை ஏற்கனவே மூடப்பட்டது அல்லது ADMIN பங்கு தேவை.",
+    "kn": "DPDP ವಿನಂತಿಯು ಈಗಾಗಲೇ ಮುಚ್ಚಲ್ಪಟ್ಟಿದೆ ಅಥವಾ ADMIN ಪಾತ್ರದ ಅಗತ್ಯವಿದೆ."
+  },
+  "safety.status.dpdpUpdated": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2769",
+    "en": "DPDP request updated to {status}.",
+    "te": "DPDP అభ్యర్థన {status} కు నవీకరించబడింది.",
+    "hi": "DPDP अनुरोध {status} पर अपडेट किया गया।",
+    "ta": "DPDP கோரிக்கை {status} எனப் புதுப்பிக்கப்பட்டது.",
+    "kn": "DPDP ವಿನಂತಿಯನ್ನು {status} ಗೆ ನವೀಕರಿಸಲಾಗಿದೆ."
+  },
+  "safety.err.dpdpDecisionFailed": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2773",
+    "en": "Unable to record DPDP decision.",
+    "te": "DPDP నిర్ణయం నమోదు చేయడం సాధ్యం కాలేదు.",
+    "hi": "DPDP निर्णय दर्ज करने में असमर्थ।",
+    "ta": "DPDP முடிவைப் பதிவு செய்ய முடியவில்லை.",
+    "kn": "DPDP ನಿರ್ಧಾರವನ್ನು ದಾಖಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "safety.status.mfaVerifiedDecision": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2887",
+    "en": "{label} verified with 5-min MFA step-up.",
+    "te": "{label} 5-నిమిషాల MFA స్టెప్-అప్‌తో ధృవీకరించబడింది.",
+    "hi": "{label} 5-मिनट MFA स्टेप-अप के साथ सत्यापित।",
+    "ta": "{label} 5-நிமிட MFA சரிபார்ப்புடன் உறுதிப்படுத்தப்பட்டது.",
+    "kn": "{label} 5-ನಿಮಿಷದ MFA ಸ್ಟೆಪ್-ಅಪ್‌ನೊಂದಿಗೆ ಪರಿಶೀಲಿಸಲಾಗಿದೆ."
+  },
+  "safety.err.mfaCommitFailed": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:2891",
+    "en": "Unable to commit MFA decision.",
+    "te": "MFA నిర్ణయాన్ని ఖరారు చేయడం సాధ్యం కాలేదు.",
+    "hi": "MFA निर्णय सहेजने में असमर्थ।",
+    "ta": "MFA முடிவைப் பதிவு செய்ய முடியவில்லை.",
+    "kn": "MFA ನಿರ್ಧಾರವನ್ನು ದೃಢೀಕರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "safety.notApplicable": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:3207",
+    "en": "N/A",
+    "te": "వర్తించదు",
+    "hi": "लागू नहीं",
+    "ta": "பொருந்தாது",
+    "kn": "ಅನ್ವಯಿಸುವುದಿಲ್ಲ"
+  },
+  "safety.minKLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:3242",
+    "en": "Min k = {minK}",
+    "te": "కనిష్ట k = {minK}",
+    "hi": "न्यूनतम k = {minK}",
+    "ta": "குறைந்தபட்ச k = {minK}",
+    "kn": "ಕನಿಷ್ಠ k = {minK}"
+  },
+  "safety.ackedCountLabel": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:3455",
+    "en": "ACKED ({ackCount})",
+    "te": "ధృవీకరించబడింది ({ackCount})",
+    "hi": "स्वीकृत ({ackCount})",
+    "ta": "உறுதிசெய்யப்பட்டது ({ackCount})",
+    "kn": "ದೃಢೀಕರಿಸಲಾಗಿದೆ ({ackCount})"
+  },
+  "safety.mfaTag": {
+    "sourceLines": "SafetySosIncidentsPanel.tsx:4191",
+    "en": "(MFA)",
+    "te": "(MFA)",
+    "hi": "(MFA)",
+    "ta": "(MFA)",
+    "kn": "(MFA)"
+  },
+  "pilotOps.badge.livePg16": {
+    "sourceLines": "pilotOpsClient.ts:83;opsEngineClient.ts:17;waveLClient.ts:12",
+    "en": "LIVE PG16",
+    "te": "లైవ్ PG16",
+    "hi": "लाइव PG16",
+    "ta": "நேரலை PG16",
+    "kn": "ಲೈವ್ PG16"
+  },
+  "pilotOps.badge.offlineSignInToSave": {
+    "sourceLines": "pilotOpsClient.ts:84;WorkerMyShiftPanel.tsx:164,466;DpdpConsentPanel.tsx:287;WorkerKycPanel.tsx:427,611",
+    "en": "PREVIEW / OFFLINE — sign in to save",
+    "te": "ప్రివ్యూ / ఆఫ్‌లైన్ — సేవ్ చేయడానికి సైన్ ఇన్ చేయండి",
+    "hi": "प्रीव्यू / ऑफ़लाइन — सहेजने के लिए साइन इन करें",
+    "ta": "முன்னோட்டம் / ஆஃப்லைன் — சேமிக்க உள்நுழையவும்",
+    "kn": "ಪೂರ್ವವೀಕ್ಷಣೆ / ಆಫ್‌ಲೈನ್ — ಉಳಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ"
+  },
+  "pilotOps.badge.offlineLivePg16": {
+    "sourceLines": "opsEngineClient.ts:18;waveLClient.ts:13;OpsEnginePanel.tsx:386;OpsViewsPanel.tsx:229",
+    "en": "PREVIEW / OFFLINE — sign in for live PG16",
+    "te": "ప్రివ్యూ / ఆఫ్‌లైన్ — లైవ్ PG16 కోసం సైన్ ఇన్ చేయండి",
+    "hi": "प्रीव्यू / ऑफ़लाइन — लाइव PG16 के लिए साइन इन करें",
+    "ta": "முன்னோட்டம் / ஆஃப்லைன் — நேரலை PG16 க்கு உள்நுழையவும்",
+    "kn": "ಪೂರ್ವವೀಕ್ಷಣೆ / ಆಫ್‌ಲೈನ್ — ಲೈವ್ PG16 ಗಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ"
+  },
+  "opsEngine.err.jsonMustBeObject": {
+    "sourceLines": "OpsEnginePanel.tsx:65",
+    "en": "Metadata JSON must be a plain object (e.g. {\"owner\":\"ops\"}).",
+    "te": "మెటాడేటా JSON సాధారణ ఆబ్జెక్ట్ అయి ఉండాలి (ఉదా. {\"owner\":\"ops\"}).",
+    "hi": "मेटाडेटा JSON एक साधारण ऑब्जेक्ट होना चाहिए (उदा. {\"owner\":\"ops\"})।",
+    "ta": "மெட்டாடேட்டா JSON ஒரு சாதாரண பொருளாக இருக்க வேண்டும் (எ.கா. {\"owner\":\"ops\"}).",
+    "kn": "ಮೆಟಾಡೇಟಾ JSON ಸರಳ ಆಬ್ಜೆಕ್ಟ್ ಆಗಿರಬೇಕು (ಉದಾ. {\"owner\":\"ops\"})."
+  },
+  "opsEngine.err.invalidJson": {
+    "sourceLines": "OpsEnginePanel.tsx:69",
+    "en": "Metadata JSON is not valid JSON.",
+    "te": "మెటాడేటా JSON సరైన JSON కాదు.",
+    "hi": "मेटाडेटा JSON वैध JSON नहीं है।",
+    "ta": "மெட்டாடேட்டா JSON செல்லுபடியாகும் JSON அல்ல.",
+    "kn": "ಮೆಟಾಡೇಟಾ JSON ಮಾನ್ಯವಾದ JSON ಅಲ್ಲ."
+  },
+  "opsEngine.err.titleRequired": {
+    "sourceLines": "OpsEnginePanel.tsx:183,222",
+    "en": "Title is required.",
+    "te": "శీర్షిక తప్పనిసరి.",
+    "hi": "शीर्षक आवश्यक है।",
+    "ta": "தலைப்பு தேவை.",
+    "kn": "ಶೀರ್ಷಿಕೆ ಅಗತ್ಯವಿದೆ."
+  },
+  "opsEngine.status.created": {
+    "sourceLines": "OpsEnginePanel.tsx:208",
+    "en": "Created \"{title}\" (v{rowVersion}) in {screenId}.",
+    "te": "{screenId} లో \"{title}\" (v{rowVersion}) సృష్టించబడింది.",
+    "hi": "{screenId} में \"{title}\" (v{rowVersion}) बनाया गया।",
+    "ta": "{screenId} இல் \"{title}\" (v{rowVersion}) உருவாக்கப்பட்டது.",
+    "kn": "{screenId} ನಲ್ಲಿ \"{title}\" (v{rowVersion}) ರಚಿಸಲಾಗಿದೆ."
+  },
+  "opsEngine.status.updated": {
+    "sourceLines": "OpsEnginePanel.tsx:244",
+    "en": "Updated \"{title}\" to v{rowVersion}.",
+    "te": "\"{title}\" v{rowVersion} కు నవీకరించబడింది.",
+    "hi": "\"{title}\" को v{rowVersion} पर अपडेट किया गया।",
+    "ta": "\"{title}\" v{rowVersion} க்குப் புதுப்பிக்கப்பட்டது.",
+    "kn": "\"{title}\" ಅನ್ನು v{rowVersion} ಗೆ ನವೀಕರಿಸಲಾಗಿದೆ."
+  },
+  "opsEngine.status.archived": {
+    "sourceLines": "OpsEnginePanel.tsx:266",
+    "en": "Archived \"{title}\" (v{rowVersion}).",
+    "te": "\"{title}\" (v{rowVersion}) ఆర్కైవ్ చేయబడింది.",
+    "hi": "\"{title}\" (v{rowVersion}) को संग्रहीत किया गया।",
+    "ta": "\"{title}\" (v{rowVersion}) காப்பகப்படுத்தப்பட்டது.",
+    "kn": "\"{title}\" (v{rowVersion}) ಆರ್ಕೈವ್ ಮಾಡಲಾಗಿದೆ."
+  },
+  "opsEngine.col.title": {
+    "sourceLines": "OpsEnginePanel.tsx:277,571,673",
+    "en": "Title",
+    "te": "శీర్షిక",
+    "hi": "शीर्षक",
+    "ta": "தலைப்பு",
+    "kn": "ಶೀರ್ಷಿಕೆ"
+  },
+  "opsEngine.col.status": {
+    "sourceLines": "OpsEnginePanel.tsx:290,587,688;OpsViewsPanel.tsx:178,190,200",
+    "en": "Status",
+    "te": "స్థితి",
+    "hi": "स्थिति",
+    "ta": "நிலை",
+    "kn": "ಸ್ಥಿತಿ"
+  },
+  "opsEngine.col.priority": {
+    "sourceLines": "OpsEnginePanel.tsx:298,604,707",
+    "en": "Priority",
+    "te": "ప్రాధాన్యత",
+    "hi": "प्राथमिकता",
+    "ta": "முன்னுரிமை",
+    "kn": "ಆದ್ಯತೆ"
+  },
+  "opsEngine.col.metadataKeys": {
+    "sourceLines": "OpsEnginePanel.tsx:306",
+    "en": "Metadata Keys",
+    "te": "మెటాడేటా కీలు",
+    "hi": "मेटाडेटा कुंजियाँ",
+    "ta": "மெட்டாடேட்டா விசைகள்",
+    "kn": "ಮೆಟಾಡೇಟಾ ಕೀಲಿಗಳು"
+  },
+  "opsEngine.col.updated": {
+    "sourceLines": "OpsEnginePanel.tsx:319",
+    "en": "Updated",
+    "te": "నవీకరించబడింది",
+    "hi": "अपडेट किया गया",
+    "ta": "புதுப்பிக்கப்பட்டது",
+    "kn": "ನವೀಕರಿಸಲಾಗಿದೆ"
+  },
+  "opsEngine.col.actions": {
+    "sourceLines": "OpsEnginePanel.tsx:329",
+    "en": "Actions",
+    "te": "చర్యలు",
+    "hi": "कार्रवाइयाँ",
+    "ta": "செயல்கள்",
+    "kn": "ಕ್ರಿಯೆಗಳು"
+  },
+  "opsEngine.btn.edit": {
+    "sourceLines": "OpsEnginePanel.tsx:341",
+    "en": "Edit",
+    "te": "సవరించు",
+    "hi": "संपादित करें",
+    "ta": "திருத்து",
+    "kn": "ತಿದ್ದುಪಡಿ"
+  },
+  "opsEngine.btn.archive": {
+    "sourceLines": "OpsEnginePanel.tsx:351",
+    "en": "Archive",
+    "te": "ఆర్కైవ్ చేయి",
+    "hi": "संग्रहीत करें",
+    "ta": "காப்பகப்படுத்து",
+    "kn": "ಆರ್ಕೈವ್ ಮಾಡಿ"
+  },
+  "opsEngine.readOnlyLabel": {
+    "sourceLines": "OpsEnginePanel.tsx:356",
+    "en": "Read-only",
+    "te": "చదవడానికి మాత్రమే",
+    "hi": "केवल पठनीय",
+    "ta": "படிக்க மட்டும்",
+    "kn": "ಓದಲು ಮಾತ್ರ"
+  },
+  "opsEngine.title": {
+    "sourceLines": "OpsEnginePanel.tsx:366,375",
+    "en": "Metadata-Driven Operations Engine",
+    "te": "మెటాడేటా-ఆధారిత కార్యకలాపాల ఇంజిన్",
+    "hi": "मेटाडेटा-आधारित संचालन इंजन",
+    "ta": "மெட்டாடேட்டா-அடிப்படையிலான செயல்பாட்டு இயந்திரம்",
+    "kn": "ಮೆಟಾಡೇಟಾ-ಆಧಾರಿತ ಕಾರ್ಯಾಚರಣೆ ಎಂಜಿನ್"
+  },
+  "opsEngine.subtitle": {
+    "sourceLines": "OpsEnginePanel.tsx:379-380",
+    "en": "Explicitly allowlisted non-financial, non-KYC operational registers backed by forced-RLS PostgreSQL storage, optimistic locking, and append-only audit logs.",
+    "te": "ఫోర్స్డ్-RLS PostgreSQL నిల్వ, ఆశావాద లాకింగ్ మరియు అపెండ్-ఓన్లీ ఆడిట్ లాగ్‌లతో అనుమతించబడిన ఆర్థికేతర, KYC-యేతర కార్యకలాపాల రిజిస్టర్‌లు.",
+    "hi": "फ़ोर्स्ड-RLS PostgreSQL स्टोरेज, ऑप्टिमिस्टिक लॉकिंग और अपेंड-ओनली ऑडिट लॉग द्वारा समर्थित अनुमति-सूचीबद्ध गैर-वित्तीय, गैर-KYC संचालन रजिस्टर।",
+    "ta": "கட்டாய-RLS PostgreSQL சேமிப்பு, நம்பிக்கை பூட்டுதல் மற்றும் சேர்க்கை-மட்டுமான தணிக்கைப் பதிவுகள் கொண்ட அனுமதிக்கப்பட்ட நிதி சாரா, KYC சாரா செயல்பாட்டுப் பதிவேடுகள்.",
+    "kn": "ಬಲವಂತದ-RLS PostgreSQL ಸಂಗ್ರಹಣೆ, ಆಶಾವಾದಿ ಲಾಕಿಂಗ್ ಮತ್ತು ಅಪೆಂಡ್-ಮಾತ್ರ ಆಡಿಟ್ ಲಾಗ್‌ಗಳಿಂದ ಬೆಂಬಲಿತವಾದ ಹಣಕಾಸು-ರಹಿತ, KYC-ರಹಿತ ಕಾರ್ಯಾಚರಣೆ ನೋಂದಣಿಗಳು."
+  },
+  "opsEngine.kpi.accessibleRegisters": {
+    "sourceLines": "OpsEnginePanel.tsx:394",
+    "en": "Accessible Registers",
+    "te": "అందుబాటులో ఉన్న రిజిస్టర్‌లు",
+    "hi": "सुलभ रजिस्टर",
+    "ta": "அணுகக்கூடிய பதிவேடுகள்",
+    "kn": "ಪ್ರವೇಶಿಸಬಹುದಾದ ನೋಂದಣಿಗಳು"
+  },
+  "opsEngine.kpi.loadedRecords": {
+    "sourceLines": "OpsEnginePanel.tsx:400",
+    "en": "Loaded Records",
+    "te": "లోడ్ చేసిన రికార్డులు",
+    "hi": "लोड किए गए रिकॉर्ड",
+    "ta": "ஏற்றப்பட்ட பதிவுகள்",
+    "kn": "ಲೋಡ್ ಮಾಡಿದ ದಾಖಲೆಗಳು"
+  },
+  "opsEngine.kpi.activeRole": {
+    "sourceLines": "OpsEnginePanel.tsx:406",
+    "en": "Active Role",
+    "te": "సక్రియ పాత్ర",
+    "hi": "सक्रिय भूमिका",
+    "ta": "செயலில் உள்ள பங்கு",
+    "kn": "ಸಕ್ರಿಯ ಪಾತ್ರ"
+  },
+  "opsEngine.unauthBanner": {
+    "sourceLines": "OpsEnginePanel.tsx:418-419",
+    "en": "Sign in with a verified product session to load allowlisted registers from live PG16. Zero synthetic rows are shown offline.",
+    "te": "లైవ్ PG16 నుండి అనుమతించబడిన రిజిస్టర్‌లను లోడ్ చేయడానికి ధృవీకరించిన ఉత్పత్తి సెషన్‌తో సైన్ ఇన్ చేయండి. ఆఫ్‌లైన్‌లో నకిలీ వరుసలు చూపబడవు.",
+    "hi": "लाइव PG16 से अनुमति-सूचीबद्ध रजिस्टर लोड करने के लिए सत्यापित उत्पाद सत्र से साइन इन करें। ऑफ़लाइन कोई कृत्रिम पंक्ति नहीं दिखाई जाती।",
+    "ta": "நேரலை PG16 இலிருந்து அனுமதிக்கப்பட்ட பதிவேடுகளை ஏற்ற சரிபார்க்கப்பட்ட தயாரிப்பு அமர்வில் உள்நுழையவும். ஆஃப்லைனில் போலி வரிசைகள் காட்டப்படாது.",
+    "kn": "ಲೈವ್ PG16 ನಿಂದ ಅನುಮತಿಸಲಾದ ನೋಂದಣಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಪರಿಶೀಲಿಸಿದ ಉತ್ಪನ್ನ ಸೆಷನ್‌ನೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ. ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಕೃತಕ ಸಾಲುಗಳನ್ನು ತೋರಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "opsEngine.noRegistersForRole": {
+    "sourceLines": "OpsEnginePanel.tsx:437",
+    "en": "No operational registers are assigned to role {role}.",
+    "te": "{role} పాత్రకు ఎటువంటి కార్యకలాపాల రిజిస్టర్‌లు కేటాయించబడలేదు.",
+    "hi": "{role} भूमिका के लिए कोई संचालन रजिस्टर आवंटित नहीं है।",
+    "ta": "{role} பங்கிற்கு செயல்பாட்டுப் பதிவேடுகள் எதுவும் ஒதுக்கப்படவில்லை.",
+    "kn": "{role} ಪಾತ್ರಕ್ಕೆ ಯಾವುದೇ ಕಾರ್ಯಾಚರಣೆ ನೋಂದಣಿಗಳನ್ನು ನಿಯೋಜಿಸಲಾಗಿಲ್ಲ."
+  },
+  "opsEngine.registerLabel": {
+    "sourceLines": "OpsEnginePanel.tsx:448",
+    "en": "Register (Screen ID)",
+    "te": "రిజిస్టర్ (స్క్రీన్ ID)",
+    "hi": "रजिस्टर (स्क्रीन ID)",
+    "ta": "பதிவேடு (திரை ID)",
+    "kn": "ನೋಂದಣಿ (ಸ್ಕ್ರೀನ್ ID)"
+  },
+  "opsEngine.searchTitleLabel": {
+    "sourceLines": "OpsEnginePanel.tsx:478",
+    "en": "Search Title",
+    "te": "శీర్షిక శోధించు",
+    "hi": "शीर्षक खोजें",
+    "ta": "தலைப்பைத் தேடு",
+    "kn": "ಶೀರ್ಷಿಕೆ ಹುಡುಕಿ"
+  },
+  "opsEngine.searchPlaceholder": {
+    "sourceLines": "OpsEnginePanel.tsx:485",
+    "en": "Filter by title keyword…",
+    "te": "శీర్షిక కీవర్డ్ ద్వారా ఫిల్టర్ చేయండి…",
+    "hi": "शीर्षक कीवर्ड से फ़िल्टर करें…",
+    "ta": "தலைப்புச் சொல்லால் வடிகட்டு…",
+    "kn": "ಶೀರ್ಷಿಕೆ ಕೀವರ್ಡ್ ಮೂಲಕ ಫಿಲ್ಟರ್ ಮಾಡಿ…"
+  },
+  "opsEngine.searchBtn": {
+    "sourceLines": "OpsEnginePanel.tsx:495",
+    "en": "Search",
+    "te": "శోధించు",
+    "hi": "खोजें",
+    "ta": "தேடு",
+    "kn": "ಹುಡುಕಿ"
+  },
+  "opsEngine.tableAriaLabel": {
+    "sourceLines": "OpsEnginePanel.tsx:522",
+    "en": "{label} records",
+    "te": "{label} రికార్డులు",
+    "hi": "{label} रिकॉर्ड",
+    "ta": "{label} பதிவுகள்",
+    "kn": "{label} ದಾಖಲೆಗಳು"
+  },
+  "opsEngine.emptyMessage": {
+    "sourceLines": "OpsEnginePanel.tsx:528",
+    "en": "No live records found in {screenId} ({resourceKey}).",
+    "te": "{screenId} ({resourceKey}) లో లైవ్ రికార్డులు కనుగొనబడలేదు.",
+    "hi": "{screenId} ({resourceKey}) में कोई लाइव रिकॉर्ड नहीं मिला।",
+    "ta": "{screenId} ({resourceKey}) இல் நேரலைப் பதிவுகள் எதுவும் இல்லை.",
+    "kn": "{screenId} ({resourceKey}) ನಲ್ಲಿ ಯಾವುದೇ ಲೈವ್ ದಾಖಲೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ."
+  },
+  "opsEngine.filterStatusLabel": {
+    "sourceLines": "OpsEnginePanel.tsx:537",
+    "en": "Filter status",
+    "te": "స్థితి ఫిల్టర్",
+    "hi": "स्थिति फ़िल्टर करें",
+    "ta": "நிலையை வடிகட்டு",
+    "kn": "ಸ್ಥಿತಿ ಫಿಲ್ಟರ್ ಮಾಡಿ"
+  },
+  "opsEngine.addRecordHeading": {
+    "sourceLines": "OpsEnginePanel.tsx:562",
+    "en": "Add Record to {screenId}",
+    "te": "{screenId} కు రికార్డు జోడించు",
+    "hi": "{screenId} में रिकॉर्ड जोड़ें",
+    "ta": "{screenId} இல் பதிவைச் சேர்",
+    "kn": "{screenId} ಗೆ ದಾಖಲೆ ಸೇರಿಸಿ"
+  },
+  "opsEngine.noPiiWarning": {
+    "sourceLines": "OpsEnginePanel.tsx:566-567",
+    "en": "No raw PII, phone numbers, Aadhaar/PAN, bank details, or exact GPS coordinates are accepted.",
+    "te": "రా PII, ఫోన్ నంబర్లు, ఆధార్/PAN, బ్యాంక్ వివరాలు లేదా ఖచ్చితమైన GPS కోఆర్డినేట్‌లు అనుమతించబడవు.",
+    "hi": "कच्चा PII, फ़ोन नंबर, आधार/PAN, बैंक विवरण या सटीक GPS निर्देशांक स्वीकार नहीं किए जाते।",
+    "ta": "மூல PII, தொலைபேசி எண்கள், ஆதார்/PAN, வங்கி விவரங்கள் அல்லது சரியான GPS ஆயங்கள் ஏற்கப்படாது.",
+    "kn": "ಕಚ್ಚಾ PII, ಫೋನ್ ಸಂಖ್ಯೆಗಳು, ಆಧಾರ್/PAN, ಬ್ಯಾಂಕ್ ವಿವರಗಳು ಅಥವಾ ನಿಖರ GPS ನಿರ್ದೇಶಾಂಕಗಳನ್ನು ಸ್ವೀಕರಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "opsEngine.titlePlaceholder": {
+    "sourceLines": "OpsEnginePanel.tsx:580",
+    "en": "Concise operational entry title",
+    "te": "సంక్షిప్త కార్యకలాప నమోదు శీర్షిక",
+    "hi": "संक्षिप्त संचालन प्रविष्टि शीर्षक",
+    "ta": "சுருக்கமான செயல்பாட்டுப் பதிவுத் தலைப்பு",
+    "kn": "ಸಂಕ್ಷಿಪ್ತ ಕಾರ್ಯಾಚರಣೆ ನಮೂದು ಶೀರ್ಷಿಕೆ"
+  },
+  "opsEngine.metadataOptionalLabel": {
+    "sourceLines": "OpsEnginePanel.tsx:622",
+    "en": "Metadata JSON (Optional)",
+    "te": "మెటాడేటా JSON (ఐచ్ఛికం)",
+    "hi": "मेटाडेटा JSON (वैकल्पिक)",
+    "ta": "மெட்டாடேட்டா JSON (விருப்பத்திற்குரியது)",
+    "kn": "ಮೆಟಾಡೇಟಾ JSON (ಐಚ್ಛಿಕ)"
+  },
+  "opsEngine.createRecordBtn": {
+    "sourceLines": "OpsEnginePanel.tsx:639",
+    "en": "Create Record",
+    "te": "రికార్డు సృష్టించు",
+    "hi": "रिकॉर्ड बनाएँ",
+    "ta": "பதிவை உருவாக்கு",
+    "kn": "ದಾಖಲೆ ರಚಿಸಿ"
+  },
+  "opsEngine.editRecordVersion": {
+    "sourceLines": "OpsEnginePanel.tsx:650",
+    "en": "Edit Record (v{rowVersion})",
+    "te": "రికార్డు సవరించు (v{rowVersion})",
+    "hi": "रिकॉर्ड संपादित करें (v{rowVersion})",
+    "ta": "பதிவைத் திருத்து (v{rowVersion})",
+    "kn": "ದಾಖಲೆ ತಿದ್ದುಪಡಿ ಮಾಡಿ (v{rowVersion})"
+  },
+  "opsEngine.editSelectedHeading": {
+    "sourceLines": "OpsEnginePanel.tsx:650",
+    "en": "Edit Selected Record",
+    "te": "ఎంచుకున్న రికార్డు సవరించు",
+    "hi": "चयनित रिकॉर्ड संपादित करें",
+    "ta": "தேர்ந்தெடுத்த பதிவைத் திருத்து",
+    "kn": "ಆಯ್ಕೆಮಾಡಿದ ದಾಖಲೆ ತಿದ್ದುಪಡಿ"
+  },
+  "opsEngine.editHint": {
+    "sourceLines": "OpsEnginePanel.tsx:666-667",
+    "en": "Select \"Edit\" on any row above to modify fields or change status with optimistic version locking.",
+    "te": "ఆశావాద వర్షన్ లాకింగ్‌తో ఫీల్డ్‌లను లేదా స్థితిని మార్చడానికి పై ఏదైనా వరుసలో \"సవరించు\" ఎంచుకోండి.",
+    "hi": "ऑप्टिमिस्टिक वर्शन लॉकिंग के साथ फ़ील्ड या स्थिति बदलने के लिए ऊपर किसी भी पंक्ति पर \"संपादित करें\" चुनें।",
+    "ta": "நம்பிக்கை பதிப்புப் பூட்டுதலுடன் புலங்கள் அல்லது நிலையை மாற்ற மேலேயுள்ள வரிசையில் \"திருத்து\" என்பதைத் தேர்ந்தெடுக்கவும்.",
+    "kn": "ಆಶಾವಾದಿ ಆವೃತ್ತಿ ಲಾಕಿಂಗ್‌ನೊಂದಿಗೆ ಕ್ಷೇತ್ರಗಳು ಅಥವಾ ಸ್ಥಿತಿಯನ್ನು ಬದಲಾಯಿಸಲು ಮೇಲಿನ ಯಾವುದೇ ಸಾಲಿನಲ್ಲಿ \"ತಿದ್ದುಪಡಿ\" ಆಯ್ಕೆಮಾಡಿ."
+  },
+  "opsEngine.metadataJsonLabel": {
+    "sourceLines": "OpsEnginePanel.tsx:725",
+    "en": "Metadata JSON",
+    "te": "మెటాడేటా JSON",
+    "hi": "मेटाडेटा JSON",
+    "ta": "மெட்டாடேட்டா JSON",
+    "kn": "ಮೆಟಾಡೇಟಾ JSON"
+  },
+  "opsEngine.saveUpdateBtn": {
+    "sourceLines": "OpsEnginePanel.tsx:736",
+    "en": "Save Update (v{nextVersion})",
+    "te": "నవీకరణ సేవ్ చేయి (v{nextVersion})",
+    "hi": "अपडेट सहेजें (v{nextVersion})",
+    "ta": "புதுப்பிப்பைச் சேமி (v{nextVersion})",
+    "kn": "ನವೀಕರಣ ಉಳಿಸಿ (v{nextVersion})"
+  },
+  "opsViews.tab.liveRoster": {
+    "sourceLines": "OpsViewsPanel.tsx:54",
+    "en": "Live Roster (O-02)",
+    "te": "లైవ్ రోస్టర్ (O-02)",
+    "hi": "लाइव रोस्टर (O-02)",
+    "ta": "நேரலைப் பணிப்பட்டியல் (O-02)",
+    "kn": "ಲೈವ್ ರೋಸ್ಟರ್ (O-02)"
+  },
+  "opsViews.tab.fraudMonitor": {
+    "sourceLines": "OpsViewsPanel.tsx:55",
+    "en": "Fraud Signals (O-04)",
+    "te": "మోసపూరిత సంకేతాలు (O-04)",
+    "hi": "धोखाधड़ी संकेत (O-04)",
+    "ta": "மோசடி சமிக்கைகள் (O-04)",
+    "kn": "ವಂಚನೆ ಸಂಕೇತಗಳು (O-04)"
+  },
+  "opsViews.tab.eventQuotes": {
+    "sourceLines": "OpsViewsPanel.tsx:56",
+    "en": "Event Quotes (B9)",
+    "te": "ఈవెంట్ కోట్‌లు (B9)",
+    "hi": "इवेंट कोट्स (B9)",
+    "ta": "நிகழ்வு விலைப்புள்ளிகள் (B9)",
+    "kn": "ಕಾರ್ಯಕ್ರಮ ದರಪಟ್ಟಿಗಳು (B9)"
+  },
+  "opsViews.tab.agencyAlerts": {
+    "sourceLines": "OpsViewsPanel.tsx:57",
+    "en": "Agency Alerts (C5)",
+    "te": "ఏజెన్సీ హెచ్చరికలు (C5)",
+    "hi": "एजेंसी अलर्ट (C5)",
+    "ta": "முகவர் எச்சரிக்கைகள் (C5)",
+    "kn": "ಏಜೆನ್ಸಿ ಎಚ್ಚರಿಕೆಗಳು (C5)"
+  },
+  "opsViews.tab.statutory": {
+    "sourceLines": "OpsViewsPanel.tsx:58",
+    "en": "Statutory Summary (L3)",
+    "te": "చట్టబద్ధ సారాంశం (L3)",
+    "hi": "वैधानिक सारांश (L3)",
+    "ta": "சட்டப்பூர்வ சுருக்கம் (L3)",
+    "kn": "ಶಾಸನಬದ್ಧ ಸಾರಾಂಶ (L3)"
+  },
+  "opsViews.tab.preprodGates": {
+    "sourceLines": "OpsViewsPanel.tsx:59",
+    "en": "Pre-Prod Gates (J2)",
+    "te": "ప్రీ-ప్రాడ్ గేట్లు (J2)",
+    "hi": "प्री-प्रॉड गेट्स (J2)",
+    "ta": "முன்-தயாரிப்பு வாயில்கள் (J2)",
+    "kn": "ಪ್ರೀ-ಪ್ರಾಡ್ ಗೇಟ್‌ಗಳು (J2)"
+  },
+  "opsViews.col.booking": {
+    "sourceLines": "OpsViewsPanel.tsx:175,186",
+    "en": "Booking",
+    "te": "బుకింగ్",
+    "hi": "बुकिंग",
+    "ta": "முன்பதிவு",
+    "kn": "ಬುಕಿಂಗ್"
+  },
+  "opsViews.col.role": {
+    "sourceLines": "OpsViewsPanel.tsx:176",
+    "en": "Role",
+    "te": "పాత్ర",
+    "hi": "भूमिका",
+    "ta": "பங்கு",
+    "kn": "ಪಾತ್ರ"
+  },
+  "opsViews.col.shiftWindow": {
+    "sourceLines": "OpsViewsPanel.tsx:177",
+    "en": "Shift Window",
+    "te": "షిఫ్ట్ సమయం",
+    "hi": "शिफ़्ट अवधि",
+    "ta": "ஷிப்ட் நேரம்",
+    "kn": "ಶಿಫ್ಟ್ ಅವಧಿ"
+  },
+  "opsViews.col.openAlerts": {
+    "sourceLines": "OpsViewsPanel.tsx:179",
+    "en": "Open Alerts",
+    "te": "తెరిచి ఉన్న హెచ్చరికలు",
+    "hi": "खुले अलर्ट",
+    "ta": "திறந்த எச்சரிக்கைகள்",
+    "kn": "ತೆರೆದ ಎಚ್ಚರಿಕೆಗಳು"
+  },
+  "opsViews.col.rateSeat": {
+    "sourceLines": "OpsViewsPanel.tsx:187",
+    "en": "Rate / Seat",
+    "te": "రేటు / సీటు",
+    "hi": "दर / सीट",
+    "ta": "கட்டணம் / இருக்கை",
+    "kn": "ದರ / ಸೀಟು"
+  },
+  "opsViews.col.seats": {
+    "sourceLines": "OpsViewsPanel.tsx:188",
+    "en": "Seats",
+    "te": "సీట్లు",
+    "hi": "सीटें",
+    "ta": "இருக்கைகள்",
+    "kn": "ಸೀಟುಗಳು"
+  },
+  "opsViews.col.estimatedTotal": {
+    "sourceLines": "OpsViewsPanel.tsx:189",
+    "en": "Estimated Total",
+    "te": "అంచనా మొత్తం",
+    "hi": "अनुमानित कुल",
+    "ta": "மதிப்பிடப்பட்ட மொத்தம்",
+    "kn": "ಅಂದಾಜು ಒಟ್ಟು"
+  },
+  "opsViews.col.shiftRef": {
+    "sourceLines": "OpsViewsPanel.tsx:197",
+    "en": "Shift Ref",
+    "te": "షిఫ్ట్ రిఫరెన్స్",
+    "hi": "शिफ़्ट संदर्भ",
+    "ta": "ஷிப்ட் குறிப்பு",
+    "kn": "ಶಿಫ್ಟ್ ಉಲ್ಲೇಖ"
+  },
+  "opsViews.col.alertType": {
+    "sourceLines": "OpsViewsPanel.tsx:198",
+    "en": "Alert Type",
+    "te": "హెచ్చరిక రకం",
+    "hi": "अलर्ट प्रकार",
+    "ta": "எச்சரிக்கை வகை",
+    "kn": "ಎಚ್ಚರಿಕೆ ಪ್ರಕಾರ"
+  },
+  "opsViews.col.etaMin": {
+    "sourceLines": "OpsViewsPanel.tsx:199",
+    "en": "ETA (min)",
+    "te": "రాక సమయం (నిమి)",
+    "hi": "अनुमानित समय (मिनट)",
+    "ta": "வருகை நேரம் (நிமி)",
+    "kn": "ಆಗಮನ ಸಮಯ (ನಿಮಿಷ)"
+  },
+  "opsViews.col.created": {
+    "sourceLines": "OpsViewsPanel.tsx:201",
+    "en": "Created",
+    "te": "సృష్టించిన సమయం",
+    "hi": "निर्मित समय",
+    "ta": "உருவாக்கப்பட்டது",
+    "kn": "ರಚಿಸಲಾದ ಸಮಯ"
+  },
+  "opsViews.ariaLabel": {
+    "sourceLines": "OpsViewsPanel.tsx:209",
+    "en": "Read-Only Operator, Buyer Quote, Agency Alert & Gate Views",
+    "te": "చదవడానికి మాత్రమే ఆపరేటర్, కొనుగోలుదారు కోట్, ఏజెన్సీ హెచ్చరిక & గేట్ వీక్షణలు",
+    "hi": "केवल-पठनीय ऑपरेटर, बायर कोट, एजेंसी अलर्ट और गेट दृश्य",
+    "ta": "படிக்க மட்டுமான இயக்குநர், வாங்குநர் விலைப்புள்ளி, முகவர் எச்சரிக்கை & வாயில் காட்சிகள்",
+    "kn": "ಓದಲು ಮಾತ್ರ ಆಪರೇಟರ್, ಖರೀದಿದಾರರ ದರಪಟ್ಟಿ, ಏಜೆನ್ಸಿ ಎಚ್ಚರಿಕೆ ಮತ್ತು ಗೇಟ್ ವೀಕ್ಷಣೆಗಳು"
+  },
+  "opsViews.title": {
+    "sourceLines": "OpsViewsPanel.tsx:218",
+    "en": "Ops, Quote & Pre-Prod Gate Views (Read-Only PG16)",
+    "te": "ఆప్స్, కోట్ & ప్రీ-ప్రాడ్ గేట్ వీక్షణలు (చదవడానికి మాత్రమే PG16)",
+    "hi": "ऑप्स, कोट व प्री-प्रॉड गेट दृश्य (केवल पठनीय PG16)",
+    "ta": "செயல்பாடு, விலைப்புள்ளி & முன்-தயாரிப்பு வாயில் காட்சிகள் (படிக்க மட்டும் PG16)",
+    "kn": "ಕಾರ್ಯಾಚರಣೆ, ದರಪಟ್ಟಿ ಮತ್ತು ಪ್ರೀ-ಪ್ರಾಡ್ ಗೇಟ್ ವೀಕ್ಷಣೆಗಳು (ಓದಲು ಮಾತ್ರ PG16)"
+  },
+  "opsViews.subtitle": {
+    "sourceLines": "OpsViewsPanel.tsx:222-223",
+    "en": "Live PostgreSQL aggregates over rosters, risk signals, commercial quotes, shift alerts, statutory records, and external launch gates. Zero fabricated scores or mock rows.",
+    "te": "రోస్టర్లు, రిస్క్ సంకేతాలు, వాణిజ్య కోట్‌లు, షిఫ్ట్ హెచ్చరికలు, చట్టబద్ధ రికార్డులు మరియు బాహ్య లాంచ్ గేట్లపై లైవ్ PostgreSQL సారాంశాలు. నకిలీ స్కోర్లు లేదా మాక్ వరుసలు లేవు.",
+    "hi": "रोस्टर, जोखिम संकेत, वाणिज्यिक कोट्स, शिफ़्ट अलर्ट, वैधानिक रिकॉर्ड और बाहरी लॉन्च गेट पर लाइव PostgreSQL सारांश। कोई नकली स्कोर या मॉक पंक्ति नहीं।",
+    "ta": "பணிப்பட்டியல்கள், இடர் சமிக்கைகள், வணிக விலைப்புள்ளிகள், ஷிப்ட் எச்சரிக்கைகள், சட்டப் பதிவுகள் மற்றும் வெளிப்புற வெளியீட்டு வாயில்களின் நேரலை PostgreSQL தொகுப்புகள். போலி மதிப்பெண்கள் இல்லை.",
+    "kn": "ರೋಸ್ಟರ್‌ಗಳು, ಅಪಾಯ ಸಂಕೇತಗಳು, ವಾಣಿಜ್ಯ ದರಪಟ್ಟಿಗಳು, ಶಿಫ್ಟ್ ಎಚ್ಚರಿಕೆಗಳು, ಶಾಸನಬದ್ಧ ದಾಖಲೆಗಳು ಮತ್ತು ಬಾಹ್ಯ ಲಾಂಚ್ ಗೇಟ್‌ಗಳ ಲೈವ್ PostgreSQL ಸಾರಾಂಶಗಳು. ಯಾವುದೇ ನಕಲಿ ಅಂಕಗಳಿಲ್ಲ."
+  },
+  "opsViews.tabsAria": {
+    "sourceLines": "OpsViewsPanel.tsx:235",
+    "en": "Ops read-view tabs",
+    "te": "ఆప్స్ రీడ్-వ్యూ ట్యాబ్‌లు",
+    "hi": "ऑप्स रीड-व्यू टैब",
+    "ta": "செயல்பாட்டு வாசிப்புத் தாவல்கள்",
+    "kn": "ಕಾರ್ಯಾಚರಣೆ ಓದುವ ವೀಕ್ಷಣೆ ಟ್ಯಾಬ್‌ಗಳು"
+  },
+  "opsViews.unauthBanner": {
+    "sourceLines": "OpsViewsPanel.tsx:256-257",
+    "en": "Sign in with a verified product session to load live PG16 ops views. Zero synthetic rows are substituted offline.",
+    "te": "లైవ్ PG16 ఆప్స్ వీక్షణలను లోడ్ చేయడానికి ధృవీకరించిన ఉత్పత్తి సెషన్‌తో సైన్ ఇన్ చేయండి. ఆఫ్‌లైన్‌లో నకిలీ వరుసలు ప్రత్యామ్నాయంగా చూపబడవు.",
+    "hi": "लाइव PG16 ऑप्स दृश्य लोड करने के लिए सत्यापित उत्पाद सत्र से साइन इन करें। ऑफ़लाइन कोई कृत्रिम पंक्ति नहीं बदली जाती।",
+    "ta": "நேரலை PG16 செயல்பாட்டுக் காட்சிகளை ஏற்ற சரிபார்க்கப்பட்ட தயாரிப்பு அமர்வில் உள்நுழையவும். ஆஃப்லைனில் போலி வரிசைகள் மாற்றப்படாது.",
+    "kn": "ಲೈವ್ PG16 ಕಾರ್ಯಾಚರಣೆ ವೀಕ್ಷಣೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಪರಿಶೀಲಿಸಿದ ಉತ್ಪನ್ನ ಸೆಷನ್‌ನೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ. ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಕೃತಕ ಸಾಲುಗಳನ್ನು ಬದಲಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "opsViews.kpi.totalOpenShiftAlerts": {
+    "sourceLines": "OpsViewsPanel.tsx:266",
+    "en": "Total Open Shift Alerts",
+    "te": "మొత్తం తెరిచి ఉన్న షిఫ్ట్ హెచ్చరికలు",
+    "hi": "कुल खुले शिफ़्ट अलर्ट",
+    "ta": "மொத்த திறந்த ஷிப்ட் எச்சரிக்கைகள்",
+    "kn": "ಒಟ್ಟು ತೆರೆದ ಶಿಫ್ಟ್ ಎಚ್ಚರಿಕೆಗಳು"
+  },
+  "opsViews.rosterTableAria": {
+    "sourceLines": "OpsViewsPanel.tsx:271",
+    "en": "Admin live shift roster",
+    "te": "అడ్మిన్ లైవ్ షిఫ్ట్ రోస్టర్",
+    "hi": "एडमिन लाइव शिफ़्ट रोस्टर",
+    "ta": "நிர்வாகி நேரலை ஷிப்ட் பட்டியல்",
+    "kn": "ನಿರ್ವಾಹಕ ಲೈವ್ ಶಿಫ್ಟ್ ರೋಸ್ಟರ್"
+  },
+  "opsViews.rosterEmpty": {
+    "sourceLines": "OpsViewsPanel.tsx:277",
+    "en": "No active or confirmed assignments found.",
+    "te": "సక్రియ లేదా నిర్ధారించబడిన నియామకాలు కనుగొనబడలేదు.",
+    "hi": "कोई सक्रिय या पुष्ट असाइनमेंट नहीं मिला।",
+    "ta": "செயலில் உள்ள அல்லது உறுதிப்படுத்தப்பட்ட பணிகள் எதுவும் இல்லை.",
+    "kn": "ಯಾವುದೇ ಸಕ್ರಿಯ ಅಥವಾ ದೃಢೀಕೃತ ನಿಯೋಜನೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ."
+  },
+  "opsViews.kpi.disqualifiedDisputes": {
+    "sourceLines": "OpsViewsPanel.tsx:297",
+    "en": "Disqualified Disputes",
+    "te": "అనర్హమైన వివాదాలు",
+    "hi": "अयोग्य विवाद",
+    "ta": "தகுதியற்ற சர்ச்சைகள்",
+    "kn": "ಅನರ್ಹ ವಿವಾದಗಳು"
+  },
+  "opsViews.kpi.openCriticalGrievances": {
+    "sourceLines": "OpsViewsPanel.tsx:298",
+    "en": "Open Critical Grievances",
+    "te": "తెరిచి ఉన్న కీలక ఫిర్యాదులు",
+    "hi": "खुली गंभीर शिकायतें",
+    "ta": "திறந்த முக்கியக் குறைகள்",
+    "kn": "ತೆರೆದ ಗಂಭೀರ ದೂರುಗಳು"
+  },
+  "opsViews.kpi.expiredKycDocs": {
+    "sourceLines": "OpsViewsPanel.tsx:299",
+    "en": "Expired KYC Docs (IST)",
+    "te": "గడువు ముగిసిన KYC పత్రాలు (IST)",
+    "hi": "समाप्त KYC दस्तावेज़ (IST)",
+    "ta": "காலாவதியான KYC ஆவணங்கள் (IST)",
+    "kn": "ಅವಧಿ ಮೀರಿದ KYC ದಾಖಲೆಗಳು (IST)"
+  },
+  "opsViews.kpi.failedOutbox": {
+    "sourceLines": "OpsViewsPanel.tsx:300",
+    "en": "Failed Outbox Items",
+    "te": "విఫలమైన అవుట్‌బాక్స్ అంశాలు",
+    "hi": "विफल आउटबॉक्स आइटम",
+    "ta": "தோல்வியடைந்த அவுட்பாக்ஸ் உருப்படிகள்",
+    "kn": "ವಿಫಲವಾದ ಔಟ್‌ಬಾಕ್ಸ್ ಅಂಶಗಳು"
+  },
+  "opsViews.kpi.selfReferralCheck": {
+    "sourceLines": "OpsViewsPanel.tsx:301",
+    "en": "Self-Referral Check",
+    "te": "స్వీయ-సిఫార్సు తనిఖీ",
+    "hi": "स्व-रेफ़रल जाँच",
+    "ta": "சுய-பரிந்துரை சரிபார்ப்பு",
+    "kn": "ಸ್ವಯಂ-ಉಲ್ಲೇಖ ಪರಿಶೀಲನೆ"
+  },
+  "opsViews.kpi.workerFeeInvariant": {
+    "sourceLines": "OpsViewsPanel.tsx:302",
+    "en": "Worker Fee Invariant",
+    "te": "వర్కర్ ఫీజు అచంచల నియమం (₹0)",
+    "hi": "वर्कर शुल्क अपरिवर्तनीय नियम (₹0)",
+    "ta": "பணியாளர் கட்டண மாறா விதி (₹0)",
+    "kn": "ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಅಪರಿವರ್ತನೀಯ ನಿಯಮ (₹0)"
+  },
+  "opsViews.quotesTableAria": {
+    "sourceLines": "OpsViewsPanel.tsx:309",
+    "en": "Buyer event quote cost summaries",
+    "te": "కొనుగోలుదారు ఈవెంట్ కోట్ వ్యయ సారాంశాలు",
+    "hi": "बायर इवेंट कोट लागत सारांश",
+    "ta": "வாங்குநர் நிகழ்வு விலைப்புள்ளி செலவுச் சுருக்கங்கள்",
+    "kn": "ಖರೀದಿದಾರರ ಕಾರ್ಯಕ್ರಮ ದರಪಟ್ಟಿ ವೆಚ್ಚದ ಸಾರಾಂಶಗಳು"
+  },
+  "opsViews.quotesEmpty": {
+    "sourceLines": "OpsViewsPanel.tsx:315",
+    "en": "No shift quotes recorded for this buyer scope.",
+    "te": "ఈ కొనుగోలుదారు పరిధిలో షిఫ్ట్ కోట్‌లు నమోదు కాలేదు.",
+    "hi": "इस बायर दायरे के लिए कोई शिफ़्ट कोट दर्ज नहीं है।",
+    "ta": "இந்த வாங்குநர் வரம்பிற்கு ஷிப்ட் விலைப்புள்ளிகள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಈ ಖರೀದಿದಾರರ ವ್ಯಾಪ್ತಿಗೆ ಯಾವುದೇ ಶಿಫ್ಟ್ ದರಪಟ್ಟಿಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "opsViews.alertsTableAria": {
+    "sourceLines": "OpsViewsPanel.tsx:327",
+    "en": "Agency attendance alerts queue",
+    "te": "ఏజెన్సీ హాజరు హెచ్చరికల క్యూ",
+    "hi": "एजेंसी उपस्थिति अलर्ट कतार",
+    "ta": "முகவர் வருகை எச்சரிக்கை வரிசை",
+    "kn": "ಏಜೆನ್ಸಿ ಹಾಜರಾತಿ ಎಚ್ಚರಿಕೆಗಳ ಸರತಿ"
+  },
+  "opsViews.alertsEmpty": {
+    "sourceLines": "OpsViewsPanel.tsx:333",
+    "en": "No attendance alerts matched active agency assignments.",
+    "te": "సక్రియ ఏజెన్సీ నియామకాలకు సరిపోయే హాజరు హెచ్చరికలు లేవు.",
+    "hi": "सक्रिय एजेंसी असाइनमेंट से कोई उपस्थिति अलर्ट मेल नहीं खाता।",
+    "ta": "செயலில் உள்ள முகவர் பணிகளுடன் பொருந்தும் வருகை எச்சரிக்கைகள் இல்லை.",
+    "kn": "ಸಕ್ರಿಯ ಏಜೆನ್ಸಿ ನಿಯೋಜನೆಗಳಿಗೆ ಹೊಂದಿಕೆಯಾಗುವ ಯಾವುದೇ ಹಾಜರಾತಿ ಎಚ್ಚರಿಕೆಗಳಿಲ್ಲ."
+  },
+  "opsViews.statutoryDisclaimerPending": {
+    "sourceLines": "OpsViewsPanel.tsx:348",
+    "en": "Legal/CA statutory sign-off pending external review",
+    "te": "న్యాయ/CA చట్టబద్ధ ఆమోదం బాహ్య సమీక్ష కోసం పెండింగ్‌లో ఉంది",
+    "hi": "कानूनी/CA वैधानिक अनुमोदन बाहरी समीक्षा के लिए लंबित है",
+    "ta": "சட்ட/CA சட்டப்பூர்வ ஒப்புதல் வெளிப்புற ஆய்வுக்கு நிலுவையில் உள்ளது",
+    "kn": "ಕಾನೂನು/CA ಶಾಸನಬದ್ಧ ಅನುಮೋದನೆ ಬಾಹ್ಯ ಪರಿಶೀಲನೆಗೆ ಬಾಕಿ ಇದೆ"
+  },
+  "opsViews.kpi.gstInvoices": {
+    "sourceLines": "OpsViewsPanel.tsx:357",
+    "en": "GST Invoices (FY Range)",
+    "te": "GST ఇన్‌వాయిస్‌లు (FY పరిధి)",
+    "hi": "GST चालान (FY सीमा)",
+    "ta": "GST விலைப்பட்டியல்கள் (FY வரம்பு)",
+    "kn": "GST ಇನ್‌ವಾಯ್ಸ್‌ಗಳು (FY ಶ್ರೇಣಿ)"
+  },
+  "opsViews.kpi.dpdpConsents": {
+    "sourceLines": "OpsViewsPanel.tsx:364",
+    "en": "DPDP Consents",
+    "te": "DPDP సమ్మతులు",
+    "hi": "DPDP सहमतियाँ",
+    "ta": "DPDP ஒப்புதல்கள்",
+    "kn": "DPDP ಸಮ್ಮತಿಗಳು"
+  },
+  "opsViews.kpi.dpdpLegalHolds": {
+    "sourceLines": "OpsViewsPanel.tsx:365",
+    "en": "DPDP Legal Holds",
+    "te": "DPDP లీగల్ హోల్డ్‌లు",
+    "hi": "DPDP लीगल होल्ड्स",
+    "ta": "DPDP சட்டத் தடைகள்",
+    "kn": "DPDP ಕಾನೂನು ತಡೆಗಳು"
+  },
+  "opsViews.kpi.poshAcks": {
+    "sourceLines": "OpsViewsPanel.tsx:366",
+    "en": "PoSH Acknowledgements",
+    "te": "PoSH ధృవీకరణలు",
+    "hi": "PoSH स्वीकृतियाँ",
+    "ta": "PoSH ஒப்புதல்கள்",
+    "kn": "PoSH ಅಂಗೀಕಾರಗಳು"
+  },
+  "opsViews.kpi.cityLaunch": {
+    "sourceLines": "OpsViewsPanel.tsx:380",
+    "en": "City Launch (Dark/Pilot/Gen)",
+    "te": "నగర ప్రారంభం (డార్క్/పైలట్/సాధారణ)",
+    "hi": "शहर लॉन्च (डार्क/पायलट/सामान्य)",
+    "ta": "நகர வெளியீடு (டார்க்/பைலட்/பொது)",
+    "kn": "ನಗರ ಪ್ರಾರಂಭ (ಡಾರ್ಕ್/ಪೈಲಟ್/ಸಾಮಾನ್ಯ)"
+  },
+  "opsViews.kpi.policyApprovals": {
+    "sourceLines": "OpsViewsPanel.tsx:387",
+    "en": "Policy Approvals",
+    "te": "పాలసీ ఆమోదాలు",
+    "hi": "नीति अनुमोदन",
+    "ta": "கொள்கை ஒப்புதல்கள்",
+    "kn": "ನೀತಿ ಅನುಮೋದನೆಗಳು"
+  },
+  "opsViews.kpi.opsChecklistRecords": {
+    "sourceLines": "OpsViewsPanel.tsx:388",
+    "en": "Ops Checklist Records",
+    "te": "ఆప్స్ చెక్‌లిస్ట్ రికార్డులు",
+    "hi": "ऑप्स चेकलिस्ट रिकॉर्ड",
+    "ta": "செயல்பாட்டுச் சரிபார்ப்புப் பட்டியல் பதிவுகள்",
+    "kn": "ಕಾರ್ಯಾಚರಣೆ ಚೆಕ್‌ಲಿಸ್ಟ್ ದಾಖಲೆಗಳು"
+  },
+  "opsViews.kpi.externalGatesPending": {
+    "sourceLines": "OpsViewsPanel.tsx:390",
+    "en": "External Gates Pending",
+    "te": "పెండింగ్ బాహ్య గేట్లు",
+    "hi": "लंबित बाहरी गेट्स",
+    "ta": "நிலுவையிலுள்ள வெளிப்புற வாயில்கள்",
+    "kn": "ಬಾಕಿ ಇರುವ ಬಾಹ್ಯ ಗೇಟ್‌ಗಳು"
+  },
+  "opsViews.pendingExternalSignOffs": {
+    "sourceLines": "OpsViewsPanel.tsx:396",
+    "en": "Pending external sign-offs: {gates}",
+    "te": "పెండింగ్ బాహ్య ఆమోదాలు: {gates}",
+    "hi": "लंबित बाहरी अनुमोदन: {gates}",
+    "ta": "நிலுவையிலுள்ள வெளிப்புற ஒப்புதல்கள்: {gates}",
+    "kn": "ಬಾಕಿ ಇರುವ ಬಾಹ್ಯ ಅನುಮೋದನೆಗಳು: {gates}"
+  },
+  "myShift.defaultRoleTitle": {
+    "sourceLines": "WorkerMyShiftPanel.tsx:60",
+    "en": "Banquet Server",
+    "te": "బాంక్వెట్ సర్వర్",
+    "hi": "बैंक्वेट सर्वर",
+    "ta": "விருந்துப் பணியாளர்",
+    "kn": "ಬ್ಯಾಂಕ್ವೆಟ್ ಸರ್ವರ್"
+  },
+  "myShift.defaultVenueName": {
+    "sourceLines": "WorkerMyShiftPanel.tsx:61",
+    "en": "Grand Palace Convention, Gate 2",
+    "te": "గ్రాండ్ ప్యాలెస్ కన్వెన్షన్, గేట్ 2",
+    "hi": "ग्रैंड पैलेस कन्वेंशन, गेट 2",
+    "ta": "கிராண்ட் பேலஸ் கன்வென்ஷன், நுழைவாயில் 2",
+    "kn": "ಗ್ರ್ಯಾಂಡ್ ಪ್ಯಾಲೇಸ್ ಕನ್ವೆನ್ಷನ್, ಗೇಟ್ 2"
+  },
+  "myShift.defaultReportingTime": {
+    "sourceLines": "WorkerMyShiftPanel.tsx:62",
+    "en": "17:40 IST (Shift 18:00–00:00)",
+    "te": "17:40 IST (షిఫ్ట్ 18:00–00:00)",
+    "hi": "17:40 IST (शिफ़्ट 18:00–00:00)",
+    "ta": "17:40 IST (ஷிப்ட் 18:00–00:00)",
+    "kn": "17:40 IST (ಶಿಫ್ಟ್ 18:00–00:00)"
+  },
+  "myShift.defaultDressCode": {
+    "sourceLines": "WorkerMyShiftPanel.tsx:64",
+    "en": "Black trousers, white shirt, clean black shoes",
+    "te": "నలుపు ప్యాంట్, తెలుపు చొక్కా, శుభ్రమైన నలుపు బూట్లు",
+    "hi": "काली पैंट, सफ़ेद शर्ट, साफ़ काले जूते",
+    "ta": "கருப்புக் கால்சட்டை, வெள்ளை சட்டை, சுத்தமான கருப்புக் காலணிகள்",
+    "kn": "ಕಪ್ಪು ಪ್ಯಾಂಟ್, ಬಿಳಿ ಶರ್ಟ್, ಸ್ವಚ್ಛ ಕಪ್ಪು ಬೂಟುಗಳು"
+  },
+  "dpdpConsent.status.savedAtomic": {
+    "sourceLines": "DpdpConsentPanel.tsx:143",
+    "en": "Saved atomically to PostgreSQL ({count} consent log entries).",
+    "te": "PostgreSQL లో అటామిక్‌గా సేవ్ చేయబడింది ({count} సమ్మతి లాగ్ నమోదులు).",
+    "hi": "PostgreSQL में परमाणु रूप से सहेजा गया ({count} सहमति लॉग प्रविष्टियाँ)।",
+    "ta": "PostgreSQL இல் அணுவாகச் சேமிக்கப்பட்டது ({count} ஒப்புதல் பதிவுகள்).",
+    "kn": "PostgreSQL ನಲ್ಲಿ ಪರಮಾಣು ರೂಪದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ ({count} ಸಮ್ಮತಿ ಲಾಗ್ ನಮೂದುಗಳು)."
+  },
+  "dpdpConsent.status.exportRecorded": {
+    "sourceLines": "DpdpConsentPanel.tsx:185",
+    "en": "Data export request recorded in PostgreSQL (ref: {ref}).",
+    "te": "డేటా ఎగుమతి అభ్యర్థన PostgreSQL లో నమోదైంది (రిఫరెన్స్: {ref}).",
+    "hi": "डेटा निर्यात अनुरोध PostgreSQL में दर्ज किया गया (संदर्भ: {ref})।",
+    "ta": "தரவு ஏற்றுமதிக் கோரிக்கை PostgreSQL இல் பதிவானது (குறிப்பு: {ref}).",
+    "kn": "ಡೇಟಾ ರಫ್ತು ವಿನಂತಿಯನ್ನು PostgreSQL ನಲ್ಲಿ ದಾಖಲಿಸಲಾಗಿದೆ (ಉಲ್ಲೇಖ: {ref})."
+  },
+  "dpdpConsent.status.withdrawalRecorded": {
+    "sourceLines": "DpdpConsentPanel.tsx:230",
+    "en": "Withdrawal recorded in PostgreSQL (ref: {ref}).",
+    "te": "ఉపసంహరణ PostgreSQL లో నమోదైంది (రిఫరెన్స్: {ref}).",
+    "hi": "वापसी PostgreSQL में दर्ज की गई (संदर्भ: {ref})।",
+    "ta": "திரும்பப் பெறல் PostgreSQL இல் பதிவானது (குறிப்பு: {ref}).",
+    "kn": "ಹಿಂಪಡೆಯುವಿಕೆಯನ್ನು PostgreSQL ನಲ್ಲಿ ದಾಖಲಿಸಲಾಗಿದೆ (ಉಲ್ಲೇಖ: {ref})."
+  },
+  "dpdpConsent.eyebrow": {
+    "sourceLines": "DpdpConsentPanel.tsx:273",
+    "en": "DPDP Privacy · Append-Only Consent Ledger",
+    "te": "DPDP గోప్యత · అపెండ్-ఓన్లీ సమ్మతి లెడ్జర్",
+    "hi": "DPDP गोपनीयता · अपेंड-ओनली सहमति खाता",
+    "ta": "DPDP தனியுரிமை · சேர்க்கை-மட்டுமான ஒப்புதல் பேரேடு",
+    "kn": "DPDP ಗೌಪ್ಯತೆ · ಅಪೆಂಡ್-ಮಾತ್ರ ಸಮ್ಮತಿ ಲೆಡ್ಜರ್"
+  },
+  "dpdpConsent.recentHistoryTitle": {
+    "sourceLines": "DpdpConsentPanel.tsx:415",
+    "en": "Recent Append-Only Consent Log",
+    "te": "ఇటీవలి అపెండ్-ఓన్లీ సమ్మతి లాగ్",
+    "hi": "हाल का अपेंड-ओनली सहमति लॉग",
+    "ta": "சமீபத்திய சேர்க்கை-மட்டுமான ஒப்புதல் பதிவு",
+    "kn": "ಇತ್ತೀಚಿನ ಅಪೆಂಡ್-ಮಾತ್ರ ಸಮ್ಮತಿ ಲಾಗ್"
+  },
+  "dpdpConsent.status.denied": {
+    "sourceLines": "DpdpConsentPanel.tsx:420",
+    "en": "DENIED",
+    "te": "తిరస్కరించబడింది",
+    "hi": "अस्वीकृत",
+    "ta": "மறுக்கப்பட்டது",
+    "kn": "ನಿರಾಕರಿಸಲಾಗಿದೆ"
+  },
+  "workerKyc.step.maskedId": {
+    "sourceLines": "WorkerKycPanel.tsx:378",
+    "en": "Masked ID",
+    "te": "మాస్క్ చేసిన ID",
+    "hi": "मास्क्ड ID",
+    "ta": "மறைக்கப்பட்ட ID",
+    "kn": "ಮರೆಮಾಡಿದ ID"
+  },
+  "workerKyc.stepStatus.verified": {
+    "sourceLines": "WorkerKycPanel.tsx:380,398",
+    "en": "Verified",
+    "te": "ధృవీకరించబడింది",
+    "hi": "सत्यापित",
+    "ta": "சரிபார்க்கப்பட்டது",
+    "kn": "ಪರಿಶೀಲಿಸಲಾಗಿದೆ"
+  },
+  "workerKyc.stepStatus.expired": {
+    "sourceLines": "WorkerKycPanel.tsx:382",
+    "en": "Expired",
+    "te": "గడువు ముగిసింది",
+    "hi": "समाप्त",
+    "ta": "காலாவதியானது",
+    "kn": "ಅವಧಿ ಮೀರಿದೆ"
+  },
+  "workerKyc.stepStatus.submitted": {
+    "sourceLines": "WorkerKycPanel.tsx:384",
+    "en": "Submitted",
+    "te": "సమర్పించబడింది",
+    "hi": "जमा किया गया",
+    "ta": "சமர்ப்பிக்கப்பட்டது",
+    "kn": "ಸಲ್ಲಿಸಲಾಗಿದೆ"
+  },
+  "workerKyc.stepStatus.needed": {
+    "sourceLines": "WorkerKycPanel.tsx:385",
+    "en": "Needed",
+    "te": "అవసరం",
+    "hi": "आवश्यक",
+    "ta": "தேவை",
+    "kn": "ಅಗತ್ಯವಿದೆ"
+  },
+  "workerKyc.step.bankRef": {
+    "sourceLines": "WorkerKycPanel.tsx:394",
+    "en": "Bank Ref",
+    "te": "బ్యాంక్ రిఫరెన్స్ (DBT)",
+    "hi": "बैंक संदर्भ (DBT)",
+    "ta": "வங்கி குறிப்பு (DBT)",
+    "kn": "ಬ್ಯಾಂಕ್ ಉಲ್ಲೇಖ (DBT)"
+  },
+  "workerKyc.stepStatus.pendingLink": {
+    "sourceLines": "WorkerKycPanel.tsx:394",
+    "en": "Pending link",
+    "te": "లింక్ పెండింగ్",
+    "hi": "लिंक लंबित",
+    "ta": "இணைப்பு நிலுவையில்",
+    "kn": "ಲಿಂಕ್ ಬಾಕಿ ಇದೆ"
+  },
+  "workerKyc.step.safetyBrief": {
+    "sourceLines": "WorkerKycPanel.tsx:395",
+    "en": "Safety Brief",
+    "te": "భద్రతా సూచన",
+    "hi": "सुरक्षा विवरण",
+    "ta": "பாதுகாப்புச் சுருக்கம்",
+    "kn": "ಸುರಕ್ಷತೆ ವಿವರ"
+  },
+  "workerKyc.stepStatus.inTrustTab": {
+    "sourceLines": "WorkerKycPanel.tsx:395",
+    "en": "In Trust tab",
+    "te": "ట్రస్ట్ ట్యాబ్‌లో",
+    "hi": "ट्रस्ट टैब में",
+    "ta": "நம்பிக்கைத் தாவலில்",
+    "kn": "ಟ್ರಸ್ಟ್ ಟ್ಯಾಬ್‌ನಲ್ಲಿ"
+  },
+  "workerKyc.step.ready": {
+    "sourceLines": "WorkerKycPanel.tsx:397",
+    "en": "Ready",
+    "te": "సిద్ధం",
+    "hi": "तैयार",
+    "ta": "தயார்",
+    "kn": "ಸಿದ್ಧ"
+  },
+  "workerKyc.stepStatus.actionNeeded": {
+    "sourceLines": "WorkerKycPanel.tsx:398",
+    "en": "Action needed",
+    "te": "చర్య అవసరం",
+    "hi": "कार्रवाई आवश्यक",
+    "ta": "நடவடிக்கை தேவை",
+    "kn": "ಕ್ರಮ ಅಗತ್ಯವಿದೆ"
+  },
+  "workerKyc.stepStatus.inReview": {
+    "sourceLines": "WorkerKycPanel.tsx:398",
+    "en": "In review",
+    "te": "సమీక్షలో ఉంది",
+    "hi": "समीक्षाधीन",
+    "ta": "ஆய்வில் உள்ளது",
+    "kn": "ಪರಿಶೀಲನೆಯಲ್ಲಿದೆ"
+  },
+  "workerKyc.checklistAria": {
+    "sourceLines": "WorkerKycPanel.tsx:442",
+    "en": "Verification checklist",
+    "te": "ధృవీకరణ చెక్‌లిస్ట్",
+    "hi": "सत्यापन चेकलिस्ट",
+    "ta": "சரிபார்ப்புப் பட்டியல்",
+    "kn": "ಪರಿಶೀಲನೆ ಚೆಕ್‌ಲಿಸ್ಟ್"
+  },
+  "workerKyc.savedMaskedMetadata": {
+    "sourceLines": "WorkerKycPanel.tsx:610",
+    "en": "Saved masked metadata to PostgreSQL (ref: {ref}).",
+    "te": "మాస్క్ చేసిన మెటాడేటా PostgreSQL లో సేవ్ చేయబడింది (రిఫరెన్స్: {ref}).",
+    "hi": "मास्क्ड मेटाडेटा PostgreSQL में सहेजा गया (संदर्भ: {ref})।",
+    "ta": "மறைக்கப்பட்ட மெட்டாடேட்டா PostgreSQL இல் சேமிக்கப்பட்டது (குறிப்பு: {ref}).",
+    "kn": "ಮರೆಮಾಡಿದ ಮೆಟಾಡೇಟಾವನ್ನು PostgreSQL ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ (ಉಲ್ಲೇಖ: {ref})."
+  },
+  "workerKyc.savedRecordsHeading": {
+    "sourceLines": "WorkerKycPanel.tsx:619",
+    "en": "Saved Masked KYC Records",
+    "te": "సేవ్ చేసిన మాస్క్ KYC రికార్డులు",
+    "hi": "सहेजे गए मास्क्ड KYC रिकॉर्ड",
+    "ta": "சேமிக்கப்பட்ட மறைக்கப்பட்ட KYC பதிவுகள்",
+    "kn": "ಉಳಿಸಿದ ಮರೆಮಾಡಿದ KYC ದಾಖಲೆಗಳು"
+  },
+  "workerKyc.hardBlockExpired": {
+    "sourceLines": "WorkerKycPanel.tsx:633",
+    "en": "HARD_BLOCK (EXPIRED)",
+    "te": "HARD_BLOCK (గడువు ముగిసింది)",
+    "hi": "HARD_BLOCK (समाप्त)",
+    "ta": "HARD_BLOCK (காலாவதியானது)",
+    "kn": "HARD_BLOCK (ಅವಧಿ ಮೀರಿದೆ)"
+  }
+}

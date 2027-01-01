@@ -1,0 +1,834 @@
+{
+  "snapshot": "main (V14.78 / V4-08E.4b)",
+  "sources": [
+    "src/components/OnboardingOpsPanel.tsx",
+    "src/components/OpsEnginePanel.tsx"
+  ],
+  "keyCount": 103,
+  "keys": {
+    "onboarding.tab.buyerProfile": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:57",
+      "en": "Venue Plan (B-00)",
+      "te": "వేదిక ప్లాన్ (B-00)",
+      "hi": "स्थल प्लान (B-00)",
+      "ta": "இடத் திட்டம் (B-00)",
+      "kn": "ಸ್ಥಳ ಯೋಜನೆ (B-00)"
+    },
+    "onboarding.tab.buyerVenues": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:58",
+      "en": "Venue Zones (B-01)",
+      "te": "వేదిక జోన్‌లు (B-01)",
+      "hi": "स्थल ज़ोन (B-01)",
+      "ta": "இட மண்டலங்கள் (B-01)",
+      "kn": "ಸ್ಥಳ ವಲಯಗಳು (B-01)"
+    },
+    "onboarding.tab.buyerBilling": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:59",
+      "en": "Billing Metadata (B-04)",
+      "te": "బిల్లింగ్ మెటాడేటా (B-04)",
+      "hi": "बिलिंग मेटाडेटा (B-04)",
+      "ta": "பில்லிங் மெட்டாடேட்டா (B-04)",
+      "kn": "ಬಿಲ್ಲಿಂಗ್ ಮೆಟಾಡೇಟಾ (B-04)"
+    },
+    "onboarding.tab.agencyProfile": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:60",
+      "en": "Agency Eligibility (A-00)",
+      "te": "ఏజెన్సీ అర్హత (A-00)",
+      "hi": "एजेंसी पात्रता (A-00)",
+      "ta": "ஏஜென்சி தகுதி (A-00)",
+      "kn": "ಏಜೆನ್ಸಿ ಅರ್ಹತೆ (A-00)"
+    },
+    "onboarding.tab.agencyLicences": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:61",
+      "en": "Specialist Licences (A-03)",
+      "te": "ప్రత్యేక నైపుణ్య లైసెన్సులు (A-03)",
+      "hi": "विशेषज्ञ लाइसेंस (A-03)",
+      "ta": "சிறப்பு உரிமங்கள் (A-03)",
+      "kn": "ತಜ್ಞರ ಪರವಾನಗಿಗಳು (A-03)"
+    },
+    "onboarding.tab.workerLocale": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:62",
+      "en": "Language Pref (W-00)",
+      "te": "భాషా ప్రాధాన్యత (W-00)",
+      "hi": "भाषा प्राथमिकता (W-00)",
+      "ta": "மொழி விருப்பம் (W-00)",
+      "kn": "ಭಾಷಾ ಆದ್ಯತೆ (W-00)"
+    },
+    "onboarding.profile.defaultOrgLabel": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:188",
+      "en": "Organization",
+      "te": "సంస్థ",
+      "hi": "संगठन",
+      "ta": "நிறுவனம்",
+      "kn": "ಸಂಸ್ಥೆ"
+    },
+    "onboarding.feedback.savedProfile": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:198",
+      "en": "Saved profile v{rowVersion} ({status}).",
+      "te": "ప్రొఫైల్ v{rowVersion} ({status}) సేవ్ చేయబడింది.",
+      "hi": "प्रोफ़ाइल v{rowVersion} ({status}) सहेजी गई।",
+      "ta": "சுயவிவரம் v{rowVersion} ({status}) சேமிக்கப்பட்டது.",
+      "kn": "ಪ್ರೊಫೈಲ್ v{rowVersion} ({status}) ಉಳಿಸಲಾಗಿದೆ."
+    },
+    "onboarding.feedback.addedVenueZone": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:220",
+      "en": "Added venue zone {zoneCode}.",
+      "te": "వేదిక జోన్ {zoneCode} జోడించబడింది.",
+      "hi": "स्थल ज़ोन {zoneCode} जोड़ा गया।",
+      "ta": "இட மண்டலம் {zoneCode} சேர்க்கப்பட்டது.",
+      "kn": "ಸ್ಥಳ ವಲಯ {zoneCode} ಸೇರಿಸಲಾಗಿದೆ."
+    },
+    "onboarding.feedback.submittedLicence": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:242",
+      "en": "Submitted masked licence {refMasked} (PENDING).",
+      "te": "మాస్క్ చేసిన లైసెన్స్ {refMasked} (PENDING) సమర్పించబడింది.",
+      "hi": "मास्क्ड लाइसेंस {refMasked} (PENDING) सबमिट किया गया।",
+      "ta": "மறைக்கப்பட்ட உரிமம் {refMasked} (PENDING) சமர்ப்பிக்கப்பட்டது.",
+      "kn": "ಮಾಸ್ಕ್ ಮಾಡಿದ ಪರವಾನಗಿ {refMasked} (PENDING) ಸಲ್ಲಿಸಲಾಗಿದೆ."
+    },
+    "onboarding.feedback.savedLocale": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:258",
+      "en": "Saved language preference: {locale}.",
+      "te": "భాషా ప్రాధాన్యత సేవ్ చేయబడింది: {locale}.",
+      "hi": "भाषा प्राथमिकता सहेजी गई: {locale}.",
+      "ta": "மொழி விருப்பம் சேமிக்கப்பட்டது: {locale}.",
+      "kn": "ಭಾಷಾ ಆದ್ಯತೆ ಉಳಿಸಲಾಗಿದೆ: {locale}."
+    },
+    "onboarding.venues.col.venue": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:264",
+      "en": "Venue",
+      "te": "వేదిక",
+      "hi": "स्थल",
+      "ta": "இடம்",
+      "kn": "ಸ್ಥಳ"
+    },
+    "onboarding.venues.col.zoneCode": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:265",
+      "en": "Zone Code",
+      "te": "జోన్ కోడ్",
+      "hi": "ज़ोन कोड",
+      "ta": "மண்டலக் குறியீடு",
+      "kn": "ವಲಯ ಕೋಡ್"
+    },
+    "onboarding.venues.col.radiusMeters": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:267",
+      "en": "Radius (m)",
+      "te": "వ్యాసార్థం (మీ.)",
+      "hi": "त्रिज्या (मी.)",
+      "ta": "ஆரம் (மீ)",
+      "kn": "ತ್ರಿಜ್ಯ (ಮೀ.)"
+    },
+    "onboarding.venues.col.active": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:274",
+      "en": "Active",
+      "te": "సక్రియం",
+      "hi": "सक्रिय",
+      "ta": "செயலில்",
+      "kn": "ಸಕ್ರಿಯ"
+    },
+    "onboarding.common.yes": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:274",
+      "en": "YES",
+      "te": "అవును",
+      "hi": "हाँ",
+      "ta": "ஆம்",
+      "kn": "ಹೌದು"
+    },
+    "onboarding.common.no": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:274",
+      "en": "NO",
+      "te": "కాదు",
+      "hi": "नहीं",
+      "ta": "இல்லை",
+      "kn": "ಇಲ್ಲ"
+    },
+    "onboarding.venues.col.version": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:276",
+      "en": "Ver",
+      "te": "వెర్షన్",
+      "hi": "संस्करण",
+      "ta": "பதிப்பு",
+      "kn": "ಆವೃತ್ತಿ"
+    },
+    "onboarding.licences.col.category": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:289",
+      "en": "Category",
+      "te": "వర్గం",
+      "hi": "श्रेणी",
+      "ta": "வகை",
+      "kn": "ವರ್ಗ"
+    },
+    "onboarding.licences.col.maskedRef": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:290",
+      "en": "Masked Ref",
+      "te": "మాస్క్ చేసిన రిఫరెన్స్",
+      "hi": "मास्क्ड संदर्भ",
+      "ta": "மறைக்கப்பட்ட குறிப்பு",
+      "kn": "ಮಾಸ್ಕ್ ಮಾಡಿದ ಉಲ್ಲೇಖ"
+    },
+    "onboarding.licences.col.expiry": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:292",
+      "en": "Expiry",
+      "te": "గడువు",
+      "hi": "समाप्ति तिथि",
+      "ta": "காலாவதி",
+      "kn": "ಅವಧಿ ಮುಕ್ತಾಯ"
+    },
+    "onboarding.licences.col.istStatus": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:300",
+      "en": "IST Status",
+      "te": "IST స్థితి",
+      "hi": "IST स्थिति",
+      "ta": "IST நிலை",
+      "kn": "IST ಸ್ಥಿತಿ"
+    },
+    "onboarding.licences.col.review": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:305",
+      "en": "Review",
+      "te": "సమీక్ష",
+      "hi": "समीक्षा",
+      "ta": "மதிப்பாய்வு",
+      "kn": "ಪರಿಶೀಲನೆ"
+    },
+    "onboarding.header.title": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:327",
+      "en": "Onboarding, Venue Config & Preferences (Wave O)",
+      "te": "ఆన్‌బోర్డింగ్, వేదిక కాన్ఫిగరేషన్ & ప్రాధాన్యతలు (వేవ్ O)",
+      "hi": "ऑनबोर्डिंग, स्थल कॉन्फ़िगरेशन और प्राथमिकताएँ (वेव O)",
+      "ta": "ஆன்போர்டிங், இட அமைப்பு & விருப்பங்கள் (அலை O)",
+      "kn": "ಆನ್‌ಬೋರ್ಡಿಂಗ್, ಸ್ಥಳ ಸಂರಚನೆ ಮತ್ತು ಆದ್ಯತೆಗಳು (ವೇವ್ O)"
+    },
+    "onboarding.header.subtitle": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:330",
+      "en": "Forced-RLS PG16 onboarding metadata · masked refs & coarse zone codes only · ₹0 worker fee forever.",
+      "te": "ఫోర్స్డ్-RLS PG16 ఆన్‌బోర్డింగ్ మెటాడేటా · మాస్క్ చేసిన రిఫరెన్స్‌లు & స్థూల జోన్ కోడ్‌లు మాత్రమే · ₹0 కార్మిక రుసుము ఎల్లప్పుడూ.",
+      "hi": "फ़ोर्स्ड-RLS PG16 ऑनबोर्डिंग मेटाडेटा · केवल मास्क्ड संदर्भ और मोटे ज़ोन कोड · ₹0 श्रमिक शुल्क हमेशा के लिए।",
+      "ta": "கட்டாய-RLS PG16 ஆன்போர்டிங் மெட்டாடேட்டா · மறைக்கப்பட்ட குறிப்புகள் & பொது மண்டலக் குறியீடுகள் மட்டும் · ₹0 தொழிலாளர் கட்டணம் என்றென்றும்.",
+      "kn": "ಫೋರ್ಸ್ಡ್-RLS PG16 ಆನ್‌ಬೋರ್ಡಿಂಗ್ ಮೆಟಾಡೇಟಾ · ಮಾಸ್ಕ್ ಮಾಡಿದ ಉಲ್ಲೇಖಗಳು ಮತ್ತು ಸ್ಥೂಲ ವಲಯ ಕೋಡ್‌ಗಳು ಮಾತ್ರ · ₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಶಾಶ್ವತವಾಗಿ."
+    },
+    "onboarding.tabs.ariaLabel": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:344",
+      "en": "Onboarding workspace tabs",
+      "te": "ఆన్‌బోర్డింగ్ వర్క్‌స్పేస్ ట్యాబ్‌లు",
+      "hi": "ऑनबोर्डिंग कार्यक्षेत्र टैब",
+      "ta": "ஆன்போர்டிங் பணியிடத் தாவல்கள்",
+      "kn": "ಆನ್‌ಬೋರ್ಡಿಂಗ್ ಕಾರ್ಯಕ್ಷೇತ್ರ ಟ್ಯಾಬ್‌ಗಳು"
+    },
+    "onboarding.auth.signInNotice": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:370",
+      "en": "Sign in with a verified product session to load or save live PG16 onboarding records.",
+      "te": "లైవ్ PG16 ఆన్‌బోర్డింగ్ రికార్డులను లోడ్ చేయడానికి లేదా సేవ్ చేయడానికి ధృవీకరించిన ప్రోడక్ట్ సెషన్‌తో సైన్ ఇన్ చేయండి.",
+      "hi": "लाइव PG16 ऑनबोर्डिंग रिकॉर्ड लोड करने या सहेजने के लिए सत्यापित उत्पाद सत्र से साइन इन करें।",
+      "ta": "நேரடி PG16 ஆன்போர்டிங் பதிவுகளை ஏற்ற அல்லது சேமிக்க சரிபார்க்கப்பட்ட தயாரிப்பு அமர்வில் உள்நுழையவும்.",
+      "kn": "ಲೈವ್ PG16 ಆನ್‌ಬೋರ್ಡಿಂಗ್ ದಾಖಲೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಅಥವಾ ಉಳಿಸಲು ಪರಿಶೀಲಿಸಿದ ಉತ್ಪನ್ನ ಅಧಿವೇಶನದೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+    },
+    "onboarding.billing.notice": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:395",
+      "en": "Billing profile metadata only — live GSTIN verification is pending external API review. Enter masked refs only (never raw GSTIN/PAN/Aadhaar).",
+      "te": "బిల్లింగ్ ప్రొఫైల్ మెటాడేటా మాత్రమే — లైవ్ GSTIN ధృవీకరణ బాహ్య API సమీక్షలో ఉంది. మాస్క్ చేసిన రిఫరెన్స్‌లను మాత్రమే నమోదు చేయండి (అసలు GSTIN/PAN/ఆధార్ ఎప్పుడూ వద్దు).",
+      "hi": "केवल बिलिंग प्रोफ़ाइल मेटाडेटा — लाइव GSTIN सत्यापन बाहरी API समीक्षा के अधीन है। केवल मास्क्ड संदर्भ दर्ज करें (मूल GSTIN/PAN/आधार कभी न डालें)।",
+      "ta": "பில்லிங் சுயவிவர மெட்டாடேட்டா மட்டும் — நேரடி GSTIN சரிபார்ப்பு வெளிப்புற API மதிப்பாய்வில் உள்ளது. மறைக்கப்பட்ட குறிப்புகளை மட்டும் உள்ளிடவும் (அசல் GSTIN/PAN/ஆதார் வேண்டாம்).",
+      "kn": "ಬಿಲ್ಲಿಂಗ್ ಪ್ರೊಫೈಲ್ ಮೆಟಾಡೇಟಾ ಮಾತ್ರ — ಲೈವ್ GSTIN ಪರಿಶೀಲನೆಯು ಬಾಹ್ಯ API ವಿಮರ್ಶೆಯಲ್ಲಿದೆ. ಮಾಸ್ಕ್ ಮಾಡಿದ ಉಲ್ಲೇಖಗಳನ್ನು ಮಾತ್ರ ನಮೂದಿಸಿ (ಮೂಲ GSTIN/PAN/ಆಧಾರ್ ಎಂದಿಗೂ ಬೇಡ)."
+    },
+    "onboarding.profile.metric.currentStatus": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:400",
+      "en": "Current Status",
+      "te": "ప్రస్తుత స్థితి",
+      "hi": "वर्तमान स्थिति",
+      "ta": "தற்போதைய நிலை",
+      "kn": "ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ"
+    },
+    "onboarding.profile.metric.planTier": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:404",
+      "en": "Plan Tier",
+      "te": "ప్లాన్ శ్రేణి",
+      "hi": "प्लान स्तर",
+      "ta": "திட்ட நிலை",
+      "kn": "ಯೋಜನಾ ಹಂತ"
+    },
+    "onboarding.profile.metric.rowVersion": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:408",
+      "en": "Row Version",
+      "te": "వరుస వెర్షన్",
+      "hi": "पंक्ति संस्करण",
+      "ta": "வரிசைப் பதிப்பு",
+      "kn": "ಸಾಲು ಆವೃತ್ತಿ"
+    },
+    "onboarding.profile.field.orgLabel": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:415",
+      "en": "Organization Label",
+      "te": "సంస్థ లేబుల్",
+      "hi": "संगठन लेबल",
+      "ta": "நிறுவனப் பெயர்",
+      "kn": "ಸಂಸ್ಥೆಯ ಲೇಬಲ್"
+    },
+    "onboarding.profile.placeholder.orgLabel": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:419",
+      "en": "Masked org name",
+      "te": "మాస్క్ చేసిన సంస్థ పేరు",
+      "hi": "मास्क्ड संगठन नाम",
+      "ta": "மறைக்கப்பட்ட நிறுவனப் பெயர்",
+      "kn": "ಮಾಸ್ಕ್ ಮಾಡಿದ ಸಂಸ್ಥೆಯ ಹೆಸರು"
+    },
+    "onboarding.profile.option.payPerEvent": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:430",
+      "en": "PAY_PER_EVENT",
+      "te": "ఈవెంట్‌కు చెల్లింపు (PAY_PER_EVENT)",
+      "hi": "प्रति कार्यक्रम भुगतान (PAY_PER_EVENT)",
+      "ta": "நிகழ்வுக்கு கட்டணம் (PAY_PER_EVENT)",
+      "kn": "ಪ್ರತಿ ಕಾರ್ಯಕ್ರಮಕ್ಕೆ ಪಾವತಿ (PAY_PER_EVENT)"
+    },
+    "onboarding.profile.option.starter15": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:431",
+      "en": "STARTER_15",
+      "te": "స్టార్టర్ 15 (STARTER_15)",
+      "hi": "स्टार्टर 15 (STARTER_15)",
+      "ta": "ஸ்டார்ட்டர் 15 (STARTER_15)",
+      "kn": "ಸ್ಟಾರ್ಟರ್ 15 (STARTER_15)"
+    },
+    "onboarding.profile.field.maskedTaxRef": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:435",
+      "en": "Masked Tax Ref",
+      "te": "మాస్క్ చేసిన పన్ను రిఫరెన్స్",
+      "hi": "मास्क्ड कर संदर्भ",
+      "ta": "மறைக்கப்பட்ட வரி குறிப்பு",
+      "kn": "ಮಾಸ್ಕ್ ಮಾಡಿದ ತೆರಿಗೆ ಉಲ್ಲೇಖ"
+    },
+    "onboarding.profile.placeholder.maskedTaxRef": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:439",
+      "en": "TAX-9A2B (4–20 chars)",
+      "te": "TAX-9A2B (4–20 అక్షరాలు)",
+      "hi": "TAX-9A2B (4–20 अक्षर)",
+      "ta": "TAX-9A2B (4–20 எழுத்துக்கள்)",
+      "kn": "TAX-9A2B (4–20 ಅಕ್ಷರಗಳು)"
+    },
+    "onboarding.profile.action.saveDraft": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:453",
+      "en": "Save Draft",
+      "te": "డ్రాఫ్ట్ సేవ్ చేయండి",
+      "hi": "ड्राफ्ट सहेजें",
+      "ta": "வரைவைச் சேமி",
+      "kn": "ಕರಡು ಉಳಿಸಿ"
+    },
+    "onboarding.profile.action.submitForReview": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:461",
+      "en": "Submit for Review",
+      "te": "సమీక్ష కోసం సమర్పించండి",
+      "hi": "समीक्षा के लिए सबमिट करें",
+      "ta": "மதிப்பாய்வுக்குச் சமர்ப்பி",
+      "kn": "ಪರಿಶೀಲನೆಗೆ ಸಲ್ಲಿಸಿ"
+    },
+    "onboarding.venues.field.venueLabel": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:477",
+      "en": "Venue Label",
+      "te": "వేదిక లేబుల్",
+      "hi": "स्थल लेबल",
+      "ta": "இடப் பெயர்",
+      "kn": "ಸ್ಥಳದ ಲೇಬಲ್"
+    },
+    "onboarding.venues.placeholder.venueLabel": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:482",
+      "en": "Grand Ballroom",
+      "te": "గ్రాండ్ బాల్‌రూమ్",
+      "hi": "ग्रैंड बॉलरूम",
+      "ta": "கிராண்ட் பால்ரூம்",
+      "kn": "ಗ್ರ್ಯಾಂಡ್ ಬಾಲ್‌ರೂಮ್"
+    },
+    "onboarding.venues.field.zoneCode": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:487",
+      "en": "Coarse Zone Code",
+      "te": "స్థూల జోన్ కోడ్",
+      "hi": "मोटा ज़ोन कोड",
+      "ta": "பொது மண்டலக் குறியீடு",
+      "kn": "ಸ್ಥೂಲ ವಲಯ ಕೋಡ್"
+    },
+    "onboarding.venues.placeholder.zoneCode": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:492",
+      "en": "HYD_WEST_01",
+      "te": "HYD_WEST_01",
+      "hi": "HYD_WEST_01",
+      "ta": "HYD_WEST_01",
+      "kn": "HYD_WEST_01"
+    },
+    "onboarding.venues.field.radiusMeters": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:497",
+      "en": "Radius (50–1000m)",
+      "te": "వ్యాసార్థం (50–1000 మీ.)",
+      "hi": "त्रिज्या (50–1000 मी.)",
+      "ta": "ஆரம் (50–1000 மீ)",
+      "kn": "ತ್ರಿಜ್ಯ (50–1000 ಮೀ.)"
+    },
+    "onboarding.venues.action.addZone": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:509",
+      "en": "Add Zone",
+      "te": "జోన్ జోడించండి",
+      "hi": "ज़ोन जोड़ें",
+      "ta": "மண்டலம் சேர்",
+      "kn": "ವಲಯ ಸೇರಿಸಿ"
+    },
+    "onboarding.venues.table.ariaLabel": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:515",
+      "en": "Venue coarse zone and radius configs",
+      "te": "వేదిక స్థూల జోన్ మరియు వ్యాసార్థ కాన్ఫిగరేషన్‌లు",
+      "hi": "स्थल मोटे ज़ोन और त्रिज्या विन्यास",
+      "ta": "இடப் பொது மண்டல மற்றும் ஆர அமைப்புகள்",
+      "kn": "ಸ್ಥಳದ ಸ್ಥೂಲ ವಲಯ ಮತ್ತು ತ್ರಿಜ್ಯ ಸಂರಚನೆಗಳು"
+    },
+    "onboarding.venues.table.empty": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:521",
+      "en": "No venue coarse zone configs recorded yet.",
+      "te": "ఇంకా వేదిక స్థూల జోన్ కాన్ఫిగరేషన్‌లు ఏవీ నమోదు కాలేదు.",
+      "hi": "अभी तक कोई स्थल मोटा ज़ोन विन्यास दर्ज नहीं है।",
+      "ta": "இன்னும் இடப் பொது மண்டல அமைப்புகள் எதுவும் பதிவு செய்யப்படவில்லை.",
+      "kn": "ಇನ್ನೂ ಯಾವುದೇ ಸ್ಥಳದ ಸ್ಥೂಲ ವಲಯ ಸಂರಚನೆಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+    },
+    "onboarding.licences.option.bartender": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:551",
+      "en": "BARTENDER",
+      "te": "బార్టెండర్ (BARTENDER)",
+      "hi": "बारटेंडर (BARTENDER)",
+      "ta": "பார்டெண்டர் (BARTENDER)",
+      "kn": "ಬಾರ್ಟೆಂಡರ್ (BARTENDER)"
+    },
+    "onboarding.licences.option.fssaiFood": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:552",
+      "en": "FSSAI_FOOD",
+      "te": "FSSAI ఆహార లైసెన్స్ (FSSAI_FOOD)",
+      "hi": "FSSAI खाद्य लाइसेंस (FSSAI_FOOD)",
+      "ta": "FSSAI உணவு உரிமம் (FSSAI_FOOD)",
+      "kn": "FSSAI ಆಹಾರ ಪರವಾನಗಿ (FSSAI_FOOD)"
+    },
+    "onboarding.licences.option.fireSafety": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:553",
+      "en": "FIRE_SAFETY",
+      "te": "అగ్నిమాపక భద్రత (FIRE_SAFETY)",
+      "hi": "अग्नि सुरक्षा (FIRE_SAFETY)",
+      "ta": "தீ பாதுகாப்பு (FIRE_SAFETY)",
+      "kn": "ಅಗ್ನಿ ಸುರಕ್ಷತೆ (FIRE_SAFETY)"
+    },
+    "onboarding.licences.option.firstAid": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:554",
+      "en": "FIRST_AID",
+      "te": "ప్రథమ చికిత్స (FIRST_AID)",
+      "hi": "प्राथमिक चिकित्सा (FIRST_AID)",
+      "ta": "முதலுதவி (FIRST_AID)",
+      "kn": "ಪ್ರಥಮ ಚಿಕಿತ್ಸೆ (FIRST_AID)"
+    },
+    "onboarding.licences.placeholder.refMasked": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:563",
+      "en": "BL-A1B2C3",
+      "te": "BL-A1B2C3",
+      "hi": "BL-A1B2C3",
+      "ta": "BL-A1B2C3",
+      "kn": "BL-A1B2C3"
+    },
+    "onboarding.licences.field.expiryDate": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:568",
+      "en": "Expiry Date",
+      "te": "గడువు తేదీ",
+      "hi": "समाप्ति तिथि",
+      "ta": "காலாவதி தேதி",
+      "kn": "ಅವಧಿ ಮುಕ್ತಾಯ ದಿನಾಂಕ"
+    },
+    "onboarding.licences.action.submitLicence": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:578",
+      "en": "Submit Licence",
+      "te": "లైసెన్స్ సమర్పించండి",
+      "hi": "लाइसेंस सबमिट करें",
+      "ta": "உரிமத்தைச் சமர்ப்பி",
+      "kn": "ಪರವಾನಗಿ ಸಲ್ಲಿಸಿ"
+    },
+    "onboarding.licences.table.ariaLabel": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:584",
+      "en": "Agency specialist licences",
+      "te": "ఏజెన్సీ ప్రత్యేక నైపుణ్య లైసెన్సులు",
+      "hi": "एजेंसी विशेषज्ञ लाइसेंस",
+      "ta": "ஏஜென்சி சிறப்பு உரிமங்கள்",
+      "kn": "ಏಜೆನ್ಸಿ ತಜ್ಞರ ಪರವಾನಗಿಗಳು"
+    },
+    "onboarding.licences.table.empty": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:594",
+      "en": "No specialist licence metadata records found.",
+      "te": "ప్రత్యేక నైపుణ్య లైసెన్స్ మెటాడేటా రికార్డులు కనుగొనబడలేదు.",
+      "hi": "कोई विशेषज्ञ लाइसेंस मेटाडेटा रिकॉर्ड नहीं मिला।",
+      "ta": "சிறப்பு உரிம மெட்டாடேட்டா பதிவுகள் எதுவும் கிடைக்கவில்லை.",
+      "kn": "ಯಾವುದೇ ತಜ್ಞರ ಪರವಾನಗಿ ಮೆಟಾಡೇಟಾ ದಾಖಲೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ."
+    },
+    "onboarding.locale.metric.persistedLocale": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:612",
+      "en": "Persisted Locale",
+      "te": "సేవ్ చేసిన భాష",
+      "hi": "सहेजी गई भाषा",
+      "ta": "சேமிக்கப்பட்ட மொழி",
+      "kn": "ಉಳಿಸಿದ ಭಾಷೆ"
+    },
+    "onboarding.locale.metric.lastUpdated": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:616",
+      "en": "Last Updated",
+      "te": "చివరిగా నవీకరించబడినది",
+      "hi": "अंतिम अपडेट",
+      "ta": "கடைசியாகப் புதுப்பிக்கப்பட்டது",
+      "kn": "ಕೊನೆಯದಾಗಿ ನವೀಕರಿಸಲಾಗಿದೆ"
+    },
+    "onboarding.locale.field.preferredLanguage": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:627",
+      "en": "Preferred Language",
+      "te": "ఇష్టపడే భాష",
+      "hi": "पसंदीदा भाषा",
+      "ta": "விருப்பமான மொழி",
+      "kn": "ಆದ್ಯತೆಯ ಭಾಷೆ"
+    },
+    "onboarding.locale.option.en": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:633",
+      "en": "English (en)",
+      "te": "ఇంగ్లీష్ (en)",
+      "hi": "अंग्रेज़ी (en)",
+      "ta": "ஆங்கிலம் (en)",
+      "kn": "ಇಂಗ್ಲಿಷ್ (en)"
+    },
+    "onboarding.locale.action.save": {
+      "sourceRef": "src/components/OnboardingOpsPanel.tsx:639",
+      "en": "Save Language Preference",
+      "te": "భాషా ప్రాధాన్యత సేవ్ చేయండి",
+      "hi": "भाषा प्राथमिकता सहेजें",
+      "ta": "மொழி விருப்பத்தைச் சேமி",
+      "kn": "ಭಾಷಾ ಆದ್ಯತೆ ಉಳಿಸಿ"
+    },
+    "opsEngine.validation.metadataPlainObject": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:65",
+      "en": "Metadata JSON must be a plain object (e.g. {\"owner\":\"ops\"}).",
+      "te": "మెటాడేటా JSON సాధారణ ఆబ్జెక్ట్ అయి ఉండాలి (ఉదా. {\"owner\":\"ops\"}).",
+      "hi": "मेटाडेटा JSON एक सादा ऑब्जेक्ट होना चाहिए (उदा. {\"owner\":\"ops\"})।",
+      "ta": "மெட்டாடேட்டா JSON ஒரு சாதாரண ஆப்ஜெக்ட்டாக இருக்க வேண்டும் (எ.கா. {\"owner\":\"ops\"}).",
+      "kn": "ಮೆಟಾಡೇಟಾ JSON ಸಾಮಾನ್ಯ ಆಬ್ಜೆಕ್ಟ್ ಆಗಿರಬೇಕು (ಉದಾ. {\"owner\":\"ops\"})."
+    },
+    "opsEngine.validation.metadataInvalidJson": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:69",
+      "en": "Metadata JSON is not valid JSON.",
+      "te": "మెటాడేటా JSON చెల్లుబాటు అయ్యే JSON కాదు.",
+      "hi": "मेटाडेटा JSON मान्य JSON नहीं है।",
+      "ta": "மெட்டாடேட்டா JSON சரியான JSON அல்ல.",
+      "kn": "ಮೆಟಾಡೇಟಾ JSON ಮಾನ್ಯವಾದ JSON ಅಲ್ಲ."
+    },
+    "opsEngine.validation.titleRequired": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:183",
+      "en": "Title is required.",
+      "te": "శీర్షిక తప్పనిసరి.",
+      "hi": "शीर्षक आवश्यक है।",
+      "ta": "தலைப்பு அவசியம்.",
+      "kn": "ಶೀರ್ಷಿಕೆ ಅಗತ್ಯವಿದೆ."
+    },
+    "opsEngine.feedback.createdRecord": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:208",
+      "en": "Created \"{title}\" (v{rowVersion}) in {screenId}.",
+      "te": "{screenId} లో \"{title}\" (v{rowVersion}) సృష్టించబడింది.",
+      "hi": "{screenId} में \"{title}\" (v{rowVersion}) बनाया गया।",
+      "ta": "{screenId} இல் \"{title}\" (v{rowVersion}) உருவாக்கப்பட்டது.",
+      "kn": "{screenId} ನಲ್ಲಿ \"{title}\" (v{rowVersion}) ರಚಿಸಲಾಗಿದೆ."
+    },
+    "opsEngine.feedback.updatedRecord": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:244",
+      "en": "Updated \"{title}\" to v{rowVersion}.",
+      "te": "\"{title}\" v{rowVersion} కు నవీకరించబడింది.",
+      "hi": "\"{title}\" को v{rowVersion} पर अपडेट किया गया।",
+      "ta": "\"{title}\" v{rowVersion} ஆகப் புதுப்பிக்கப்பட்டது.",
+      "kn": "\"{title}\" ಅನ್ನು v{rowVersion} ಗೆ ನವೀಕರಿಸಲಾಗಿದೆ."
+    },
+    "opsEngine.feedback.archivedRecord": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:266",
+      "en": "Archived \"{title}\" (v{rowVersion}).",
+      "te": "\"{title}\" (v{rowVersion}) ఆర్కైవ్ చేయబడింది.",
+      "hi": "\"{title}\" (v{rowVersion}) को संग्रहीत किया गया।",
+      "ta": "\"{title}\" (v{rowVersion}) காப்பகப்படுத்தப்பட்டது.",
+      "kn": "\"{title}\" (v{rowVersion}) ಆರ್ಕೈವ್ ಮಾಡಲಾಗಿದೆ."
+    },
+    "opsEngine.col.title": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:277",
+      "en": "Title",
+      "te": "శీర్షిక",
+      "hi": "शीर्षक",
+      "ta": "தலைப்பு",
+      "kn": "ಶೀರ್ಷಿಕೆ"
+    },
+    "opsEngine.col.status": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:290",
+      "en": "Status",
+      "te": "స్థితి",
+      "hi": "स्थिति",
+      "ta": "நிலை",
+      "kn": "ಸ್ಥಿತಿ"
+    },
+    "opsEngine.col.priority": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:298",
+      "en": "Priority",
+      "te": "ప్రాధాన్యత",
+      "hi": "प्राथमिकता",
+      "ta": "முன்னுரிமை",
+      "kn": "ಆದ್ಯತೆ"
+    },
+    "opsEngine.col.metadataKeys": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:306",
+      "en": "Metadata Keys",
+      "te": "మెటాడేటా కీలు",
+      "hi": "मेटाडेटा कुंजियाँ",
+      "ta": "மெட்டாடேட்டா சாவிகள்",
+      "kn": "ಮೆಟಾಡೇಟಾ ಕೀಗಳು"
+    },
+    "opsEngine.col.updated": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:319",
+      "en": "Updated",
+      "te": "నవీకరించబడినది",
+      "hi": "अपडेट किया गया",
+      "ta": "புதுப்பிக்கப்பட்டது",
+      "kn": "ನವೀಕರಿಸಲಾಗಿದೆ"
+    },
+    "opsEngine.col.actions": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:329",
+      "en": "Actions",
+      "te": "చర్యలు",
+      "hi": "कार्रवाइयाँ",
+      "ta": "செயல்கள்",
+      "kn": "ಕ್ರಿಯೆಗಳು"
+    },
+    "opsEngine.action.edit": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:341",
+      "en": "Edit",
+      "te": "సవరించు",
+      "hi": "संपादित करें",
+      "ta": "திருத்து",
+      "kn": "ಸಂಪಾದಿಸಿ"
+    },
+    "opsEngine.action.archive": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:351",
+      "en": "Archive",
+      "te": "ఆర్కైవ్ చేయి",
+      "hi": "संग्रहीत करें",
+      "ta": "காப்பகப்படுத்து",
+      "kn": "ಆರ್ಕೈವ್ ಮಾಡಿ"
+    },
+    "opsEngine.state.readOnly": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:356",
+      "en": "Read-only",
+      "te": "చదవడానికి మాత్రమే",
+      "hi": "केवल-पठनीय",
+      "ta": "படிக்க மட்டும்",
+      "kn": "ಓದಲು ಮಾತ್ರ"
+    },
+    "opsEngine.header.title": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:375",
+      "en": "Metadata-Driven Operations Engine",
+      "te": "మెటాడేటా-ఆధారిత కార్యకలాపాల ఇంజిన్",
+      "hi": "मेटाडेटा-आधारित संचालन इंजन",
+      "ta": "மெட்டாடேட்டா அடிப்படையிலான செயல்பாட்டு இயந்திரம்",
+      "kn": "ಮೆಟಾಡೇಟಾ ಆಧಾರಿತ ಕಾರ್ಯಾಚರಣೆ ಎಂಜಿನ್"
+    },
+    "opsEngine.header.subtitle": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:379",
+      "en": "Explicitly allowlisted non-financial, non-KYC operational registers backed by forced-RLS PostgreSQL storage, optimistic locking, and append-only audit logs.",
+      "te": "ఫోర్స్డ్-RLS PostgreSQL నిల్వ, ఆప్టిమిస్టిక్ లాకింగ్ మరియు అపెండ్-ఓన్లీ ఆడిట్ లాగ్‌ల మద్దతుతో స్పష్టంగా అనుమతించబడిన ఆర్థికేతర, KYC-యేతర కార్యకలాపాల రిజిస్టర్‌లు.",
+      "hi": "फ़ोर्स्ड-RLS PostgreSQL संग्रहण, ऑप्टिमिस्टिक लॉकिंग और केवल-जोड़ने योग्य ऑडिट लॉग द्वारा समर्थित स्पष्ट रूप से अनुमति प्राप्त गैर-वित्तीय, गैर-KYC परिचालन रजिस्टर।",
+      "ta": "கட்டாய-RLS PostgreSQL சேமிப்பகம், ஆப்டிமிஸ்டிக் பூட்டுதல் மற்றும் சேர்ப்பு-மட்டும் தணிக்கைப் பதிவுகளால் ஆதரிக்கப்படும் வெளிப்படையாக அனுமதிக்கப்பட்ட நிதியல்லாத, KYC-அல்லாத செயல்பாட்டுப் பதிவேடுகள்.",
+      "kn": "ಫೋರ್ಸ್ಡ್-RLS PostgreSQL ಸಂಗ್ರಹಣೆ, ಆಪ್ಟಿಮಿಸ್ಟಿಕ್ ಲಾಕಿಂಗ್ ಮತ್ತು ಸೇರಿಸಲು-ಮಾತ್ರ ಆಡಿಟ್ ಲಾಗ್‌ಗಳಿಂದ ಬೆಂಬಲಿತವಾದ ಸ್ಪಷ್ಟವಾಗಿ ಅನುಮತಿಸಲಾದ ಆರ್ಥಿಕೇತರ, KYC-ಅಲ್ಲದ ಕಾರ್ಯಾಚರಣಾ ರಿಜಿಸ್ಟರ್‌ಗಳು."
+    },
+    "opsEngine.metric.accessibleRegisters": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:394",
+      "en": "Accessible Registers",
+      "te": "అందుబాటులో ఉన్న రిజిస్టర్‌లు",
+      "hi": "सुलभ रजिस्टर",
+      "ta": "அணுகக்கூடிய பதிவேடுகள்",
+      "kn": "ಪ್ರವೇಶಿಸಬಹುದಾದ ರಿಜಿಸ್ಟರ್‌ಗಳು"
+    },
+    "opsEngine.metric.loadedRecords": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:400",
+      "en": "Loaded Records",
+      "te": "లోడ్ అయిన రికార్డులు",
+      "hi": "लोड किए गए रिकॉर्ड",
+      "ta": "ஏற்றப்பட்ட பதிவுகள்",
+      "kn": "ಲೋಡ್ ಮಾಡಿದ ದಾಖಲೆಗಳು"
+    },
+    "opsEngine.metric.activeRole": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:406",
+      "en": "Active Role",
+      "te": "సక్రియ పాత్ర",
+      "hi": "सक्रिय भूमिका",
+      "ta": "செயலில் உள்ள பங்கு",
+      "kn": "ಸಕ್ರಿಯ ಪಾತ್ರ"
+    },
+    "opsEngine.auth.signInNotice": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:418",
+      "en": "Sign in with a verified product session to load allowlisted registers from live PG16. Zero synthetic rows are shown offline.",
+      "te": "లైవ్ PG16 నుండి అనుమతించబడిన రిజిస్టర్‌లను లోడ్ చేయడానికి ధృవీకరించిన ప్రోడక్ట్ సెషన్‌తో సైన్ ఇన్ చేయండి. ఆఫ్‌లైన్‌లో కృత్రిమ వరుసలు ఏవీ చూపబడవు.",
+      "hi": "लाइव PG16 से अनुमत रजिस्टर लोड करने के लिए सत्यापित उत्पाद सत्र से साइन इन करें। ऑफ़लाइन कोई कृत्रिम पंक्ति नहीं दिखाई जाती।",
+      "ta": "நேரடி PG16 இலிருந்து அனுமதிக்கப்பட்ட பதிவேடுகளை ஏற்ற சரிபார்க்கப்பட்ட தயாரிப்பு அமர்வில் உள்நுழையவும். ஆஃப்லைனில் போலி வரிசைகள் எதுவும் காட்டப்படாது.",
+      "kn": "ಲೈವ್ PG16 ನಿಂದ ಅನುಮತಿಸಲಾದ ರಿಜಿಸ್ಟರ್‌ಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಪರಿಶೀಲಿಸಿದ ಉತ್ಪನ್ನ ಅಧಿವೇಶನದೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ. ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಯಾವುದೇ ಕೃತಕ ಸಾಲುಗಳನ್ನು ತೋರಿಸಲಾಗುವುದಿಲ್ಲ."
+    },
+    "opsEngine.empty.noRegistersForRole": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:437",
+      "en": "No operational registers are assigned to role {role}.",
+      "te": "{role} పాత్రకు కార్యకలాపాల రిజిస్టర్‌లు ఏవీ కేటాయించబడలేదు.",
+      "hi": "भूमिका {role} को कोई परिचालन रजिस्टर आवंटित नहीं है।",
+      "ta": "{role} பங்கிற்கு எந்த செயல்பாட்டுப் பதிவேடுகளும் ஒதுக்கப்படவில்லை.",
+      "kn": "{role} ಪಾತ್ರಕ್ಕೆ ಯಾವುದೇ ಕಾರ್ಯಾಚರಣಾ ರಿಜಿಸ್ಟರ್‌ಗಳನ್ನು ನಿಯೋಜಿಸಲಾಗಿಲ್ಲ."
+    },
+    "opsEngine.common.unknownRole": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:437",
+      "en": "UNKNOWN",
+      "te": "తెలియదు",
+      "hi": "अज्ञात",
+      "ta": "தெரியாதது",
+      "kn": "ತಿಳಿದಿಲ್ಲ"
+    },
+    "opsEngine.filter.registerLabel": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:448",
+      "en": "Register (Screen ID)",
+      "te": "రిజిస్టర్ (స్క్రీన్ ID)",
+      "hi": "रजिस्टर (स्क्रीन ID)",
+      "ta": "பதிவேடு (திரை ID)",
+      "kn": "ರಿಜಿಸ್ಟರ್ (ಸ್ಕ್ರೀನ್ ID)"
+    },
+    "opsEngine.filter.searchTitleLabel": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:478",
+      "en": "Search Title",
+      "te": "శీర్షికను శోధించండి",
+      "hi": "शीर्षक खोजें",
+      "ta": "தலைப்பைத் தேடு",
+      "kn": "ಶೀರ್ಷಿಕೆ ಹುಡುಕಿ"
+    },
+    "opsEngine.filter.searchPlaceholder": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:485",
+      "en": "Filter by title keyword…",
+      "te": "శీర్షిక కీవర్డ్ ద్వారా ఫిల్టర్ చేయండి…",
+      "hi": "शीर्षक कीवर्ड से फ़िल्टर करें…",
+      "ta": "தலைப்புச் சொல்லால் வடிகட்டவும்…",
+      "kn": "ಶೀರ್ಷಿಕೆ ಕೀವರ್ಡ್ ಮೂಲಕ ಫಿಲ್ಟರ್ ಮಾಡಿ…"
+    },
+    "opsEngine.action.search": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:495",
+      "en": "Search",
+      "te": "శోధించండి",
+      "hi": "खोजें",
+      "ta": "தேடு",
+      "kn": "ಹುಡುಕಿ"
+    },
+    "opsEngine.table.ariaLabel": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:522",
+      "en": "{label} records",
+      "te": "{label} రికార్డులు",
+      "hi": "{label} रिकॉर्ड",
+      "ta": "{label} பதிவுகள்",
+      "kn": "{label} ದಾಖಲೆಗಳು"
+    },
+    "opsEngine.table.empty": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:528",
+      "en": "No live records found in {screenId} ({resourceKey}).",
+      "te": "{screenId} ({resourceKey}) లో లైవ్ రికార్డులు ఏవీ కనుగొనబడలేదు.",
+      "hi": "{screenId} ({resourceKey}) में कोई लाइव रिकॉर्ड नहीं मिला।",
+      "ta": "{screenId} ({resourceKey}) இல் நேரடிப் பதிவுகள் எதுவும் கிடைக்கவில்லை.",
+      "kn": "{screenId} ({resourceKey}) ನಲ್ಲಿ ಯಾವುದೇ ಲೈವ್ ದಾಖಲೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ."
+    },
+    "opsEngine.table.filterStatusLabel": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:537",
+      "en": "Filter status",
+      "te": "స్థితిని ఫిల్టర్ చేయండి",
+      "hi": "स्थिति फ़िल्टर करें",
+      "ta": "நிலை வடிப்பான்",
+      "kn": "ಸ್ಥಿತಿ ಫಿಲ್ಟರ್"
+    },
+    "opsEngine.create.heading": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:562",
+      "en": "Add Record to {screenId}",
+      "te": "{screenId} కు రికార్డును జోడించండి",
+      "hi": "{screenId} में रिकॉर्ड जोड़ें",
+      "ta": "{screenId} இல் பதிவைச் சேர்",
+      "kn": "{screenId} ಗೆ ದಾಖಲೆ ಸೇರಿಸಿ"
+    },
+    "opsEngine.create.piiNotice": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:566",
+      "en": "No raw PII, phone numbers, Aadhaar/PAN, bank details, or exact GPS coordinates are accepted.",
+      "te": "అసలు PII, ఫోన్ నంబర్లు, ఆధార్/PAN, బ్యాంక్ వివరాలు లేదా ఖచ్చితమైన GPS కోఆర్డినేట్‌లు ఏవీ అంగీకరించబడవు.",
+      "hi": "कोई भी मूल PII, फ़ोन नंबर, आधार/PAN, बैंक विवरण या सटीक GPS निर्देशांक स्वीकार नहीं किए जाते।",
+      "ta": "அசல் PII, தொலைபேசி எண்கள், ஆதார்/PAN, வங்கி விவரங்கள் அல்லது துல்லியமான GPS ஆயத்தொலைவுகள் எதுவும் ஏற்கப்படாது.",
+      "kn": "ಯಾವುದೇ ಮೂಲ PII, ಫೋನ್ ಸಂಖ್ಯೆಗಳು, ಆಧಾರ್/PAN, ಬ್ಯಾಂಕ್ ವಿವರಗಳು ಅಥವಾ ನಿಖರ GPS ನಿರ್ದೇಶಾಂಕಗಳನ್ನು ಸ್ವೀಕರಿಸಲಾಗುವುದಿಲ್ಲ."
+    },
+    "opsEngine.create.titlePlaceholder": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:580",
+      "en": "Concise operational entry title",
+      "te": "సంక్షిప్త కార్యకలాప ఎంట్రీ శీర్షిక",
+      "hi": "संक्षिप्त परिचालन प्रविष्टि शीर्षक",
+      "ta": "சுருக்கமான செயல்பாட்டுப் பதிவுத் தலைப்பு",
+      "kn": "ಸಂಕ್ಷಿಪ್ತ ಕಾರ್ಯಾಚರಣಾ ನಮೂದು ಶೀರ್ಷಿಕೆ"
+    },
+    "opsEngine.create.metadataLabel": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:622",
+      "en": "Metadata JSON (Optional)",
+      "te": "మెటాడేటా JSON (ఐచ్ఛికం)",
+      "hi": "मेटाडेटा JSON (वैकल्पिक)",
+      "ta": "மெட்டாடேட்டா JSON (விருப்பத்தேர்வு)",
+      "kn": "ಮೆಟಾಡೇಟಾ JSON (ಐಚ್ಛಿಕ)"
+    },
+    "opsEngine.create.metadataPlaceholder": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:629",
+      "en": "{\"category\":\"checklist\",\"targetCity\":\"VTZ\"}",
+      "te": "{\"category\":\"checklist\",\"targetCity\":\"VTZ\"}",
+      "hi": "{\"category\":\"checklist\",\"targetCity\":\"VTZ\"}",
+      "ta": "{\"category\":\"checklist\",\"targetCity\":\"VTZ\"}",
+      "kn": "{\"category\":\"checklist\",\"targetCity\":\"VTZ\"}"
+    },
+    "opsEngine.create.submit": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:639",
+      "en": "Create Record",
+      "te": "రికార్డును సృష్టించండి",
+      "hi": "रिकॉर्ड बनाएँ",
+      "ta": "பதிவை உருவாக்கு",
+      "kn": "ದಾಖಲೆ ರಚಿಸಿ"
+    },
+    "opsEngine.edit.headingActive": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:650",
+      "en": "Edit Record (v{rowVersion})",
+      "te": "రికార్డును సవరించండి (v{rowVersion})",
+      "hi": "रिकॉर्ड संपादित करें (v{rowVersion})",
+      "ta": "பதிவைத் திருத்து (v{rowVersion})",
+      "kn": "ದಾಖಲೆ ಸಂಪಾದಿಸಿ (v{rowVersion})"
+    },
+    "opsEngine.edit.headingIdle": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:650",
+      "en": "Edit Selected Record",
+      "te": "ఎంచుకున్న రికార్డును సవరించండి",
+      "hi": "चयनित रिकॉर्ड संपादित करें",
+      "ta": "தேர்ந்தெடுத்த பதிவைத் திருத்து",
+      "kn": "ಆಯ್ಕೆಮಾಡಿದ ದಾಖಲೆ ಸಂಪಾದಿಸಿ"
+    },
+    "opsEngine.action.cancel": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:659",
+      "en": "Cancel",
+      "te": "రద్దు చేయి",
+      "hi": "रद्द करें",
+      "ta": "ரத்துசெய்",
+      "kn": "ರದ್ದುಮಾಡಿ"
+    },
+    "opsEngine.edit.idlePrompt": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:666",
+      "en": "Select “Edit” on any row above to modify fields or change status with optimistic version locking.",
+      "te": "ఆప్టిమిస్టిక్ వెర్షన్ లాకింగ్‌తో ఫీల్డ్‌లను మార్చడానికి లేదా స్థితిని సవరించడానికి పైనున్న ఏదైనా వరుసపై “సవరించు” ఎంచుకోండి.",
+      "hi": "ऑप्टिमिस्टिक संस्करण लॉकिंग के साथ फ़ील्ड बदलने या स्थिति अपडेट करने के लिए ऊपर किसी भी पंक्ति पर “संपादित करें” चुनें।",
+      "ta": "ஆப்டிமிஸ்டிக் பதிப்பு பூட்டுதலுடன் புலங்களை மாற்ற அல்லது நிலையைப் புதுப்பிக்க மேலே உள்ள எந்த வரிசையிலும் “திருத்து” என்பதைத் தேர்ந்தெடுக்கவும்.",
+      "kn": "ಆಪ್ಟಿಮಿಸ್ಟಿಕ್ ಆವೃತ್ತಿ ಲಾಕಿಂಗ್‌ನೊಂದಿಗೆ ಕ್ಷೇತ್ರಗಳನ್ನು ಬದಲಾಯಿಸಲು ಅಥವಾ ಸ್ಥಿತಿಯನ್ನು ನವೀಕರಿಸಲು ಮೇಲಿನ ಯಾವುದೇ ಸಾಲಿನಲ್ಲಿ “ಸಂಪಾದಿಸಿ” ಆಯ್ಕೆಮಾಡಿ."
+    },
+    "opsEngine.edit.metadataLabel": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:725",
+      "en": "Metadata JSON",
+      "te": "మెటాడేటా JSON",
+      "hi": "मेटाडेटा JSON",
+      "ta": "மெட்டாடேட்டா JSON",
+      "kn": "ಮೆಟಾಡೇಟಾ JSON"
+    },
+    "opsEngine.edit.submit": {
+      "sourceRef": "src/components/OpsEnginePanel.tsx:736",
+      "en": "Save Update (v{rowVersion})",
+      "te": "నవీకరణను సేవ్ చేయండి (v{rowVersion})",
+      "hi": "अपडेट सहेजें (v{rowVersion})",
+      "ta": "புதுப்பிப்பைச் சேமி (v{rowVersion})",
+      "kn": "ನವೀಕರಣ ಉಳಿಸಿ (v{rowVersion})"
+    }
+  }
+}

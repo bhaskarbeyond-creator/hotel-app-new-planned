@@ -12,10 +12,9 @@
  *          an ephemeral HTTP server wrapping `handleV4FinalWorkerOpsRequest` (zero page.route mocks)
  *   - End-to-end PG16 UI flow is honestly skipped until Batch-3 is wired into server/index.ts + ProductShellView.tsx.
  */
-import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { chromium, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { NAVIGATION_MANIFEST } from '../src/navigation/manifest';
 import {
   V4_FINAL_BATCH3_BY_ID,
@@ -26,7 +25,6 @@ import { createInMemoryProductRepository, hashPassword } from '../server/product
 import { handleV4FinalWorkerOpsRequest } from '../server/v4FinalWorkerOpsApi';
 
 const HAS_DATABASE_URL = (process.env.DATABASE_URL ?? '').trim().length > 0;
-const FALLBACK_CHROMIUM_BIN = '/ms-playwright/chrome-headless-shell-linux64/chrome-headless-shell';
 
 test.describe('V4-09C/D-BATCH3 Isolated Smoke Checks', () => {
   test('all 27 Batch-3 WORKER entries match manifest.ts IDs and carry zero duplicates', () => {
@@ -50,34 +48,22 @@ test.describe('V4-09C/D-BATCH3 Isolated Smoke Checks', () => {
   });
 
   test('worker sign-in route boots in Light Mode without console errors or horizontal overflow', async ({
+    page,
     baseURL,
   }) => {
-    const defaultBin = chromium.executablePath();
-    const executablePath = fs.existsSync(defaultBin)
-      ? defaultBin
-      : fs.existsSync(FALLBACK_CHROMIUM_BIN)
-        ? FALLBACK_CHROMIUM_BIN
-        : undefined;
-    const browser = await chromium.launch({ headless: true, executablePath });
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
-    try {
-      await page.goto(`${baseURL ?? 'http://127.0.0.1:4173'}/worker`, {
-        waitUntil: 'domcontentloaded',
-      });
-      await expect(page.locator('#product-email')).toBeVisible();
-      const hasHorizontalOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth + 1
-      );
-      expect(hasHorizontalOverflow).toBe(false);
-      expect(errors).toEqual([]);
-    } finally {
-      await context.close();
-      await browser.close();
-    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${baseURL ?? 'http://127.0.0.1:4173'}/worker`, {
+      waitUntil: 'domcontentloaded',
+    });
+    await expect(page.locator('#product-email')).toBeVisible();
+    const hasHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1
+    );
+    expect(hasHorizontalOverflow).toBe(false);
+    expect(errors).toEqual([]);
   });
 
   test('isolated v4FinalWorkerOpsApi handler fails closed with 401 unauthenticated over real HTTP', async ({

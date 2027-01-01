@@ -1,5 +1,5 @@
 import type {PoolClient} from 'pg';
-import {randomUUID,createHash} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
 import {STRICT_UUID_REGEX} from './db';
 import type {WaveCContract} from '../src/navigation/waveC/contracts';
 import {paiseSchema} from '../src/navigation/waveC/contracts';
@@ -15,6 +15,11 @@ import {MAX_KEYSET_CURSOR_BYTES} from './v4DbSecurityGuards';
 import {SHA256_LOWER_HEX_RE} from './v4DisputeEvidencePackVerifier';
 import {INVOICE_DATE_REGEX} from './v4StatutoryReturnFormatter';
 import {MAX_BULK_BATCH_SIZE} from './v4BulkOpsAuditContract';
+// [V4-WIRE-T15] value-identical helpers: payload SHA-256, strict calendar date, headcount bounds, maker/checker.
+import {computePayloadSha256} from './v4InboundEventDeduper';
+import {parseStrictCalendarDateMs} from './v4AgencyComplianceExpiryEngine';
+import {MIN_HEADCOUNT,MAX_HEADCOUNT} from './v4BulkShiftCsvValidator';
+import {assertMakerCheckerSeparation} from './v4MakerCheckerContract';
 
 const P='atithi_product_v1.';
 export interface Batch2Violation {readonly code:string;readonly field:string;readonly zoneId:string;readonly message:string;}
@@ -165,11 +170,7 @@ export function decodeQueueCursor(raw: string): { t: string; i: string } {
   if (keys.length !== 2 || typeof c.t !== 'string' || typeof c.i !== 'string') return fail(422, 'INVALID_CURSOR');
   if (!QUEUE_PG_TS_TEXT_RE.test(c.t) || !QUEUE_UUID_RE.test(c.i)) return fail(422, 'INVALID_CURSOR');
   // Reject impossible calendar dates (for example 2027-02-31) before they reach SQL.
-  const [y, mo, d] = c.t.slice(0, 10).split('-').map(Number);
-  const probe = new Date(Date.UTC(y, mo - 1, d));
-  if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) {
-    return fail(422, 'INVALID_CURSOR');
-  }
+  if (parseStrictCalendarDateMs(c.t.slice(0, 10)) === null) return fail(422, 'INVALID_CURSOR');
   return { t: c.t, i: c.i };
 }
 
@@ -253,10 +254,20 @@ export async function queueCreate(db:PoolClient,c:WaveCContract,actor:string,ten
  await db.query(`INSERT INTO ${P}wave_c_review_proposals(tenant_id,id,destination_id,surface,target_id,property_id,maker_id,source_version,prior_value,requested_value,amount_paise,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,[tenant,subject,c.id,c.surface,target,t.property,actor,t.version,t.prior,value,amount,reason]);
  return {subject,status:'PENDING',v:1};
 }
+// [V4-WIRE-T15] Maker/checker separation via v4MakerCheckerContract. Only its SELF_APPROVAL_FORBIDDEN outcome
+// is a refusal here; missing-identity outcomes keep the prior behaviour. Equality is case-insensitive (stricter).
+export function isSelfApproval(makerId: unknown, checkerId: string): boolean {
+  const r = assertMakerCheckerSeparation({
+    persistedMakerUserId: typeof makerId === 'string' ? makerId : null,
+    checkerUserId: checkerId,
+  });
+  return !r.ok && r.error === 'SELF_APPROVAL_FORBIDDEN';
+}
+
 export async function queueDecide(db:PoolClient,c:WaveCContract,actor:string,tenant:string,proposal:string,expectedVersion:number,payload:Record<string,unknown>,safe:(v:unknown)=>string,consume:()=>Promise<{grantHash:string;intent:string}>):Promise<ReviewResult>{
  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['wave-c-batch2-review:'+tenant+':'+proposal]);
  const p=(await db.query(`SELECT * FROM ${P}wave_c_review_proposals WHERE id=$1 AND destination_id=$2 AND (surface='ADMIN' OR property_id=(SELECT property_id FROM ${P}users WHERE id=$3))`,[proposal,c.id,actor])).rows[0];
- if(!p)return fail(404,'NOT_FOUND');if(p.maker_id===actor)return fail(403,'SELF_APPROVAL_FORBIDDEN');
+ if(!p)return fail(404,'NOT_FOUND');if(isSelfApproval(p.maker_id,actor))return fail(403,'SELF_APPROVAL_FORBIDDEN');
  if(expectedVersion!==1||payload.version!==1||(await db.query(`SELECT 1 FROM ${P}wave_c_review_decisions WHERE proposal_id=$1`,[proposal])).rowCount)return fail(409,'STALE_VERSION');
  if(Object.keys(payload).sort().join(',')!=='decision,reason,version'||!['APPROVED','REJECTED'].includes(String(payload.decision)))return fail(422,'INVALID_DECISION');
  const reason=safe(payload.reason);if(reason.length<3)return fail(422,'INVALID_REASON');
@@ -344,7 +355,7 @@ export async function batch2Intake(db:PoolClient,c:WaveCContract,actor:string,te
   const rows=(await db.query(`SELECT id,issue_date::text AS date,taxable_paise::text AS taxable,gst_paise::text AS tax,total_paise::text AS total FROM ${P}gst_invoices WHERE org_user_id=$1 AND issue_date BETWEEN $2::date AND $3::date ORDER BY issue_date,id LIMIT 501`,[actor,from,to])).rows;
   if(rows.length>500)return fail(422,'EXPORT_WINDOW_TOO_LARGE');
   const csv='invoice_ref,issue_date,taxable_paise,gst_paise,total_paise\n'+rows.map(r=>[r.id,r.date,r.taxable,r.tax,r.total].join(',')).join('\n')+'\n';
-  await db.query(`INSERT INTO ${P}wave_c_settlement_exports(tenant_id,id,agency_id,from_date,to_date,row_count,csv_body,digest_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[tenant,subject,actor,from,to,rows.length,csv,createHash('sha256').update(csv).digest('hex')]);return 'SAVED';
+  await db.query(`INSERT INTO ${P}wave_c_settlement_exports(tenant_id,id,agency_id,from_date,to_date,row_count,csv_body,digest_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[tenant,subject,actor,from,to,rows.length,csv,computePayloadSha256(csv)]);return 'SAVED';
  }
  if(id==='agency.crew.csv-import'){
   const csv=String(p.rosterCsv);const rows=csv.trim().split(/\r?\n/);if(rows.length>MAX_BULK_BATCH_SIZE||rows.length<1)return fail(422,'INVALID_ROSTER_SIZE');
@@ -411,7 +422,7 @@ export async function batch2PrefWrite(db:PoolClient,c:WaveCContract,actor:string
  }else if(c.id==='buyer.agencies.preferences'){
   const agency=ref(p.agencyRef);if(!(await db.query(`SELECT 1 FROM ${P}users WHERE id=$1 AND active AND role='AGENCY'`,[agency])).rowCount)return fail(404,'NOT_FOUND');
   await db.query(`INSERT INTO ${P}wave_c_partner_rank_versions(tenant_id,buyer_id,version,agency_id,role_code,priority) VALUES($1,$2,$3,$4,$5,$6)`,[tenant,actor,v,agency,roleCode(p.roleCode),boundedInt(p.priority,1,100)]);
- }else if(c.id==='agency.settings.templates'){await db.query(`INSERT INTO ${P}wave_c_crew_mix_versions(tenant_id,agency_id,version,role_code,headcount) VALUES($1,$2,$3,$4,$5)`,[tenant,actor,v,roleCode(p.roleCode),boundedInt(p.headcount,1,500)]);}
+ }else if(c.id==='agency.settings.templates'){await db.query(`INSERT INTO ${P}wave_c_crew_mix_versions(tenant_id,agency_id,version,role_code,headcount) VALUES($1,$2,$3,$4,$5)`,[tenant,actor,v,roleCode(p.roleCode),boundedInt(p.headcount,MIN_HEADCOUNT,MAX_HEADCOUNT)]);}
  else if(c.id==='agency.reliability.actions'){const date=futureDate(p.dueDate);await db.query(`INSERT INTO ${P}wave_c_reliability_target_versions(tenant_id,agency_id,version,metric,target_pct,due_date) VALUES($1,$2,$3,$4,$5,$6)`,[tenant,actor,v,choice(p.metric,['FILL_RATE','ATTENDANCE_SLA']),boundedInt(p.targetPct,5,100),date]);}
  else if(c.id==='buyer.settings.integrations'){const book=ref(p.bookingRef),external=String(p.externalRef);if(!/^EXT-[A-Z0-9]{4,8}$/.test(external))return fail(422,'INVALID_EXTERNAL_REFERENCE');if(!(await db.query(`SELECT 1 FROM ${P}bookings WHERE id=$1 AND buyer_user_id=$2`,[book,actor])).rowCount)return fail(404,'NOT_FOUND');await db.query(`INSERT INTO ${P}wave_c_booking_link_versions(tenant_id,buyer_id,version,booking_id,system_code,external_ref) VALUES($1,$2,$3,$4,$5,$6)`,[tenant,actor,v,book,choice(p.systemCode,['PMS','ERP','BANQUET']),external]);}
  else if(c.id==='agency.onboarding.service-cities'){await db.query(`INSERT INTO ${P}wave_c_service_city_versions(tenant_id,agency_id,version,city_code) VALUES($1,$2,$3,$4)`,[tenant,actor,v,await city(db,p.cityCode)]);}
@@ -435,12 +446,12 @@ export async function batch2TableWrite(db:PoolClient,c:WaveCContract,actor:strin
   await db.query(`INSERT INTO ${P}wave_c_booking_draft_submissions(tenant_id,draft_id,version,booking_id,buyer_id) VALUES($1,$2,$3,$4,$5)`,[tenant,subject,r.version,b,actor]);return {subject:b,status:'OPEN'};
  }
  const fields=BATCH2_TABLE_INPUTS[c.id];if(!fields||Object.keys(p).length!==fields.length||fields.some(f=>!Object.hasOwn(p,f.key)))return fail(422,'INVALID_FIELDS');
- if(c.id==='buyer.bookings.templates'){const label=safe(p.label);if(label.length>80)return fail(422,'INVALID_LABEL');await db.query(`INSERT INTO ${P}wave_c_booking_templates(tenant_id,id,buyer_id,property_id,label,role_code,headcount,duration_minutes) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[tenant,subject,actor,prop,label,roleCode(p.roleCode),boundedInt(p.headcount,1,500),boundedInt(p.durationMinutes,60,720)]);}
+ if(c.id==='buyer.bookings.templates'){const label=safe(p.label);if(label.length>80)return fail(422,'INVALID_LABEL');await db.query(`INSERT INTO ${P}wave_c_booking_templates(tenant_id,id,buyer_id,property_id,label,role_code,headcount,duration_minutes) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[tenant,subject,actor,prop,label,roleCode(p.roleCode),boundedInt(p.headcount,MIN_HEADCOUNT,MAX_HEADCOUNT),boundedInt(p.durationMinutes,60,720)]);}
  else if(c.id==='buyer.bookings.drafts'){
   const template=ref(p.templateRef);if(!(await db.query(`SELECT 1 FROM ${P}wave_c_booking_templates WHERE id=$1 AND buyer_id=$2 AND property_id=$3`,[template,actor,prop])).rowCount)return fail(404,'NOT_FOUND');
   let v=1;
   if(action){await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['wave-c-draft:'+tenant+':'+subject]);const r=(await db.query(`SELECT version FROM ${P}wave_c_booking_draft_versions WHERE id=$1 AND buyer_id=$2 AND property_id=$3 ORDER BY version DESC LIMIT 1`,[subject,actor,prop])).rows[0];if(!r)return fail(404,'NOT_FOUND');if(r.version!==action.version||(await db.query(`SELECT 1 FROM ${P}wave_c_booking_draft_submissions WHERE draft_id=$1`,[subject])).rowCount)return fail(409,'STALE_VERSION');v=r.version+1;}
-  await db.query(`INSERT INTO ${P}wave_c_booking_draft_versions(tenant_id,id,version,buyer_id,property_id,template_id,shift_date,start_hour,headcount) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[tenant,subject,v,actor,prop,template,futureDate(p.shiftDate),boundedInt(p.startHour,0,23),boundedInt(p.headcount,1,500)]);return {subject,status:'SAVED',v};
+  await db.query(`INSERT INTO ${P}wave_c_booking_draft_versions(tenant_id,id,version,buyer_id,property_id,template_id,shift_date,start_hour,headcount) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[tenant,subject,v,actor,prop,template,futureDate(p.shiftDate),boundedInt(p.startHour,0,23),boundedInt(p.headcount,MIN_HEADCOUNT,MAX_HEADCOUNT)]);return {subject,status:'SAVED',v};
  }else if(c.id==='buyer.invoices.purchase-orders'){
   const booking=ref(p.bookingRef),po=String(p.poRef),cost=String(p.costCentre);if(!/^PO-[A-Z0-9]{4,8}$/.test(po)||! /^[A-Z]{2,8}-[A-Z0-9]{2,6}$/.test(cost)||!paiseSchema.safeParse(p.amount_paise).success)return fail(422,'INVALID_PURCHASE_ORDER');
   if(!(await db.query(`SELECT 1 FROM ${P}bookings WHERE id=$1 AND buyer_user_id=$2 AND property_id=$3`,[booking,actor,prop])).rowCount)return fail(404,'NOT_FOUND');

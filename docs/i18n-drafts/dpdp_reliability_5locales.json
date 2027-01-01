@@ -1,0 +1,755 @@
+{
+  "snapshot": "main (V14.78 / V4-08E.4b)",
+  "sources": [
+    "src/components/DpdpConsentPanel.tsx",
+    "src/components/TeamLeadOpsPanel.tsx"
+  ],
+  "note": "src/components/TeamReliabilityPanel.tsx does not exist in this snapshot; src/components/TeamLeadOpsPanel.tsx is the closest real equivalent for team lead rotation, attendance/rating reliability checks, advisory attestations, and appreciation bonus. Strings in DpdpConsentPanel.tsx already wired through t('dpdp.*') are omitted except the 7 remaining hardcoded English literals.",
+  "keyCount": 93,
+  "keys": {
+    "dpdp.feedback.savedBatch": {
+      "sourceRef": "src/components/DpdpConsentPanel.tsx:143",
+      "en": "Saved atomically to PostgreSQL ({count} consent log entries).",
+      "te": "PostgreSQL లో ఏకకాలంలో సేవ్ చేయబడింది ({count} సమ్మతి లాగ్ ఎంట్రీలు).",
+      "hi": "PostgreSQL में परमाणु रूप से सहेजा गया ({count} सहमति लॉग प्रविष्टियाँ)।",
+      "ta": "PostgreSQL இல் அணுநிலையாக சேமிக்கப்பட்டது ({count} சம்மதப் பதிவுகள்).",
+      "kn": "PostgreSQL ನಲ್ಲಿ ಪರಮಾಣು ರೂಪದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ ({count} ಸಮ್ಮತಿ ಲಾಗ್ ನಮೂದುಗಳು)."
+    },
+    "dpdp.feedback.exportRecorded": {
+      "sourceRef": "src/components/DpdpConsentPanel.tsx:185",
+      "en": "Data export request recorded in PostgreSQL (ref: {ref}).",
+      "te": "డేటా ఎగుమతి అభ్యర్థన PostgreSQL లో నమోదు చేయబడింది (రిఫరెన్స్: {ref}).",
+      "hi": "डेटा निर्यात अनुरोध PostgreSQL में दर्ज किया गया (संदर्भ: {ref})।",
+      "ta": "தரவு ஏற்றுமதி கோரிக்கை PostgreSQL இல் பதிவு செய்யப்பட்டது (குறிப்பு: {ref}).",
+      "kn": "ಡೇಟಾ ರಫ್ತು ವಿನಂತಿಯನ್ನು PostgreSQL ನಲ್ಲಿ ದಾಖಲಿಸಲಾಗಿದೆ (ಉಲ್ಲೇಖ: {ref})."
+    },
+    "dpdp.feedback.withdrawalRecorded": {
+      "sourceRef": "src/components/DpdpConsentPanel.tsx:230",
+      "en": "Withdrawal recorded in PostgreSQL (ref: {ref}).",
+      "te": "ఉపసంహరణ PostgreSQL లో నమోదు చేయబడింది (రిఫరెన్స్: {ref}).",
+      "hi": "सहमति वापसी PostgreSQL में दर्ज की गई (संदर्भ: {ref})।",
+      "ta": "திரும்பப் பெறுதல் PostgreSQL இல் பதிவு செய்யப்பட்டது (குறிப்பு: {ref}).",
+      "kn": "ಹಿಂಪಡೆಯುವಿಕೆಯನ್ನು PostgreSQL ನಲ್ಲಿ ದಾಖಲಿಸಲಾಗಿದೆ (ಉಲ್ಲೇಖ: {ref})."
+    },
+    "dpdp.header.eyebrow": {
+      "sourceRef": "src/components/DpdpConsentPanel.tsx:273",
+      "en": "DPDP Privacy · Append-Only Consent Ledger",
+      "te": "DPDP గోప్యత · మార్చలేని సమ్మతి ఖాతా",
+      "hi": "DPDP गोपनीयता · अपरिवर्तनीय सहमति खाता",
+      "ta": "DPDP தனியுரிமை · மாற்ற முடியாத சம்மதப் பதிவேடு",
+      "kn": "DPDP ಗೌಪ್ಯತೆ · ಬದಲಾಯಿಸಲಾಗದ ಸಮ್ಮತಿ ಲೆಡ್ಜರ್"
+    },
+    "dpdp.history.heading": {
+      "sourceRef": "src/components/DpdpConsentPanel.tsx:415",
+      "en": "Recent Append-Only Consent Log",
+      "te": "ఇటీవలి మార్చలేని సమ్మతి లాగ్",
+      "hi": "हालिया अपरिवर्तनीय सहमति लॉग",
+      "ta": "சமீபத்திய மாற்ற முடியாத சம்மதப் பதிவு",
+      "kn": "ಇತ್ತೀಚಿನ ಬದಲಾಯಿಸಲಾಗದ ಸಮ್ಮತಿ ಲಾಗ್"
+    },
+    "dpdp.history.granted": {
+      "sourceRef": "src/components/DpdpConsentPanel.tsx:420",
+      "en": "GRANTED",
+      "te": "అనుమతించబడింది",
+      "hi": "स्वीकृत",
+      "ta": "அனுமதிக்கப்பட்டது",
+      "kn": "ಅನುಮತಿಸಲಾಗಿದೆ"
+    },
+    "dpdp.history.denied": {
+      "sourceRef": "src/components/DpdpConsentPanel.tsx:420",
+      "en": "DENIED",
+      "te": "నిరాకరించబడింది",
+      "hi": "अस्वीकृत",
+      "ta": "மறுக்கப்பட்டது",
+      "kn": "ನಿರಾಕರಿಸಲಾಗಿದೆ"
+    },
+    "teamLead.tab.rotation": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:91",
+      "en": "Lead Rotation",
+      "te": "లీడ్ రొటేషన్",
+      "hi": "लीड रोटेशन",
+      "ta": "தலைமை சுழற்சி",
+      "kn": "ಲೀಡ್ ರೊಟೇಶನ್"
+    },
+    "teamLead.tab.attestations": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:92",
+      "en": "Attestations",
+      "te": "ధృవీకరణ నోట్లు",
+      "hi": "सत्यापन नोट्स",
+      "ta": "சாட்சி குறிப்புகள்",
+      "kn": "ದೃಢೀಕರಣ ಟಿಪ್ಪಣಿಗಳು"
+    },
+    "teamLead.tab.bonus": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:93",
+      "en": "Appreciation Bonus",
+      "te": "ప్రశంసా బోనస్",
+      "hi": "प्रशंसा बोनस",
+      "ta": "பாராட்டு போனஸ்",
+      "kn": "ಮೆಚ್ಚುಗೆ ಬೋನಸ್"
+    },
+    "teamLead.error.requestFailed": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:135",
+      "en": "Request failed",
+      "te": "అభ్యర్థన విఫలమైంది",
+      "hi": "अनुरोध विफल रहा",
+      "ta": "கோரிக்கை தோல்வியடைந்தது",
+      "kn": "ವಿನಂತಿ ವಿಫಲವಾಗಿದೆ"
+    },
+    "teamLead.feedback.optInUpdated": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:270",
+      "en": "Team Lead opt-in updated to {state} (zero penalty).",
+      "te": "టీమ్ లీడ్ ఆప్ట్-ఇన్ {state} కు నవీకరించబడింది (జరిమానా లేదు).",
+      "hi": "टीम लीड ऑप्ट-इन {state} पर अपडेट किया गया (कोई जुर्माना नहीं)।",
+      "ta": "குழுத் தலைவர் விருப்பம் {state} ஆகப் புதுப்பிக்கப்பட்டது (அபராதம் இல்லை).",
+      "kn": "ಟೀಮ್ ಲೀಡ್ ಆಪ್ಟ್-ಇನ್ {state} ಗೆ ನವೀಕರಿಸಲಾಗಿದೆ (ದಂಡವಿಲ್ಲ)."
+    },
+    "teamLead.optIn.stateIn": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:270",
+      "en": "opted in",
+      "te": "చేరారు",
+      "hi": "शामिल",
+      "ta": "இணைந்தது",
+      "kn": "ಸೇರಲಾಗಿದೆ"
+    },
+    "teamLead.optIn.stateOut": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:270",
+      "en": "opted out",
+      "te": "వైదొలిగారు",
+      "hi": "बाहर",
+      "ta": "விலகியது",
+      "kn": "ಹೊರಗುಳಿಯಲಾಗಿದೆ"
+    },
+    "teamLead.feedback.noLeadFallback": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:299",
+      "en": "No eligible opted-in candidate right now — event continues under NO_LEAD_FALLBACK.",
+      "te": "ప్రస్తుతం అర్హులైన ఆప్ట్-ఇన్ అభ్యర్థి లేరు — ఈవెంట్ NO_LEAD_FALLBACK కింద కొనసాగుతుంది.",
+      "hi": "अभी कोई पात्र ऑप्ट-इन उम्मीदवार नहीं है — कार्यक्रम NO_LEAD_FALLBACK के तहत जारी रहेगा।",
+      "ta": "தற்போது தகுதியான விருப்ப வேட்பாளர் இல்லை — நிகழ்வு NO_LEAD_FALLBACK கீழ் தொடரும்.",
+      "kn": "ಪ್ರಸ್ತುತ ಅರ್ಹ ಆಪ್ಟ್-ಇನ್ ಅಭ್ಯರ್ಥಿ ಇಲ್ಲ — ಕಾರ್ಯಕ್ರಮವು NO_LEAD_FALLBACK ಅಡಿಯಲ್ಲಿ ಮುಂದುವರಿಯುತ್ತದೆ."
+    },
+    "teamLead.feedback.assignedLead": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:302",
+      "en": "Assigned {workerAlias} ({pool}).",
+      "te": "{workerAlias} ({pool}) కేటాయించబడింది.",
+      "hi": "{workerAlias} ({pool}) को असाइन किया गया।",
+      "ta": "{workerAlias} ({pool}) ஒதுக்கப்பட்டது.",
+      "kn": "{workerAlias} ({pool}) ನಿಯೋಜಿಸಲಾಗಿದೆ."
+    },
+    "teamLead.pool.coldStart": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:302",
+      "en": "cold-start pool",
+      "te": "కొత్త ప్రారంభ పూల్",
+      "hi": "कोल्ड-स्टार्ट पूल",
+      "ta": "புதிய தொடக்கக் குழு",
+      "kn": "ಕೋಲ್ಡ್-ಸ್ಟಾರ್ಟ್ ಪೂಲ್"
+    },
+    "teamLead.pool.experienced": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:302",
+      "en": "experienced pool",
+      "te": "అనుభవజ్ఞుల పూల్",
+      "hi": "अनुभवी पूल",
+      "ta": "அனுபவக் குழு",
+      "kn": "ಅನುಭವಿ ಪೂಲ್"
+    },
+    "teamLead.error.vetoReasonShort": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:313",
+      "en": "Enter an audited reason (at least 3 characters) before revoking a lead.",
+      "te": "లీడ్‌ను రద్దు చేయడానికి ముందు ఆడిట్ చేసిన కారణాన్ని (కనీసం 3 అక్షరాలు) నమోదు చేయండి.",
+      "hi": "लीड को निरस्त करने से पहले एक ऑडिट किया गया कारण (कम से कम 3 अक्षर) दर्ज करें।",
+      "ta": "தலைமையை ரத்து செய்வதற்கு முன் தணிக்கை செய்யப்பட்ட காரணத்தை (குறைந்தது 3 எழுத்துக்கள்) உள்ளிடவும்.",
+      "kn": "ಲೀಡ್ ಅನ್ನು ರದ್ದುಗೊಳಿಸುವ ಮೊದಲು ಆಡಿಟ್ ಮಾಡಿದ ಕಾರಣವನ್ನು (ಕನಿಷ್ಠ 3 ಅಕ್ಷರಗಳು) ನಮೂದಿಸಿ."
+    },
+    "teamLead.feedback.vetoBackupActivated": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:335",
+      "en": "Revoked {revokedAlias} and auto-promoted {replacementAlias}.",
+      "te": "{revokedAlias} రద్దు చేయబడింది మరియు {replacementAlias} స్వయంచాలకంగా పదోన్నతి పొందారు.",
+      "hi": "{revokedAlias} को निरस्त किया गया और {replacementAlias} को स्वतः पदोन्नत किया गया।",
+      "ta": "{revokedAlias} ரத்து செய்யப்பட்டு {replacementAlias} தானாகவே உயர்த்தப்பட்டார்.",
+      "kn": "{revokedAlias} ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ ಮತ್ತು {replacementAlias} ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಬಡ್ತಿ ಪಡೆದಿದ್ದಾರೆ."
+    },
+    "teamLead.feedback.vetoNoBackup": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:336",
+      "en": "Revoked {revokedAlias}; no backup available so event moved to NO_LEAD_FALLBACK.",
+      "te": "{revokedAlias} రద్దు చేయబడింది; బ్యాకప్ అందుబాటులో లేనందున ఈవెంట్ NO_LEAD_FALLBACK కు మారింది.",
+      "hi": "{revokedAlias} को निरस्त किया गया; कोई बैकअप उपलब्ध न होने से कार्यक्रम NO_LEAD_FALLBACK पर स्थानांतरित हो गया।",
+      "ta": "{revokedAlias} ரத்து செய்யப்பட்டது; மாற்று நபர் இல்லாததால் நிகழ்வு NO_LEAD_FALLBACK நிலைக்கு மாற்றப்பட்டது.",
+      "kn": "{revokedAlias} ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ; ಬ್ಯಾಕಪ್ ಲಭ್ಯವಿಲ್ಲದ ಕಾರಣ ಕಾರ್ಯಕ್ರಮವನ್ನು NO_LEAD_FALLBACK ಗೆ ಬದಲಾಯಿಸಲಾಗಿದೆ."
+    },
+    "teamLead.feedback.boosterEvaluated": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:360",
+      "en": "Booster {boosterState} using independent attendance, rating, and incident checks (attestations not consulted).",
+      "te": "స్వతంత్ర హాజరు, రేటింగ్ మరియు సంఘటన తనిఖీల ద్వారా బూస్టర్ {boosterState} (ధృవీకరణ నోట్లు పరిగణించబడలేదు).",
+      "hi": "स्वतंत्र उपस्थिति, रेटिंग और घटना जाँच से बूस्टर {boosterState} (सत्यापन नोट्स परामर्शित नहीं)।",
+      "ta": "சுயாதீன வருகை, மதிப்பீடு மற்றும் நிகழ்வு சோதனைகள் மூலம் பூஸ்டர் {boosterState} (சாட்சி குறிப்புகள் பரிசீலிக்கப்படவில்லை).",
+      "kn": "ಸ್ವತಂತ್ರ ಹಾಜರಾತಿ, ರೇಟಿಂಗ್ ಮತ್ತು ಘಟನೆ ಪರಿಶೀಲನೆಗಳಿಂದ ಬೂಸ್ಟರ್ {boosterState} (ದೃಢೀಕರಣ ಟಿಪ್ಪಣಿಗಳನ್ನು ಪರಿಗಣಿಸಿಲ್ಲ)."
+    },
+    "teamLead.booster.stateUnlocked": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:360",
+      "en": "unlocked",
+      "te": "అన్‌లాక్ చేయబడింది",
+      "hi": "अनलॉक हो गया",
+      "ta": "திறக்கப்பட்டது",
+      "kn": "ಅನ್‌ಲಾಕ್ ಆಗಿದೆ"
+    },
+    "teamLead.booster.stateNotUnlocked": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:360",
+      "en": "not unlocked",
+      "te": "అన్‌లాక్ కాలేదు",
+      "hi": "अनलॉक नहीं हुआ",
+      "ta": "திறக்கப்படவில்லை",
+      "kn": "ಅನ್‌ಲಾಕ್ ಆಗಿಲ್ಲ"
+    },
+    "teamLead.feedback.attestationRecorded": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:389",
+      "en": "Advisory witness note recorded (append-only; does not alter attendance or payouts).",
+      "te": "సలహా సాక్షి నోట్ నమోదు చేయబడింది (మార్చలేనిది; హాజరు లేదా చెల్లింపులను మార్చదు).",
+      "hi": "सलाहकार साक्षी नोट दर्ज किया गया (केवल-जोड़ने योग्य; उपस्थिति या भुगतान को नहीं बदलता)।",
+      "ta": "ஆலோசனை சாட்சி குறிப்பு பதிவு செய்யப்பட்டது (சேர்க்க மட்டும்; வருகை அல்லது பணம் செலுத்துதலை மாற்றாது).",
+      "kn": "ಸಲಹಾ ಸಾಕ್ಷಿ ಟಿಪ್ಪಣಿ ದಾಖಲಿಸಲಾಗಿದೆ (ಸೇರಿಸಲು ಮಾತ್ರ; ಹಾಜರಾತಿ ಅಥವಾ ಪಾವತಿಗಳನ್ನು ಬದಲಾಯಿಸುವುದಿಲ್ಲ)."
+    },
+    "teamLead.error.bonusRange": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:398",
+      "en": "Bonus must be between ₹0 and ₹5,000 per shift.",
+      "te": "బోనస్ ప్రతి షిఫ్ట్‌కు ₹0 నుండి ₹5,000 మధ్య ఉండాలి.",
+      "hi": "बोनस प्रति शिफ्ट ₹0 से ₹5,000 के बीच होना चाहिए।",
+      "ta": "போனஸ் ஒரு பணிக்கு ₹0 முதல் ₹5,000 வரை இருக்க வேண்டும்.",
+      "kn": "ಬೋನಸ್ ಪ್ರತಿ ಶಿಫ್ಟ್‌ಗೆ ₹0 ರಿಂದ ₹5,000 ರ ನಡುವೆ ಇರಬೇಕು."
+    },
+    "teamLead.feedback.bonusApplied": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:424",
+      "en": "Applied {bonusAmount} optional hotel-funded bonus to {updatedCount} tracker(s). Worker fee remains ₹0.",
+      "te": "{updatedCount} ట్రాకర్(ల)కు {bonusAmount} ఐచ్ఛిక హోటల్-నిధుల బోనస్ వర్తింపజేయబడింది. కార్మిక రుసుము ₹0 వద్దే ఉంటుంది.",
+      "hi": "{updatedCount} ट्रैकर पर {bonusAmount} वैकल्पिक होटल-वित्तपोषित बोनस लागू किया गया। श्रमिक शुल्क ₹0 ही रहता है।",
+      "ta": "{updatedCount} டிராக்கர்(களுக்கு) {bonusAmount} விருப்ப ஹோட்டல்-நிதி போனஸ் பயன்படுத்தப்பட்டது. தொழிலாளர் கட்டணம் ₹0 ஆகவே உள்ளது.",
+      "kn": "{updatedCount} ಟ್ರ್ಯಾಕರ್(ಗಳಿಗೆ) {bonusAmount} ಐಚ್ಛಿಕ ಹೋಟೆಲ್-ಅನುದಾನಿತ ಬೋನಸ್ ಅನ್ವಯಿಸಲಾಗಿದೆ. ಕಾರ್ಮಿಕ ಶುಲ್ಕ ₹0 ಆಗಿಯೇ ಇರುತ್ತದೆ."
+    },
+    "teamLead.panel.ariaLabel": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:438",
+      "en": "Dynamic Event Team Lead Controls",
+      "te": "డైనమిక్ ఈవెంట్ టీమ్ లీడ్ నియంత్రణలు",
+      "hi": "डायनामिक इवेंट टीम लीड नियंत्रण",
+      "ta": "மாறும் நிகழ்வு குழுத் தலைவர் கட்டுப்பாடுகள்",
+      "kn": "ಡೈನಾಮಿಕ್ ಕಾರ್ಯಕ್ರಮ ಟೀಮ್ ಲೀಡ್ ನಿಯಂತ್ರಣಗಳು"
+    },
+    "teamLead.header.title": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:448",
+      "en": "Event Team Lead Rotation & Appreciation Bonus",
+      "te": "ఈవెంట్ టీమ్ లీడ్ రొటేషన్ & ప్రశంసా బోనస్",
+      "hi": "इवेंट टीम लीड रोटेशन और प्रशंसा बोनस",
+      "ta": "நிகழ்வு குழுத் தலைவர் சுழற்சி & பாராட்டு போனஸ்",
+      "kn": "ಕಾರ್ಯಕ್ರಮ ಟೀಮ್ ಲೀಡ್ ರೊಟೇಶನ್ ಮತ್ತು ಮೆಚ್ಚುಗೆ ಬೋನಸ್"
+    },
+    "teamLead.header.trustShield": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:450",
+      "en": "₹0 Worker Fee · Zero Wallet",
+      "te": "₹0 కార్మిక రుసుము · వాలెట్ లేదు",
+      "hi": "₹0 श्रमिक शुल्क · कोई वॉलेट नहीं",
+      "ta": "₹0 தொழிலாளர் கட்டணம் · வாலெட் இல்லை",
+      "kn": "₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ · ವಾಲೆಟ್ ಇಲ್ಲ"
+    },
+    "teamLead.header.subtitle": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:453",
+      "en": "Advisory coordination only. Team Leads never approve attendance, overtime, payouts, or disputes. Worker fee is permanently locked at ₹0; zero customer tipping or escrow pooling.",
+      "te": "సలహా సమన్వయం మాత్రమే. టీమ్ లీడ్‌లు హాజరు, ఓవర్‌టైమ్, చెల్లింపులు లేదా వివాదాలను ఎప్పుడూ ఆమోదించరు. కార్మిక రుసుము శాశ్వతంగా ₹0 వద్ద లాక్ చేయబడింది; కస్టమర్ టిప్పింగ్ లేదా ఎస్క్రో పూలింగ్ లేదు.",
+      "hi": "केवल सलाहकार समन्वय। टीम लीड कभी भी उपस्थिति, ओवरटाइम, भुगतान या विवादों को स्वीकृत नहीं करते। श्रमिक शुल्क स्थायी रूप से ₹0 पर लॉक है; कोई ग्राहक टिपिंग या एस्क्रो पूलिंग नहीं।",
+      "ta": "ஆலோசனை ஒருங்கிணைப்பு மட்டுமே. குழுத் தலைவர்கள் வருகை, கூடுதல் நேரம், பணம் செலுத்துதல் அல்லது சர்ச்சைகளை ஒருபோதும் அங்கீகரிக்க மாட்டார்கள். தொழிலாளர் கட்டணம் நிரந்தரமாக ₹0 இல் பூட்டப்பட்டுள்ளது; வாடிக்கையாளர் டிப்பிங் அல்லது எஸ்க்ரோ சேகரிப்பு இல்லை.",
+      "kn": "ಸಲಹಾ ಸಮನ್ವಯ ಮಾತ್ರ. ಟೀಮ್ ಲೀಡ್‌ಗಳು ಹಾಜರಾತಿ, ಹೆಚ್ಚುವರಿ ಸಮಯ, ಪಾವತಿಗಳು ಅಥವಾ ವಿವಾದಗಳನ್ನು ಎಂದಿಗೂ ಅನುಮೋದಿಸುವುದಿಲ್ಲ. ಕಾರ್ಮಿಕ ಶುಲ್ಕವು ಶಾಶ್ವತವಾಗಿ ₹0 ಗೆ ಲಾಕ್ ಆಗಿದೆ; ಯಾವುದೇ ಗ್ರಾಹಕ ಟಿಪ್ಪಿಂಗ್ ಅಥವಾ ಎಸ್ಕ್ರೋ ಪೂಲಿಂಗ್ ಇಲ್ಲ."
+    },
+    "teamLead.action.refresh": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:467",
+      "en": "Refresh",
+      "te": "రిఫ్రెష్",
+      "hi": "रीफ़्रेश",
+      "ta": "புதுப்பி",
+      "kn": "ರಿಫ್ರೆಶ್"
+    },
+    "teamLead.auth.signInNotice": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:477",
+      "en": "Sign in to access live Team Lead rotation, advisory notes, and bonus controls.",
+      "te": "లైవ్ టీమ్ లీడ్ రొటేషన్, సలహా నోట్లు మరియు బోనస్ నియంత్రణలను యాక్సెస్ చేయడానికి సైన్ ఇన్ చేయండి.",
+      "hi": "लाइव टीम लीड रोटेशन, सलाहकार नोट्स और बोनस नियंत्रण एक्सेस करने के लिए साइन इन करें।",
+      "ta": "நேரடி குழுத் தலைவர் சுழற்சி, ஆலோசனைக் குறிப்புகள் மற்றும் போனஸ் கட்டுப்பாடுகளை அணுக உள்நுழையவும்.",
+      "kn": "ಲೈವ್ ಟೀಮ್ ಲೀಡ್ ರೊಟೇಶನ್, ಸಲಹಾ ಟಿಪ್ಪಣಿಗಳು ಮತ್ತು ಬೋನಸ್ ನಿಯಂತ್ರಣಗಳನ್ನು ಪ್ರವೇಶಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ."
+    },
+    "teamLead.tabs.ariaLabel": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:504",
+      "en": "Team Lead workflow tabs",
+      "te": "టీమ్ లీడ్ వర్క్‌ఫ్లో ట్యాబ్‌లు",
+      "hi": "टीम लीड वर्कफ़्लो टैब",
+      "ta": "குழுத் தலைவர் பணிப்பாய்வுத் தாவல்கள்",
+      "kn": "ಟೀಮ್ ಲೀಡ್ ಕಾರ್ಯಪ್ರವಾಹ ಟ್ಯಾಬ್‌ಗಳು"
+    },
+    "teamLead.optIn.heading": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:553",
+      "en": "Voluntary Lead Opt-In ({alias})",
+      "te": "స్వచ్ఛంద లీడ్ ఆప్ట్-ఇన్ ({alias})",
+      "hi": "स्वैच्छिक लीड ऑप्ट-इन ({alias})",
+      "ta": "தன்னார்வ தலைமை விருப்பம் ({alias})",
+      "kn": "ಸ್ವಯಂಪ್ರೇರಿತ ಲೀಡ್ ಆಪ್ಟ್-ಇನ್ ({alias})"
+    },
+    "teamLead.optIn.currentAccountFallback": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:553",
+      "en": "Current Account",
+      "te": "ప్రస్తుత ఖాతా",
+      "hi": "वर्तमान खाता",
+      "ta": "தற்போதைய கணக்கு",
+      "kn": "ಪ್ರಸ್ತುತ ಖಾತೆ"
+    },
+    "teamLead.optIn.description": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:556",
+      "en": "Default is opted out with zero penalty. Cooldown: 72 hours, max 2 lead shifts per 7 days.",
+      "te": "డిఫాల్ట్‌గా ఎటువంటి జరిమానా లేకుండా వైదొలిగినట్లు ఉంటుంది. విరామం: 72 గంటలు, 7 రోజులలో గరిష్టంగా 2 లీడ్ షిఫ్ట్‌లు.",
+      "hi": "डिफ़ॉल्ट रूप से बिना किसी जुर्माने के बाहर रहते हैं। कूलडाउन: 72 घंटे, 7 दिनों में अधिकतम 2 लीड शिफ्ट।",
+      "ta": "இயல்புநிலையில் அபராதமின்றி விலகியிருக்கும். இடைவேளை: 72 மணி நேரம், 7 நாட்களுக்கு அதிகபட்சம் 2 தலைமைப் பணிகள்.",
+      "kn": "ಪೂರ್ವನಿಯೋಜಿತವಾಗಿ ದಂಡವಿಲ್ಲದೆ ಹೊರಗಿಡಲಾಗಿದೆ. ಕೂಲ್‌ಡೌನ್: 72 ಗಂಟೆಗಳು, 7 ದಿನಗಳಲ್ಲಿ ಗರಿಷ್ಠ 2 ಲೀಡ್ ಶಿಫ್ಟ್‌ಗಳು."
+    },
+    "teamLead.optIn.actionOut": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:565",
+      "en": "Opt Out of Rotation",
+      "te": "రొటేషన్ నుండి వైదొలగండి",
+      "hi": "रोटेशन से बाहर निकलें",
+      "ta": "சுழற்சியிலிருந்து விலகு",
+      "kn": "ರೊಟೇಶನ್‌ನಿಂದ ಹೊರಗುಳಿಯಿರಿ"
+    },
+    "teamLead.optIn.actionIn": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:565",
+      "en": "Opt In to Rotation",
+      "te": "రొటేషన్‌లో చేరండి",
+      "hi": "रोटेशन में शामिल हों",
+      "ta": "சுழற்சியில் சேரு",
+      "kn": "ರೊಟೇಶನ್‌ಗೆ ಸೇರಿ"
+    },
+    "teamLead.field.bookingUuid": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:574",
+      "en": "Booking UUID",
+      "te": "బుకింగ్ UUID",
+      "hi": "बुकिंग UUID",
+      "ta": "முன்பதிவு UUID",
+      "kn": "ಬುಕಿಂಗ್ UUID"
+    },
+    "teamLead.field.stipendBooster": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:587",
+      "en": "Stipend / Booster (₹)",
+      "te": "స్టైపెండ్ / బూస్టర్ (₹)",
+      "hi": "स्टाइपेंड / बूस्टर (₹)",
+      "ta": "உதவித்தொகை / பூஸ்டர் (₹)",
+      "kn": "ಸ್ಟೈಪೆಂಡ್ / ಬೂಸ್ಟರ್ (₹)"
+    },
+    "teamLead.field.stipendAria": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:597",
+      "en": "Stipend in rupees",
+      "te": "రూపాయలలో స్టైపెండ్",
+      "hi": "रुपये में स्टाइपेंड",
+      "ta": "ரூபாயில் உதவித்தொகை",
+      "kn": "ರೂಪಾಯಿಗಳಲ್ಲಿ ಸ್ಟೈಪೆಂಡ್"
+    },
+    "teamLead.field.boosterAria": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:607",
+      "en": "Booster in rupees",
+      "te": "రూపాయలలో బూస్టర్",
+      "hi": "रुपये में बूस्टर",
+      "ta": "ரூபாயில் பூஸ்டர்",
+      "kn": "ರೂಪಾಯಿಗಳಲ್ಲಿ ಬೂಸ್ಟರ್"
+    },
+    "teamLead.action.nominateLead": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:618",
+      "en": "Nominate Lead",
+      "te": "లీడ్‌ను నామినేట్ చేయండి",
+      "hi": "लीड नामित करें",
+      "ta": "தலைவரைப் பரிந்துரை",
+      "kn": "ಲೀಡ್ ನಾಮನಿರ್ದೇಶನ ಮಾಡಿ"
+    },
+    "teamLead.col.alias": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:627",
+      "en": "Alias",
+      "te": "అలియాస్",
+      "hi": "उपनाम",
+      "ta": "மாற்றுப் பெயர்",
+      "kn": "ಅಡ್ಡಹೆಸರು"
+    },
+    "teamLead.col.status": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:628",
+      "en": "Status",
+      "te": "స్థితి",
+      "hi": "स्थिति",
+      "ta": "நிலை",
+      "kn": "ಸ್ಥಿತಿ"
+    },
+    "teamLead.col.pool": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:629",
+      "en": "Pool",
+      "te": "పూల్",
+      "hi": "पूल",
+      "ta": "குழு",
+      "kn": "ಪೂಲ್"
+    },
+    "teamLead.col.stipend": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:630",
+      "en": "Stipend",
+      "te": "స్టైపెండ్",
+      "hi": "स्टाइपेंड",
+      "ta": "உதவித்தொகை",
+      "kn": "ಸ್ಟೈಪೆಂಡ್"
+    },
+    "teamLead.col.booster": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:631",
+      "en": "Booster",
+      "te": "బూస్టర్",
+      "hi": "बूस्टर",
+      "ta": "பூஸ்டர்",
+      "kn": "ಬೂಸ್ಟರ್"
+    },
+    "teamLead.col.actions": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:632",
+      "en": "Actions",
+      "te": "చర్యలు",
+      "hi": "कार्रवाइयाँ",
+      "ta": "செயல்கள்",
+      "kn": "ಕ್ರಿಯೆಗಳು"
+    },
+    "teamLead.table.empty": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:639",
+      "en": "No team lead assignments loaded yet.",
+      "te": "ఇంకా టీమ్ లీడ్ కేటాయింపులు లోడ్ కాలేదు.",
+      "hi": "अभी तक कोई टीम लीड असाइनमेंट लोड नहीं हुआ है।",
+      "ta": "இன்னும் குழுத் தலைவர் ஒதுக்கீடுகள் ஏதும் ஏற்றப்படவில்லை.",
+      "kn": "ಇನ್ನೂ ಯಾವುದೇ ಟೀಮ್ ಲೀಡ್ ನಿಯೋಜನೆಗಳು ಲೋಡ್ ಆಗಿಲ್ಲ."
+    },
+    "teamLead.pool.badgeColdStart": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:660",
+      "en": "Cold-start",
+      "te": "కొత్త ప్రారంభం",
+      "hi": "कोल्ड-स्टार्ट",
+      "ta": "புதிய தொடக்கம்",
+      "kn": "ಕೋಲ್ಡ್-ಸ್ಟಾರ್ಟ್"
+    },
+    "teamLead.pool.badgeMerit": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:660",
+      "en": "Merit (≥5)",
+      "te": "మెరిట్ (≥5)",
+      "hi": "योग्यता (≥5)",
+      "ta": "தகுதி (≥5)",
+      "kn": "ಅರ್ಹತೆ (≥5)"
+    },
+    "teamLead.booster.locked": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:668",
+      "en": "locked",
+      "te": "లాక్ చేయబడింది",
+      "hi": "लॉक",
+      "ta": "பூட்டப்பட்டது",
+      "kn": "ಲಾಕ್ ಆಗಿದೆ"
+    },
+    "teamLead.action.checkBooster": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:680",
+      "en": "Check Booster",
+      "te": "బూస్టర్ తనిఖీ చేయండి",
+      "hi": "बूस्टर जाँचें",
+      "ta": "பூஸ்டரைச் சரிபார்",
+      "kn": "ಬೂಸ್ಟರ್ ಪರಿಶೀಲಿಸಿ"
+    },
+    "teamLead.field.vetoReasonAria": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:687",
+      "en": "Veto reason for {workerAlias}",
+      "te": "{workerAlias} కోసం వీటో కారణం",
+      "hi": "{workerAlias} के लिए वीटो कारण",
+      "ta": "{workerAlias} க்கான வீட்டோ காரணம்",
+      "kn": "{workerAlias} ಗಾಗಿ ವೀಟೋ ಕಾರಣ"
+    },
+    "teamLead.field.vetoReasonPlaceholder": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:688",
+      "en": "Veto reason",
+      "te": "వీటో కారణం",
+      "hi": "वीटो कारण",
+      "ta": "வீட்டோ காரணம்",
+      "kn": "ವೀಟೋ ಕಾರಣ"
+    },
+    "teamLead.action.vetoAndRotate": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:704",
+      "en": "Veto & Rotate",
+      "te": "వీటో & మార్చండి",
+      "hi": "वीटो और बदलें",
+      "ta": "வீட்டோ & மாற்று",
+      "kn": "ವೀಟೋ ಮತ್ತು ಬದಲಿಸಿ"
+    },
+    "teamLead.signals.heading": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:722",
+      "en": "Last Zero-Gaming Booster Evaluation",
+      "te": "చివరి జీరో-గేమింగ్ బూస్టర్ మూల్యాంకనం",
+      "hi": "अंतिम ज़ीरो-गेमिंग बूस्टर मूल्यांकन",
+      "ta": "கடைசி பூஜ்ஜிய-மோசடி பூஸ்டர் மதிப்பீடு",
+      "kn": "ಕೊನೆಯ ಶೂನ್ಯ-ಗೇಮಿಂಗ್ ಬೂಸ್ಟರ್ ಮೌಲ್ಯಮಾಪನ"
+    },
+    "teamLead.signals.leadCheckInOut": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:726",
+      "en": "Lead Check-In/Out",
+      "te": "లీడ్ చెక్-ఇన్/అవుట్",
+      "hi": "लीड चेक-इन/आउट",
+      "ta": "தலைவர் உள்/வெளி வருகை",
+      "kn": "ಲೀಡ್ ಚೆಕ್-ಇನ್/ಔಟ್"
+    },
+    "teamLead.signals.pass": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:728",
+      "en": "PASS",
+      "te": "ఉత్తీర్ణం",
+      "hi": "उत्तीर्ण",
+      "ta": "தேர்ச்சி",
+      "kn": "ತೇರ್ಗಡೆ"
+    },
+    "teamLead.signals.pending": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:728",
+      "en": "PENDING",
+      "te": "పెండింగ్",
+      "hi": "लंबित",
+      "ta": "நிலுவை",
+      "kn": "ಬಾಕಿ"
+    },
+    "teamLead.signals.crewAttendance": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:732",
+      "en": "Crew Attendance",
+      "te": "బృంద హాజరు",
+      "hi": "दल उपस्थिति",
+      "ta": "குழு வருகை",
+      "kn": "ತಂಡದ ಹಾಜರಾತಿ"
+    },
+    "teamLead.signals.blindRating": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:739",
+      "en": "Blind Rating",
+      "te": "బ్లైండ్ రేటింగ్",
+      "hi": "ब्लाइंड रेटिंग",
+      "ta": "மறைமுக மதிப்பீடு",
+      "kn": "ಬ್ಲೈಂಡ್ ರೇಟಿಂಗ್"
+    },
+    "teamLead.signals.noRatings": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:741",
+      "en": "No ratings yet",
+      "te": "ఇంకా రేటింగ్‌లు లేవు",
+      "hi": "अभी तक कोई रेटिंग नहीं",
+      "ta": "இன்னும் மதிப்பீடுகள் இல்லை",
+      "kn": "ಇನ್ನೂ ಯಾವುದೇ ರೇಟಿಂಗ್‌ಗಳಿಲ್ಲ"
+    },
+    "teamLead.signals.attestationsRead": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:745",
+      "en": "Attestations Read",
+      "te": "ధృవీకరణ నోట్లు చదివినవి",
+      "hi": "पढ़े गए सत्यापन नोट्स",
+      "ta": "படித்த சாட்சி குறிப்புகள்",
+      "kn": "ಓದಿದ ದೃಢೀಕರಣ ಟಿಪ್ಪಣಿಗಳು"
+    },
+    "teamLead.signals.yes": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:747",
+      "en": "YES",
+      "te": "అవును",
+      "hi": "हाँ",
+      "ta": "ஆம்",
+      "kn": "ಹೌದು"
+    },
+    "teamLead.signals.noIgnored": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:747",
+      "en": "NO (ignored)",
+      "te": "కాదు (విస్మరించబడింది)",
+      "hi": "नहीं (अनदेखा)",
+      "ta": "இல்லை (புறக்கணிக்கப்பட்டது)",
+      "kn": "ಇಲ್ಲ (ನಿರ್ಲಕ್ಷಿಸಲಾಗಿದೆ)"
+    },
+    "teamLead.attestations.notice": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:766",
+      "en": "Append-only advisory witness notes. These records never write official attendance events, never unlock boosters, and mask worker identities using aliases only.",
+      "te": "మార్చలేని సలహా సాక్షి నోట్లు. ఈ రికార్డులు అధికారిక హాజరు ఈవెంట్లను ఎప్పుడూ రాయవు, బూస్టర్లను అన్‌లాక్ చేయవు మరియు కార్మికుల గుర్తింపులను అలియాస్‌లతో మాత్రమే మాస్క్ చేస్తాయి.",
+      "hi": "केवल-जोड़ने योग्य सलाहकार साक्षी नोट्स। ये रिकॉर्ड कभी भी आधिकारिक उपस्थिति घटनाएँ नहीं लिखते, बूस्टर अनलॉक नहीं करते, और केवल उपनामों से श्रमिक पहचान छिपाते हैं।",
+      "ta": "சேர்க்க மட்டுமேயான ஆலோசனை சாட்சி குறிப்புகள். இவை அதிகாரப்பூர்வ வருகைப் பதிவுகளை எழுதாது, பூஸ்டர்களைத் திறக்காது, மேலும் மாற்றுப் பெயர்கள் மூலம் மட்டுமே பணியாளர் அடையாளத்தை மறைக்கும்.",
+      "kn": "ಸೇರಿಸಲು ಮಾತ್ರ ಸಲಹಾ ಸಾಕ್ಷಿ ಟಿಪ್ಪಣಿಗಳು. ಈ ದಾಖಲೆಗಳು ಅಧಿಕೃತ ಹಾಜರಾತಿ ಘಟನೆಗಳನ್ನು ಬರೆಯುವುದಿಲ್ಲ, ಬೂಸ್ಟರ್‌ಗಳನ್ನು ಅನ್‌ಲಾಕ್ ಮಾಡುವುದಿಲ್ಲ ಮತ್ತು ಅಡ್ಡಹೆಸರುಗಳನ್ನು ಮಾತ್ರ ಬಳಸಿ ಕಾರ್ಮಿಕರ ಗುರುತನ್ನು ಮರೆಮಾಡುತ್ತವೆ."
+    },
+    "teamLead.attestations.field.leadUuid": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:774",
+      "en": "Team Lead Assignment UUID",
+      "te": "టీమ్ లీడ్ కేటాయింపు UUID",
+      "hi": "टीम लीड असाइनमेंट UUID",
+      "ta": "குழுத் தலைவர் ஒதுக்கீடு UUID",
+      "kn": "ಟೀಮ್ ಲೀಡ್ ನಿಯೋಜನೆ UUID"
+    },
+    "teamLead.attestations.placeholder.leadUuid": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:781",
+      "en": "Select from Rotation tab or paste UUID",
+      "te": "రొటేషన్ ట్యాబ్ నుండి ఎంచుకోండి లేదా UUID అతికించండి",
+      "hi": "रोटेशन टैब से चुनें या UUID पेस्ट करें",
+      "ta": "சுழற்சித் தாவலில் இருந்து தேர்ந்தெடுக்கவும் அல்லது UUID ஒட்டவும்",
+      "kn": "ರೊಟೇಶನ್ ಟ್ಯಾಬ್‌ನಿಂದ ಆಯ್ಕೆಮಾಡಿ ಅಥವಾ UUID ಅಂಟಿಸಿ"
+    },
+    "teamLead.attestations.action.loadNotes": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:791",
+      "en": "Load Notes",
+      "te": "నోట్లను లోడ్ చేయండి",
+      "hi": "नोट्स लोड करें",
+      "ta": "குறிப்புகளை ஏற்று",
+      "kn": "ಟಿಪ್ಪಣಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಿ"
+    },
+    "teamLead.attestations.field.maskedAlias": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:799",
+      "en": "Masked Alias",
+      "te": "మాస్క్ చేసిన అలియాస్",
+      "hi": "मास्क्ड उपनाम",
+      "ta": "மறைக்கப்பட்ட மாற்றுப் பெயர்",
+      "kn": "ಮಾಸ್ಕ್ ಮಾಡಿದ ಅಡ್ಡಹೆಸರು"
+    },
+    "teamLead.attestations.field.type": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:812",
+      "en": "Type",
+      "te": "రకం",
+      "hi": "प्रकार",
+      "ta": "வகை",
+      "kn": "ಪ್ರಕಾರ"
+    },
+    "teamLead.attestations.type.checkInWitness": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:97",
+      "en": "CHECK_IN_WITNESS",
+      "te": "చెక్-ఇన్ సాక్షి (CHECK_IN_WITNESS)",
+      "hi": "चेक-इन साक्षी (CHECK_IN_WITNESS)",
+      "ta": "உள்வருகை சாட்சி (CHECK_IN_WITNESS)",
+      "kn": "ಚೆಕ್-ಇನ್ ಸಾಕ್ಷಿ (CHECK_IN_WITNESS)"
+    },
+    "teamLead.attestations.type.checkOutWitness": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:98",
+      "en": "CHECK_OUT_WITNESS",
+      "te": "చెక్-అవుట్ సాక్షి (CHECK_OUT_WITNESS)",
+      "hi": "चेक-आउट साक्षी (CHECK_OUT_WITNESS)",
+      "ta": "வெளியேற்ற சாட்சி (CHECK_OUT_WITNESS)",
+      "kn": "ಚೆಕ್-ಔಟ್ ಸಾಕ್ಷಿ (CHECK_OUT_WITNESS)"
+    },
+    "teamLead.attestations.type.incident": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:99",
+      "en": "INCIDENT",
+      "te": "సంఘటన (INCIDENT)",
+      "hi": "घटना (INCIDENT)",
+      "ta": "நிகழ்வு (INCIDENT)",
+      "kn": "ಘಟನೆ (INCIDENT)"
+    },
+    "teamLead.attestations.type.qualityNote": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:100",
+      "en": "QUALITY_NOTE",
+      "te": "నాణ్యత నోట్ (QUALITY_NOTE)",
+      "hi": "गुणवत्ता नोट (QUALITY_NOTE)",
+      "ta": "தரக் குறிப்பு (QUALITY_NOTE)",
+      "kn": "ಗುಣಮಟ್ಟದ ಟಿಪ್ಪಣಿ (QUALITY_NOTE)"
+    },
+    "teamLead.attestations.field.advisoryNote": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:829",
+      "en": "Advisory Note",
+      "te": "సలహా నోట్",
+      "hi": "सलाहकार नोट",
+      "ta": "ஆலோசனைக் குறிப்பு",
+      "kn": "ಸಲಹಾ ಟಿಪ್ಪಣಿ"
+    },
+    "teamLead.attestations.placeholder.advisoryNote": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:836",
+      "en": "No phone, email, PAN, or Aadhaar",
+      "te": "ఫోన్, ఇమెయిల్, PAN లేదా ఆధార్ వద్దు",
+      "hi": "फ़ोन, ईमेल, PAN या आधार न डालें",
+      "ta": "தொலைபேசி, மின்னஞ்சல், PAN அல்லது ஆதார் வேண்டாம்",
+      "kn": "ಫೋನ್, ಇಮೇಲ್, PAN ಅಥವಾ ಆಧಾರ್ ಬೇಡ"
+    },
+    "teamLead.attestations.action.addNote": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:847",
+      "en": "Add Note",
+      "te": "నోట్ జోడించండి",
+      "hi": "नोट जोड़ें",
+      "ta": "குறிப்பைச் சேர்",
+      "kn": "ಟಿಪ್ಪಣಿ ಸೇರಿಸಿ"
+    },
+    "teamLead.attestations.col.scrubbedNote": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:858",
+      "en": "Scrubbed Note",
+      "te": "శుభ్రపరిచిన నోట్",
+      "hi": "साफ़ किया गया नोट",
+      "ta": "சுத்திகரிக்கப்பட்ட குறிப்பு",
+      "kn": "ಶುದ್ಧೀಕರಿಸಿದ ಟಿಪ್ಪಣಿ"
+    },
+    "teamLead.attestations.col.recorded": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:859",
+      "en": "Recorded",
+      "te": "నమోదు చేసిన సమయం",
+      "hi": "दर्ज समय",
+      "ta": "பதிவு செய்யப்பட்டது",
+      "kn": "ದಾಖಲಿಸಿದ ಸಮಯ"
+    },
+    "teamLead.attestations.table.empty": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:866",
+      "en": "No advisory attestations loaded for this assignment.",
+      "te": "ఈ కేటాయింపు కోసం సలహా ధృవీకరణ నోట్లు ఏవీ లోడ్ కాలేదు.",
+      "hi": "इस असाइनमेंट के लिए कोई सलाहकार सत्यापन लोड नहीं हुआ।",
+      "ta": "இந்த ஒதுக்கீட்டிற்கான ஆலோசனை சாட்சி குறிப்புகள் எதுவும் ஏற்றப்படவில்லை.",
+      "kn": "ಈ ನಿಯೋಜನೆಗೆ ಯಾವುದೇ ಸಲಹಾ ದೃಢೀಕರಣಗಳು ಲೋಡ್ ಆಗಿಲ್ಲ."
+    },
+    "teamLead.bonus.notice": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:902",
+      "en": "Optional flat hotel-funded appreciation bonus (₹0 to ₹5,000 per shift). Never collects customer tips, never pools or splits cash through a Team Lead, and keeps worker fee locked at ₹0 forever.",
+      "te": "ఐచ్ఛిక ఫ్లాట్ హోటల్-నిధుల ప్రశంసా బోనస్ (ప్రతి షిఫ్ట్‌కు ₹0 నుండి ₹5,000). కస్టమర్ టిప్పులను ఎప్పుడూ సేకరించదు, టీమ్ లీడ్ ద్వారా నగదును పూల్ చేయదు లేదా పంచదు, మరియు కార్మిక రుసుమును శాశ్వతంగా ₹0 వద్ద ఉంచుతుంది.",
+      "hi": "वैकल्पिक निश्चित होटल-वित्तपोषित प्रशंसा बोनस (प्रति शिफ्ट ₹0 से ₹5,000)। कभी भी ग्राहक टिप्स एकत्र नहीं करता, टीम लीड के माध्यम से नकदी पूल या विभाजित नहीं करता, और श्रमिक शुल्क को हमेशा ₹0 पर लॉक रखता है।",
+      "ta": "விருப்பமான நிலையான ஹோட்டல்-நிதி பாராட்டு போனஸ் (ஒரு பணிக்கு ₹0 முதல் ₹5,000). வாடிக்கையாளர் டிப்ஸ்களை ஒருபோதும் சேகரிக்காது, குழுத் தலைவர் மூலம் பணத்தைத் திரட்டவோ பிரிக்கவோ செய்யாது, மேலும் தொழிலாளர் கட்டணத்தை என்றென்றும் ₹0 இல் வைத்திருக்கும்.",
+      "kn": "ಐಚ್ಛಿಕ ಸ್ಥಿರ ಹೋಟೆಲ್-ಅನುದಾನಿತ ಮೆಚ್ಚುಗೆ ಬೋನಸ್ (ಪ್ರತಿ ಶಿಫ್ಟ್‌ಗೆ ₹0 ರಿಂದ ₹5,000). ಗ್ರಾಹಕರ ಟಿಪ್ಸ್‌ಗಳನ್ನು ಎಂದಿಗೂ ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ, ಟೀಮ್ ಲೀಡ್ ಮೂಲಕ ನಗದು ಪೂಲ್ ಅಥವಾ ಹಂಚಿಕೆ ಮಾಡುವುದಿಲ್ಲ, ಮತ್ತು ಕಾರ್ಮಿಕ ಶುಲ್ಕವನ್ನು ಶಾಶ್ವತವಾಗಿ ₹0 ನಲ್ಲಿ ಇಡುತ್ತದೆ."
+    },
+    "teamLead.bonus.trustShield": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:907",
+      "en": "₹0 Worker Fee",
+      "te": "₹0 కార్మిక రుసుము",
+      "hi": "₹0 श्रमिक शुल्क",
+      "ta": "₹0 தொழிலாளர் கட்டணம்",
+      "kn": "₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ"
+    },
+    "teamLead.bonus.field.workerUuid": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:927",
+      "en": "Worker UUID",
+      "te": "కార్మికుని UUID",
+      "hi": "श्रमिक UUID",
+      "ta": "தொழிலாளர் UUID",
+      "kn": "ಕಾರ್ಮಿಕರ UUID"
+    },
+    "teamLead.bonus.field.flatBonus": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:941",
+      "en": "Flat Bonus per Worker (₹)",
+      "te": "ప్రతి కార్మికునికి ఫ్లాట్ బోనస్ (₹)",
+      "hi": "प्रति श्रमिक निश्चित बोनस (₹)",
+      "ta": "ஒரு தொழிலாளருக்கு நிலையான போனஸ் (₹)",
+      "kn": "ಪ್ರತಿ ಕಾರ್ಮಿಕರಿಗೆ ಸ್ಥಿರ ಬೋನಸ್ (₹)"
+    },
+    "teamLead.bonus.action.apply": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:960",
+      "en": "Apply Bonus",
+      "te": "బోనస్ వర్తింపజేయండి",
+      "hi": "बोनस लागू करें",
+      "ta": "போனஸைப் பயன்படுத்து",
+      "kn": "ಬೋನಸ್ ಅನ್ವಯಿಸಿ"
+    },
+    "teamLead.bonus.roleRestriction": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:965",
+      "en": "Only HOTEL/BUYER or ADMIN accounts can allocate an optional appreciation bonus.",
+      "te": "కేవలం HOTEL/BUYER లేదా ADMIN ఖాతాలు మాత్రమే ఐచ్ఛిక ప్రశంసా బోనస్‌ను కేటాయించగలవు.",
+      "hi": "केवल HOTEL/BUYER या ADMIN खाते ही वैकल्पिक प्रशंसा बोनस आवंटित कर सकते हैं।",
+      "ta": "HOTEL/BUYER அல்லது ADMIN கணக்குகள் மட்டுமே விருப்பப் பாராட்டு போனஸை ஒதுக்க முடியும்.",
+      "kn": "HOTEL/BUYER ಅಥವಾ ADMIN ಖಾತೆಗಳು ಮಾತ್ರ ಐಚ್ಛಿಕ ಮೆಚ್ಚುಗೆ ಬೋನಸ್ ಅನ್ನು ಹಂಚಿಕೆ ಮಾಡಬಹುದು."
+    },
+    "teamLead.bonus.metric.bonusApplied": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:978",
+      "en": "Bonus Applied",
+      "te": "వర్తింపజేసిన బోనస్",
+      "hi": "लागू बोनस",
+      "ta": "பயன்படுத்திய போனஸ்",
+      "kn": "ಅನ್ವಯಿಸಿದ ಬೋನಸ್"
+    },
+    "teamLead.bonus.metric.trackersUpdated": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:984",
+      "en": "Trackers Updated",
+      "te": "నవీకరించబడిన ట్రాకర్లు",
+      "hi": "अपडेट किए गए ट्रैकर",
+      "ta": "புதுப்பிக்கப்பட்ட டிராக்கர்கள்",
+      "kn": "ನವೀಕರಿಸಿದ ಟ್ರ್ಯಾಕರ್‌ಗಳು"
+    },
+    "teamLead.bonus.metric.workerFeeLock": {
+      "sourceRef": "src/components/TeamLeadOpsPanel.tsx:990",
+      "en": "Worker Fee Lock",
+      "te": "కార్మిక రుసుము లాక్",
+      "hi": "श्रमिक शुल्क लॉक",
+      "ta": "தொழிலாளர் கட்டணப் பூட்டு",
+      "kn": "ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಲಾಕ್"
+    }
+  }
+}

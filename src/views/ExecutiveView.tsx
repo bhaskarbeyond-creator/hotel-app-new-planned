@@ -263,7 +263,7 @@ export function ExecutiveView({
               </div>
             </div>
 
-            <div className="lg:col-span-6 overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+            <div tabIndex={0} className="ao-focus lg:col-span-6 overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
               <div className="px-5 py-3 border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
                 <h2 className="text-sm font-semibold text-[var(--ao-ink)]">Evidence-Gated Version Ledger</h2>
               </div>
@@ -311,7 +311,7 @@ export function ExecutiveView({
               title="Key Pricing &amp; Stress Summary (V14.21 Unblended Tracks)"
               description={`V12.2.1 @ ₹2,400 CAC + ₹60k draw = ${formatINR(v1221RealCac.afterTaxProfitPaise)} / mo. Below are the exact, unblended V14.21 tracks (₹60k draw, ₹10k CAC geometric ~16.36 eff. mo, ex-GST).`}
             />
-            <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+            <div tabIndex={0} className="ao-focus overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
               <table className="w-full text-sm text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs font-semibold text-[var(--ao-muted)]">
@@ -546,7 +546,7 @@ export function ExecutiveView({
               title="90-Day Remote-First Roadmap (TARGETS — Not Measured Live Data)"
               description="Gated plan starting from ₹20,000 Day 1–30 cap instead of committing ₹1.85L upfront."
             />
-            <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+            <div tabIndex={0} className="ao-focus overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] font-semibold text-[var(--ao-muted)]">
@@ -643,7 +643,7 @@ export function ExecutiveView({
               title="Competitor Failure-Mode SWOT (Banquet Dispatch &amp; Reconciliation)"
               description="Why manual workflows, job boards, consumer apps, and global marketplaces fail on Indian banquet surges."
             />
-            <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+            <div tabIndex={0} className="ao-focus overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] font-semibold text-[var(--ao-muted)]">
@@ -678,7 +678,7 @@ export function ExecutiveView({
             title="Forensic Repository &amp; Audit Findings"
             description={`Complete historical record of upstream defects, V14.0 (2.67), V14.1.1 (6.2), V14.20 (8.30), V14.22.2 (8.40), V14.22.3 (c5fa19f): arena.ai PG16.16 9.50 / 10 (0 P0 / 0 P1 / 0 P2), V14.23.2 (3a708eb): 8.83 / 10, V14.24.2 (1fcde08): 9.10 / 10, V14.25 (9e300fe): 8.10 / 10, V14.25.1 (7dc5848): 8.75 / 10, V14.25.2 (210509a): 8.95 / 10, V14.25.3.1 (8f6cdb3): 9.23 / 10, V14.25.3.2 (68a7ff8): 9.38 / 10, V14.25.3.3 (437345a): 9.48 / 10, v14.25.3.4-stage4b-frozen (312ff4c): ChatGPT 9.62 / 10 (0 P0 / 0 P1 / 0 P2), V14.26 (5df2f6a): ChatGPT 5.50 / 10 — Stage 4C-1: HOLD (126/126 CI, 1 P0 / 7 P1), V14.26.1 (fb48e70): ChatGPT 6.40 / 10 — Stage 4C-2: HOLD (128/128 CI, 1 P0 / 5 P1), V14.26.2 (abb9fb0): ChatGPT 7.10 / 10 — Stage 4C-3: HOLD (129/129 CI), V14.26.3 (2f7f724): ChatGPT 8.10 / 10 — Stage 4C: HOLD (130/130 CI, 0 P0 / 3 P1 / 0 P2), and v14.26.4-stage4c-frozen (ca253cb): ChatGPT 9.55 / 10 (0 P0 / 0 P1 / 0 P2, 130/130 CI). V14.27 Wave 0 tracks ${screenSummary.total} screens across W0–W6 (routed product UI & external gates pending).`}
           />
-          <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+          <div tabIndex={0} className="ao-focus overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
             <table className="w-full text-sm text-left border-collapse">
               <thead>
                 <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs font-semibold text-[var(--ao-muted)]">
@@ -736,7 +736,7 @@ export function ExecutiveView({
             title="4 Separated Pricing Tracks (₹60k Draw, ₹10k CAC)"
             description="No longer blends monthly ₹6,999 P&L with annual ₹59,990 cash receipts."
           />
-          <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+          <div tabIndex={0} className="ao-focus overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
             <table className="w-full text-sm text-left border-collapse">
               <thead>
                 <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs font-semibold text-[var(--ao-muted)]">

@@ -1,0 +1,1562 @@
+{
+  "finalsix.header.eyebrow": {
+    "sourceLines": "FinalSixOpsPanel.tsx:293",
+    "en": "Hospitality Operations",
+    "te": "ఆతిథ్య కార్యకలాపాలు",
+    "hi": "आतिथ्य संचालन",
+    "ta": "விருந்தோம்பல் செயல்பாடுகள்",
+    "kn": "ಆತಿಥ್ಯ ಕಾರ್ಯಾಚರಣೆಗಳು"
+  },
+  "finalsix.header.title": {
+    "sourceLines": "FinalSixOpsPanel.tsx:295",
+    "en": "Payouts, Blasts & Operations",
+    "te": "చెల్లింపులు, బ్లాస్ట్‌లు & కార్యకలాపాలు",
+    "hi": "भुगतान, ब्लास्ट एवं संचालन",
+    "ta": "பட்டுவாடாக்கள், அறிவிப்புகள் & செயல்பாடுகள்",
+    "kn": "ಪಾವತಿಗಳು, ಬ್ಲಾಸ್ಟ್‌ಗಳು ಮತ್ತು ಕಾರ್ಯಾಚರಣೆಗಳು"
+  },
+  "finalsix.badge.live": {
+    "sourceLines": "FinalSixOpsPanel.tsx:278; waveSClient.ts:15",
+    "en": "LIVE PG16",
+    "te": "లైవ్ PG16",
+    "hi": "लाइव PG16",
+    "ta": "நேரலை PG16",
+    "kn": "ಲೈವ್ PG16"
+  },
+  "finalsix.badge.offline": {
+    "sourceLines": "FinalSixOpsPanel.tsx:278; waveSClient.ts:16",
+    "en": "PREVIEW / OFFLINE — sign in for live PG16",
+    "te": "ప్రివ్యూ / ఆఫ్‌లైన్ — లైవ్ PG16 కోసం సైన్ ఇన్ చేయండి",
+    "hi": "प्रीव्यू / ऑफ़लाइन — लाइव PG16 के लिए साइन इन करें",
+    "ta": "முன்னோட்டம் / ஆஃப்லைன் — நேரலை PG16-க்கு உள்நுழையவும்",
+    "kn": "ಪೂರ್ವವೀಕ್ಷಣೆ / ಆಫ್‌ಲೈನ್ — ಲೈವ್ PG16 ಗಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ"
+  },
+  "finalsix.ariaTablist": {
+    "sourceLines": "FinalSixOpsPanel.tsx:310",
+    "en": "Operational screens",
+    "te": "కార్యాచరణ స్క్రీన్లు",
+    "hi": "संचालन स्क्रीन",
+    "ta": "செயல்பாட்டுத் திரைகள்",
+    "kn": "ಕಾರ್ಯಾಚರಣೆ ಪರದೆಗಳು"
+  },
+  "finalsix.tab.dbtPayouts": {
+    "sourceLines": "FinalSixOpsPanel.tsx:66",
+    "en": "DBT Payouts",
+    "te": "DBT చెల్లింపులు",
+    "hi": "DBT भुगतान",
+    "ta": "DBT நேரடிப் பட்டுவாடா",
+    "kn": "DBT ಪಾವತಿಗಳು"
+  },
+  "finalsix.tab.rosterBlast": {
+    "sourceLines": "FinalSixOpsPanel.tsx:67",
+    "en": "Roster Blast",
+    "te": "రోస్టర్ బ్లాస్ట్",
+    "hi": "रोस्टर ब्लास्ट",
+    "ta": "ரோஸ்டர் அறிவிப்பு",
+    "kn": "ರೋಸ್ಟರ್ ಬ್ಲಾಸ್ಟ್"
+  },
+  "finalsix.tab.biddingGate": {
+    "sourceLines": "FinalSixOpsPanel.tsx:68",
+    "en": "Bidding Gate",
+    "te": "బిడ్డింగ్ గేట్",
+    "hi": "बोली द्वार",
+    "ta": "ஏல நுழைவு",
+    "kn": "ಬಿಡ್ಡಿಂಗ್ ಗೇಟ್"
+  },
+  "finalsix.tab.supplyDensity": {
+    "sourceLines": "FinalSixOpsPanel.tsx:69",
+    "en": "Supply Density (k≥5)",
+    "te": "సరఫరా సాంద్రత (k≥5)",
+    "hi": "आपूर्ति घनत्व (k≥5)",
+    "ta": "பணியாளர் அடர்த்தி (k≥5)",
+    "kn": "ಪೂರೈಕೆ ಸಾಂದ್ರತೆ (k≥5)"
+  },
+  "finalsix.tab.dpdpPrivacy": {
+    "sourceLines": "FinalSixOpsPanel.tsx:70",
+    "en": "DPDP Privacy",
+    "te": "DPDP గోప్యత",
+    "hi": "DPDP गोपनीयता",
+    "ta": "DPDP தனியுரிமை",
+    "kn": "DPDP ಗೌಪ್ಯತೆ"
+  },
+  "finalsix.tab.razorpaySandbox": {
+    "sourceLines": "FinalSixOpsPanel.tsx:71",
+    "en": "Razorpay Sandbox",
+    "te": "Razorpay శాండ్‌బాక్స్",
+    "hi": "Razorpay सैंडबॉक्स",
+    "ta": "Razorpay சோதனைச் சூழல்",
+    "kn": "Razorpay ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್"
+  },
+  "finalsix.w06.title": {
+    "sourceLines": "FinalSixOpsPanel.tsx:378",
+    "en": "Direct Bank Earnings",
+    "te": "నేరుగా బ్యాంకు ఆదాయం",
+    "hi": "सीधी बैंक आय",
+    "ta": "நேரடி வங்கி வருமானம்",
+    "kn": "ನೇರ ಬ್ಯಾಂಕ್ ಗಳಿಕೆ"
+  },
+  "finalsix.w06.bankRefPrefix": {
+    "sourceLines": "FinalSixOpsPanel.tsx:382",
+    "en": "Bank ref: {bankAccountMasked}",
+    "te": "బ్యాంకు సూచన: {bankAccountMasked}",
+    "hi": "बैंक संदर्भ: {bankAccountMasked}",
+    "ta": "வங்கி குறிப்பு: {bankAccountMasked}",
+    "kn": "ಬ್ಯಾಂಕ್ ಉಲ್ಲೇಖ: {bankAccountMasked}"
+  },
+  "finalsix.w06.bankRefPending": {
+    "sourceLines": "FinalSixOpsPanel.tsx:387",
+    "en": "Bank ref: Pending link",
+    "te": "బ్యాంకు సూచన: లింక్ పెండింగ్‌లో ఉంది",
+    "hi": "बैंक संदर्भ: लिंक लंबित",
+    "ta": "வங்கி குறிப்பு: இணைப்பு நிலுவையில் உள்ளது",
+    "kn": "ಬ್ಯಾಂಕ್ ಉಲ್ಲೇಖ: ಲಿಂಕ್ ಬಾಕಿ ಇದೆ"
+  },
+  "finalsix.w06.refresh": {
+    "sourceLines": "FinalSixOpsPanel.tsx:397,899",
+    "en": "Refresh",
+    "te": "రిఫ్రెష్",
+    "hi": "रीफ़्रेश करें",
+    "ta": "புதுப்பி",
+    "kn": "ರಿಫ್ರೆಶ್"
+  },
+  "finalsix.w06.zeroFeeBadge": {
+    "sourceLines": "FinalSixOpsPanel.tsx:403",
+    "en": "₹0 Fee Forever",
+    "te": "ఎప్పటికీ ₹0 రుసుము",
+    "hi": "हमेशा ₹0 शुल्क",
+    "ta": "எப்போதும் ₹0 கட்டணம்",
+    "kn": "ಶಾಶ್ವತವಾಗಿ ₹0 ಶುಲ್ಕ"
+  },
+  "finalsix.w06.noWalletBadge": {
+    "sourceLines": "FinalSixOpsPanel.tsx:404",
+    "en": "No worker wallet · Direct bank payout",
+    "te": "కార్మిక వాలెట్ లేదు · నేరుగా బ్యాంకు చెల్లింపు",
+    "hi": "कोई कर्मचारी वॉलेट नहीं · सीधा बैंक भुगतान",
+    "ta": "பணியாளர் வாலட் இல்லை · நேரடி வங்கிப் பட்டுவாடா",
+    "kn": "ಕಾರ್ಮಿಕ ವಾಲೆಟ್ ಇಲ್ಲ · ನೇರ ಬ್ಯಾಂಕ್ ಪಾವತಿ"
+  },
+  "finalsix.w06.sandboxNote": {
+    "sourceLines": "FinalSixOpsPanel.tsx:408-409",
+    "en": "Sandbox read-only view — live bank settlement is pending RazorpayX production keys. Every rupee goes directly to your bank account with zero fee and masked last-4 references.",
+    "te": "శాండ్‌బాక్స్ చదవడానికి మాత్రమే వీక్షణ — లైవ్ బ్యాంకు సెటిల్‌మెంట్ RazorpayX ప్రొడక్షన్ కీల కోసం పెండింగ్‌లో ఉంది. ప్రతి రూపాయి ఎలాంటి రుసుము లేకుండా మరియు చివరి 4 అంకెల మాస్క్డ్ సూచనలతో నేరుగా మీ బ్యాంకు ఖాతాకు చేరుతుంది.",
+    "hi": "सैंडबॉक्स केवल-पठन दृश्य — लाइव बैंक निपटान RazorpayX प्रोडक्शन कुंजियों के लिए लंबित है। हर रुपया बिना किसी शुल्क और मास्क्ड अंतिम 4 अंकों के संदर्भ के साथ सीधे आपके बैंक खाते में जाता है।",
+    "ta": "சோதனைச் சூழல் பார்வை மட்டுமே — நேரலை வங்கித் தீர்வு RazorpayX தயாரிப்பு விசைகளுக்காக நிலுவையில் உள்ளது. ஒவ்வொரு ரூபாயும் கட்டணமின்றி, கடைசி 4 இலக்க மறைக்கப்பட்ட குறிப்புகளுடன் நேரடியாக உங்கள் வங்கிக் கணக்கிற்குச் செல்லும்.",
+    "kn": "ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್ ಓದಲು-ಮಾತ್ರ ನೋಟ — ಲೈವ್ ಬ್ಯಾಂಕ್ ಇತ್ಯರ್ಥವು RazorpayX ಪ್ರೊಡಕ್ಷನ್ ಕೀಗಳಿಗಾಗಿ ಬಾಕಿ ಇದೆ. ಪ್ರತಿ ರೂಪಾಯಿಯೂ ಶೂನ್ಯ ಶುಲ್ಕದೊಂದಿಗೆ ಮತ್ತು ಕೊನೆಯ 4 ಅಂಕಿಗಳ ಮಾಸ್ಕ್ಡ್ ಉಲ್ಲೇಖಗಳೊಂದಿಗೆ ನೇರವಾಗಿ ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಖಾತೆಗೆ ಹೋಗುತ್ತದೆ."
+  },
+  "finalsix.w06.kpi.directBankGross": {
+    "sourceLines": "FinalSixOpsPanel.tsx:415",
+    "en": "Direct Bank Gross",
+    "te": "నేరుగా బ్యాంకు స్థూల మొత్తం",
+    "hi": "सीधा बैंक सकल",
+    "ta": "நேரடி வங்கி மொத்தத் தொகை",
+    "kn": "ನೇರ ಬ್ಯಾಂಕ್ ಒಟ್ಟು ಮೊತ್ತ"
+  },
+  "finalsix.w06.kpi.shiftBonus": {
+    "sourceLines": "FinalSixOpsPanel.tsx:421",
+    "en": "Shift Bonus",
+    "te": "షిఫ్ట్ బోనస్",
+    "hi": "शिफ्ट बोनस",
+    "ta": "ஷிப்ட் போனஸ்",
+    "kn": "ಶಿಫ್ಟ್ ಬೋನಸ್"
+  },
+  "finalsix.w06.kpi.directBankPayout": {
+    "sourceLines": "FinalSixOpsPanel.tsx:427",
+    "en": "Direct Bank Payout",
+    "te": "నేరుగా బ్యాంకు చెల్లింపు",
+    "hi": "सीधा बैंक भुगतान",
+    "ta": "நேரடி வங்கிப் பட்டுவாடா",
+    "kn": "ನೇರ ಬ್ಯಾಂಕ್ ಪಾವತಿ"
+  },
+  "finalsix.w06.kpi.noWalletZeroFee": {
+    "sourceLines": "FinalSixOpsPanel.tsx:429",
+    "en": "No worker wallet · ₹0 fee",
+    "te": "కార్మిక వాలెట్ లేదు · ₹0 రుసుము",
+    "hi": "कोई कर्मचारी वॉलेट नहीं · ₹0 शुल्क",
+    "ta": "பணியாளர் வாலட் இல்லை · ₹0 கட்டணம்",
+    "kn": "ಕಾರ್ಮಿಕ ವಾಲೆಟ್ ಇಲ್ಲ · ₹0 ಶುಲ್ಕ"
+  },
+  "finalsix.w06.authRequired": {
+    "sourceLines": "FinalSixOpsPanel.tsx:438",
+    "en": "Sign in as a Worker or Admin to inspect live payout tracker records.",
+    "te": "లైవ్ చెల్లింపు ట్రాకర్ రికార్డులను పరిశీలించడానికి కార్మికుడు లేదా నిర్వాహకుడిగా సైన్ ఇన్ చేయండి.",
+    "hi": "लाइव भुगतान ट्रैकर रिकॉर्ड देखने के लिए कर्मचारी या व्यवस्थापक के रूप में साइन इन करें।",
+    "ta": "நேரலை பட்டுவாடா கண்காணிப்புப் பதிவுகளைப் பார்க்க பணியாளர் அல்லது நிர்வாகியாக உள்நுழையவும்.",
+    "kn": "ಲೈವ್ ಪಾವತಿ ಟ್ರ್ಯಾಕರ್ ದಾಖಲೆಗಳನ್ನು ಪರಿಶೀಲಿಸಲು ಕಾರ್ಮಿಕ ಅಥವಾ ನಿರ್ವಾಹಕರಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "finalsix.w06.forbidden403": {
+    "sourceLines": "FinalSixOpsPanel.tsx:442",
+    "en": "403 — WORKER or ADMIN role required for payout tracker access.",
+    "te": "403 — చెల్లింపు ట్రాకర్ యాక్సెస్ కోసం WORKER లేదా ADMIN పాత్ర అవసరం.",
+    "hi": "403 — भुगतान ट्रैकर एक्सेस के लिए WORKER या ADMIN भूमिका आवश्यक है।",
+    "ta": "403 — பட்டுவாடா கண்காணிப்பு அணுகலுக்கு WORKER அல்லது ADMIN பங்கு தேவை.",
+    "kn": "403 — ಪಾವತಿ ಟ್ರ್ಯಾಕರ್ ಪ್ರವೇಶಕ್ಕಾಗಿ WORKER ಅಥವಾ ADMIN ಪಾತ್ರದ ಅಗತ್ಯವಿದೆ."
+  },
+  "finalsix.w06.loading": {
+    "sourceLines": "FinalSixOpsPanel.tsx:445",
+    "en": "Loading payout tracker…",
+    "te": "చెల్లింపు ట్రాకర్ లోడ్ అవుతోంది…",
+    "hi": "भुगतान ट्रैकर लोड हो रहा है…",
+    "ta": "பட்டுவாடா கண்காணிப்பி ஏற்றப்படுகிறது…",
+    "kn": "ಪಾವತಿ ಟ್ರ್ಯಾಕರ್ ಲೋಡ್ ಆಗುತ್ತಿದೆ…"
+  },
+  "finalsix.w06.loadErrorFallback": {
+    "sourceLines": "FinalSixOpsPanel.tsx:448",
+    "en": "Failed to load payout tracker.",
+    "te": "చెల్లింపు ట్రాకర్ లోడ్ చేయడం విఫలమైంది.",
+    "hi": "भुगतान ट्रैकर लोड करने में विफल।",
+    "ta": "பட்டுவாடா கண்காணிப்பியை ஏற்ற முடியவில்லை.",
+    "kn": "ಪಾವತಿ ಟ್ರ್ಯಾಕರ್ ಲೋಡ್ ಮಾಡಲು ವಿಫಲವಾಗಿದೆ."
+  },
+  "finalsix.w06.empty": {
+    "sourceLines": "FinalSixOpsPanel.tsx:452",
+    "en": "No scheduled DBT payouts yet.",
+    "te": "ఇంకా షెడ్యూల్ చేసిన DBT చెల్లింపులు లేవు.",
+    "hi": "अभी तक कोई निर्धारित DBT भुगतान नहीं है।",
+    "ta": "இதுவரை திட்டமிடப்பட்ட DBT பட்டுவாடாக்கள் எதுவும் இல்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ನಿಗದಿತ DBT ಪಾವತಿಗಳಿಲ್ಲ."
+  },
+  "finalsix.w06.status.paid": {
+    "sourceLines": "FinalSixOpsPanel.tsx:459",
+    "en": "Paid",
+    "te": "చెల్లించబడింది",
+    "hi": "भुगतान पूर्ण",
+    "ta": "செலுத்தப்பட்டது",
+    "kn": "ಪಾವತಿಸಲಾಗಿದೆ"
+  },
+  "finalsix.w06.status.scheduledSandbox": {
+    "sourceLines": "FinalSixOpsPanel.tsx:461",
+    "en": "Scheduled (Sandbox)",
+    "te": "షెడ్యూల్ చేయబడింది (శాండ్‌బాక్స్)",
+    "hi": "निर्धारित (सैंडबॉक्स)",
+    "ta": "திட்டமிடப்பட்டது (சோதனை)",
+    "kn": "ನಿಗದಿತ (ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್)"
+  },
+  "finalsix.w06.status.failed": {
+    "sourceLines": "FinalSixOpsPanel.tsx:463",
+    "en": "Failed",
+    "te": "విఫలమైంది",
+    "hi": "विफल",
+    "ta": "தோல்வி",
+    "kn": "ವಿಫಲವಾಗಿದೆ"
+  },
+  "finalsix.w06.status.pending": {
+    "sourceLines": "FinalSixOpsPanel.tsx:464",
+    "en": "Pending",
+    "te": "పెండింగ్",
+    "hi": "लंबित",
+    "ta": "நிலுவையில்",
+    "kn": "ಬಾಕಿ ಇದೆ"
+  },
+  "finalsix.w06.rowMetaWorkerFee": {
+    "sourceLines": "FinalSixOpsPanel.tsx:490",
+    "en": "Worker fee ₹0",
+    "te": "కార్మిక రుసుము ₹0",
+    "hi": "कर्मचारी शुल्क ₹0",
+    "ta": "பணியாளர் கட்டணம் ₹0",
+    "kn": "ಕಾರ್ಮಿಕ ಶುಲ್ಕ ₹0"
+  },
+  "finalsix.w06.rowMetaUtr": {
+    "sourceLines": "FinalSixOpsPanel.tsx:491",
+    "en": "UTR {utrMasked}",
+    "te": "UTR {utrMasked}",
+    "hi": "UTR {utrMasked}",
+    "ta": "UTR {utrMasked}",
+    "kn": "UTR {utrMasked}"
+  },
+  "finalsix.w06.bonusPrefix": {
+    "sourceLines": "FinalSixOpsPanel.tsx:500",
+    "en": "Bonus +{amount}",
+    "te": "బోనస్ +{amount}",
+    "hi": "बोनस +{amount}",
+    "ta": "போனஸ் +{amount}",
+    "kn": "ಬೋನಸ್ +{amount}"
+  },
+  "finalsix.c10.title": {
+    "sourceLines": "FinalSixOpsPanel.tsx:522",
+    "en": "Agency Roster Blast & Confirmation Tracker (Sandbox Queued)",
+    "te": "ఏజెన్సీ రోస్టర్ బ్లాస్ట్ & నిర్ధారణ ట్రాకర్ (శాండ్‌బాక్స్ క్యూ)",
+    "hi": "एजेंसी रोस्टर ब्लास्ट एवं पुष्टि ट्रैकर (सैंडबॉक्स कतारबद्ध)",
+    "ta": "முகமை ரோஸ்டர் அறிவிப்பு & உறுதிப்படுத்தல் கண்காணிப்பு (சோதனை வரிசை)",
+    "kn": "ಏಜೆನ್ಸಿ ರೋಸ್ಟರ್ ಬ್ಲಾಸ್ಟ್ ಮತ್ತು ದೃಢೀಕರಣ ಟ್ರ್ಯಾಕರ್ (ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್ ಸರತಿ)"
+  },
+  "finalsix.c10.subtitle": {
+    "sourceLines": "FinalSixOpsPanel.tsx:525-526",
+    "en": "Zero raw phone numbers are accepted or stored. Use masked worker aliases only. Live WhatsApp dispatch stays disabled until Meta production sign-off.",
+    "te": "అసలు ఫోన్ నంబర్లు ఏవీ అంగీకరించబడవు లేదా నిల్వ చేయబడవు. మాస్క్డ్ కార్మిక మారుపేర్లను మాత్రమే ఉపయోగించండి. Meta ప్రొడక్షన్ ఆమోదం వరకు లైవ్ WhatsApp పంపిణీ నిలిపివేయబడుతుంది.",
+    "hi": "कोई भी मूल फ़ोन नंबर स्वीकार या संग्रहीत नहीं किया जाता। केवल मास्क किए गए कर्मचारी उपनाम उपयोग करें। Meta प्रोडक्शन अनुमोदन तक लाइव WhatsApp प्रेषण अक्षम रहता है।",
+    "ta": "நேரடி தொலைபேசி எண்கள் எதுவும் ஏற்கப்படவோ சேமிக்கப்படவோ மாட்டாது. மறைக்கப்பட்ட பணியாளர் புனைப்பெயர்களை மட்டுமே பயன்படுத்தவும். Meta தயாரிப்பு ஒப்புதல் வரை நேரலை WhatsApp அனுப்புதல் முடக்கப்பட்டிருக்கும்.",
+    "kn": "ಯಾವುದೇ ನೇರ ಫೋನ್ ಸಂಖ್ಯೆಗಳನ್ನು ಸ್ವೀಕರಿಸುವುದಿಲ್ಲ ಅಥವಾ ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ. ಮಾಸ್ಕ್ ಮಾಡಿದ ಕಾರ್ಮಿಕ ಉಪನಾಮಗಳನ್ನು ಮಾತ್ರ ಬಳಸಿ. Meta ಪ್ರೊಡಕ್ಷನ್ ಅನುಮೋದನೆಯವರೆಗೆ ಲೈವ್ WhatsApp ರವಾನೆ ನಿಷ್ಕ್ರಿಯವಾಗಿರುತ್ತದೆ."
+  },
+  "finalsix.c10.error.noAlias": {
+    "sourceLines": "FinalSixOpsPanel.tsx:202",
+    "en": "Enter at least one masked worker alias (no raw phone numbers).",
+    "te": "కనీసం ఒక మాస్క్డ్ కార్మిక మారుపేరును నమోదు చేయండి (అసలు ఫోన్ నంబర్లు వద్దు).",
+    "hi": "कम से कम एक मास्क किया गया कर्मचारी उपनाम दर्ज करें (कोई मूल फ़ोन नंबर नहीं)।",
+    "ta": "குறைந்தது ஒரு மறைக்கப்பட்ட பணியாளர் புனைப்பெயரை உள்ளிடவும் (நேரடி தொலைபேசி எண்கள் வேண்டாம்).",
+    "kn": "ಕನಿಷ್ಠ ಒಂದು ಮಾಸ್ಕ್ ಮಾಡಿದ ಕಾರ್ಮಿಕ ಉಪನಾಮವನ್ನು ನಮೂದಿಸಿ (ನೇರ ಫೋನ್ ಸಂಖ್ಯೆಗಳು ಬೇಡ)."
+  },
+  "finalsix.c10.status.queuedBlast": {
+    "sourceLines": "FinalSixOpsPanel.tsx:216",
+    "en": "Queued sandbox blast ({totalRecipients} masked recipients). Live WhatsApp dispatch is pending.",
+    "te": "శాండ్‌బాక్స్ బ్లాస్ట్ క్యూలో చేర్చబడింది ({totalRecipients} మాస్క్డ్ గ్రహీతలు). లైవ్ WhatsApp పంపిణీ పెండింగ్‌లో ఉంది.",
+    "hi": "सैंडबॉक्स ब्लास्ट कतारबद्ध ({totalRecipients} मास्क प्राप्तकर्ता)। लाइव WhatsApp प्रेषण लंबित है।",
+    "ta": "சோதனை அறிவிப்பு வரிசையில் சேர்க்கப்பட்டது ({totalRecipients} மறைக்கப்பட்ட பெறுநர்கள்). நேரலை WhatsApp அனுப்புதல் நிலுவையில் உள்ளது.",
+    "kn": "ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್ ಬ್ಲಾಸ್ಟ್ ಸರತಿಯಲ್ಲಿ ಸೇರಿಸಲಾಗಿದೆ ({totalRecipients} ಮಾಸ್ಕ್ಡ್ ಸ್ವೀಕರಿಸುವವರು). ಲೈವ್ WhatsApp ರವಾನೆ ಬಾಕಿ ಇದೆ."
+  },
+  "finalsix.c10.status.recordedResponse": {
+    "sourceLines": "FinalSixOpsPanel.tsx:236",
+    "en": "Recorded {response} response. Blast status: {status}.",
+    "te": "{response} ప్రతిస్పందన నమోదు చేయబడింది. బ్లాస్ట్ స్థితి: {status}.",
+    "hi": "{response} प्रतिक्रिया दर्ज की गई। ब्लास्ट स्थिति: {status}।",
+    "ta": "{response} பதில் பதிவு செய்யப்பட்டது. அறிவிப்பு நிலை: {status}.",
+    "kn": "{response} ಪ್ರತಿಕ್ರಿಯೆ ದಾಖಲಾಗಿದೆ. ಬ್ಲಾಸ್ಟ್ ಸ್ಥಿತಿ: {status}."
+  },
+  "finalsix.c10.authRequired": {
+    "sourceLines": "FinalSixOpsPanel.tsx:530",
+    "en": "Sign in as an Agency or Admin to create and manage roster blasts.",
+    "te": "రోస్టర్ బ్లాస్ట్‌లను సృష్టించడానికి మరియు నిర్వహించడానికి ఏజెన్సీ లేదా నిర్వాహకుడిగా సైన్ ఇన్ చేయండి.",
+    "hi": "रोस्टर ब्लास्ट बनाने और प्रबंधित करने के लिए एजेंसी या व्यवस्थापक के रूप में साइन इन करें।",
+    "ta": "ரோஸ்டர் அறிவிப்புகளை உருவாக்க மற்றும் நிர்வகிக்க முகமை அல்லது நிர்வாகியாக உள்நுழையவும்.",
+    "kn": "ರೋಸ್ಟರ್ ಬ್ಲಾಸ್ಟ್‌ಗಳನ್ನು ರಚಿಸಲು ಮತ್ತು ನಿರ್ವಹಿಸಲು ಏಜೆನ್ಸಿ ಅಥವಾ ನಿರ್ವಾಹಕರಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "finalsix.c10.forbidden403": {
+    "sourceLines": "FinalSixOpsPanel.tsx:534",
+    "en": "403 — AGENCY or ADMIN role required.",
+    "te": "403 — AGENCY లేదా ADMIN పాత్ర అవసరం.",
+    "hi": "403 — AGENCY या ADMIN भूमिका आवश्यक है।",
+    "ta": "403 — AGENCY அல்லது ADMIN பங்கு தேவை.",
+    "kn": "403 — AGENCY ಅಥವಾ ADMIN ಪಾತ್ರದ ಅಗತ್ಯವಿದೆ."
+  },
+  "finalsix.c10.form.templateCode": {
+    "sourceLines": "FinalSixOpsPanel.tsx:544",
+    "en": "Template Code",
+    "te": "టెంప్లేట్ కోడ్",
+    "hi": "टेम्पलेट कोड",
+    "ta": "வார்ப்புரு குறியீடு",
+    "kn": "ಟೆಂಪ್ಲೇಟ್ ಕೋಡ್"
+  },
+  "finalsix.c10.form.maskedAliases": {
+    "sourceLines": "FinalSixOpsPanel.tsx:557",
+    "en": "Masked Worker Aliases (comma-separated)",
+    "te": "మాస్క్డ్ కార్మిక మారుపేర్లు (కామాతో వేరుచేసినవి)",
+    "hi": "मास्क किए गए कर्मचारी उपनाम (अल्पविराम से अलग)",
+    "ta": "மறைக்கப்பட்ட பணியாளர் புனைப்பெயர்கள் (காற்புள்ளியால் பிரிக்கப்பட்டவை)",
+    "kn": "ಮಾಸ್ಕ್ಡ್ ಕಾರ್ಮಿಕ ಉಪನಾಮಗಳು (ಅಲ್ಪವಿರಾಮದಿಂದ ಬೇರ್ಪಡಿಸಿದವು)"
+  },
+  "finalsix.c10.form.aliasesPlaceholder": {
+    "sourceLines": "FinalSixOpsPanel.tsx:564",
+    "en": "Crew-A, Crew-B",
+    "te": "Crew-A, Crew-B",
+    "hi": "Crew-A, Crew-B",
+    "ta": "Crew-A, Crew-B",
+    "kn": "Crew-A, Crew-B"
+  },
+  "finalsix.c10.form.submitting": {
+    "sourceLines": "FinalSixOpsPanel.tsx:570",
+    "en": "Queuing…",
+    "te": "క్యూలో చేర్చుతోంది…",
+    "hi": "कतारबद्ध किया जा रहा है…",
+    "ta": "வரிசையில் சேர்க்கிறது…",
+    "kn": "ಸರತಿಯಲ್ಲಿ ಸೇರಿಸಲಾಗುತ್ತಿದೆ…"
+  },
+  "finalsix.c10.form.submit": {
+    "sourceLines": "FinalSixOpsPanel.tsx:570",
+    "en": "Queue Sandbox Blast",
+    "te": "శాండ్‌బాక్స్ బ్లాస్ట్‌ను క్యూలో చేర్చండి",
+    "hi": "सैंडबॉक्स ब्लास्ट कतारबद्ध करें",
+    "ta": "சோதனை அறிவிப்பை வரிசைப்படுத்து",
+    "kn": "ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್ ಬ್ಲಾಸ್ಟ್ ಸರತಿಯಲ್ಲಿ ಸೇರಿಸಿ"
+  },
+  "finalsix.c10.empty": {
+    "sourceLines": "FinalSixOpsPanel.tsx:575",
+    "en": "No roster blasts queued yet.",
+    "te": "ఇంకా రోస్టర్ బ్లాస్ట్‌లు ఏవీ క్యూలో లేవు.",
+    "hi": "अभी तक कोई रोस्टर ब्लास्ट कतारबद्ध नहीं है।",
+    "ta": "இதுவரை ரோஸ்டர் அறிவிப்புகள் எதுவும் வரிசையில் இல்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ರೋಸ್ಟರ್ ಬ್ಲಾಸ್ಟ್‌ಗಳು ಸರತಿಯಲ್ಲಿಲ್ಲ."
+  },
+  "finalsix.c10.blastCounts": {
+    "sourceLines": "FinalSixOpsPanel.tsx:585",
+    "en": "{status} · {confirmedCount} confirmed / {declinedCount} declined / {totalRecipients} total",
+    "te": "{status} · {confirmedCount} నిర్ధారించారు / {declinedCount} తిరస్కరించారు / మొత్తం {totalRecipients}",
+    "hi": "{status} · {confirmedCount} पुष्ट / {declinedCount} अस्वीकृत / कुल {totalRecipients}",
+    "ta": "{status} · {confirmedCount} உறுதி / {declinedCount} மறுப்பு / மொத்தம் {totalRecipients}",
+    "kn": "{status} · {confirmedCount} ದೃಢೀಕರಿಸಿದ / {declinedCount} ತಿರಸ್ಕರಿಸಿದ / ಒಟ್ಟು {totalRecipients}"
+  },
+  "finalsix.c10.action.confirm": {
+    "sourceLines": "FinalSixOpsPanel.tsx:602",
+    "en": "Confirm",
+    "te": "నిర్ధారించు",
+    "hi": "पुष्टि करें",
+    "ta": "உறுதி செய்",
+    "kn": "ದೃಢೀಕರಿಸಿ"
+  },
+  "finalsix.c10.action.decline": {
+    "sourceLines": "FinalSixOpsPanel.tsx:609",
+    "en": "Decline",
+    "te": "తిరస్కరించు",
+    "hi": "अस्वीकार करें",
+    "ta": "மறு",
+    "kn": "ತಿರಸ್ಕರಿಸಿ"
+  },
+  "finalsix.m2.title": {
+    "sourceLines": "FinalSixOpsPanel.tsx:638",
+    "en": "Multi-Hotel Bidding Discovery (City-Launch Gated)",
+    "te": "బహుళ-హోటల్ బిడ్డింగ్ అన్వేషణ (నగర-ప్రారంభ పరిమితి)",
+    "hi": "मल्टी-होटल बोली खोज (शहर-लॉन्च नियंत्रित)",
+    "ta": "பல்-ஹோட்டல் ஏலத் தேடல் (நகர-தொடக்கக் கட்டுப்பாடு)",
+    "kn": "ಬಹು-ಹೋಟೆಲ್ ಬಿಡ್ಡಿಂಗ್ ಅನ್ವೇಷಣೆ (ನಗರ-ಪ್ರಾರಂಭ ನಿಯಂತ್ರಿತ)"
+  },
+  "finalsix.m2.cityLabel": {
+    "sourceLines": "FinalSixOpsPanel.tsx:642",
+    "en": "City",
+    "te": "నగరం",
+    "hi": "शहर",
+    "ta": "நகரம்",
+    "kn": "ನಗರ"
+  },
+  "finalsix.m2.authRequired": {
+    "sourceLines": "FinalSixOpsPanel.tsx:655",
+    "en": "Sign in to inspect city-launch gated bidding discovery listings.",
+    "te": "నగర-ప్రారంభ పరిమిత బిడ్డింగ్ అన్వేషణ జాబితాలను చూడటానికి సైన్ ఇన్ చేయండి.",
+    "hi": "शहर-लॉन्च नियंत्रित बोली खोज सूचियां देखने के लिए साइन इन करें।",
+    "ta": "நகர-தொடக்கக் கட்டுப்பாட்டு ஏலப் பட்டியல்களைப் பார்க்க உள்நுழையவும்.",
+    "kn": "ನಗರ-ಪ್ರಾರಂಭ ನಿಯಂತ್ರಿತ ಬಿಡ್ಡಿಂಗ್ ಅನ್ವೇಷಣೆ ಪಟ್ಟಿಗಳನ್ನು ನೋಡಲು ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "finalsix.m2.cityNotLive": {
+    "sourceLines": "FinalSixOpsPanel.tsx:662-665",
+    "en": "City {cityCode} is not live ({reason} · tier {pilotTier}). Marketplace discovery fails closed with 0 listings.",
+    "te": "నగరం {cityCode} ఇంకా లైవ్‌లో లేదు ({reason} · శ్రేణి {pilotTier}). మార్కెట్‌ప్లేస్ అన్వేషణ 0 జాబితాలతో సురక్షితంగా నిలిచిపోతుంది.",
+    "hi": "शहर {cityCode} अभी लाइव नहीं है ({reason} · स्तर {pilotTier})। बाज़ार खोज 0 सूचियों के साथ बंद हो जाती है।",
+    "ta": "நகரம் {cityCode} இன்னும் நேரலையில் இல்லை ({reason} · அடுக்கு {pilotTier}). சந்தைத் தேடல் 0 பட்டியல்களுடன் பாதுகாப்பாக மூடப்படுகிறது.",
+    "kn": "ನಗರ {cityCode} ಇನ್ನೂ ಲೈವ್ ಆಗಿಲ್ಲ ({reason} · ಹಂತ {pilotTier}). ಮಾರುಕಟ್ಟೆ ಅನ್ವೇಷಣೆ 0 ಪಟ್ಟಿಗಳೊಂದಿಗೆ ಮುಚ್ಚಲ್ಪಡುತ್ತದೆ."
+  },
+  "finalsix.m2.cityLiveEmpty": {
+    "sourceLines": "FinalSixOpsPanel.tsx:669",
+    "en": "City {cityCode} is live, with 0 active approved listings right now.",
+    "te": "నగరం {cityCode} లైవ్‌లో ఉంది, ప్రస్తుతం 0 సక్రియ ఆమోదించిన జాబితాలు ఉన్నాయి.",
+    "hi": "शहर {cityCode} लाइव है, और अभी 0 सक्रिय स्वीकृत सूचियां हैं।",
+    "ta": "நகரம் {cityCode} நேரலையில் உள்ளது, தற்போது 0 செயலில் உள்ள ஒப்புதல் பட்டியல்கள் உள்ளன.",
+    "kn": "ನಗರ {cityCode} ಲೈವ್ ಆಗಿದೆ, ಪ್ರಸ್ತುತ 0 ಸಕ್ರಿಯ ಅನುಮೋದಿತ ಪಟ್ಟಿಗಳಿವೆ."
+  },
+  "finalsix.m3.title": {
+    "sourceLines": "FinalSixOpsPanel.tsx:695",
+    "en": "Coarse Supply Density (k-Anonymized, k ≥ 5)",
+    "te": "స్థూల సరఫరా సాంద్రత (k-అనామధేయీకరించినది, k ≥ 5)",
+    "hi": "स्थूल आपूर्ति घनत्व (k-अनामीकृत, k ≥ 5)",
+    "ta": "பொதுப் பணியாளர் அடர்த்தி (k-அடையாளமற்றது, k ≥ 5)",
+    "kn": "ಸ್ಥೂಲ ಪೂರೈಕೆ ಸಾಂದ್ರತೆ (k-ಅನಾಮಧೇಯೀಕೃತ, k ≥ 5)"
+  },
+  "finalsix.m3.cityFilterLabel": {
+    "sourceLines": "FinalSixOpsPanel.tsx:699",
+    "en": "City Filter",
+    "te": "నగరం ఫిల్టర్",
+    "hi": "शहर फ़िल्टर",
+    "ta": "நகர வடிகட்டி",
+    "kn": "ನಗರ ಫಿಲ್ಟರ್"
+  },
+  "finalsix.m3.cityPlaceholder": {
+    "sourceLines": "FinalSixOpsPanel.tsx:705",
+    "en": "ALL",
+    "te": "అన్నీ",
+    "hi": "सभी",
+    "ta": "அனைத்தும்",
+    "kn": "ಎಲ್ಲಾ"
+  },
+  "finalsix.m3.subtitle": {
+    "sourceLines": "FinalSixOpsPanel.tsx:712-714",
+    "en": "Zero exact GPS coordinates or exact worker counts are exposed. Coarse zones report privacy-safe bands only (<5 suppressed, 5-9, 10-14, 15+).",
+    "te": "ఖచ్చితమైన GPS కోఆర్డినేట్‌లు లేదా ఖచ్చితమైన కార్మిక సంఖ్యలు ఏవీ చూపబడవు. స్థూల మండలాలు గోప్యతా-సురక్షిత శ్రేణులను మాత్రమే నివేదిస్తాయి (<5 దాచబడింది, 5-9, 10-14, 15+).",
+    "hi": "कोई सटीक GPS निर्देशांक या सटीक कर्मचारी संख्या उजागर नहीं की जाती। स्थूल क्षेत्र केवल गोपनीयता-सुरक्षित बैंड रिपोर्ट करते हैं (<5 छिपाया गया, 5-9, 10-14, 15+)।",
+    "ta": "துல்லியமான GPS ஆயத்தொலைவுகள் அல்லது துல்லியமான பணியாளர் எண்ணிக்கைகள் எதுவும் வெளிப்படுத்தப்படாது. பொது மண்டலங்கள் தனியுரிமை-பாதுகாப்பான பிரிவுகளை மட்டுமே காட்டும் (<5 மறைக்கப்பட்டது, 5-9, 10-14, 15+).",
+    "kn": "ಯಾವುದೇ ನಿಖರ GPS ನಿರ್ದೇಶಾಂಕಗಳು ಅಥವಾ ನಿಖರ ಕಾರ್ಮಿಕ ಸಂಖ್ಯೆಗಳನ್ನು ಬಹಿರಂಗಪಡಿಸಲಾಗುವುದಿಲ್ಲ. ಸ್ಥೂಲ ವಲಯಗಳು ಗೌಪ್ಯತೆ-ಸುರಕ್ಷಿತ ಶ್ರೇಣಿಗಳನ್ನು ಮಾತ್ರ ವರದಿ ಮಾಡುತ್ತವೆ (<5 ಮರೆಮಾಡಲಾಗಿದೆ, 5-9, 10-14, 15+)."
+  },
+  "finalsix.m3.authRequired": {
+    "sourceLines": "FinalSixOpsPanel.tsx:718",
+    "en": "Sign in as a Buyer, Agency, or Admin to view coarse supply density buckets.",
+    "te": "స్థూల సరఫరా సాంద్రత విభాగాలను చూడటానికి కొనుగోలుదారు, ఏజెన్సీ లేదా నిర్వాహకుడిగా సైన్ ఇన్ చేయండి.",
+    "hi": "स्थूल आपूर्ति घनत्व श्रेणियां देखने के लिए खरीदार, एजेंसी या व्यवस्थापक के रूप में साइन इन करें।",
+    "ta": "பொதுப் பணியாளர் அடர்த்தி தொகுப்புகளைப் பார்க்க வாங்குநர், முகமை அல்லது நிர்வாகியாக உள்நுழையவும்.",
+    "kn": "ಸ್ಥೂಲ ಪೂರೈಕೆ ಸಾಂದ್ರತೆ ಬಕೆಟ್‌ಗಳನ್ನು ವೀಕ್ಷಿಸಲು ಖರೀದಿದಾರರು, ಏಜೆನ್ಸಿ ಅಥವಾ ನಿರ್ವಾಹಕರಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "finalsix.m3.forbidden403": {
+    "sourceLines": "FinalSixOpsPanel.tsx:722",
+    "en": "403 — BUYER, AGENCY, or ADMIN role required.",
+    "te": "403 — BUYER, AGENCY లేదా ADMIN పాత్ర అవసరం.",
+    "hi": "403 — BUYER, AGENCY या ADMIN भूमिका आवश्यक है।",
+    "ta": "403 — BUYER, AGENCY அல்லது ADMIN பங்கு தேவை.",
+    "kn": "403 — BUYER, AGENCY ಅಥವಾ ADMIN ಪಾತ್ರದ ಅಗತ್ಯವಿದೆ."
+  },
+  "finalsix.m3.empty": {
+    "sourceLines": "FinalSixOpsPanel.tsx:725",
+    "en": "No active coarse zones found.",
+    "te": "సక్రియ స్థూల మండలాలు ఏవీ కనుగొనబడలేదు.",
+    "hi": "कोई सक्रिय स्थूल क्षेत्र नहीं मिला।",
+    "ta": "செயலில் உள்ள பொது மண்டலங்கள் எதுவும் இல்லை.",
+    "kn": "ಯಾವುದೇ ಸಕ್ರಿಯ ಸ್ಥೂಲ ವಲಯಗಳು ಕಂಡುಬಂದಿಲ್ಲ."
+  },
+  "finalsix.m3.col.city": {
+    "sourceLines": "FinalSixOpsPanel.tsx:731",
+    "en": "City",
+    "te": "నగరం",
+    "hi": "शहर",
+    "ta": "நகரம்",
+    "kn": "ನಗರ"
+  },
+  "finalsix.m3.col.coarseZone": {
+    "sourceLines": "FinalSixOpsPanel.tsx:732",
+    "en": "Coarse Zone",
+    "te": "స్థూల మండలం",
+    "hi": "स्थूल क्षेत्र",
+    "ta": "பொது மண்டலம்",
+    "kn": "ಸ್ಥೂಲ ವಲಯ"
+  },
+  "finalsix.m3.col.activeVenues": {
+    "sourceLines": "FinalSixOpsPanel.tsx:733",
+    "en": "Active Venues",
+    "te": "సక్రియ వేదికలు",
+    "hi": "सक्रिय स्थल",
+    "ta": "செயலில் உள்ள இடங்கள்",
+    "kn": "ಸಕ್ರಿಯ ಸ್ಥಳಗಳು"
+  },
+  "finalsix.m3.col.workerBand": {
+    "sourceLines": "FinalSixOpsPanel.tsx:734",
+    "en": "Worker Band",
+    "te": "కార్మిక శ్రేణి",
+    "hi": "कर्मचारी बैंड",
+    "ta": "பணியாளர் பிரிவு",
+    "kn": "ಕಾರ್ಮಿಕ ಶ್ರೇಣಿ"
+  },
+  "finalsix.m3.bandSuppressed": {
+    "sourceLines": "FinalSixOpsPanel.tsx:745",
+    "en": "Suppressed (<5)",
+    "te": "దాచబడింది (<5)",
+    "hi": "छिपाया गया (<5)",
+    "ta": "மறைக்கப்பட்டது (<5)",
+    "kn": "ಮರೆಮಾಡಲಾಗಿದೆ (<5)"
+  },
+  "finalsix.l2.title": {
+    "sourceLines": "FinalSixOpsPanel.tsx:769",
+    "en": "DPDP Rule 14 Export Manifest & Erasure Dry-Run",
+    "te": "DPDP నియమం 14 ఎగుమతి మానిఫెస్ట్ & తొలగింపు డ్రై-రన్",
+    "hi": "DPDP नियम 14 निर्यात मैनिफ़ेस्ट एवं विलोपन ड्राई-रन",
+    "ta": "DPDP விதி 14 ஏற்றுமதிப் பட்டியல் & அழிப்பு ஒத்திகை",
+    "kn": "DPDP ನಿಯಮ 14 ರಫ್ತು ಮ್ಯಾನಿಫೆಸ್ಟ್ ಮತ್ತು ಅಳಿಸುವಿಕೆ ಡ್ರೈ-ರನ್"
+  },
+  "finalsix.l2.subtitle": {
+    "sourceLines": "FinalSixOpsPanel.tsx:772-773",
+    "en": "Returns a scrubbed metadata-only JSON manifest and read-only legal-hold / statutory retention verdict. Automated deletion remains disabled.",
+    "te": "శుభ్రపరచిన మెటాడేటా-మాత్రమే JSON మానిఫెస్ట్ మరియు చదవడానికి మాత్రమే చట్టపరమైన నిలుపుదల / చట్టబద్ధ నిల్వ తీర్పును అందిస్తుంది. స్వయంచాలక తొలగింపు నిలిపివేయబడింది.",
+    "hi": "स्क्रब्ड मेटाडेटा-मात्र JSON मैनिफ़ेस्ट और केवल-पठन कानूनी-होल्ड / वैधानिक प्रतिधारण निर्णय लौटाता है। स्वचालित विलोपन अक्षम रहता है।",
+    "ta": "சுத்திகரிக்கப்பட்ட மெட்டாடேட்டா-மட்டும் JSON பட்டியல் மற்றும் படிக்க-மட்டுமான சட்டப்பூர்வ தடுப்பு / சட்டபூர்வ சேமிப்புத் தீர்ப்பை வழங்குகிறது. தானியங்கி நீக்கம் முடக்கப்பட்டுள்ளது.",
+    "kn": "ಸ್ಕ್ರಬ್ ಮಾಡಿದ ಮೆಟಾಡೇಟಾ-ಮಾತ್ರ JSON ಮ್ಯಾನಿಫೆಸ್ಟ್ ಮತ್ತು ಓದಲು-ಮಾತ್ರ ಕಾನೂನು-ಹೋಲ್ಡ್ / ಶಾಸನಬದ್ಧ ಧಾರಣ ತೀರ್ಪನ್ನು ನೀಡುತ್ತದೆ. ಸ್ವಯಂಚಾಲಿತ ಅಳಿಸುವಿಕೆ ನಿಷ್ಕ್ರಿಯವಾಗಿದೆ."
+  },
+  "finalsix.l2.error.enterReqUuid": {
+    "sourceLines": "FinalSixOpsPanel.tsx:242,261",
+    "en": "Enter a DPDP request UUID first.",
+    "te": "ముందుగా DPDP అభ్యర్థన UUIDని నమోదు చేయండి.",
+    "hi": "पहले DPDP अनुरोध UUID दर्ज करें।",
+    "ta": "முதலில் DPDP கோரிக்கை UUID-ஐ உள்ளிடவும்.",
+    "kn": "ಮೊದಲು DPDP ವಿನಂತಿ UUID ನಮೂದಿಸಿ."
+  },
+  "finalsix.l2.status.loadedManifest": {
+    "sourceLines": "FinalSixOpsPanel.tsx:256",
+    "en": "Loaded scrubbed metadata-only DPDP export manifest.",
+    "te": "శుభ్రపరచిన మెటాడేటా-మాత్రమే DPDP ఎగుమతి మానిఫెస్ట్ లోడ్ చేయబడింది.",
+    "hi": "स्क्रब्ड मेटाडेटा-मात्र DPDP निर्यात मैनिफ़ेस्ट लोड हो गया।",
+    "ta": "சுத்திகரிக்கப்பட்ட மெட்டாடேட்டா-மட்டும் DPDP ஏற்றுமதிப் பட்டியல் ஏற்றப்பட்டது.",
+    "kn": "ಸ್ಕ್ರಬ್ ಮಾಡಿದ ಮೆಟಾಡೇಟಾ-ಮಾತ್ರ DPDP ರಫ್ತು ಮ್ಯಾನಿಫೆಸ್ಟ್ ಲೋಡ್ ಆಗಿದೆ."
+  },
+  "finalsix.l2.status.dryRunVerdict": {
+    "sourceLines": "FinalSixOpsPanel.tsx:275",
+    "en": "Erasure dry-run verdict: {verdict}. No data was modified.",
+    "te": "తొలగింపు డ్రై-రన్ తీర్పు: {verdict}. ఏ డేటా మార్చబడలేదు.",
+    "hi": "विलोपन ड्राई-रन निर्णय: {verdict}। कोई डेटा नहीं बदला गया।",
+    "ta": "அழிப்பு ஒத்திகைத் தீர்ப்பு: {verdict}. எந்தத் தரவும் மாற்றப்படவில்லை.",
+    "kn": "ಅಳಿಸುವಿಕೆ ಡ್ರೈ-ರನ್ ತೀರ್ಪು: {verdict}. ಯಾವುದೇ ಡೇಟಾವನ್ನು ಬದಲಾಯಿಸಲಾಗಿಲ್ಲ."
+  },
+  "finalsix.l2.authRequired": {
+    "sourceLines": "FinalSixOpsPanel.tsx:777",
+    "en": "Sign in as the requester or Admin to inspect a DPDP request manifest.",
+    "te": "DPDP అభ్యర్థన మానిఫెస్ట్‌ను పరిశీలించడానికి అభ్యర్థి లేదా నిర్వాహకుడిగా సైన్ ఇన్ చేయండి.",
+    "hi": "DPDP अनुरोध मैनिफ़ेस्ट की जांच के लिए अनुरोधकर्ता या व्यवस्थापक के रूप में साइन इन करें।",
+    "ta": "DPDP கோரிக்கைப் பட்டியலைப் பார்க்க கோருநர் அல்லது நிர்வாகியாக உள்நுழையவும்.",
+    "kn": "DPDP ವಿನಂತಿ ಮ್ಯಾನಿಫೆಸ್ಟ್ ಅನ್ನು ಪರಿಶೀಲಿಸಲು ವಿನಂತಿದಾರರು ಅಥವಾ ನಿರ್ವಾಹಕರಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "finalsix.l2.reqUuidLabel": {
+    "sourceLines": "FinalSixOpsPanel.tsx:784",
+    "en": "DPDP Request UUID",
+    "te": "DPDP అభ్యర్థన UUID",
+    "hi": "DPDP अनुरोध UUID",
+    "ta": "DPDP கோரிக்கை UUID",
+    "kn": "DPDP ವಿನಂತಿ UUID"
+  },
+  "finalsix.l2.exportManifestBtn": {
+    "sourceLines": "FinalSixOpsPanel.tsx:796",
+    "en": "Export Manifest",
+    "te": "మానిఫెస్ట్ ఎగుమతి చేయండి",
+    "hi": "मैनिफ़ेस्ट निर्यात करें",
+    "ta": "பட்டியலை ஏற்றுமதி செய்",
+    "kn": "ಮ್ಯಾನಿಫೆಸ್ಟ್ ರಫ್ತು ಮಾಡಿ"
+  },
+  "finalsix.l2.erasureDryRunBtn": {
+    "sourceLines": "FinalSixOpsPanel.tsx:799",
+    "en": "Erasure Dry-Run",
+    "te": "తొలగింపు డ్రై-రన్",
+    "hi": "विलोपन ड्राई-रन",
+    "ta": "அழிப்பு ஒத்திகை",
+    "kn": "ಅಳಿಸುವಿಕೆ ಡ್ರೈ-ರನ್"
+  },
+  "finalsix.l2.manifestHeading": {
+    "sourceLines": "FinalSixOpsPanel.tsx:806",
+    "en": "Export Manifest ({requestKind} · {status})",
+    "te": "ఎగుమతి మానిఫెస్ట్ ({requestKind} · {status})",
+    "hi": "निर्यात मैनिफ़ेस्ट ({requestKind} · {status})",
+    "ta": "ஏற்றுமதிப் பட்டியல் ({requestKind} · {status})",
+    "kn": "ರಫ್ತು ಮ್ಯಾನಿಫೆಸ್ಟ್ ({requestKind} · {status})"
+  },
+  "finalsix.l2.shaPrefix": {
+    "sourceLines": "FinalSixOpsPanel.tsx:809",
+    "en": "SHA-256:",
+    "te": "SHA-256:",
+    "hi": "SHA-256:",
+    "ta": "SHA-256:",
+    "kn": "SHA-256:"
+  },
+  "finalsix.l2.collectionRecords": {
+    "sourceLines": "FinalSixOpsPanel.tsx:814",
+    "en": "{table}: {recordCount} records (scrubbed)",
+    "te": "{table}: {recordCount} రికార్డులు (శుభ్రపరచబడినవి)",
+    "hi": "{table}: {recordCount} रिकॉर्ड (स्क्रब्ड)",
+    "ta": "{table}: {recordCount} பதிவுகள் (சுத்திகரிக்கப்பட்டவை)",
+    "kn": "{table}: {recordCount} ದಾಖಲೆಗಳು (ಸ್ಕ್ರಬ್ ಮಾಡಲಾಗಿದೆ)"
+  },
+  "finalsix.l2.verdictPrefix": {
+    "sourceLines": "FinalSixOpsPanel.tsx:824",
+    "en": "Verdict:",
+    "te": "తీర్పు:",
+    "hi": "निर्णय:",
+    "ta": "தீர்ப்பு:",
+    "kn": "ತೀರ್ಪು:"
+  },
+  "finalsix.l2.legalHoldPrefix": {
+    "sourceLines": "FinalSixOpsPanel.tsx:827",
+    "en": "Legal hold:",
+    "te": "చట్టపరమైన నిలుపుదల:",
+    "hi": "कानूनी रोक:",
+    "ta": "சட்டப்பூர்வ தடுப்பு:",
+    "kn": "ಕಾನೂನು ತಡೆ:"
+  },
+  "finalsix.l2.yes": {
+    "sourceLines": "FinalSixOpsPanel.tsx:827",
+    "en": "Yes",
+    "te": "అవును",
+    "hi": "हाँ",
+    "ta": "ஆம்",
+    "kn": "ಹೌದು"
+  },
+  "finalsix.l2.no": {
+    "sourceLines": "FinalSixOpsPanel.tsx:827",
+    "en": "No",
+    "te": "కాదు",
+    "hi": "नहीं",
+    "ta": "இல்லை",
+    "kn": "ಇಲ್ಲ"
+  },
+  "finalsix.l2.retentionUntilPrefix": {
+    "sourceLines": "FinalSixOpsPanel.tsx:828",
+    "en": "Retention until:",
+    "te": "నిల్వ గడువు:",
+    "hi": "प्रतिधारण अवधि:",
+    "ta": "சேமிப்புக் காலம் வரை:",
+    "kn": "ಧಾರಣ ಅವಧಿ:"
+  },
+  "finalsix.l2.none": {
+    "sourceLines": "FinalSixOpsPanel.tsx:830",
+    "en": "None",
+    "te": "ఏదీ లేదు",
+    "hi": "कोई नहीं",
+    "ta": "ஏதுமில்லை",
+    "kn": "ಯಾವುದೂ ಇಲ್ಲ"
+  },
+  "finalsix.l2.automatedErasureLabel": {
+    "sourceLines": "FinalSixOpsPanel.tsx:832",
+    "en": "Automated erasure:",
+    "te": "స్వయంచాలక తొలగింపు:",
+    "hi": "स्वचालित विलोपन:",
+    "ta": "தானியங்கி அழிப்பு:",
+    "kn": "ಸ್ವಯಂಚಾಲಿತ ಅಳಿಸುವಿಕೆ:"
+  },
+  "finalsix.l2.disabledDryRunOnly": {
+    "sourceLines": "FinalSixOpsPanel.tsx:832",
+    "en": "Disabled (dry-run only)",
+    "te": "నిలిపివేయబడింది (డ్రై-రన్ మాత్రమే)",
+    "hi": "अक्षम (केवल ड्राई-रन)",
+    "ta": "முடக்கப்பட்டது (ஒத்திகை மட்டும்)",
+    "kn": "ನಿಷ್ಕ್ರಿಯಗೊಂಡಿದೆ (ಡ್ರೈ-ರನ್ ಮಾತ್ರ)"
+  },
+  "finalsix.i2.title": {
+    "sourceLines": "FinalSixOpsPanel.tsx:851",
+    "en": "Razorpay / RazorpayX Sandbox Connector (Read-Only Flags)",
+    "te": "Razorpay / RazorpayX శాండ్‌బాక్స్ కనెక్టర్ (చదవడానికి మాత్రమే ఫ్లాగ్‌లు)",
+    "hi": "Razorpay / RazorpayX सैंडबॉक्स कनेक्टर (केवल-पठन फ़्लैग)",
+    "ta": "Razorpay / RazorpayX சோதனை இணைப்பி (படிக்க-மட்டுமான நிலைக்குறிகள்)",
+    "kn": "Razorpay / RazorpayX ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್ ಕನೆಕ್ಟರ್ (ಓದಲು-ಮಾತ್ರ ಫ್ಲ್ಯಾಗ್‌ಗಳು)"
+  },
+  "finalsix.i2.subtitle": {
+    "sourceLines": "FinalSixOpsPanel.tsx:854-855",
+    "en": "ADMIN-only boolean configuration flags and sanitized webhook metadata hashes. Secret values and raw webhook payloads are never returned or stored.",
+    "te": "ADMIN-కు మాత్రమే బూలియన్ కాన్ఫిగరేషన్ ఫ్లాగ్‌లు మరియు శుభ్రపరచిన వెబ్‌హుక్ మెటాడేటా హాష్‌లు. రహస్య విలువలు మరియు అసలు వెబ్‌హుక్ పేలోడ్‌లు ఎప్పటికీ తిరిగి ఇవ్వబడవు లేదా నిల్వ చేయబడవు.",
+    "hi": "केवल ADMIN के लिए बूलियन कॉन्फ़िगरेशन फ़्लैग और साफ़ किए गए वेबहुक मेटाडेटा हैश। गुप्त मान और कच्चे वेबहुक पेलोड कभी वापस नहीं किए जाते या संग्रहीत नहीं होते।",
+    "ta": "ADMIN-க்கு மட்டுமான பூலியன் அமைப்பு நிலைக்குறிகள் மற்றும் சுத்திகரிக்கப்பட்ட வெப்ஹூக் மெட்டாடேட்டா ஹாஷ்கள். ரகசிய மதிப்புகள் மற்றும் நேரடி வெப்ஹூக் தரவுகள் ஒருபோதும் திரும்ப வழங்கப்படவோ சேமிக்கப்படவோ மாட்டாது.",
+    "kn": "ADMIN-ಗೆ ಮಾತ್ರ ಬೂಲಿಯನ್ ಕಾನ್ಫಿಗರೇಶನ್ ಫ್ಲ್ಯಾಗ್‌ಗಳು ಮತ್ತು ಶುದ್ಧೀಕರಿಸಿದ ವೆಬ್‌ಹುಕ್ ಮೆಟಾಡೇಟಾ ಹ್ಯಾಶ್‌ಗಳು. ರಹಸ್ಯ ಮೌಲ್ಯಗಳು ಮತ್ತು ನೇರ ವೆಬ್‌ಹುಕ್ ಪೇಲೋಡ್‌ಗಳನ್ನು ಎಂದಿಗೂ ಹಿಂತಿರುಗಿಸಲಾಗುವುದಿಲ್ಲ ಅಥವಾ ಸಂಗ್ರಹಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "finalsix.i2.authRequired": {
+    "sourceLines": "FinalSixOpsPanel.tsx:859",
+    "en": "Sign in as an ADMIN to inspect connector configuration flags and webhook metadata.",
+    "te": "కనెక్టర్ కాన్ఫిగరేషన్ ఫ్లాగ్‌లు మరియు వెబ్‌హుక్ మెటాడేటాను పరిశీలించడానికి ADMIN గా సైన్ ఇన్ చేయండి.",
+    "hi": "कनेक्टर कॉन्फ़िगरेशन फ़्लैग और वेबहुक मेटाडेटा देखने के लिए ADMIN के रूप में साइन इन करें।",
+    "ta": "இணைப்பி அமைப்பு நிலைக்குறிகள் மற்றும் வெப்ஹூக் மெட்டாடேட்டாவைப் பார்க்க ADMIN ஆக உள்நுழையவும்.",
+    "kn": "ಕನೆಕ್ಟರ್ ಕಾನ್ಫಿಗರೇಶನ್ ಫ್ಲ್ಯಾಗ್‌ಗಳು ಮತ್ತು ವೆಬ್‌ಹುಕ್ ಮೆಟಾಡೇಟಾವನ್ನು ಪರಿಶೀಲಿಸಲು ADMIN ಆಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "finalsix.i2.flag.razorpayKeyId": {
+    "sourceLines": "FinalSixOpsPanel.tsx:866",
+    "en": "Razorpay Key ID",
+    "te": "Razorpay కీ ID",
+    "hi": "Razorpay कुंजी ID",
+    "ta": "Razorpay விசை ID",
+    "kn": "Razorpay ಕೀ ID"
+  },
+  "finalsix.i2.flag.razorpayKeySecret": {
+    "sourceLines": "FinalSixOpsPanel.tsx:867",
+    "en": "Razorpay Key Secret",
+    "te": "Razorpay కీ సీక్రెట్",
+    "hi": "Razorpay कुंजी सीक्रेट",
+    "ta": "Razorpay விசை ரகசியம்",
+    "kn": "Razorpay ಕೀ ಸೀಕ್ರೆಟ್"
+  },
+  "finalsix.i2.flag.razorpayWebhookSecret": {
+    "sourceLines": "FinalSixOpsPanel.tsx:868",
+    "en": "Razorpay Webhook Secret",
+    "te": "Razorpay వెబ్‌హుక్ సీక్రెట్",
+    "hi": "Razorpay वेबहुक सीक्रेट",
+    "ta": "Razorpay வெப்ஹூக் ரகசியம்",
+    "kn": "Razorpay ವೆಬ್‌ಹುಕ್ ಸೀಕ್ರೆಟ್"
+  },
+  "finalsix.i2.flag.paymentsWebhookSecret": {
+    "sourceLines": "FinalSixOpsPanel.tsx:869",
+    "en": "Payments Webhook Secret",
+    "te": "చెల్లింపుల వెబ్‌హుక్ సీక్రెట్",
+    "hi": "भुगतान वेबहुक सीक्रेट",
+    "ta": "பணம் செலுத்தல் வெப்ஹூக் ரகசியம்",
+    "kn": "ಪಾವತಿಗಳ ವೆಬ್‌ಹುಕ್ ಸೀಕ್ರೆಟ್"
+  },
+  "finalsix.i2.flag.razorpayXKeyId": {
+    "sourceLines": "FinalSixOpsPanel.tsx:870",
+    "en": "RazorpayX Key ID",
+    "te": "RazorpayX కీ ID",
+    "hi": "RazorpayX कुंजी ID",
+    "ta": "RazorpayX விசை ID",
+    "kn": "RazorpayX ಕೀ ID"
+  },
+  "finalsix.i2.flag.razorpayXKeySecret": {
+    "sourceLines": "FinalSixOpsPanel.tsx:871",
+    "en": "RazorpayX Key Secret",
+    "te": "RazorpayX కీ సీక్రెట్",
+    "hi": "RazorpayX कुंजी सीक्रेट",
+    "ta": "RazorpayX விசை ரகசியம்",
+    "kn": "RazorpayX ಕೀ ಸೀಕ್ರೆಟ್"
+  },
+  "finalsix.i2.flag.razorpayXAccount": {
+    "sourceLines": "FinalSixOpsPanel.tsx:872",
+    "en": "RazorpayX Account",
+    "te": "RazorpayX ఖాతా",
+    "hi": "RazorpayX खाता",
+    "ta": "RazorpayX கணக்கு",
+    "kn": "RazorpayX ಖಾತೆ"
+  },
+  "finalsix.i2.flag.whatsappToken": {
+    "sourceLines": "FinalSixOpsPanel.tsx:873",
+    "en": "WhatsApp Token",
+    "te": "WhatsApp టోకెన్",
+    "hi": "WhatsApp टोकन",
+    "ta": "WhatsApp டோக்கன்",
+    "kn": "WhatsApp ಟೋಕನ್"
+  },
+  "finalsix.i2.flag.whatsappAppSecret": {
+    "sourceLines": "FinalSixOpsPanel.tsx:874",
+    "en": "WhatsApp App Secret",
+    "te": "WhatsApp యాప్ సీక్రెట్",
+    "hi": "WhatsApp ऐप सीक्रेट",
+    "ta": "WhatsApp செயலி ரகசியம்",
+    "kn": "WhatsApp ಆ್ಯಪ್ ಸೀಕ್ರೆಟ್"
+  },
+  "finalsix.i2.flag.set": {
+    "sourceLines": "FinalSixOpsPanel.tsx:886",
+    "en": "SET",
+    "te": "సెట్ చేయబడింది",
+    "hi": "सेट",
+    "ta": "அமைக்கப்பட்டது",
+    "kn": "ಸೆಟ್ ಆಗಿದೆ"
+  },
+  "finalsix.i2.flag.unset": {
+    "sourceLines": "FinalSixOpsPanel.tsx:886",
+    "en": "UNSET",
+    "te": "సెట్ చేయలేదు",
+    "hi": "असेट",
+    "ta": "அமைக்கப்படவில்லை",
+    "kn": "ಸೆಟ್ ಆಗಿಲ್ಲ"
+  },
+  "finalsix.i2.webhooksTitle": {
+    "sourceLines": "FinalSixOpsPanel.tsx:896",
+    "en": "Sanitized Webhook Events (Append-Only)",
+    "te": "శుభ్రపరచిన వెబ్‌హుక్ ఈవెంట్‌లు (జోడింపు-మాత్రమే)",
+    "hi": "साफ़ किए गए वेबहुक ईवेंट (केवल-जोड़ने योग्य)",
+    "ta": "சுத்திகரிக்கப்பட்ட வெப்ஹூக் நிகழ்வுகள் (சேர்க்கை-மட்டுமே)",
+    "kn": "ಶುದ್ಧೀಕರಿಸಿದ ವೆಬ್‌ಹುಕ್ ಈವೆಂಟ್‌ಗಳು (ಸೇರಿಸಲು-ಮಾತ್ರ)"
+  },
+  "finalsix.i2.webhooksEmpty": {
+    "sourceLines": "FinalSixOpsPanel.tsx:903",
+    "en": "No sanitized webhook events recorded.",
+    "te": "శుభ్రపరచిన వెబ్‌హుక్ ఈవెంట్‌లు ఏవీ నమోదు కాలేదు.",
+    "hi": "कोई साफ़ किया गया वेबहुक ईवेंट दर्ज नहीं हुआ।",
+    "ta": "சுத்திகரிக்கப்பட்ட வெப்ஹூக் நிகழ்வுகள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಯಾವುದೇ ಶುದ್ಧೀಕರಿಸಿದ ವೆಬ್‌ಹುಕ್ ಈವೆಂಟ್‌ಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "finalsix.i2.col.provider": {
+    "sourceLines": "FinalSixOpsPanel.tsx:909",
+    "en": "Provider",
+    "te": "ప్రదాత",
+    "hi": "प्रदाता",
+    "ta": "வழங்குநர்",
+    "kn": "ಪೂರೈಕೆದಾರ"
+  },
+  "finalsix.i2.col.eventType": {
+    "sourceLines": "FinalSixOpsPanel.tsx:910",
+    "en": "Event Type",
+    "te": "ఈవెంట్ రకం",
+    "hi": "ईवेंट प्रकार",
+    "ta": "நிகழ்வு வகை",
+    "kn": "ಈವೆಂಟ್ ಬಗೆ"
+  },
+  "finalsix.i2.col.sigVerified": {
+    "sourceLines": "FinalSixOpsPanel.tsx:911",
+    "en": "Sig Verified",
+    "te": "సంతకం ధృవీకరించబడింది",
+    "hi": "हस्ताक्षर सत्यापित",
+    "ta": "கையொப்பம் சரிபார்க்கப்பட்டது",
+    "kn": "ಸಹಿ ಪರಿಶೀಲಿಸಲಾಗಿದೆ"
+  },
+  "finalsix.i2.col.http": {
+    "sourceLines": "FinalSixOpsPanel.tsx:912",
+    "en": "HTTP",
+    "te": "HTTP",
+    "hi": "HTTP",
+    "ta": "HTTP",
+    "kn": "HTTP"
+  },
+  "finalsix.i2.col.payloadSha": {
+    "sourceLines": "FinalSixOpsPanel.tsx:913",
+    "en": "Payload SHA-256",
+    "te": "పేలోడ్ SHA-256",
+    "hi": "पेलोड SHA-256",
+    "ta": "பேலோட் SHA-256",
+    "kn": "ಪೇಲೋಡ್ SHA-256"
+  },
+  "finalsix.i2.yes": {
+    "sourceLines": "FinalSixOpsPanel.tsx:922",
+    "en": "YES",
+    "te": "అవును",
+    "hi": "हाँ",
+    "ta": "ஆம்",
+    "kn": "ಹೌದು"
+  },
+  "finalsix.i2.no": {
+    "sourceLines": "FinalSixOpsPanel.tsx:922",
+    "en": "NO",
+    "te": "కాదు",
+    "hi": "नहीं",
+    "ta": "இல்லை",
+    "kn": "ಇಲ್ಲ"
+  },
+  "teamlead.ariaPanel": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:438",
+    "en": "Dynamic Event Team Lead Controls",
+    "te": "డైనమిక్ ఈవెంట్ టీమ్ లీడ్ నియంత్రణలు",
+    "hi": "डायनामिक इवेंट टीम लीड नियंत्रण",
+    "ta": "நிகழ்வுக் குழுத் தலைவர் கட்டுப்பாடுகள்",
+    "kn": "ಡೈನಾಮಿಕ್ ಈವೆಂಟ್ ಟೀಮ್ ಲೀಡ್ ನಿಯಂತ್ರಣಗಳು"
+  },
+  "teamlead.header.title": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:448",
+    "en": "Event Team Lead Rotation & Appreciation Bonus",
+    "te": "ఈవెంట్ టీమ్ లీడ్ రొటేషన్ & ప్రశంసా బోనస్",
+    "hi": "इवेंट टीम लीड रोटेशन एवं सराहना बोनस",
+    "ta": "நிகழ்வுக் குழுத் தலைவர் சுழற்சி & பாராட்டு போனஸ்",
+    "kn": "ಈವೆಂಟ್ ಟೀಮ್ ಲೀಡ್ ರೊಟೇಶನ್ ಮತ್ತು ಮೆಚ್ಚುಗೆ ಬೋನಸ್"
+  },
+  "teamlead.header.zeroFeeBadge": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:450",
+    "en": "₹0 Worker Fee · Zero Wallet",
+    "te": "₹0 కార్మిక రుసుము · జీరో వాలెట్",
+    "hi": "₹0 कर्मचारी शुल्क · ज़ीरो वॉलेट",
+    "ta": "₹0 பணியாளர் கட்டணம் · பூஜ்ஜிய வாலட்",
+    "kn": "₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ · ಶೂನ್ಯ ವಾಲೆಟ್"
+  },
+  "teamlead.header.subtitle": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:453-454",
+    "en": "Advisory coordination only. Team Leads never approve attendance, overtime, payouts, or disputes. Worker fee is permanently locked at ₹0; zero customer tipping or escrow pooling.",
+    "te": "సలహాపూర్వక సమన్వయం మాత్రమే. టీమ్ లీడ్‌లు హాజరు, ఓవర్‌టైమ్, చెల్లింపులు లేదా వివాదాలను ఎప్పటికీ ఆమోదించరు. కార్మిక రుసుము శాశ్వతంగా ₹0 వద్ద లాక్ చేయబడింది; కస్టమర్ టిప్పింగ్ లేదా ఎస్క్రో పూలింగ్ లేదు.",
+    "hi": "केवल सलाहकार समन्वय। टीम लीड कभी भी उपस्थिति, ओवरटाइम, भुगतान या विवादों को स्वीकृत नहीं करते। कर्मचारी शुल्क स्थायी रूप से ₹0 पर लॉक है; कोई ग्राहक टिपिंग या एस्क्रो पूलिंग नहीं।",
+    "ta": "ஆலோசனை ஒருங்கிணைப்பு மட்டுமே. குழுத் தலைவர்கள் வருகை, கூடுதல் நேரம், பட்டுவாடாக்கள் அல்லது சர்ச்சைகளுக்கு ஒப்புதல் அளிக்க மாட்டார்கள். பணியாளர் கட்டணம் நிரந்தரமாக ₹0 ஆகப் பூட்டப்பட்டுள்ளது; வாடிக்கையாளர் டிப்பிங் அல்லது எஸ்க்ரோ சேகரிப்பு இல்லை.",
+    "kn": "ಸಲಹಾ ಸಮನ್ವಯ ಮಾತ್ರ. ಟೀಮ್ ಲೀಡ್‌ಗಳು ಹಾಜರಾತಿ, ಓವರ್‌ಟೈಮ್, ಪಾವತಿಗಳು ಅಥವಾ ವಿವಾದಗಳನ್ನು ಎಂದಿಗೂ ಅನುಮೋದಿಸುವುದಿಲ್ಲ. ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಶಾಶ್ವತವಾಗಿ ₹0 ಗೆ ಲಾಕ್ ಆಗಿದೆ; ಗ್ರಾಹಕ ಟಿಪ್ಪಿಂಗ್ ಅಥವಾ ಎಸ್ಕ್ರೋ ಪೂಲಿಂಗ್ ಇಲ್ಲ."
+  },
+  "teamlead.action.refresh": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:467",
+    "en": "Refresh",
+    "te": "రిఫ్రెష్",
+    "hi": "रीफ़्रेश करें",
+    "ta": "புதுப்பி",
+    "kn": "ರಿಫ್ರೆಶ್"
+  },
+  "teamlead.authRequired": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:477",
+    "en": "Sign in to access live Team Lead rotation, advisory notes, and bonus controls.",
+    "te": "లైవ్ టీమ్ లీడ్ రొటేషన్, సలహా గమనికలు మరియు బోనస్ నియంత్రణలను యాక్సెస్ చేయడానికి సైన్ ఇన్ చేయండి.",
+    "hi": "लाइव टीम लीड रोटेशन, सलाहकार टिप्पणियों और बोनस नियंत्रणों तक पहुंचने के लिए साइन इन करें।",
+    "ta": "நேரலை குழுத் தலைவர் சுழற்சி, ஆலோசனைக் குறிப்புகள் மற்றும் போனஸ் கட்டுப்பாடுகளை அணுக உள்நுழையவும்.",
+    "kn": "ಲೈವ್ ಟೀಮ್ ಲೀಡ್ ರೊಟೇಶನ್, ಸಲಹಾ ಟಿಪ್ಪಣಿಗಳು ಮತ್ತು ಬೋನಸ್ ನಿಯಂತ್ರಣಗಳನ್ನು ಪ್ರವೇಶಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "teamlead.ariaTablist": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:504",
+    "en": "Team Lead workflow tabs",
+    "te": "టీమ్ లీడ్ వర్క్‌ఫ్లో ట్యాబ్‌లు",
+    "hi": "टीम लीड कार्यप्रवाह टैब",
+    "ta": "குழுத் தலைவர் பணிப்பாய்வு தாவல்கள்",
+    "kn": "ಟೀಮ್ ಲೀಡ್ ಕಾರ್ಯಪ್ರವಾಹ ಟ್ಯಾಬ್‌ಗಳು"
+  },
+  "teamlead.tab.rotation": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:91",
+    "en": "Lead Rotation",
+    "te": "లీడ్ రొటేషన్",
+    "hi": "लीड रोटेशन",
+    "ta": "தலைவர் சுழற்சி",
+    "kn": "ಲೀಡ್ ರೊಟೇಶನ್"
+  },
+  "teamlead.tab.attestations": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:92",
+    "en": "Attestations",
+    "te": "సాక్ష్య గమనికలు",
+    "hi": "साक्ष्य टिप्पणियां",
+    "ta": "சாட்சியக் குறிப்புகள்",
+    "kn": "ದೃಢೀಕರಣ ಟಿಪ್ಪಣಿಗಳು"
+  },
+  "teamlead.tab.bonus": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:93",
+    "en": "Appreciation Bonus",
+    "te": "ప్రశంసా బోనస్",
+    "hi": "सराहना बोनस",
+    "ta": "பாராட்டு போனஸ்",
+    "kn": "ಮೆಚ್ಚುಗೆ ಬೋನಸ್"
+  },
+  "teamlead.error.requestFailed": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:135",
+    "en": "Request failed",
+    "te": "అభ్యర్థన విఫలమైంది",
+    "hi": "अनुरोध विफल रहा",
+    "ta": "கோரிக்கை தோல்வியடைந்தது",
+    "kn": "ವಿನಂತಿ ವಿಫಲವಾಗಿದೆ"
+  },
+  "teamlead.status.optInUpdated": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:270",
+    "en": "Team Lead opt-in updated to {optInState} (zero penalty).",
+    "te": "టీమ్ లీడ్ ఆప్ట్-ఇన్ {optInState} గా నవీకరించబడింది (సున్నా జరిమానా).",
+    "hi": "टीम लीड ऑप्ट-इन {optInState} पर अद्यतन किया गया (शून्य दंड)।",
+    "ta": "குழுத் தலைவர் விருப்ப நிலை {optInState} எனப் புதுப்பிக்கப்பட்டது (அபராதம் இல்லை).",
+    "kn": "ಟೀಮ್ ಲೀಡ್ ಆಯ್ಕೆಯನ್ನು {optInState} ಗೆ ನವೀಕರಿಸಲಾಗಿದೆ (ಶೂನ್ಯ ದಂಡ)."
+  },
+  "teamlead.optInState.optedIn": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:270",
+    "en": "opted in",
+    "te": "చేరారు (opted in)",
+    "hi": "शामिल (opted in)",
+    "ta": "இணைந்தார் (opted in)",
+    "kn": "ಸೇರಲಾಗಿದೆ (opted in)"
+  },
+  "teamlead.optInState.optedOut": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:270",
+    "en": "opted out",
+    "te": "తప్పుకున్నారు (opted out)",
+    "hi": "बाहर (opted out)",
+    "ta": "விலகினார் (opted out)",
+    "kn": "ಹೊರಗುಳಿಯಲಾಗಿದೆ (opted out)"
+  },
+  "teamlead.status.noCandidateFallback": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:299",
+    "en": "No eligible opted-in candidate right now — event continues under NO_LEAD_FALLBACK.",
+    "te": "ప్రస్తుతం అర్హులైన ఆప్ట్-ఇన్ అభ్యర్థి ఎవరూ లేరు — ఈవెంట్ NO_LEAD_FALLBACK కింద కొనసాగుతుంది.",
+    "hi": "अभी कोई पात्र ऑप्ट-इन उम्मीदवार नहीं है — इवेंट NO_LEAD_FALLBACK के अंतर्गत जारी रहता है।",
+    "ta": "தற்போது தகுதியான விருப்ப வேட்பாளர் யாரும் இல்லை — நிகழ்வு NO_LEAD_FALLBACK கீழ் தொடர்கிறது.",
+    "kn": "ಪ್ರಸ್ತುತ ಯಾವುದೇ ಅರ್ಹ ಆಯ್ಕೆದಾರ ಅಭ್ಯರ್ಥಿ ಇಲ್ಲ — ಈವೆಂಟ್ NO_LEAD_FALLBACK ಅಡಿಯಲ್ಲಿ ಮುಂದುವರಿಯುತ್ತದೆ."
+  },
+  "teamlead.status.assignedColdStart": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:302",
+    "en": "Assigned {workerAlias} (cold-start pool).",
+    "te": "{workerAlias} కేటాయించబడింది (కొత్త అభ్యర్థుల పూల్).",
+    "hi": "{workerAlias} को नियुक्त किया गया (कोल्ड-स्टार्ट पूल)।",
+    "ta": "{workerAlias} நியமிக்கப்பட்டார் (புதியவர் தொகுப்பு).",
+    "kn": "{workerAlias} ನಿಯೋಜಿಸಲಾಗಿದೆ (ಕೋಲ್ಡ್-ಸ್ಟಾರ್ಟ್ ಪೂಲ್)."
+  },
+  "teamlead.status.assignedExperienced": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:302",
+    "en": "Assigned {workerAlias} (experienced pool).",
+    "te": "{workerAlias} కేటాయించబడింది (అనుభవజ్ఞుల పూల్).",
+    "hi": "{workerAlias} को नियुक्त किया गया (अनुभवी पूल)।",
+    "ta": "{workerAlias} நியமிக்கப்பட்டார் (அனுபவத் தொகுப்பு).",
+    "kn": "{workerAlias} ನಿಯೋಜಿಸಲಾಗಿದೆ (ಅನುಭವಿ ಪೂಲ್)."
+  },
+  "teamlead.error.vetoReasonMin": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:313",
+    "en": "Enter an audited reason (at least 3 characters) before revoking a lead.",
+    "te": "లీడ్‌ను రద్దు చేసే ముందు ఆడిట్ చేసిన కారణాన్ని (కనీసం 3 అక్షరాలు) నమోదు చేయండి.",
+    "hi": "लीड को रद्द करने से पहले एक ऑडिटेड कारण (कम से कम 3 अक्षर) दर्ज करें।",
+    "ta": "தலைவரை ரத்து செய்வதற்கு முன் தணிக்கை செய்யப்பட்ட காரணத்தை (குறைந்தது 3 எழுத்துகள்) உள்ளிடவும்.",
+    "kn": "ಲೀಡ್ ಅನ್ನು ರದ್ದುಗೊಳಿಸುವ ಮೊದಲು ಆಡಿಟ್ ಮಾಡಿದ ಕಾರಣವನ್ನು (ಕನಿಷ್ಠ 3 ಅಕ್ಷರಗಳು) ನಮೂದಿಸಿ."
+  },
+  "teamlead.status.vetoPromoted": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:335",
+    "en": "Revoked {revokedAlias} and auto-promoted {replacementAlias}.",
+    "te": "{revokedAlias} రద్దు చేయబడింది మరియు {replacementAlias} స్వయంచాలకంగా పదోన్నతి పొందారు.",
+    "hi": "{revokedAlias} को रद्द किया गया और {replacementAlias} को स्वतः पदोन्नत किया गया।",
+    "ta": "{revokedAlias} ரத்து செய்யப்பட்டு, {replacementAlias} தானாகவே பதவி உயர்வு பெற்றார்.",
+    "kn": "{revokedAlias} ಅನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ ಮತ್ತು {replacementAlias} ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಬಡ್ತಿ ಪಡೆದಿದ್ದಾರೆ."
+  },
+  "teamlead.status.vetoNoBackup": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:336",
+    "en": "Revoked {revokedAlias}; no backup available so event moved to NO_LEAD_FALLBACK.",
+    "te": "{revokedAlias} రద్దు చేయబడింది; బ్యాకప్ అందుబాటులో లేనందున ఈవెంట్ NO_LEAD_FALLBACK కు మార్చబడింది.",
+    "hi": "{revokedAlias} को रद्द किया गया; कोई बैकअप उपलब्ध नहीं होने से इवेंट NO_LEAD_FALLBACK पर चला गया।",
+    "ta": "{revokedAlias} ரத்து செய்யப்பட்டது; மாற்று நபர் இல்லாததால் நிகழ்வு NO_LEAD_FALLBACK நிலைக்கு மாற்றப்பட்டது.",
+    "kn": "{revokedAlias} ಅನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ; ಬ್ಯಾಕಪ್ ಲಭ್ಯವಿಲ್ಲದ ಕಾರಣ ಈವೆಂಟ್ NO_LEAD_FALLBACK ಗೆ ಸ್ಥಳಾಂತರಗೊಂಡಿದೆ."
+  },
+  "teamlead.status.boosterUnlocked": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:360",
+    "en": "Booster unlocked using independent attendance, rating, and incident checks (attestations not consulted).",
+    "te": "స్వతంత్ర హాజరు, రేటింగ్ మరియు సంఘటన తనిఖీల ఆధారంగా బూస్టర్ అన్‌లాక్ చేయబడింది (సాక్ష్య గమనికలను పరిగణించలేదు).",
+    "hi": "स्वतंत्र उपस्थिति, रेटिंग और घटना जांच के आधार पर बूस्टर अनलॉक हो गया (साक्ष्य टिप्पणियों पर विचार नहीं किया गया)।",
+    "ta": "சுயாதீன வருகை, மதிப்பீடு மற்றும் நிகழ்வுச் சரிபார்ப்புகளைப் பயன்படுத்தி பூஸ்டர் திறக்கப்பட்டது (சாட்சியங்கள் கருத்தில் கொள்ளப்படவில்லை).",
+    "kn": "ಸ್ವತಂತ್ರ ಹಾಜರಾತಿ, ರೇಟಿಂಗ್ ಮತ್ತು ಘಟನೆ ತಪಾಸಣೆಗಳನ್ನು ಬಳಸಿ ಬೂಸ್ಟರ್ ಅನ್‌ಲಾಕ್ ಮಾಡಲಾಗಿದೆ (ದೃಢೀಕರಣ ಟಿಪ್ಪಣಿಗಳನ್ನು ಪರಿಗಣಿಸಿಲ್ಲ)."
+  },
+  "teamlead.status.boosterNotUnlocked": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:360",
+    "en": "Booster not unlocked using independent attendance, rating, and incident checks (attestations not consulted).",
+    "te": "స్వతంత్ర హాజరు, రేటింగ్ మరియు సంఘటన తనిఖీల ఆధారంగా బూస్టర్ అన్‌లాక్ కాలేదు (సాక్ష్య గమనికలను పరిగణించలేదు).",
+    "hi": "स्वतंत्र उपस्थिति, रेटिंग और घटना जांच के आधार पर बूस्टर अनलॉक नहीं हुआ (साक्ष्य टिप्पणियों पर विचार नहीं किया गया)।",
+    "ta": "சுயாதீன வருகை, மதிப்பீடு மற்றும் நிகழ்வுச் சரிபார்ப்புகளின்படி பூஸ்டர் திறக்கப்படவில்லை (சாட்சியங்கள் கருத்தில் கொள்ளப்படவில்லை).",
+    "kn": "ಸ್ವತಂತ್ರ ಹಾಜರಾತಿ, ರೇಟಿಂಗ್ ಮತ್ತು ಘಟನೆ ತಪಾಸಣೆಗಳ ಪ್ರಕಾರ ಬೂಸ್ಟರ್ ಅನ್‌ಲಾಕ್ ಆಗಲಿಲ್ಲ (ದೃಢೀಕರಣ ಟಿಪ್ಪಣಿಗಳನ್ನು ಪರಿಗಣಿಸಿಲ್ಲ)."
+  },
+  "teamlead.status.attestationRecorded": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:389",
+    "en": "Advisory witness note recorded (append-only; does not alter attendance or payouts).",
+    "te": "సలహా సాక్ష్య గమనిక నమోదు చేయబడింది (జోడింపు-మాత్రమే; హాజరు లేదా చెల్లింపులను మార్చదు).",
+    "hi": "सलाहकार साक्ष्य टिप्पणी दर्ज की गई (केवल-जोड़ने योग्य; उपस्थिति या भुगतान नहीं बदलती)।",
+    "ta": "ஆலோசனை சாட்சியக் குறிப்பு பதிவு செய்யப்பட்டது (சேர்க்கை-மட்டுமே; வருகை அல்லது பட்டுவாடாவை மாற்றாது).",
+    "kn": "ಸಲಹಾ ಸಾಕ್ಷಿ ಟಿಪ್ಪಣಿ ದಾಖಲಾಗಿದೆ (ಸೇರಿಸಲು-ಮಾತ್ರ; ಹಾಜರಾತಿ ಅಥವಾ ಪಾವತಿಗಳನ್ನು ಬದಲಾಯಿಸುವುದಿಲ್ಲ)."
+  },
+  "teamlead.error.bonusRange": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:398",
+    "en": "Bonus must be between ₹0 and ₹5,000 per shift.",
+    "te": "బోనస్ ప్రతి షిఫ్ట్‌కు ₹0 మరియు ₹5,000 మధ్య ఉండాలి.",
+    "hi": "बोनस प्रति शिफ्ट ₹0 से ₹5,000 के बीच होना चाहिए।",
+    "ta": "போனஸ் ஒரு ஷிப்டிற்கு ₹0 முதல் ₹5,000 வரை இருக்க வேண்டும்.",
+    "kn": "ಬೋನಸ್ ಪ್ರತಿ ಶಿಫ್ಟ್‌ಗೆ ₹0 ಮತ್ತು ₹5,000 ನಡುವೆ ಇರಬೇಕು."
+  },
+  "teamlead.status.bonusApplied": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:424",
+    "en": "Applied {amount} optional hotel-funded bonus to {updatedCount} tracker(s). Worker fee remains ₹0.",
+    "te": "{updatedCount} ట్రాకర్(ల)కు {amount} ఐచ్ఛిక హోటల్-నిధుల బోనస్ వర్తింపజేయబడింది. కార్మిక రుసుము ₹0 గానే ఉంటుంది.",
+    "hi": "{updatedCount} ट्रैकर पर {amount} वैकल्पिक होटल-वित्तपोषित बोनस लागू किया गया। कर्मचारी शुल्क ₹0 रहता है।",
+    "ta": "{updatedCount} கண்காணிப்பி(களுக்கு) {amount} விருப்ப ஹோட்டல்-நிதி போனஸ் சேர்க்கப்பட்டது. பணியாளர் கட்டணம் ₹0 ஆகவே இருக்கும்.",
+    "kn": "{updatedCount} ಟ್ರ್ಯಾಕರ್(ಗಳಿಗೆ) {amount} ಐಚ್ಛಿಕ ಹೋಟೆಲ್-ಅನುದಾನಿತ ಬೋನಸ್ ಅನ್ವಯಿಸಲಾಗಿದೆ. ಕಾರ್ಮಿಕ ಶುಲ್ಕ ₹0 ಆಗಿರುತ್ತದೆ."
+  },
+  "teamlead.rotation.optInTitle": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:553",
+    "en": "Voluntary Lead Opt-In ({workerAlias})",
+    "te": "స్వచ్ఛంద లీడ్ ఆప్ట్-ఇన్ ({workerAlias})",
+    "hi": "स्वैच्छिक लीड ऑप्ट-इन ({workerAlias})",
+    "ta": "தன்னார்வத் தலைவர் விருப்பப் பதிவு ({workerAlias})",
+    "kn": "ಸ್ವಯಂಪ್ರೇರಿತ ಲೀಡ್ ಆಯ್ಕೆ ({workerAlias})"
+  },
+  "teamlead.rotation.currentAccount": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:553",
+    "en": "Current Account",
+    "te": "ప్రస్తుత ఖాతా",
+    "hi": "वर्तमान खाता",
+    "ta": "தற்போதைய கணக்கு",
+    "kn": "ಪ್ರಸ್ತುತ ಖಾತೆ"
+  },
+  "teamlead.rotation.optInSubtitle": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:556",
+    "en": "Default is opted out with zero penalty. Cooldown: 72 hours, max 2 lead shifts per 7 days.",
+    "te": "డిఫాల్ట్‌గా సున్నా జరిమానాతో ఆప్ట్-అవుట్ చేయబడింది. కూల్‌డౌన్: 72 గంటలు, 7 రోజుల్లో గరిష్టంగా 2 లీడ్ షిఫ్ట్‌లు.",
+    "hi": "डिफ़ॉल्ट रूप से शून्य दंड के साथ ऑप्ट-आउट है। कूलडाउन: 72 घंटे, प्रति 7 दिन अधिकतम 2 लीड शिफ्ट।",
+    "ta": "இயல்புநிலை அபராதமின்றி விலகியிருக்கும். இடைவெளி: 72 மணிநேரம், 7 நாட்களுக்கு அதிகபட்சம் 2 தலைமை ஷிப்டுகள்.",
+    "kn": "ಪೂರ್ವನಿಯೋಜಿತವಾಗಿ ಶೂನ್ಯ ದಂಡದೊಂದಿಗೆ ಹೊರಗುಳಿಯಲಾಗಿದೆ. ಕೂಲ್‌ಡೌನ್: 72 ಗಂಟೆಗಳು, 7 ದಿನಗಳಲ್ಲಿ ಗರಿಷ್ಠ 2 ಲೀಡ್ ಶಿಫ್ಟ್‌ಗಳು."
+  },
+  "teamlead.rotation.optOutBtn": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:565",
+    "en": "Opt Out of Rotation",
+    "te": "రొటేషన్ నుండి తప్పుకోండి",
+    "hi": "रोटेशन से बाहर निकलें",
+    "ta": "சுழற்சியிலிருந்து விலகு",
+    "kn": "ರೊಟೇಶನ್‌ನಿಂದ ಹೊರಗುಳಿಯಿರಿ"
+  },
+  "teamlead.rotation.optInBtn": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:565",
+    "en": "Opt In to Rotation",
+    "te": "రొటేషన్‌లో చేరండి",
+    "hi": "रोटेशन में शामिल हों",
+    "ta": "சுழற்சியில் இணை",
+    "kn": "ರೊಟೇಶನ್‌ಗೆ ಸೇರಿ"
+  },
+  "teamlead.rotation.bookingUuid": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:574,914",
+    "en": "Booking UUID",
+    "te": "బుకింగ్ UUID",
+    "hi": "बुकिंग UUID",
+    "ta": "முன்பதிவு UUID",
+    "kn": "ಬುಕಿಂಗ್ UUID"
+  },
+  "teamlead.rotation.stipendBoosterLabel": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:587",
+    "en": "Stipend / Booster (₹)",
+    "te": "స్టైపెండ్ / బూస్టర్ (₹)",
+    "hi": "स्टाइपेंड / बूस्टर (₹)",
+    "ta": "உதவித்தொகை / பூஸ்டர் (₹)",
+    "kn": "ಸ್ಟೈಪೆಂಡ್ / ಬೂಸ್ಟರ್ (₹)"
+  },
+  "teamlead.rotation.stipendAriaLabel": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:597",
+    "en": "Stipend in rupees",
+    "te": "రూపాయలలో స్టైపెండ్",
+    "hi": "रुपये में स्टाइपेंड",
+    "ta": "ரூபாயில் உதவித்தொகை",
+    "kn": "ರೂಪಾಯಿಗಳಲ್ಲಿ ಸ್ಟೈಪೆಂಡ್"
+  },
+  "teamlead.rotation.boosterAriaLabel": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:607",
+    "en": "Booster in rupees",
+    "te": "రూపాయలలో బూస్టర్",
+    "hi": "रुपये में बूस्टर",
+    "ta": "ரூபாயில் பூஸ்டர்",
+    "kn": "ರೂಪಾಯಿಗಳಲ್ಲಿ ಬೂಸ್ಟರ್"
+  },
+  "teamlead.rotation.nominateBtn": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:618",
+    "en": "Nominate Lead",
+    "te": "లీడ్‌ను నామినేట్ చేయండి",
+    "hi": "लीड नामांकित करें",
+    "ta": "தலைவரைப் பரிந்துரை செய்",
+    "kn": "ಲೀಡ್ ನಾಮನಿರ್ದೇಶನ ಮಾಡಿ"
+  },
+  "teamlead.rotation.col.alias": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:627,856",
+    "en": "Alias",
+    "te": "మారుపేరు",
+    "hi": "उपनाम",
+    "ta": "புனைப்பெயர்",
+    "kn": "ಉಪನಾಮ"
+  },
+  "teamlead.rotation.col.status": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:628",
+    "en": "Status",
+    "te": "స్థితి",
+    "hi": "स्थिति",
+    "ta": "நிலை",
+    "kn": "ಸ್ಥಿತಿ"
+  },
+  "teamlead.rotation.col.pool": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:629",
+    "en": "Pool",
+    "te": "పూల్",
+    "hi": "पूल",
+    "ta": "தொகுப்பு",
+    "kn": "ಪೂಲ್"
+  },
+  "teamlead.rotation.col.stipend": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:630",
+    "en": "Stipend",
+    "te": "స్టైపెండ్",
+    "hi": "स्टाइपेंड",
+    "ta": "உதவித்தொகை",
+    "kn": "ಸ್ಟೈಪೆಂಡ್"
+  },
+  "teamlead.rotation.col.booster": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:631",
+    "en": "Booster",
+    "te": "బూస్టర్",
+    "hi": "बूस्टर",
+    "ta": "பூஸ்டர்",
+    "kn": "ಬೂಸ್ಟರ್"
+  },
+  "teamlead.rotation.col.actions": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:632",
+    "en": "Actions",
+    "te": "చర్యలు",
+    "hi": "कार्रवाई",
+    "ta": "செயல்கள்",
+    "kn": "ಕ್ರಮಗಳು"
+  },
+  "teamlead.rotation.empty": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:639",
+    "en": "No team lead assignments loaded yet.",
+    "te": "ఇంకా టీమ్ లీడ్ నియామకాలు లోడ్ కాలేదు.",
+    "hi": "अभी तक कोई टीम लीड असाइनमेंट लोड नहीं हुआ है।",
+    "ta": "இதுவரை குழுத் தலைவர் ஒதுக்கீடுகள் எதுவும் ஏற்றப்படவில்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ಟೀಮ್ ಲೀಡ್ ನಿಯೋಜನೆಗಳು ಲೋಡ್ ಆಗಿಲ್ಲ."
+  },
+  "teamlead.rotation.pool.coldStart": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:660",
+    "en": "Cold-start",
+    "te": "కోల్డ్-స్టార్ట్",
+    "hi": "कोल्ड-स्टार्ट",
+    "ta": "புதியவர் தொகுப்பு",
+    "kn": "ಕೋಲ್ಡ್-ಸ್ಟಾರ್ಟ್"
+  },
+  "teamlead.rotation.pool.merit": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:660",
+    "en": "Merit (≥5)",
+    "te": "మెరిట్ (≥5)",
+    "hi": "मेरिट (≥5)",
+    "ta": "தகுதி (≥5)",
+    "kn": "ಮೆರಿಟ್ (≥5)"
+  },
+  "teamlead.rotation.boosterState.unlocked": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:668",
+    "en": "unlocked",
+    "te": "అన్‌లాక్ అయింది",
+    "hi": "अनलॉक",
+    "ta": "திறக்கப்பட்டது",
+    "kn": "ಅನ್‌ಲಾಕ್ ಆಗಿದೆ"
+  },
+  "teamlead.rotation.boosterState.locked": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:668",
+    "en": "locked",
+    "te": "లాక్ అయింది",
+    "hi": "लॉक",
+    "ta": "பூட்டப்பட்டது",
+    "kn": "ಲಾಕ್ ಆಗಿದೆ"
+  },
+  "teamlead.rotation.checkBoosterBtn": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:680",
+    "en": "Check Booster",
+    "te": "బూస్టర్ తనిఖీ చేయి",
+    "hi": "बूस्टर जांचें",
+    "ta": "பூஸ்டரைச் சரிபார்",
+    "kn": "ಬೂಸ್ಟರ್ ಪರಿಶೀಲಿಸಿ"
+  },
+  "teamlead.rotation.vetoReasonAria": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:687",
+    "en": "Veto reason for {workerAlias}",
+    "te": "{workerAlias} కోసం వీటో కారణం",
+    "hi": "{workerAlias} के लिए वीटो कारण",
+    "ta": "{workerAlias} என்பவருக்கான ரத்துக் காரணம்",
+    "kn": "{workerAlias} ಗಾಗಿ ವೀಟೋ ಕಾರಣ"
+  },
+  "teamlead.rotation.vetoReasonPlaceholder": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:688",
+    "en": "Veto reason",
+    "te": "వీటో కారణం",
+    "hi": "वीटो कारण",
+    "ta": "ரத்துக் காரணம்",
+    "kn": "ವೀಟೋ ಕಾರಣ"
+  },
+  "teamlead.rotation.vetoBtn": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:704",
+    "en": "Veto & Rotate",
+    "te": "వీటో & మార్చండి",
+    "hi": "वीटो एवं बदलें",
+    "ta": "ரத்து செய் & மாற்று",
+    "kn": "ವೀಟೋ ಮತ್ತು ಬದಲಿಸಿ"
+  },
+  "teamlead.rotation.signalsTitle": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:722",
+    "en": "Last Zero-Gaming Booster Evaluation",
+    "te": "చివరి జీరో-గేమింగ్ బూస్టర్ మూల్యాంకనం",
+    "hi": "अंतिम ज़ीरो-गेमिंग बूस्टर मूल्यांकन",
+    "ta": "கடைசி நேர்மை-உறுதி பூஸ்டர் மதிப்பீடு",
+    "kn": "ಕೊನೆಯ ಜೀರೋ-ಗೇಮಿಂಗ್ ಬೂಸ್ಟರ್ ಮೌಲ್ಯಮಾಪನ"
+  },
+  "teamlead.rotation.signal.leadCheckInOut": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:726",
+    "en": "Lead Check-In/Out",
+    "te": "లీడ్ చెక్-ఇన్/అవుట్",
+    "hi": "लीड चेक-इन/आउट",
+    "ta": "தலைவர் வருகை/வெளியேற்றம்",
+    "kn": "ಲೀಡ್ ಚೆಕ್-ಇನ್/ಔಟ್"
+  },
+  "teamlead.rotation.signal.pass": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:728",
+    "en": "PASS",
+    "te": "పాస్",
+    "hi": "उत्तीर्ण",
+    "ta": "தேர்ச்சி",
+    "kn": "ಪಾಸ್"
+  },
+  "teamlead.rotation.signal.pending": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:728",
+    "en": "PENDING",
+    "te": "పెండింగ్",
+    "hi": "लंबित",
+    "ta": "நிலுவையில்",
+    "kn": "ಬಾಕಿ"
+  },
+  "teamlead.rotation.signal.crewAttendance": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:732",
+    "en": "Crew Attendance",
+    "te": "సిబ్బంది హాజరు",
+    "hi": "क्रू उपस्थिति",
+    "ta": "பணியாளர் வருகை",
+    "kn": "ಸಿಬ್ಬಂದಿ ಹಾಜರಾತಿ"
+  },
+  "teamlead.rotation.signal.blindRating": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:739",
+    "en": "Blind Rating",
+    "te": "బ్లైండ్ రేటింగ్",
+    "hi": "ब्लाइंड रेटिंग",
+    "ta": "பக்கச்சார்பற்ற மதிப்பீடு",
+    "kn": "ಬ್ಲೈಂಡ್ ರೇಟಿಂಗ್"
+  },
+  "teamlead.rotation.signal.noRatingsYet": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:741",
+    "en": "No ratings yet",
+    "te": "ఇంకా రేటింగ్‌లు లేవు",
+    "hi": "अभी तक कोई रेटिंग नहीं",
+    "ta": "இதுவரை மதிப்பீடுகள் இல்லை",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ರೇಟಿಂಗ್‌ಗಳಿಲ್ಲ"
+  },
+  "teamlead.rotation.signal.attestationsRead": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:745",
+    "en": "Attestations Read",
+    "te": "చదివిన సాక్ష్యాలు",
+    "hi": "पठित साक्ष्य",
+    "ta": "படிக்கப்பட்ட சாட்சியங்கள்",
+    "kn": "ಓದಿದ ದೃಢೀಕರಣಗಳು"
+  },
+  "teamlead.rotation.signal.yes": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:747",
+    "en": "YES",
+    "te": "అవును",
+    "hi": "हाँ",
+    "ta": "ஆம்",
+    "kn": "ಹೌದು"
+  },
+  "teamlead.rotation.signal.noIgnored": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:747",
+    "en": "NO (ignored)",
+    "te": "కాదు (వదిలివేయబడింది)",
+    "hi": "नहीं (अनदेखा)",
+    "ta": "இல்லை (புறக்கணிக்கப்பட்டது)",
+    "kn": "ಇಲ್ಲ (ನಿರ್ಲಕ್ಷಿಸಲಾಗಿದೆ)"
+  },
+  "teamlead.attestations.banner": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:766-767",
+    "en": "Append-only advisory witness notes. These records never write official attendance events, never unlock boosters, and mask worker identities using aliases only.",
+    "te": "జోడింపు-మాత్రమే సలహా సాక్ష్య గమనికలు. ఈ రికార్డులు అధికారిక హాజరు ఈవెంట్‌లను ఎప్పటికీ వ్రాయవు, బూస్టర్‌లను అన్‌లాక్ చేయవు మరియు మారుపేర్లతో మాత్రమే కార్మిక గుర్తింపులను మాస్క్ చేస్తాయి.",
+    "hi": "केवल-जोड़ने योग्य सलाहकार साक्ष्य टिप्पणियां। ये रिकॉर्ड कभी आधिकारिक उपस्थिति ईवेंट नहीं लिखते, बूस्टर अनलॉक नहीं करते, और केवल उपनामों से कर्मचारी पहचान छिपाते हैं।",
+    "ta": "சேர்க்கை-மட்டுமான ஆலோசனை சாட்சியக் குறிப்புகள். இப்பதிவுகள் அதிகாரப்பூர்வ வருகை நிகழ்வுகளை ஒருபோதும் எழுதாது, பூஸ்டர்களைத் திறக்காது, மேலும் புனைப்பெயர்கள் மூலம் மட்டுமே பணியாளர் அடையாளங்களை மறைக்கும்.",
+    "kn": "ಸೇರಿಸಲು-ಮಾತ್ರ ಸಲಹಾ ಸಾಕ್ಷಿ ಟಿಪ್ಪಣಿಗಳು. ಈ ದಾಖಲೆಗಳು ಎಂದಿಗೂ ಅಧಿಕೃತ ಹಾಜರಾತಿ ಈವೆಂಟ್‌ಗಳನ್ನು ಬರೆಯುವುದಿಲ್ಲ, ಬೂಸ್ಟರ್‌ಗಳನ್ನು ಅನ್‌ಲಾಕ್ ಮಾಡುವುದಿಲ್ಲ ಮತ್ತು ಉಪನಾಮಗಳ ಮೂಲಕ ಮಾತ್ರ ಕಾರ್ಮಿಕ ಗುರುತುಗಳನ್ನು ಮಾಸ್ಕ್ ಮಾಡುತ್ತವೆ."
+  },
+  "teamlead.attestations.leadUuidLabel": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:774",
+    "en": "Team Lead Assignment UUID",
+    "te": "టీమ్ లీడ్ నియామక UUID",
+    "hi": "टीम लीड असाइनमेंट UUID",
+    "ta": "குழுத் தலைவர் ஒதுக்கீட்டு UUID",
+    "kn": "ಟೀಮ್ ಲೀಡ್ ನಿಯೋಜನೆ UUID"
+  },
+  "teamlead.attestations.leadUuidPlaceholder": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:781",
+    "en": "Select from Rotation tab or paste UUID",
+    "te": "రొటేషన్ ట్యాబ్ నుండి ఎంచుకోండి లేదా UUID అతికించండి",
+    "hi": "रोटेशन टैब से चुनें या UUID पेस्ट करें",
+    "ta": "சுழற்சி தாவலில் இருந்து தேர்ந்தெடுக்கவும் அல்லது UUID ஒட்டவும்",
+    "kn": "ರೊಟೇಶನ್ ಟ್ಯಾಬ್‌ನಿಂದ ಆಯ್ಕೆಮಾಡಿ ಅಥವಾ UUID ಅಂಟಿಸಿ"
+  },
+  "teamlead.attestations.loadNotesBtn": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:791",
+    "en": "Load Notes",
+    "te": "గమనికలను లోడ్ చేయి",
+    "hi": "टिप्पणियां लोड करें",
+    "ta": "குறிப்புகளை ஏற்று",
+    "kn": "ಟಿಪ್ಪಣಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಿ"
+  },
+  "teamlead.attestations.maskedAliasLabel": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:799",
+    "en": "Masked Alias",
+    "te": "మాస్క్డ్ మారుపేరు",
+    "hi": "मास्क किया गया उपनाम",
+    "ta": "மறைக்கப்பட்ட புனைப்பெயர்",
+    "kn": "ಮಾಸ್ಕ್ಡ್ ಉಪನಾಮ"
+  },
+  "teamlead.attestations.typeLabel": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:812,857",
+    "en": "Type",
+    "te": "రకం",
+    "hi": "प्रकार",
+    "ta": "வகை",
+    "kn": "ಬಗೆ"
+  },
+  "teamlead.attestations.option.CHECK_IN_WITNESS": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:97,822",
+    "en": "CHECK_IN_WITNESS",
+    "te": "CHECK_IN_WITNESS (చెక్-ఇన్ సాక్ష్యం)",
+    "hi": "CHECK_IN_WITNESS (चेक-इन साक्ष्य)",
+    "ta": "CHECK_IN_WITNESS (வருகை சாட்சியம்)",
+    "kn": "CHECK_IN_WITNESS (ಚೆಕ್-ಇನ್ ಸಾಕ್ಷ್ಯ)"
+  },
+  "teamlead.attestations.option.CHECK_OUT_WITNESS": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:98,822",
+    "en": "CHECK_OUT_WITNESS",
+    "te": "CHECK_OUT_WITNESS (చెక్-అవుట్ సాక్ష్యం)",
+    "hi": "CHECK_OUT_WITNESS (चेक-आउट साक्ष्य)",
+    "ta": "CHECK_OUT_WITNESS (வெளியேற்ற சாட்சியம்)",
+    "kn": "CHECK_OUT_WITNESS (ಚೆಕ್-ಔಟ್ ಸಾಕ್ಷ್ಯ)"
+  },
+  "teamlead.attestations.option.INCIDENT": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:99,822",
+    "en": "INCIDENT",
+    "te": "INCIDENT (సంఘటన)",
+    "hi": "INCIDENT (घटना)",
+    "ta": "INCIDENT (நிகழ்வு)",
+    "kn": "INCIDENT (ಘಟನೆ)"
+  },
+  "teamlead.attestations.option.QUALITY_NOTE": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:100,822",
+    "en": "QUALITY_NOTE",
+    "te": "QUALITY_NOTE (నాణ్యత గమనిక)",
+    "hi": "QUALITY_NOTE (गुणवत्ता टिप्पणी)",
+    "ta": "QUALITY_NOTE (தரக் குறிப்பு)",
+    "kn": "QUALITY_NOTE (ಗುಣಮಟ್ಟದ ಟಿಪ್ಪಣಿ)"
+  },
+  "teamlead.attestations.advisoryNoteLabel": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:829",
+    "en": "Advisory Note",
+    "te": "సలహా గమనిక",
+    "hi": "सलाहकार टिप्पणी",
+    "ta": "ஆலோசனைக் குறிப்பு",
+    "kn": "ಸಲಹಾ ಟಿಪ್ಪಣಿ"
+  },
+  "teamlead.attestations.notePlaceholder": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:836",
+    "en": "No phone, email, PAN, or Aadhaar",
+    "te": "ఫోన్, ఇమెయిల్, PAN లేదా ఆధార్ వద్దు",
+    "hi": "फ़ोन, ईमेल, PAN या आधार नहीं",
+    "ta": "தொலைபேசி, மின்னஞ்சல், PAN அல்லது ஆதார் வேண்டாம்",
+    "kn": "ಫೋನ್, ಇಮೇಲ್, PAN ಅಥವಾ ಆಧಾರ್ ಬೇಡ"
+  },
+  "teamlead.attestations.addNoteBtn": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:847",
+    "en": "Add Note",
+    "te": "గమనికను జోడించండి",
+    "hi": "टिप्पणी जोड़ें",
+    "ta": "குறிப்பைச் சேர்",
+    "kn": "ಟಿಪ್ಪಣಿ ಸೇರಿಸಿ"
+  },
+  "teamlead.attestations.col.scrubbedNote": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:858",
+    "en": "Scrubbed Note",
+    "te": "శుభ్రపరచిన గమనిక",
+    "hi": "स्क्रब की गई टिप्पणी",
+    "ta": "சுத்திகரிக்கப்பட்ட குறிப்பு",
+    "kn": "ಸ್ಕ್ರಬ್ ಮಾಡಿದ ಟಿಪ್ಪಣಿ"
+  },
+  "teamlead.attestations.col.recorded": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:859",
+    "en": "Recorded",
+    "te": "నమోదైన సమయం",
+    "hi": "दर्ज समय",
+    "ta": "பதிவான நேரம்",
+    "kn": "ದಾಖಲಾದ ಸಮಯ"
+  },
+  "teamlead.attestations.empty": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:866",
+    "en": "No advisory attestations loaded for this assignment.",
+    "te": "ఈ నియామకం కోసం సలహా సాక్ష్యాలు ఏవీ లోడ్ కాలేదు.",
+    "hi": "इस असाइनमेंट के लिए कोई सलाहकार साक्ष्य लोड नहीं हुआ है।",
+    "ta": "இந்த ஒதுக்கீட்டிற்கு ஆலோசனை சாட்சியங்கள் எதுவும் ஏற்றப்படவில்லை.",
+    "kn": "ಈ ನಿಯೋಜನೆಗೆ ಯಾವುದೇ ಸಲಹಾ ದೃಢೀಕರಣಗಳು ಲೋಡ್ ಆಗಿಲ್ಲ."
+  },
+  "teamlead.bonus.banner": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:902-904",
+    "en": "Optional flat hotel-funded appreciation bonus (₹0 to ₹5,000 per shift). Never collects customer tips, never pools or splits cash through a Team Lead, and keeps worker fee locked at ₹0 forever.",
+    "te": "ఐచ్ఛిక ఫ్లాట్ హోటల్-నిధుల ప్రశంసా బోనస్ (ప్రతి షిఫ్ట్‌కు ₹0 నుండి ₹5,000). కస్టమర్ టిప్‌లను ఎప్పటికీ వసూలు చేయదు, టీమ్ లీడ్ ద్వారా నగదును పూల్ లేదా విభజన చేయదు మరియు కార్మిక రుసుమును ఎప్పటికీ ₹0 వద్ద లాక్ చేసి ఉంచుతుంది.",
+    "hi": "वैकल्पिक फ्लैट होटल-वित्तपोषित सराहना बोनस (प्रति शिफ्ट ₹0 से ₹5,000)। कभी भी ग्राहक टिप नहीं लेता, टीम लीड के माध्यम से नकद पूल या विभाजित नहीं करता, और कर्मचारी शुल्क को हमेशा ₹0 पर लॉक रखता है।",
+    "ta": "விருப்பமான நிலையான ஹோட்டல்-நிதி பாராட்டு போனஸ் (ஒரு ஷிப்டிற்கு ₹0 முதல் ₹5,000 வரை). வாடிக்கையாளர் டிப்ஸை ஒருபோதும் வசூலிக்காது, குழுத் தலைவர் வழியாகப் பணத்தைச் சேகரிக்கவோ பிரிக்கவோ மாட்டாது, மேலும் பணியாளர் கட்டணத்தை எப்போதும் ₹0 ஆகப் பூட்டி வைத்திருக்கும்.",
+    "kn": "ಐಚ್ಛಿಕ ಫ್ಲ್ಯಾಟ್ ಹೋಟೆಲ್-ಅನುದಾನಿತ ಮೆಚ್ಚುಗೆ ಬೋನಸ್ (ಪ್ರತಿ ಶಿಫ್ಟ್‌ಗೆ ₹0 ರಿಂದ ₹5,000). ಗ್ರಾಹಕರ ಟಿಪ್ಸ್ ಅನ್ನು ಎಂದಿಗೂ ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ, ಟೀಮ್ ಲೀಡ್ ಮೂಲಕ ಹಣವನ್ನು ಪೂಲ್ ಅಥವಾ ವಿಭಜಿಸುವುದಿಲ್ಲ ಮತ್ತು ಕಾರ್ಮಿಕ ಶುಲ್ಕವನ್ನು ಶಾಶ್ವತವಾಗಿ ₹0 ಗೆ ಲಾಕ್ ಮಾಡಿಡುತ್ತದೆ."
+  },
+  "teamlead.bonus.zeroFeeShield": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:907",
+    "en": "₹0 Worker Fee",
+    "te": "₹0 కార్మిక రుసుము",
+    "hi": "₹0 कर्मचारी शुल्क",
+    "ta": "₹0 பணியாளர் கட்டணம்",
+    "kn": "₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ"
+  },
+  "teamlead.bonus.workerUuidLabel": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:927",
+    "en": "Worker UUID",
+    "te": "కార్మికుడి UUID",
+    "hi": "कर्मचारी UUID",
+    "ta": "பணியாளர் UUID",
+    "kn": "ಕಾರ್ಮಿಕರ UUID"
+  },
+  "teamlead.bonus.flatBonusLabel": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:941",
+    "en": "Flat Bonus per Worker (₹)",
+    "te": "ఒక్కో కార్మికుడికి ఫ్లాట్ బోనస్ (₹)",
+    "hi": "प्रति कर्मचारी फ्लैट बोनस (₹)",
+    "ta": "ஒரு பணியாளருக்கான நிலையான போனஸ் (₹)",
+    "kn": "ಪ್ರತಿ ಕಾರ್ಮಿಕರಿಗೆ ಫ್ಲ್ಯಾಟ್ ಬೋನಸ್ (₹)"
+  },
+  "teamlead.bonus.applyBtn": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:960",
+    "en": "Apply Bonus",
+    "te": "బోనస్ వర్తింపజేయండి",
+    "hi": "बोनस लागू करें",
+    "ta": "போனஸைப் பயன்படுத்து",
+    "kn": "ಬೋನಸ್ ಅನ್ವಯಿಸಿ"
+  },
+  "teamlead.bonus.roleRestrictedNotice": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:965",
+    "en": "Only HOTEL/BUYER or ADMIN accounts can allocate an optional appreciation bonus.",
+    "te": "కేవలం HOTEL/BUYER లేదా ADMIN ఖాతాలు మాత్రమే ఐచ్ఛిక ప్రశంసా బోనస్‌ను కేటాయించగలవు.",
+    "hi": "केवल HOTEL/BUYER या ADMIN खाते ही वैकल्पिक सराहना बोनस आवंटित कर सकते हैं।",
+    "ta": "HOTEL/BUYER அல்லது ADMIN கணக்குகள் மட்டுமே விருப்பப் பாராட்டு போனஸை ஒதுக்க முடியும்.",
+    "kn": "HOTEL/BUYER ಅಥವಾ ADMIN ಖಾತೆಗಳು ಮಾತ್ರ ಐಚ್ಛಿಕ ಮೆಚ್ಚುಗೆ ಬೋನಸ್ ಅನ್ನು ಹಂಚಿಕೆ ಮಾಡಬಹುದು."
+  },
+  "teamlead.bonus.result.bonusApplied": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:978",
+    "en": "Bonus Applied",
+    "te": "వర్తింపజేసిన బోనస్",
+    "hi": "लागू बोनस",
+    "ta": "பயன்படுத்தப்பட்ட போனஸ்",
+    "kn": "ಅನ್ವಯಿಸಿದ ಬೋನಸ್"
+  },
+  "teamlead.bonus.result.trackersUpdated": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:984",
+    "en": "Trackers Updated",
+    "te": "నవీకరించిన ట్రాకర్లు",
+    "hi": "अद्यतन ट्रैकर",
+    "ta": "புதுப்பிக்கப்பட்ட கண்காணிப்பிகள்",
+    "kn": "ನವೀಕರಿಸಿದ ಟ್ರ್ಯಾಕರ್‌ಗಳು"
+  },
+  "teamlead.bonus.result.workerFeeLock": {
+    "sourceLines": "TeamLeadOpsPanel.tsx:990",
+    "en": "Worker Fee Lock",
+    "te": "కార్మిక రుసుము లాక్",
+    "hi": "कर्मचारी शुल्क लॉक",
+    "ta": "பணியாளர் கட்டணப் பூட்டு",
+    "kn": "ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಲಾಕ್"
+  }
+}

@@ -1,0 +1,1218 @@
+{
+  "owner.ariaPanel": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:232,253",
+    "en": "Owner Command Centre KPIs",
+    "te": "ఓనర్ కమాండ్ సెంటర్ KPIలు",
+    "hi": "ओनर कमांड सेंटर KPI",
+    "ta": "உரிமையாளர் கட்டளை மைய KPI-கள்",
+    "kn": "ಓನರ್ ಕಮಾಂಡ್ ಸೆಂಟರ್ KPIಗಳು"
+  },
+  "owner.header.eyebrow": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:242",
+    "en": "Operator HQ · Tenant-Scoped PG16 Aggregates",
+    "te": "ఆపరేటర్ ప్రధాన కార్యాలయం · టెనంట్-పరిమిత PG16 సంగ్రహాలు",
+    "hi": "ऑपरेटर मुख्यालय · टेनेंट-सीमित PG16 सारांश",
+    "ta": "செயல்பாட்டுத் தலைமையகம் · குத்தகைதாரர்-வரம்பு PG16 தொகுப்புகள்",
+    "kn": "ಆಪರೇಟರ್ ಪ್ರಧಾನ ಕಚೇರಿ · ಟೆನೆಂಟ್-ವ್ಯಾಪ್ತಿಯ PG16 ಒಟ್ಟು ಮೊತ್ತಗಳು"
+  },
+  "owner.badge.live": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:59; waveBClient.ts:14",
+    "en": "LIVE PG16",
+    "te": "లైవ్ PG16",
+    "hi": "लाइव PG16",
+    "ta": "நேரலை PG16",
+    "kn": "ಲೈವ್ PG16"
+  },
+  "owner.badge.offline": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:59,343; waveBClient.ts:13",
+    "en": "PREVIEW / OFFLINE — sign in as Admin",
+    "te": "ప్రివ్యూ / ఆఫ్‌లైన్ — Admin గా సైన్ ఇన్ చేయండి",
+    "hi": "प्रीव्यू / ऑफ़लाइन — Admin के रूप में साइन इन करें",
+    "ta": "முன்னோட்டம் / ஆஃப்லைன் — Admin ஆக உள்நுழையவும்",
+    "kn": "ಪೂರ್ವವೀಕ್ಷಣೆ / ಆಫ್‌ಲೈನ್ — Admin ಆಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ"
+  },
+  "owner.header.istDateSynced": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:256",
+    "en": "IST date: {istDate} · synced {utcTime} UTC",
+    "te": "IST తేదీ: {istDate} · సమకాలీకరణ {utcTime} UTC",
+    "hi": "IST तिथि: {istDate} · सिंक {utcTime} UTC",
+    "ta": "IST தேதி: {istDate} · ஒத்திசைவு {utcTime} UTC",
+    "kn": "IST ದಿನಾಂಕ: {istDate} · ಸಿಂಕ್ {utcTime} UTC"
+  },
+  "owner.header.istDateNoLive": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:256",
+    "en": "IST date: — · no live data loaded",
+    "te": "IST తేదీ: — · లైవ్ డేటా లోడ్ కాలేదు",
+    "hi": "IST तिथि: — · कोई लाइव डेटा लोड नहीं हुआ",
+    "ta": "IST தேதி: — · நேரலைத் தரவு ஏற்றப்படவில்லை",
+    "kn": "IST ದಿನಾಂಕ: — · ಯಾವುದೇ ಲೈವ್ ಡೇಟಾ ಲೋಡ್ ಆಗಿಲ್ಲ"
+  },
+  "owner.action.refresh": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:272",
+    "en": "Refresh",
+    "te": "రిఫ్రెష్",
+    "hi": "रीफ़्रेश करें",
+    "ta": "புதுப்பி",
+    "kn": "ರಿಫ್ರೆಶ್"
+  },
+  "owner.readiness.ariaLabel": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:278",
+    "en": "Operational readiness and exceptions",
+    "te": "కార్యాచరణ సంసిద్ధత మరియు మినహాయింపులు",
+    "hi": "संचालन तत्परता और अपवाद",
+    "ta": "செயல்பாட்டுத் தயார்நிலை மற்றும் விதிவிலக்குகள்",
+    "kn": "ಕಾರ್ಯಾಚರಣೆ ಸಿದ್ಧತೆ ಮತ್ತು ವಿನಾಯಿತಿಗಳು"
+  },
+  "owner.readiness.title": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:283",
+    "en": "Readiness",
+    "te": "సంసిద్ధత",
+    "hi": "तत्परता",
+    "ta": "தயார்நிலை",
+    "kn": "ಸಿದ್ಧತೆ"
+  },
+  "owner.readiness.awaitingSync": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:295",
+    "en": "Awaiting Database-backed Sync",
+    "te": "డేటాబేస్-ఆధారిత సింక్ కోసం వేచి ఉంది",
+    "hi": "डेटाबेस-समर्थित सिंक की प्रतीक्षा है",
+    "ta": "தரவுத்தள ஒத்திசைவுக்காகக் காத்திருக்கிறது",
+    "kn": "ಡೇಟಾಬೇಸ್-ಬೆಂಬಲಿತ ಸಿಂಕ್‌ಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ"
+  },
+  "owner.readiness.needsAction": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:297",
+    "en": "{count} Needs Action",
+    "te": "{count} చర్య అవసరం",
+    "hi": "{count} पर कार्रवाई आवश्यक",
+    "ta": "{count} நடவடிக்கை தேவை",
+    "kn": "{count} ಕ್ರಮ ಅಗತ್ಯವಿದೆ"
+  },
+  "owner.readiness.healthy": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:298",
+    "en": "Healthy · 0 Exceptions",
+    "te": "ఆరోగ్యకరం · 0 మినహాయింపులు",
+    "hi": "स्वस्थ · 0 अपवाद",
+    "ta": "நலம் · 0 விதிவிலக்குகள்",
+    "kn": "ಆರೋಗ್ಯಕರ · 0 ವಿನಾಯಿತಿಗಳು"
+  },
+  "owner.health.sosOpen": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:68",
+    "en": "SOS Open",
+    "te": "SOS తెరిచి ఉంది",
+    "hi": "SOS खुला",
+    "ta": "SOS திறந்தவை",
+    "kn": "SOS ತೆರೆದಿದೆ"
+  },
+  "owner.health.expiredKyc": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:74",
+    "en": "Expired KYC",
+    "te": "గడువు ముగిసిన KYC",
+    "hi": "समाप्त KYC",
+    "ta": "காலாவதியான KYC",
+    "kn": "ಅವಧಿ ಮೀರಿದ KYC"
+  },
+  "owner.health.disputedCloses": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:80",
+    "en": "Disputed Closes",
+    "te": "వివాదాస్పద ముగింపులు",
+    "hi": "विवादित समापन",
+    "ta": "சர்ச்சைக்குரிய முடிவுகள்",
+    "kn": "ವಿವಾದಿತ ಮುಕ್ತಾಯಗಳು"
+  },
+  "owner.notice.nonAdmin": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:340",
+    "en": "Signed in as {role}. Command Centre KPIs require an ADMIN session — no metrics are displayed.",
+    "te": "{role} గా సైన్ ఇన్ చేశారు. కమాండ్ సెంటర్ KPIల కోసం ADMIN సెషన్ అవసరం — గణాంకాలు ఏవీ చూపబడవు.",
+    "hi": "{role} के रूप में साइन इन हैं। कमांड सेंटर KPI के लिए ADMIN सत्र आवश्यक है — कोई मीट्रिक नहीं दिखाया गया है।",
+    "ta": "{role} ஆக உள்நுழைந்துள்ளீர்கள். கட்டளை மைய KPI-களுக்கு ADMIN அமர்வு தேவை — அளவீடுகள் எதுவும் காட்டப்படவில்லை.",
+    "kn": "{role} ಆಗಿ ಸೈನ್ ಇನ್ ಆಗಿದ್ದೀರಿ. ಕಮಾಂಡ್ ಸೆಂಟರ್ KPIಗಳಿಗಾಗಿ ADMIN ಸೆಷನ್ ಅಗತ್ಯವಿದೆ — ಯಾವುದೇ ಮೆಟ್ರಿಕ್‌ಗಳನ್ನು ತೋರಿಸಲಾಗಿಲ್ಲ."
+  },
+  "owner.notice.nonAdminFallbackRole": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:340",
+    "en": "non-admin",
+    "te": "అడ్మిన్-యేతర",
+    "hi": "गैर-एडमिन",
+    "ta": "நிர்வாகி-அல்லாதவர்",
+    "kn": "ನಿರ್ವಾಹಕರಲ್ಲದವರು"
+  },
+  "owner.notice.loadingPg16": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:342",
+    "en": "Loading live PostgreSQL 16 metrics…",
+    "te": "లైవ్ PostgreSQL 16 గణాంకాలు లోడ్ అవుతున్నాయి…",
+    "hi": "लाइव PostgreSQL 16 मीट्रिक लोड हो रहे हैं…",
+    "ta": "நேரலை PostgreSQL 16 அளவீடுகள் ஏற்றப்படுகின்றன…",
+    "kn": "ಲೈವ್ PostgreSQL 16 ಮೆಟ್ರಿಕ್‌ಗಳು ಲೋಡ್ ಆಗುತ್ತಿವೆ…"
+  },
+  "owner.notice.offline": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:343",
+    "en": "{badge}. Live metrics are unavailable until connected to PostgreSQL 16 as an Admin.",
+    "te": "{badge}. Admin గా PostgreSQL 16కి కనెక్ట్ అయ్యే వరకు లైవ్ గణాంకాలు అందుబాటులో ఉండవు.",
+    "hi": "{badge}। Admin के रूप में PostgreSQL 16 से कनेक्ट होने तक लाइव मीट्रिक अनुपलब्ध हैं।",
+    "ta": "{badge}. Admin ஆக PostgreSQL 16 உடன் இணையும் வரை நேரலை அளவீடுகள் கிடைக்காது.",
+    "kn": "{badge}. Admin ಆಗಿ PostgreSQL 16 ಗೆ ಸಂಪರ್ಕಿಸುವವರೆಗೆ ಲೈವ್ ಮೆಟ್ರಿಕ್‌ಗಳು ಲಭ್ಯವಿರುವುದಿಲ್ಲ."
+  },
+  "owner.card.bookings.label": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:139",
+    "en": "Bookings (Total)",
+    "te": "బుకింగ్‌లు (మొత్తం)",
+    "hi": "बुकिंग (कुल)",
+    "ta": "முன்பதிவுகள் (மொத்தம்)",
+    "kn": "ಬುಕಿಂಗ್‌ಗಳು (ಒಟ್ಟು)"
+  },
+  "owner.card.bookings.empty": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:143",
+    "en": "No active bookings recorded in this tenant yet.",
+    "te": "ఈ టెనంట్‌లో ఇంకా సక్రియ బుకింగ్‌లు ఏవీ నమోదు కాలేదు.",
+    "hi": "इस टेनेंट में अभी तक कोई सक्रिय बुकिंग दर्ज नहीं हुई है।",
+    "ta": "இந்தக் குத்தகைதாரரில் இதுவரை செயலில் உள்ள முன்பதிவுகள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಈ ಟೆನೆಂಟ್‌ನಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ಸಕ್ರಿಯ ಬುಕಿಂಗ್‌ಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "owner.card.bookings.detail": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:144",
+    "en": "Open {open} · Allocated {allocated} · In Progress {inProgress} · Reconciling {reconciling} · Closed {closed}",
+    "te": "తెరిచినవి {open} · కేటాయించినవి {allocated} · ప్రగతిలో {inProgress} · సరిపోల్చుతున్నవి {reconciling} · ముగిసినవి {closed}",
+    "hi": "खुली {open} · आवंटित {allocated} · प्रगति पर {inProgress} · मिलान में {reconciling} · बंद {closed}",
+    "ta": "திறந்தவை {open} · ஒதுக்கப்பட்டவை {allocated} · நடப்பவை {inProgress} · சரிசெய்பவை {reconciling} · முடிந்தவை {closed}",
+    "kn": "ತೆರೆದಿರುವುದು {open} · ಹಂಚಿಕೆಯಾದದ್ದು {allocated} · ಪ್ರಗತಿಯಲ್ಲಿದೆ {inProgress} · ಹೊಂದಾಣಿಕೆ {reconciling} · ಮುಕ್ತಾಯ {closed}"
+  },
+  "owner.card.bookings.offline": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:145",
+    "en": "Connect live PG16 as Admin to view booking counts.",
+    "te": "బుకింగ్ సంఖ్యలను చూడటానికి Admin గా లైవ్ PG16కి కనెక్ట్ చేయండి.",
+    "hi": "बुकिंग संख्या देखने के लिए Admin के रूप में लाइव PG16 से कनेक्ट करें।",
+    "ta": "முன்பதிவு எண்ணிக்கைகளைப் பார்க்க Admin ஆக நேரலை PG16 உடன் இணையவும்.",
+    "kn": "ಬುಕಿಂಗ್ ಸಂಖ್ಯೆಗಳನ್ನು ನೋಡಲು Admin ಆಗಿ ಲೈವ್ PG16 ಗೆ ಸಂಪರ್ಕಿಸಿ."
+  },
+  "owner.card.bookings.action": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:148",
+    "en": "View Bookings",
+    "te": "బుకింగ్‌లను చూడండి",
+    "hi": "बुकिंग देखें",
+    "ta": "முன்பதிவுகளைப் பார்",
+    "kn": "ಬುಕಿಂಗ್‌ಗಳನ್ನು ನೋಡಿ"
+  },
+  "owner.card.alerts.label": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:153",
+    "en": "Shift Alerts & SOS",
+    "te": "షిఫ్ట్ హెచ్చరికలు & SOS",
+    "hi": "शिफ्ट अलर्ट एवं SOS",
+    "ta": "ஷிப்ட் எச்சரிக்கைகள் & SOS",
+    "kn": "ಶಿಫ್ಟ್ ಎಚ್ಚರಿಕೆಗಳು ಮತ್ತು SOS"
+  },
+  "owner.card.alerts.empty": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:157",
+    "en": "All clear — zero open shift alerts or SOS escalations.",
+    "te": "అంతా సజావుగా ఉంది — తెరిచిన షిఫ్ట్ హెచ్చరికలు లేదా SOS ఎస్కలేషన్లు సున్నా.",
+    "hi": "सब ठीक है — कोई खुला शिफ्ट अलर्ट या SOS एस्केलेशन नहीं।",
+    "ta": "எல்லாம் சீராக உள்ளது — திறந்த ஷிப்ட் எச்சரிக்கைகள் அல்லது SOS புகார்கள் எதுவும் இல்லை.",
+    "kn": "ಎಲ್ಲವೂ ಸುಗಮವಾಗಿದೆ — ಯಾವುದೇ ತೆರೆದ ಶಿಫ್ಟ್ ಎಚ್ಚರಿಕೆಗಳು ಅಥವಾ SOS ಉಲ್ಬಣಗಳಿಲ್ಲ."
+  },
+  "owner.card.alerts.detail": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:158",
+    "en": "Open {open} · SOS Open {sosOpen} · Ack {acknowledged} · Resolved {resolved}",
+    "te": "తెరిచినవి {open} · SOS తెరిచినవి {sosOpen} · గుర్తించినవి {acknowledged} · పరిష్కరించినవి {resolved}",
+    "hi": "खुले {open} · SOS खुले {sosOpen} · स्वीकृत {acknowledged} · हल {resolved}",
+    "ta": "திறந்தவை {open} · SOS திறந்தவை {sosOpen} · ஏற்றவை {acknowledged} · தீர்ந்தவை {resolved}",
+    "kn": "ತೆರೆದಿರುವುದು {open} · SOS ತೆರೆದಿದೆ {sosOpen} · ಸ್ವೀಕರಿಸಿದ {acknowledged} · ಪರಿಹರಿಸಿದ {resolved}"
+  },
+  "owner.card.alerts.offline": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:159",
+    "en": "Connect live PG16 as Admin to view shift alerts.",
+    "te": "షిఫ్ట్ హెచ్చరికలను చూడటానికి Admin గా లైవ్ PG16కి కనెక్ట్ చేయండి.",
+    "hi": "शिफ्ट अलर्ट देखने के लिए Admin के रूप में लाइव PG16 से कनेक्ट करें।",
+    "ta": "ஷிப்ட் எச்சரிக்கைகளைப் பார்க்க Admin ஆக நேரலை PG16 உடன் இணையவும்.",
+    "kn": "ಶಿಫ್ಟ್ ಎಚ್ಚರಿಕೆಗಳನ್ನು ನೋಡಲು Admin ಆಗಿ ಲೈವ್ PG16 ಗೆ ಸಂಪರ್ಕಿಸಿ."
+  },
+  "owner.card.alerts.action": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:162",
+    "en": "Review Alerts",
+    "te": "హెచ్చరికలను సమీక్షించండి",
+    "hi": "अलर्ट की समीक्षा करें",
+    "ta": "எச்சரிக்கைகளை மதிப்பாய்வு செய்",
+    "kn": "ಎಚ್ಚರಿಕೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ"
+  },
+  "owner.card.kyc.label": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:167",
+    "en": "Worker KYC (IST Expiry)",
+    "te": "కార్మిక KYC (IST గడువు)",
+    "hi": "कर्मचारी KYC (IST समाप्ति)",
+    "ta": "பணியாளர் KYC (IST காலாவதி)",
+    "kn": "ಕಾರ್ಮಿಕ KYC (IST ಮುಕ್ತಾಯ)"
+  },
+  "owner.card.kyc.empty": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:171",
+    "en": "No expired or pending worker KYC records today.",
+    "te": "ఈరోజు గడువు ముగిసిన లేదా పెండింగ్‌లో ఉన్న కార్మిక KYC రికార్డులు లేవు.",
+    "hi": "आज कोई समाप्त या लंबित कर्मचारी KYC रिकॉर्ड नहीं है।",
+    "ta": "இன்று காலாவதியான அல்லது நிலுவையில் உள்ள பணியாளர் KYC பதிவுகள் இல்லை.",
+    "kn": "ಇಂದು ಯಾವುದೇ ಅವಧಿ ಮೀರಿದ ಅಥವಾ ಬಾಕಿ ಇರುವ ಕಾರ್ಮಿಕ KYC ದಾಖಲೆಗಳಿಲ್ಲ."
+  },
+  "owner.card.kyc.detail": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:172",
+    "en": "Expired {expired} · Expiring ≤30d {expiringSoon} · Verified {verified} · Pending {pending}",
+    "te": "గడువు ముగిసినవి {expired} · ≤30రోజుల్లో ముగిసేవి {expiringSoon} · ధృవీకరించినవి {verified} · పెండింగ్ {pending}",
+    "hi": "समाप्त {expired} · ≤30दिन में समाप्त {expiringSoon} · सत्यापित {verified} · लंबित {pending}",
+    "ta": "காலாவதியானவை {expired} · ≤30நாட்களில் முடிபவை {expiringSoon} · சரிபார்த்தவை {verified} · நிலுவை {pending}",
+    "kn": "ಅವಧಿ ಮೀರಿದ {expired} · ≤30ದಿನಗಳಲ್ಲಿ ಮುಕ್ತಾಯ {expiringSoon} · ಪರಿಶೀಲಿಸಿದ {verified} · ಬಾಕಿ {pending}"
+  },
+  "owner.card.kyc.offline": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:173",
+    "en": "Connect live PG16 as Admin to view IST KYC expiry totals.",
+    "te": "IST KYC గడువు మొత్తాలను చూడటానికి Admin గా లైవ్ PG16కి కనెక్ట్ చేయండి.",
+    "hi": "IST KYC समाप्ति विवरण देखने के लिए Admin के रूप में लाइव PG16 से कनेक्ट करें।",
+    "ta": "IST KYC காலாவதி மொத்தங்களைப் பார்க்க Admin ஆக நேரலை PG16 உடன் இணையவும்.",
+    "kn": "IST KYC ಮುಕ್ತಾಯ ಮೊತ್ತಗಳನ್ನು ನೋಡಲು Admin ಆಗಿ ಲೈವ್ PG16 ಗೆ ಸಂಪರ್ಕಿಸಿ."
+  },
+  "owner.card.kyc.action": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:176",
+    "en": "Inspect KYC",
+    "te": "KYC పరిశీలించండి",
+    "hi": "KYC जांचें",
+    "ta": "KYC-ஐ ஆராய்",
+    "kn": "KYC ಪರಿಶೀಲಿಸಿ"
+  },
+  "owner.card.standby.label": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:181",
+    "en": "Standby Pool Ready",
+    "te": "స్టాండ్‌బై పూల్ సిద్ధంగా ఉంది",
+    "hi": "स्टैंडबाय पूल तैयार",
+    "ta": "காத்திருப்புத் தொகுப்பு தயார்",
+    "kn": "ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಪೂಲ್ ಸಿದ್ಧವಾಗಿದೆ"
+  },
+  "owner.card.standby.empty": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:185",
+    "en": "No standby pool capacity registered yet.",
+    "te": "ఇంకా స్టాండ్‌బై పూల్ సామర్థ్యం నమోదు కాలేదు.",
+    "hi": "अभी तक कोई स्टैंडबाय पूल क्षमता पंजीकृत नहीं हुई है।",
+    "ta": "இதுவரை காத்திருப்புத் தொகுப்புத் திறன் எதுவும் பதிவு செய்யப்படவில்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಪೂಲ್ ಸಾಮರ್ಥ್ಯ ನೋಂದಾಯಿಸಲಾಗಿಲ್ಲ."
+  },
+  "owner.card.standby.detail": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:186",
+    "en": "Ready {ready} · Assigned {assigned} · Unavailable {unavailable} (Total {total})",
+    "te": "సిద్ధం {ready} · కేటాయించినవి {assigned} · అందుబాటులో లేనివి {unavailable} (మొత్తం {total})",
+    "hi": "तैयार {ready} · नियुक्त {assigned} · अनुपलब्ध {unavailable} (कुल {total})",
+    "ta": "தயார் {ready} · ஒதுக்கப்பட்டவை {assigned} · கிடைக்காதவை {unavailable} (மொத்தம் {total})",
+    "kn": "ಸಿದ್ಧ {ready} · ನಿಯೋಜಿತ {assigned} · ಲಭ್ಯವಿಲ್ಲದ {unavailable} (ಒಟ್ಟು {total})"
+  },
+  "owner.card.standby.offline": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:187",
+    "en": "Connect live PG16 as Admin to view standby pool capacity.",
+    "te": "స్టాండ్‌బై పూల్ సామర్థ్యాన్ని చూడటానికి Admin గా లైవ్ PG16కి కనెక్ట్ చేయండి.",
+    "hi": "स्टैंडबाय पूल क्षमता देखने के लिए Admin के रूप में लाइव PG16 से कनेक्ट करें।",
+    "ta": "காத்திருப்புத் தொகுப்புத் திறனைப் பார்க்க Admin ஆக நேரலை PG16 உடன் இணையவும்.",
+    "kn": "ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಪೂಲ್ ಸಾಮರ್ಥ್ಯವನ್ನು ನೋಡಲು Admin ಆಗಿ ಲೈವ್ PG16 ಗೆ ಸಂಪರ್ಕಿಸಿ."
+  },
+  "owner.card.standby.action": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:190",
+    "en": "Team Leads",
+    "te": "టీమ్ లీడ్‌లు",
+    "hi": "टीम लीड",
+    "ta": "குழுத் தலைவர்கள்",
+    "kn": "ಟೀಮ್ ಲೀಡ್‌ಗಳು"
+  },
+  "owner.card.dpdp.label": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:195",
+    "en": "DPDP Consent Audit",
+    "te": "DPDP సమ్మతి ఆడిట్",
+    "hi": "DPDP सहमति ऑडिट",
+    "ta": "DPDP ஒப்புதல் தணிக்கை",
+    "kn": "DPDP ಸಮ್ಮತಿ ಆಡಿಟ್"
+  },
+  "owner.card.dpdp.empty": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:199",
+    "en": "No append-only DPDP consent events recorded yet.",
+    "te": "ఇంకా జోడింపు-మాత్రమే DPDP సమ్మతి ఈవెంట్‌లు నమోదు కాలేదు.",
+    "hi": "अभी तक कोई केवल-जोड़ने योग्य DPDP सहमति ईवेंट दर्ज नहीं हुआ है।",
+    "ta": "இதுவரை சேர்க்கை-மட்டுமான DPDP ஒப்புதல் நிகழ்வுகள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ಸೇರಿಸಲು-ಮಾತ್ರ DPDP ಸಮ್ಮತಿ ಈವೆಂಟ್‌ಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "owner.card.dpdp.detail": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:200",
+    "en": "Consents {consents} · Withdrawals {withdrawals} · Exports {exports}",
+    "te": "సమ్మతులు {consents} · ఉపసంహరణలు {withdrawals} · ఎగుమతులు {exports}",
+    "hi": "सहमतियां {consents} · निकासी {withdrawals} · निर्यात {exports}",
+    "ta": "ஒப்புதல்கள் {consents} · திரும்பப் பெறல்கள் {withdrawals} · ஏற்றுமதிகள் {exports}",
+    "kn": "ಸಮ್ಮತಿಗಳು {consents} · ಹಿಂಪಡೆಯುವಿಕೆಗಳು {withdrawals} · ರಫ್ತುಗಳು {exports}"
+  },
+  "owner.card.dpdp.offline": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:201",
+    "en": "Connect live PG16 as Admin to view consent audit totals.",
+    "te": "సమ్మతి ఆడిట్ మొత్తాలను చూడటానికి Admin గా లైవ్ PG16కి కనెక్ట్ చేయండి.",
+    "hi": "सहमति ऑडिट विवरण देखने के लिए Admin के रूप में लाइव PG16 से कनेक्ट करें।",
+    "ta": "ஒப்புதல் தணிக்கை மொத்தங்களைப் பார்க்க Admin ஆக நேரலை PG16 உடன் இணையவும்.",
+    "kn": "ಸಮ್ಮತಿ ಆಡಿಟ್ ಮೊತ್ತಗಳನ್ನು ನೋಡಲು Admin ಆಗಿ ಲೈವ್ PG16 ಗೆ ಸಂಪರ್ಕಿಸಿ."
+  },
+  "owner.card.dpdp.action": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:204",
+    "en": "Consent Log",
+    "te": "సమ్మతి లాగ్",
+    "hi": "सहमति लॉग",
+    "ta": "ஒப்புதல் பதிவு",
+    "kn": "ಸಮ್ಮತಿ ಲಾಗ್"
+  },
+  "owner.card.closes.label": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:209",
+    "en": "Finance Shift Closes",
+    "te": "ఫైనాన్స్ షిఫ్ట్ ముగింపులు",
+    "hi": "वित्त शिफ्ट समापन",
+    "ta": "நிதி ஷிப்ட் முடிவுகள்",
+    "kn": "ಹಣಕಾಸು ಶಿಫ್ಟ್ ಮುಕ್ತಾಯಗಳು"
+  },
+  "owner.card.closes.empty": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:213",
+    "en": "No shift close records submitted yet.",
+    "te": "ఇంకా షిఫ్ట్ ముగింపు రికార్డులు ఏవీ సమర్పించబడలేదు.",
+    "hi": "अभी तक कोई शिफ्ट समापन रिकॉर्ड सबमिट नहीं किया गया है।",
+    "ta": "இதுவரை ஷிப்ட் முடிவுப் பதிவுகள் எதுவும் சமர்ப்பிக்கப்படவில்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ಶಿಫ್ಟ್ ಮುಕ್ತಾಯ ದಾಖಲೆಗಳನ್ನು ಸಲ್ಲಿಸಲಾಗಿಲ್ಲ."
+  },
+  "owner.card.closes.detail": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:214",
+    "en": "Submitted {submitted} · Approved {financeApproved} · Disputed {disputed}",
+    "te": "సమర్పించినవి {submitted} · ఆమోదించినవి {financeApproved} · వివాదాస్పదం {disputed}",
+    "hi": "सबमिट {submitted} · स्वीकृत {financeApproved} · विवादित {disputed}",
+    "ta": "சமர்ப்பித்தவை {submitted} · ஒப்புதல் {financeApproved} · சர்ச்சை {disputed}",
+    "kn": "ಸಲ್ಲಿಸಿದ {submitted} · ಅನುಮೋದಿತ {financeApproved} · ವಿವಾದಿತ {disputed}"
+  },
+  "owner.card.closes.offline": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:215",
+    "en": "Connect live PG16 as Admin to view shift close totals.",
+    "te": "షిఫ్ట్ ముగింపు మొత్తాలను చూడటానికి Admin గా లైవ్ PG16కి కనెక్ట్ చేయండి.",
+    "hi": "शिफ्ट समापन विवरण देखने के लिए Admin के रूप में लाइव PG16 से कनेक्ट करें।",
+    "ta": "ஷிப்ட் முடிவு மொத்தங்களைப் பார்க்க Admin ஆக நேரலை PG16 உடன் இணையவும்.",
+    "kn": "ಶಿಫ್ಟ್ ಮುಕ್ತಾಯ ಮೊತ್ತಗಳನ್ನು ನೋಡಲು Admin ಆಗಿ ಲೈವ್ PG16 ಗೆ ಸಂಪರ್ಕಿಸಿ."
+  },
+  "owner.destinations.ariaLabel": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:400",
+    "en": "Exception-to-record destinations",
+    "te": "మినహాయింపు-నుండి-రికార్డు గమ్యస్థానాలు",
+    "hi": "अपवाद-से-रिकॉर्ड गंतव्य",
+    "ta": "விதிவிலக்கு-முதல்-பதிவு இடங்கள்",
+    "kn": "ವಿನಾಯಿತಿ-ಯಿಂದ-ದಾಖಲೆ ತಾಣಗಳು"
+  },
+  "owner.destinations.title": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:406",
+    "en": "Direct Record Destinations",
+    "te": "ప్రత్యక్ష రికార్డు గమ్యస్థానాలు",
+    "hi": "प्रत्यक्ष रिकॉर्ड गंतव्य",
+    "ta": "நேரடிப் பதிவு இடங்கள்",
+    "kn": "ನೇರ ದಾಖಲೆ ತಾಣಗಳು"
+  },
+  "owner.destinations.subtitle": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:409",
+    "en": "Jump directly to live operator queues",
+    "te": "నేరుగా లైవ్ ఆపరేటర్ క్యూలకు వెళ్ళండి",
+    "hi": "सीधे लाइव ऑपरेटर कतारों पर जाएं",
+    "ta": "நேரடியாக நேரலைச் செயல்பாட்டு வரிசைகளுக்குச் செல்லவும்",
+    "kn": "ನೇರವಾಗಿ ಲೈವ್ ಆಪರೇಟರ್ ಸರತಿಗಳಿಗೆ ಹೋಗಿ"
+  },
+  "owner.link.openDisputes.label": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:90",
+    "en": "Open Disputes",
+    "te": "తెరిచిన వివాదాలు",
+    "hi": "खुले विवाद",
+    "ta": "திறந்த சர்ச்சைகள்",
+    "kn": "ತೆರೆದ ವಿವಾದಗಳು"
+  },
+  "owner.link.openDisputes.metaLive": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:92",
+    "en": "SOS open: {count}",
+    "te": "SOS తెరిచినవి: {count}",
+    "hi": "SOS खुले: {count}",
+    "ta": "SOS திறந்தவை: {count}",
+    "kn": "SOS ತೆರೆದಿವೆ: {count}"
+  },
+  "owner.link.openDisputes.metaOffline": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:93",
+    "en": "Escalations & dispute queue",
+    "te": "ఎస్కలేషన్లు & వివాదాల క్యూ",
+    "hi": "एस्केलेशन एवं विवाद कतार",
+    "ta": "மேல்முறையீடுகள் & சர்ச்சை வரிசை",
+    "kn": "ಉಲ್ಬಣಗಳು ಮತ್ತು ವಿವಾದ ಸರತಿ"
+  },
+  "owner.link.shortfall.label": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:99",
+    "en": "Muster & Shortfall",
+    "te": "మస్టర్ & కొరత",
+    "hi": "मस्टर एवं कमी",
+    "ta": "வருகைப் பட்டியல் & பற்றாக்குறை",
+    "kn": "ಮಸ್ಟರ್ ಮತ್ತು ಕೊರತೆ"
+  },
+  "owner.link.shortfall.meta": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:100",
+    "en": "Headcount gaps & live muster",
+    "te": "సిబ్బంది కొరతలు & లైవ్ మస్టర్",
+    "hi": "कर्मचारी अंतराल एवं लाइव मस्टर",
+    "ta": "பணியாளர் இடைவெளிகள் & நேரலை வருகை",
+    "kn": "ಸಿಬ್ಬಂದಿ ಕೊರತೆ ಮತ್ತು ಲೈವ್ ಮಸ್ಟರ್"
+  },
+  "owner.link.financeGst.label": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:106,218",
+    "en": "Finance & GST",
+    "te": "ఫైనాన్స్ & GST",
+    "hi": "वित्त एवं GST",
+    "ta": "நிதி & GST",
+    "kn": "ಹಣಕಾಸು ಮತ್ತು GST"
+  },
+  "owner.link.financeGst.metaLive": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:108",
+    "en": "Disputed closes: {count}",
+    "te": "వివాదాస్పద ముగింపులు: {count}",
+    "hi": "विवादित समापन: {count}",
+    "ta": "சர்ச்சைக்குரிய முடிவுகள்: {count}",
+    "kn": "ವಿವಾದಿತ ಮುಕ್ತಾಯಗಳು: {count}"
+  },
+  "owner.link.financeGst.metaOffline": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:109",
+    "en": "Read-only GST & close ledger",
+    "te": "చదవడానికి మాత్రమే GST & ముగింపు ఖాతా పుస్తకం",
+    "hi": "केवल-पठन GST एवं समापन खाता",
+    "ta": "படிக்க-மட்டுமான GST & முடிவுப் பேரேடு",
+    "kn": "ಓದಲು-ಮಾತ್ರ GST ಮತ್ತು ಮುಕ್ತಾಯ ಲೆಡ್ಜರ್"
+  },
+  "owner.link.reports.label": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:115",
+    "en": "Reports",
+    "te": "నివేదికలు",
+    "hi": "रिपोर्ट",
+    "ta": "அறிக்கைகள்",
+    "kn": "ವರದಿಗಳು"
+  },
+  "owner.link.reports.meta": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:116",
+    "en": "Muster & operational summaries",
+    "te": "మస్టర్ & కార్యకలాపాల సారాంశాలు",
+    "hi": "मस्टर एवं संचालन सारांश",
+    "ta": "வருகை & செயல்பாட்டுச் சுருக்கங்கள்",
+    "kn": "ಮಸ್ಟರ್ ಮತ್ತು ಕಾರ್ಯಾಚರಣೆಯ ಸಾರಾಂಶಗಳು"
+  },
+  "owner.link.peopleAccess.label": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:122",
+    "en": "People & Access",
+    "te": "వ్యక్తులు & యాక్సెస్",
+    "hi": "व्यक्ति एवं पहुंच",
+    "ta": "நபர்கள் & அணுகல்",
+    "kn": "ಜನರು ಮತ್ತು ಪ್ರವೇಶ"
+  },
+  "owner.link.peopleAccess.meta": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:123",
+    "en": "Masked tenant user directory",
+    "te": "మాస్క్డ్ టెనంట్ వినియోగదారు డైరెక్టరీ",
+    "hi": "मास्क की गई टेनेंट उपयोगकर्ता निर्देशिका",
+    "ta": "மறைக்கப்பட்ட குத்தகைதாரர் பயனர் அடைவு",
+    "kn": "ಮಾಸ್ಕ್ಡ್ ಟೆನೆಂಟ್ ಬಳಕೆದಾರ ಡೈರೆಕ್ಟರಿ"
+  },
+  "owner.link.activeSessions.label": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:129",
+    "en": "Active Sessions",
+    "te": "సక్రియ సెషన్లు",
+    "hi": "सक्रिय सत्र",
+    "ta": "செயலில் உள்ள அமர்வுகள்",
+    "kn": "ಸಕ್ರಿಯ ಸೆಷನ್‌ಗಳು"
+  },
+  "owner.link.activeSessions.meta": {
+    "sourceLines": "OwnerCommandCentrePanel.tsx:130",
+    "en": "Inspect & revoke cookie sessions",
+    "te": "కుకీ సెషన్లను పరిశీలించి రద్దు చేయండి",
+    "hi": "कुकी सत्र जांचें और रद्द करें",
+    "ta": "குக்கீ அமர்வுகளை ஆய்ந்து ரத்து செய்",
+    "kn": "ಕುಕೀ ಸೆಷನ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ರದ್ದುಗೊಳಿಸಿ"
+  },
+  "shellauth.ariaPanel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:400",
+    "en": "Shell and Auth Operations",
+    "te": "షెల్ మరియు ఆథ్ కార్యకలాపాలు",
+    "hi": "शेल एवं प्रमाणीकरण संचालन",
+    "ta": "ஷெல் மற்றும் அங்கீகாரச் செயல்பாடுகள்",
+    "kn": "ಶೆಲ್ ಮತ್ತು ದೃಢೀಕರಣ ಕಾರ್ಯಾಚರಣೆಗಳು"
+  },
+  "shellauth.header.title": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:409",
+    "en": "Shell & Auth Operations ({activeTab})",
+    "te": "షెల్ & ఆథ్ కార్యకలాపాలు ({activeTab})",
+    "hi": "शेल एवं प्रमाणीकरण संचालन ({activeTab})",
+    "ta": "ஷெல் & அங்கீகாரச் செயல்பாடுகள் ({activeTab})",
+    "kn": "ಶೆಲ್ ಮತ್ತು ದೃಢೀಕರಣ ಕಾರ್ಯಾಚರಣೆಗಳು ({activeTab})"
+  },
+  "shellauth.badge.live": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:388; waveRClient.ts:14",
+    "en": "LIVE PG16",
+    "te": "లైవ్ PG16",
+    "hi": "लाइव PG16",
+    "ta": "நேரலை PG16",
+    "kn": "ಲೈವ್ PG16"
+  },
+  "shellauth.badge.offline": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:388; waveRClient.ts:15",
+    "en": "PREVIEW / OFFLINE — sign in for live PG16",
+    "te": "ప్రివ్యూ / ఆఫ్‌లైన్ — లైవ్ PG16 కోసం సైన్ ఇన్ చేయండి",
+    "hi": "प्रीव्यू / ऑफ़लाइन — लाइव PG16 के लिए साइन इन करें",
+    "ta": "முன்னோட்டம் / ஆஃப்லைன் — நேரலை PG16-க்கு உள்நுழையவும்",
+    "kn": "ಪೂರ್ವವೀಕ್ಷಣೆ / ಆಫ್‌ಲೈನ್ — ಲೈವ್ PG16 ಗಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ"
+  },
+  "shellauth.ariaTablist": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:423",
+    "en": "Shell and Auth screens",
+    "te": "షెల్ మరియు ఆథ్ స్క్రీన్లు",
+    "hi": "शेल एवं प्रमाणीकरण स्क्रीन",
+    "ta": "ஷெல் மற்றும் அங்கீகாரத் திரைகள்",
+    "kn": "ಶೆಲ್ ಮತ್ತು ದೃಢೀಕರಣ ಪರದೆಗಳು"
+  },
+  "shellauth.tab.x01": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:65",
+    "en": "X-01 Shell",
+    "te": "X-01 షెల్",
+    "hi": "X-01 शेल",
+    "ta": "X-01 ஷெல்",
+    "kn": "X-01 ಶೆಲ್"
+  },
+  "shellauth.tab.x02": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:66",
+    "en": "X-02 Errors",
+    "te": "X-02 లోపాలు",
+    "hi": "X-02 त्रुटियां",
+    "ta": "X-02 பிழைகள்",
+    "kn": "X-02 ದೋಷಗಳು"
+  },
+  "shellauth.tab.x03": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:67",
+    "en": "X-03 Health",
+    "te": "X-03 ఆరోగ్యం",
+    "hi": "X-03 स्वास्थ्य",
+    "ta": "X-03 நலநிலை",
+    "kn": "X-03 ಆರೋಗ್ಯ"
+  },
+  "shellauth.tab.x04": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:68",
+    "en": "X-04 Offline",
+    "te": "X-04 ఆఫ్‌లైన్",
+    "hi": "X-04 ऑफ़लाइन",
+    "ta": "X-04 ஆஃப்லைன்",
+    "kn": "X-04 ಆಫ್‌ಲೈನ್"
+  },
+  "shellauth.tab.a1": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:69",
+    "en": "A1 OTP Req",
+    "te": "A1 OTP అభ్యర్థన",
+    "hi": "A1 OTP अनुरोध",
+    "ta": "A1 OTP கோரிக்கை",
+    "kn": "A1 OTP ವಿನಂತಿ"
+  },
+  "shellauth.tab.a2": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:70",
+    "en": "A2 OTP Verify",
+    "te": "A2 OTP నిర్ధారణ",
+    "hi": "A2 OTP सत्यापन",
+    "ta": "A2 OTP சரிபார்ப்பு",
+    "kn": "A2 OTP ಪರಿಶೀಲನೆ"
+  },
+  "shellauth.tab.a3": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:71",
+    "en": "A3 Contexts",
+    "te": "A3 సందర్భాలు",
+    "hi": "A3 संदर्भ",
+    "ta": "A3 சூழல்கள்",
+    "kn": "A3 ಸಂದರ್ಭಗಳು"
+  },
+  "shellauth.tab.a4": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:72",
+    "en": "A4 Re-Auth",
+    "te": "A4 మళ్ళీ-ఆథ్",
+    "hi": "A4 पुनः-प्रमाणीकरण",
+    "ta": "A4 மறு-அங்கீகாரம்",
+    "kn": "A4 ಮರು-ದೃಢೀಕರಣ"
+  },
+  "shellauth.x02.status.recorded": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:301",
+    "en": "Recorded safe reference {errorRef} (personal details redacted).",
+    "te": "సురక్షిత సూచన {errorRef} నమోదు చేయబడింది (వ్యక్తిగత వివరాలు తొలగించబడ్డాయి).",
+    "hi": "सुरक्षित संदर्भ {errorRef} दर्ज किया गया (व्यक्तिगत विवरण हटा दिए गए)।",
+    "ta": "பாதுகாப்பான குறிப்பு {errorRef} பதிவு செய்யப்பட்டது (தனிப்பட்ட விவரங்கள் நீக்கப்பட்டன).",
+    "kn": "ಸುರಕ್ಷಿತ ಉಲ್ಲೇಖ {errorRef} ದಾಖಲಾಗಿದೆ (ವೈಯಕ್ತಿಕ ವಿವರಗಳನ್ನು ತೆಗೆದುಹಾಕಲಾಗಿದೆ)."
+  },
+  "shellauth.a1.status.smsUnavailable": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:328,331",
+    "en": "SMS verification unavailable. Sign in with your password.",
+    "te": "SMS ధృవీకరణ అందుబాటులో లేదు. మీ పాస్‌వర్డ్‌తో సైన్ ఇన్ చేయండి.",
+    "hi": "SMS सत्यापन अनुपलब्ध है। अपने पासवर्ड से साइन इन करें।",
+    "ta": "SMS சரிபார்ப்பு கிடைக்கவில்லை. உங்கள் கடவுச்சொல்லுடன் உள்நுழையவும்.",
+    "kn": "SMS ಪರಿಶೀಲನೆ ಲಭ್ಯವಿಲ್ಲ. ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್‌ನೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "shellauth.a2.status.verified": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:350",
+    "en": "Verified challenge {challengeId} for {maskedDestination}.",
+    "te": "{maskedDestination} కోసం ఛాలెంజ్ {challengeId} ధృవీకరించబడింది.",
+    "hi": "{maskedDestination} के लिए चुनौती {challengeId} सत्यापित की गई।",
+    "ta": "{maskedDestination}-க்கான சவால் {challengeId} சரிபார்க்கப்பட்டது.",
+    "kn": "{maskedDestination} ಗಾಗಿ ಚಾಲೆಂಜ್ {challengeId} ಪರಿಶೀಲಿಸಲಾಗಿದೆ."
+  },
+  "shellauth.a3.status.confirmed": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:365",
+    "en": "Context confirmed: {displayLabel} ({roleCode}). Tokens stay strictly in memory.",
+    "te": "సందర్భం నిర్ధారించబడింది: {displayLabel} ({roleCode}). టోకెన్లు ఖచ్చితంగా మెమరీలో మాత్రమే ఉంటాయి.",
+    "hi": "संदर्भ पुष्ट: {displayLabel} ({roleCode})। टोकन पूरी तरह मेमोरी में ही रहते हैं।",
+    "ta": "சூழல் உறுதிசெய்யப்பட்டது: {displayLabel} ({roleCode}). டோக்கன்கள் கண்டிப்பாக நினைவகத்தில் மட்டுமே இருக்கும்.",
+    "kn": "ಸಂದರ್ಭ ದೃಢೀಕರಿಸಲಾಗಿದೆ: {displayLabel} ({roleCode}). ಟೋಕನ್‌ಗಳು ಕಟ್ಟುನಿಟ್ಟಾಗಿ ಮೆಮೊರಿಯಲ್ಲಿ ಮಾತ್ರ ಇರುತ್ತವೆ."
+  },
+  "shellauth.a4.status.checked": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:380",
+    "en": "Session checked ({secondsRemaining}s left). Unsaved draft kept in memory only.",
+    "te": "సెషన్ తనిఖీ చేయబడింది ({secondsRemaining}సె మిగిలి ఉంది). సేవ్ చేయని డ్రాఫ్ట్ మెమరీలో మాత్రమే ఉంచబడింది.",
+    "hi": "सत्र जांचा गया ({secondsRemaining}से शेष)। सहेजा न गया ड्राफ्ट केवल मेमोरी में रखा गया है।",
+    "ta": "அமர்வு சரிபார்க்கப்பட்டது ({secondsRemaining}வி மீதமுள்ளது). சேமிக்கப்படாத வரைவு நினைவகத்தில் மட்டுமே வைக்கப்பட்டுள்ளது.",
+    "kn": "ಸೆಷನ್ ಪರಿಶೀಲಿಸಲಾಗಿದೆ ({secondsRemaining}ಸೆ ಬಾಕಿ). ಉಳಿಸದ ಡ್ರಾಫ್ಟ್ ಅನ್ನು ಮೆಮೊರಿಯಲ್ಲಿ ಮಾತ್ರ ಇರಿಸಲಾಗಿದೆ."
+  },
+  "shellauth.x01.authRequired": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:487",
+    "en": "Sign in to load your live workspace context.",
+    "te": "మీ లైవ్ వర్క్‌స్పేస్ సందర్భాన్ని లోడ్ చేయడానికి సైన్ ఇన్ చేయండి.",
+    "hi": "अपना लाइव कार्यक्षेत्र संदर्भ लोड करने के लिए साइन इन करें।",
+    "ta": "உங்கள் நேரலைப் பணியிடச் சூழலை ஏற்ற உள்நுழையவும்.",
+    "kn": "ನಿಮ್ಮ ಲೈವ್ ಕಾರ್ಯಕ್ಷೇತ್ರದ ಸಂದರ್ಭವನ್ನು ಲೋಡ್ ಮಾಡಲು ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "shellauth.x01.loading": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:489",
+    "en": "Loading workspace context…",
+    "te": "వర్క్‌స్పేస్ సందర్భం లోడ్ అవుతోంది…",
+    "hi": "कार्यक्षेत्र संदर्भ लोड हो रहा है…",
+    "ta": "பணியிடச் சூழல் ஏற்றப்படுகிறது…",
+    "kn": "ಕಾರ್ಯಕ್ಷೇತ್ರದ ಸಂದರ್ಭ ಲೋಡ್ ಆಗುತ್ತಿದೆ…"
+  },
+  "shellauth.x01.displayLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:493",
+    "en": "Display Label",
+    "te": "ప్రదర్శన లేబుల్",
+    "hi": "प्रदर्शन लेबल",
+    "ta": "காட்சிப் பெயர்",
+    "kn": "ಪ್ರದರ್ಶನ ಲೇಬಲ್"
+  },
+  "shellauth.x01.activeRole": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:497,898",
+    "en": "Active Role",
+    "te": "సక్రియ పాత్ర",
+    "hi": "सक्रिय भूमिका",
+    "ta": "செயலில் உள்ள பங்கு",
+    "kn": "ಸಕ್ರಿಯ ಪಾತ್ರ"
+  },
+  "shellauth.x01.unreadNotifications": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:501",
+    "en": "Unread Notifications",
+    "te": "చదవని నోటిఫికేషన్లు",
+    "hi": "अपठित सूचनाएं",
+    "ta": "படிக்காத அறிவிப்புகள்",
+    "kn": "ಓದದ ಅಧಿಸೂಚನೆಗಳು"
+  },
+  "shellauth.x01.maintenanceMode": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:507",
+    "en": "Maintenance Mode",
+    "te": "నిర్వహణ మోడ్",
+    "hi": "रखरखाव मोड",
+    "ta": "பராமரிப்பு நிலை",
+    "kn": "ನಿರ್ವಹಣಾ ಮೋಡ್"
+  },
+  "shellauth.x01.modeActive": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:509",
+    "en": "ACTIVE",
+    "te": "సక్రియం",
+    "hi": "सक्रिय",
+    "ta": "செயலில்",
+    "kn": "ಸಕ್ರಿಯ"
+  },
+  "shellauth.x01.modeOff": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:509,645",
+    "en": "OFF",
+    "te": "ఆఫ్",
+    "hi": "बंद",
+    "ta": "நிறுத்தம்",
+    "kn": "ಆಫ್"
+  },
+  "shellauth.x01.serverTimeIst": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:513",
+    "en": "Server Time (IST)",
+    "te": "సర్వర్ సమయం (IST)",
+    "hi": "सर्वर समय (IST)",
+    "ta": "சேவையக நேரம் (IST)",
+    "kn": "ಸರ್ವರ್ ಸಮಯ (IST)"
+  },
+  "shellauth.x01.loadErrorFallback": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:520",
+    "en": "Unable to load shell context.",
+    "te": "షెల్ సందర్భాన్ని లోడ్ చేయడం సాధ్యం కాలేదు.",
+    "hi": "शेल संदर्भ लोड करने में असमर्थ।",
+    "ta": "ஷெல் சூழலை ஏற்ற முடியவில்லை.",
+    "kn": "ಶೆಲ್ ಸಂದರ್ಭವನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "shellauth.x01.refreshBtn": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:529",
+    "en": "Refresh Context",
+    "te": "సందర్భాన్ని రిఫ్రెష్ చేయండి",
+    "hi": "संदर्भ रीफ़्रेश करें",
+    "ta": "சூழலைப் புதுப்பி",
+    "kn": "ಸಂದರ್ಭವನ್ನು ರಿಫ್ರೆಶ್ ಮಾಡಿ"
+  },
+  "shellauth.x02.routeKeyLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:542",
+    "en": "Route Key",
+    "te": "రూట్ కీ",
+    "hi": "रूट कुंजी",
+    "ta": "வழி விசை",
+    "kn": "ರೂಟ್ ಕೀ"
+  },
+  "shellauth.x02.errorCodeLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:554",
+    "en": "Error Code",
+    "te": "లోపం కోడ్",
+    "hi": "त्रुटि कोड",
+    "ta": "பிழைக் குறியீடு",
+    "kn": "ದೋಷ ಕೋಡ್"
+  },
+  "shellauth.x02.diagnosticMsgLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:567",
+    "en": "Diagnostic Message (auto-scrubbed on server)",
+    "te": "రోగనిర్ధారణ సందేశం (సర్వర్‌లో స్వయంచాలకంగా శుభ్రపరచబడుతుంది)",
+    "hi": "निदान संदेश (सर्वर पर स्वतः साफ़ किया जाता है)",
+    "ta": "கண்டறியும் செய்தி (சேவையகத்தில் தானாகச் சுத்திகரிக்கப்படும்)",
+    "kn": "ರೋಗನಿರ್ಣಯ ಸಂದೇಶ (ಸರ್ವರ್‌ನಲ್ಲಿ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಶುದ್ಧೀಕರಿಸಲಾಗುತ್ತದೆ)"
+  },
+  "shellauth.x02.diagnosticMsgPlaceholder": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:575",
+    "en": "Describe the error — tokens, phones, emails, PAN, and Aadhaar are automatically removed.",
+    "te": "లోపాన్ని వివరించండి — టోకెన్లు, ఫోన్లు, ఇమెయిల్‌లు, PAN మరియు ఆధార్ స్వయంచాలకంగా తొలగించబడతాయి.",
+    "hi": "त्रुटि का वर्णन करें — टोकन, फ़ोन, ईमेल, PAN और आधार स्वतः हटा दिए जाते हैं।",
+    "ta": "பிழையை விவரிக்கவும் — டோக்கன்கள், தொலைபேசிகள், மின்னஞ்சல்கள், PAN மற்றும் ஆதார் தானாகவே நீக்கப்படும்.",
+    "kn": "ದೋಷವನ್ನು ವಿವರಿಸಿ — ಟೋಕನ್‌ಗಳು, ಫೋನ್‌ಗಳು, ಇಮೇಲ್‌ಗಳು, PAN ಮತ್ತು ಆಧಾರ್ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ತೆಗೆದುಹಾಕಲ್ಪಡುತ್ತವೆ."
+  },
+  "shellauth.x02.submitBtn": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:586",
+    "en": "Report Scrubbed Error",
+    "te": "శుభ్రపరచిన లోపాన్ని నివేదించండి",
+    "hi": "साफ़ की गई त्रुटि रिपोर्ट करें",
+    "ta": "சுத்திகரிக்கப்பட்ட பிழையைப் புகாரளி",
+    "kn": "ಶುದ್ಧೀಕರಿಸಿದ ದೋಷವನ್ನು ವರದಿ ಮಾಡಿ"
+  },
+  "shellauth.x02.recentTitle": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:594",
+    "en": "Recent Scrubbed Error Reports (ADMIN only)",
+    "te": "ఇటీవలి శుభ్రపరచిన లోప నివేదికలు (ADMIN మాత్రమే)",
+    "hi": "हाल की साफ़ की गई त्रुटि रिपोर्ट (केवल ADMIN)",
+    "ta": "சமீபத்திய சுத்திகரிக்கப்பட்ட பிழை அறிக்கைகள் (ADMIN மட்டும்)",
+    "kn": "ಇತ್ತೀಚಿನ ಶುದ್ಧೀಕರಿಸಿದ ದೋಷ ವರದಿಗಳು (ADMIN ಮಾತ್ರ)"
+  },
+  "shellauth.x02.reloadBtn": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:601",
+    "en": "Reload",
+    "te": "మళ్ళీ లోడ్ చేయి",
+    "hi": "पुनः लोड करें",
+    "ta": "மீண்டும் ஏற்று",
+    "kn": "ಮರುಲೋಡ್ ಮಾಡಿ"
+  },
+  "shellauth.x02.empty": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:617",
+    "en": "No error reports recorded yet.",
+    "te": "ఇంకా లోప నివేదికలు ఏవీ నమోదు కాలేదు.",
+    "hi": "अभी तक कोई त्रुटि रिपोर्ट दर्ज नहीं हुई है।",
+    "ta": "இதுவரை பிழை அறிக்கைகள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ದೋಷ ವರದಿಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "shellauth.x03.codeIdle": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:145",
+    "en": "IDLE",
+    "te": "నిష్క్రియం",
+    "hi": "निष्क्रिय",
+    "ta": "செயலற்றது",
+    "kn": "ನಿಷ್ಕ್ರಿಯ"
+  },
+  "shellauth.x03.codeReady": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:155",
+    "en": "READY",
+    "te": "సిద్ధం",
+    "hi": "तैयार",
+    "ta": "தயார்",
+    "kn": "ಸಿದ್ಧ"
+  },
+  "shellauth.x03.readinessPrefix": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:630",
+    "en": "Public readiness check (zero secrets exposed). Status:",
+    "te": "పబ్లిక్ సంసిద్ధత తనిఖీ (రహస్యాలు ఏవీ చూపబడవు). స్థితి:",
+    "hi": "सार्वजनिक तत्परता जांच (कोई गोपनीय जानकारी उजागर नहीं)। स्थिति:",
+    "ta": "பொதுத் தயார்நிலைச் சரிபார்ப்பு (ரகசியங்கள் எதுவும் வெளிப்படுத்தப்படாது). நிலை:",
+    "kn": "ಸಾರ್ವಜನಿಕ ಸಿದ್ಧತೆ ತಪಾಸಣೆ (ಯಾವುದೇ ರಹಸ್ಯಗಳನ್ನು ಬಹಿರಂಗಪಡಿಸಲಾಗಿಲ್ಲ). ಸ್ಥಿತಿ:"
+  },
+  "shellauth.x03.dbPing": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:637",
+    "en": "Database Ping",
+    "te": "డేటాబేస్ పింగ్",
+    "hi": "डेटाबेस पिंग",
+    "ta": "தரவுத்தளப் பிங்",
+    "kn": "ಡೇಟಾಬೇಸ್ ಪಿಂಗ್"
+  },
+  "shellauth.x03.dbOk": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:639",
+    "en": "OK",
+    "te": "సరే",
+    "hi": "ठीक",
+    "ta": "சரி",
+    "kn": "ಸರಿ"
+  },
+  "shellauth.x03.dbUnavailable": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:639",
+    "en": "UNAVAILABLE",
+    "te": "అందుబాటులో లేదు",
+    "hi": "अनुपलब्ध",
+    "ta": "கிடைக்கவில்லை",
+    "kn": "ಲಭ್ಯವಿಲ್ಲ"
+  },
+  "shellauth.x03.maintenance": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:643",
+    "en": "Maintenance",
+    "te": "నిర్వహణ",
+    "hi": "रखरखाव",
+    "ta": "பராமரிப்பு",
+    "kn": "ನಿರ್ವಹಣೆ"
+  },
+  "shellauth.x03.on": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:645",
+    "en": "ON",
+    "te": "ఆన్",
+    "hi": "चालू",
+    "ta": "இயக்கம்",
+    "kn": "ಆನ್"
+  },
+  "shellauth.x03.schemaReady": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:649",
+    "en": "Schema Ready",
+    "te": "స్కీమా సిద్ధం",
+    "hi": "स्कीमा तैयार",
+    "ta": "திட்டவரைவு தயார்",
+    "kn": "ಸ್ಕೀಮಾ ಸಿದ್ಧ"
+  },
+  "shellauth.x03.yes": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:651",
+    "en": "YES",
+    "te": "అవును",
+    "hi": "हाँ",
+    "ta": "ஆம்",
+    "kn": "ಹೌದು"
+  },
+  "shellauth.x03.no": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:651",
+    "en": "NO",
+    "te": "కాదు",
+    "hi": "नहीं",
+    "ta": "இல்லை",
+    "kn": "ಇಲ್ಲ"
+  },
+  "shellauth.x03.checkedIst": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:655",
+    "en": "Checked (IST)",
+    "te": "తనిఖీ సమయం (IST)",
+    "hi": "जांचा गया (IST)",
+    "ta": "சரிபார்க்கப்பட்டது (IST)",
+    "kn": "ಪರಿಶೀಲಿಸಿದ ಸಮಯ (IST)"
+  },
+  "shellauth.x03.recheckBtn": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:673",
+    "en": "Re-check Health Gate",
+    "te": "హెల్త్ గేట్‌ను మళ్ళీ తనిఖీ చేయండి",
+    "hi": "हेल्थ गेट पुनः जांचें",
+    "ta": "நலநிலை வாயிலை மீண்டும் சரிபார்",
+    "kn": "ಹೆಲ್ತ್ ಗೇಟ್ ಮರು-ಪರಿಶೀಲಿಸಿ"
+  },
+  "shellauth.x04.banner": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:684-685",
+    "en": "Offline storage is strictly limited to gate check-in scans (CLOCK_QR). Auth tokens are never stored offline.",
+    "te": "ఆఫ్‌లైన్ నిల్వ ఖచ్చితంగా గేట్ చెక్-ఇన్ స్కాన్లకు (CLOCK_QR) మాత్రమే పరిమితం. ఆథ్ టోకెన్లు ఎప్పుడూ ఆఫ్‌లైన్‌లో నిల్వ చేయబడవు.",
+    "hi": "ऑफ़लाइन संग्रहण केवल गेट चेक-इन स्कैन (CLOCK_QR) तक सीमित है। प्रमाणीकरण टोकन कभी भी ऑफ़लाइन संग्रहीत नहीं होते।",
+    "ta": "ஆஃப்லைன் சேமிப்பு நுழைவாயில் வருகைப் பதிவு ஸ்கேன்களுக்கு (CLOCK_QR) மட்டுமே கட்டுப்படுத்தப்பட்டுள்ளது. அங்கீகார டோக்கன்கள் ஒருபோதும் ஆஃப்லைனில் சேமிக்கப்படாது.",
+    "kn": "ಆಫ್‌ಲೈನ್ ಸಂಗ್ರಹಣೆಯು ಕಟ್ಟುನಿಟ್ಟಾಗಿ ಗೇಟ್ ಚೆಕ್-ಇನ್ ಸ್ಕ್ಯಾನ್‌ಗಳಿಗೆ (CLOCK_QR) ಸೀಮಿತವಾಗಿದೆ. ದೃಢೀಕರಣ ಟೋಕನ್‌ಗಳನ್ನು ಎಂದಿಗೂ ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಸಂಗ್ರಹಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "shellauth.x04.allowedActionTypes": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:690",
+    "en": "Allowed Action Types",
+    "te": "అనుమతించబడిన చర్య రకాలు",
+    "hi": "अनुमत कार्रवाई प्रकार",
+    "ta": "அனுமதிக்கப்பட்ட செயல் வகைகள்",
+    "kn": "ಅನುಮತಿಸಲಾದ ಕ್ರಮದ ಬಗೆಗಳು"
+  },
+  "shellauth.x04.pendingExpiredLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:696",
+    "en": "Pending / Expired (IndexedDB)",
+    "te": "పెండింగ్ / గడువు ముగిసినవి (IndexedDB)",
+    "hi": "लंबित / समाप्त (IndexedDB)",
+    "ta": "நிலுவை / காலாவதியானவை (IndexedDB)",
+    "kn": "ಬಾಕಿ / ಅವಧಿ ಮೀರಿದ (IndexedDB)"
+  },
+  "shellauth.x04.pendingExpiredCounts": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:699",
+    "en": "{pendingCount} pending · {expiredCount} expired",
+    "te": "{pendingCount} పెండింగ్ · {expiredCount} గడువు ముగిసినవి",
+    "hi": "{pendingCount} लंबित · {expiredCount} समाप्त",
+    "ta": "{pendingCount} நிலுவை · {expiredCount} காலாவதி",
+    "kn": "{pendingCount} ಬಾಕಿ · {expiredCount} ಅವಧಿ ಮೀರಿದ"
+  },
+  "shellauth.x04.indexedDbUnavailable": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:700",
+    "en": "IndexedDB unavailable",
+    "te": "IndexedDB అందుబాటులో లేదు",
+    "hi": "IndexedDB अनुपलब्ध",
+    "ta": "IndexedDB கிடைக்கவில்லை",
+    "kn": "IndexedDB ಲಭ್ಯವಿಲ್ಲ"
+  },
+  "shellauth.x04.syncWindowLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:704",
+    "en": "Sync Window / Max Retries",
+    "te": "సింక్ వ్యవధి / గరిష్ట ప్రయత్నాలు",
+    "hi": "सिंक अवधि / अधिकतम प्रयास",
+    "ta": "ஒத்திசைவுக் காலம் / அதிகபட்ச முயற்சிகள்",
+    "kn": "ಸಿಂಕ್ ಅವಧಿ / ಗರಿಷ್ಠ ಮರುಪ್ರಯತ್ನಗಳು"
+  },
+  "shellauth.x04.syncWindowValue": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:707",
+    "en": "{syncWindowSec}s · {maxRetryAttempts} retries",
+    "te": "{syncWindowSec}సె · {maxRetryAttempts} ప్రయత్నాలు",
+    "hi": "{syncWindowSec}से · {maxRetryAttempts} प्रयास",
+    "ta": "{syncWindowSec}வி · {maxRetryAttempts} முயற்சிகள்",
+    "kn": "{syncWindowSec}ಸೆ · {maxRetryAttempts} ಮರುಪ್ರಯತ್ನಗಳು"
+  },
+  "shellauth.x04.refreshBtn": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:718",
+    "en": "Refresh Queue Status",
+    "te": "క్యూ స్థితిని రిఫ్రెష్ చేయండి",
+    "hi": "कतार स्थिति रीफ़्रेश करें",
+    "ta": "வரிசை நிலையைப் புதுப்பி",
+    "kn": "ಸರತಿ ಸ್ಥಿತಿಯನ್ನು ರಿಫ್ರೆಶ್ ಮಾಡಿ"
+  },
+  "shellauth.a1.noticeTitle": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:727",
+    "en": "SMS Verification Unavailable:",
+    "te": "SMS ధృవీకరణ అందుబాటులో లేదు:",
+    "hi": "SMS सत्यापन अनुपलब्ध:",
+    "ta": "SMS சரிபார்ப்பு கிடைக்கவில்லை:",
+    "kn": "SMS ಪರಿಶೀಲನೆ ಲಭ್ಯವಿಲ್ಲ:"
+  },
+  "shellauth.a1.noticeBody": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:727-728",
+    "en": "Live SMS OTP delivery is not configured. Sign in with your password.",
+    "te": "లైవ్ SMS OTP పంపిణీ కాన్ఫిగర్ చేయబడలేదు. మీ పాస్‌వర్డ్‌తో సైన్ ఇన్ చేయండి.",
+    "hi": "लाइव SMS OTP डिलीवरी कॉन्फ़िगर नहीं है। अपने पासवर्ड से साइन इन करें।",
+    "ta": "நேரலை SMS OTP அனுப்புதல் அமைக்கப்படவில்லை. உங்கள் கடவுச்சொல்லுடன் உள்நுழையவும்.",
+    "kn": "ಲೈವ್ SMS OTP ವಿತರಣೆಯನ್ನು ಕಾನ್ಫಿಗರ್ ಮಾಡಲಾಗಿಲ್ಲ. ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್‌ನೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "shellauth.a1.channelLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:733",
+    "en": "Channel",
+    "te": "మాధ్యమం",
+    "hi": "चैनल",
+    "ta": "வழிமுறை",
+    "kn": "ಚಾನಲ್"
+  },
+  "shellauth.a1.channel.PHONE": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:741",
+    "en": "PHONE",
+    "te": "PHONE (ఫోన్)",
+    "hi": "PHONE (फ़ोन)",
+    "ta": "PHONE (தொலைபேசி)",
+    "kn": "PHONE (ಫೋನ್)"
+  },
+  "shellauth.a1.channel.EMAIL": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:742",
+    "en": "EMAIL",
+    "te": "EMAIL (ఇమెయిల్)",
+    "hi": "EMAIL (ईमेल)",
+    "ta": "EMAIL (மின்னஞ்சல்)",
+    "kn": "EMAIL (ಇಮೇಲ್)"
+  },
+  "shellauth.a1.destPhoneLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:747",
+    "en": "Mobile Number (masked server-side)",
+    "te": "మొబైల్ నంబర్ (సర్వర్ వైపు మాస్క్ చేయబడుతుంది)",
+    "hi": "मोबाइल नंबर (सर्वर-साइड मास्क किया गया)",
+    "ta": "கைபேசி எண் (சேவையகத்தில் மறைக்கப்படும்)",
+    "kn": "ಮೊಬೈಲ್ ಸಂಖ್ಯೆ (ಸರ್ವರ್-ಬದಿಯಲ್ಲಿ ಮಾಸ್ಕ್ ಮಾಡಲಾಗಿದೆ)"
+  },
+  "shellauth.a1.destEmailLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:747",
+    "en": "Email (masked server-side)",
+    "te": "ఇమెయిల్ (సర్వర్ వైపు మాస్క్ చేయబడుతుంది)",
+    "hi": "ईमेल (सर्वर-साइड मास्क किया गया)",
+    "ta": "மின்னஞ்சல் (சேவையகத்தில் மறைக்கப்படும்)",
+    "kn": "ಇಮೇಲ್ (ಸರ್ವರ್-ಬದಿಯಲ್ಲಿ ಮಾಸ್ಕ್ ಮಾಡಲಾಗಿದೆ)"
+  },
+  "shellauth.a1.destEmailPlaceholder": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:755",
+    "en": "name@example.com",
+    "te": "name@example.com",
+    "hi": "name@example.com",
+    "ta": "name@example.com",
+    "kn": "name@example.com"
+  },
+  "shellauth.a1.tenantUuidLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:763",
+    "en": "Tenant UUID",
+    "te": "టెనంట్ UUID",
+    "hi": "टेनेंट UUID",
+    "ta": "குத்தகைதாரர் UUID",
+    "kn": "ಟೆನೆಂಟ್ UUID"
+  },
+  "shellauth.a1.resendCountdownBtn": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:784",
+    "en": "Resend available in {seconds}s",
+    "te": "{seconds}సెలో మళ్ళీ పంపవచ్చు",
+    "hi": "{seconds}से में पुनः भेजना उपलब्ध",
+    "ta": "{seconds}வி-இல் மீண்டும் அனுப்பலாம்",
+    "kn": "{seconds}ಸೆ ರಲ್ಲಿ ಮರುಕಳುಹಿಸಲು ಲಭ್ಯವಿದೆ"
+  },
+  "shellauth.a1.requestCodeBtn": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:785",
+    "en": "Request Verification Code",
+    "te": "ధృవీకరణ కోడ్‌ను అభ్యర్థించండి",
+    "hi": "सत्यापन कोड अनुरोध करें",
+    "ta": "சரிபார்ப்புக் குறியீட்டைக் கோரு",
+    "kn": "ಪರಿಶೀಲನಾ ಕೋಡ್ ವಿನಂತಿಸಿ"
+  },
+  "shellauth.a2.activeChallengeFor": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:795",
+    "en": "Active challenge for",
+    "te": "వీరి కోసం సక్రియ ఛాలెంజ్:",
+    "hi": "के लिए सक्रिय चुनौती:",
+    "ta": "இவருக்கான செயலில் உள்ள சவால்:",
+    "kn": "ಇವರಿಗಾಗಿ ಸಕ್ರಿಯ ಚಾಲೆಂಜ್:"
+  },
+  "shellauth.a2.targetChipLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:796",
+    "en": "Target",
+    "te": "లక్ష్యం",
+    "hi": "लक्ष्य",
+    "ta": "இலக்கு",
+    "kn": "ಗುರಿ"
+  },
+  "shellauth.a2.challengeIdLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:802",
+    "en": "Challenge ID",
+    "te": "ఛాలెంజ్ ID",
+    "hi": "चुनौती ID",
+    "ta": "சவால் ID",
+    "kn": "ಚಾಲೆಂಜ್ ID"
+  },
+  "shellauth.a2.otpCodeLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:814",
+    "en": "6-Digit One-Time Code",
+    "te": "6-అంకెల వన్-టైమ్ కోడ్",
+    "hi": "6-अंकीय वन-टाइम कोड",
+    "ta": "6-இலக்க ஒருமுறைக் குறியீடு",
+    "kn": "6-ಅಂಕಿಯ ಒನ್-ಟೈಮ್ ಕೋಡ್"
+  },
+  "shellauth.a2.verifyBtn": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:836",
+    "en": "Verify Code",
+    "te": "కోడ్‌ను ధృవీకరించండి",
+    "hi": "कोड सत्यापित करें",
+    "ta": "குறியீட்டைச் சரிபார்",
+    "kn": "ಕೋಡ್ ಪರಿಶೀಲಿಸಿ"
+  },
+  "shellauth.a2.cooldownText": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:841",
+    "en": "Cooldown: {seconds}s",
+    "te": "కూల్‌డౌన్: {seconds}సె",
+    "hi": "कूलडाउन: {seconds}से",
+    "ta": "காத்திருப்பு: {seconds}வி",
+    "kn": "ಕೂಲ್‌ಡೌನ್: {seconds}ಸೆ"
+  },
+  "shellauth.a2.readyForResend": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:842",
+    "en": "Ready for resend",
+    "te": "మళ్ళీ పంపడానికి సిద్ధంగా ఉంది",
+    "hi": "पुनः भेजने के लिए तैयार",
+    "ta": "மீண்டும் அனுப்பத் தயார்",
+    "kn": "ಮರುಕಳುಹಿಸಲು ಸಿದ್ಧವಾಗಿದೆ"
+  },
+  "shellauth.a3.authRequired": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:852",
+    "en": "Sign in to view your assigned role contexts.",
+    "te": "మీకు కేటాయించిన పాత్ర సందర్భాలను చూడటానికి సైన్ ఇన్ చేయండి.",
+    "hi": "अपनी निर्दिष्ट भूमिका संदर्भ देखने के लिए साइन इन करें।",
+    "ta": "உங்களுக்கு ஒதுக்கப்பட்ட பங்குச் சூழல்களைப் பார்க்க உள்நுழையவும்.",
+    "kn": "ನಿಮಗೆ ನಿಯೋಜಿಸಲಾದ ಪಾತ್ರದ ಸಂದರ್ಭಗಳನ್ನು ವೀಕ್ಷಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "shellauth.a3.switchContextBtn": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:875",
+    "en": "Switch Context",
+    "te": "సందర్భాన్ని మార్చండి",
+    "hi": "संदर्भ बदलें",
+    "ta": "சூழலை மாற்று",
+    "kn": "ಸಂದರ್ಭ ಬದಲಿಸಿ"
+  },
+  "shellauth.a3.empty": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:882",
+    "en": "No additional active role contexts assigned to your account.",
+    "te": "మీ ఖాతాకు అదనపు సక్రియ పాత్ర సందర్భాలు ఏవీ కేటాయించబడలేదు.",
+    "hi": "आपके खाते को कोई अतिरिक्त सक्रिय भूमिका संदर्भ नहीं सौंपा गया है।",
+    "ta": "உங்கள் கணக்கிற்கு கூடுதல் செயலில் உள்ள பங்குச் சூழல்கள் எதுவும் ஒதுக்கப்படவில்லை.",
+    "kn": "ನಿಮ್ಮ ಖಾತೆಗೆ ಯಾವುದೇ ಹೆಚ್ಚುವರಿ ಸಕ್ರಿಯ ಪಾತ್ರದ ಸಂದರ್ಭಗಳನ್ನು ನಿಯೋಜಿಸಲಾಗಿಲ್ಲ."
+  },
+  "shellauth.a4.bannerTitle": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:892",
+    "en": "Draft-Safe In-Memory Mode:",
+    "te": "డ్రాఫ్ట్-సురక్షిత ఇన్-మెమరీ మోడ్:",
+    "hi": "ड्राफ्ट-सुरक्षित इन-मेमोरी मोड:",
+    "ta": "வரைவு-பாதுகாப்பான நினைவக நிலை:",
+    "kn": "ಡ್ರಾಫ್ಟ್-ಸುರಕ್ಷಿತ ಇನ್-ಮೆಮೊರಿ ಮೋಡ್:"
+  },
+  "shellauth.a4.bannerBody": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:892-893",
+    "en": "Session tokens stay exclusively in memory and are never written to browser storage.",
+    "te": "సెషన్ టోకెన్లు ప్రత్యేకంగా మెమరీలో మాత్రమే ఉంటాయి మరియు బ్రౌజర్ స్టోరేజ్‌లో ఎప్పుడూ వ్రాయబడవు.",
+    "hi": "सत्र टोकन विशेष रूप से मेमोरी में ही रहते हैं और ब्राउज़र संग्रहण में कभी नहीं लिखे जाते।",
+    "ta": "அமர்வு டோக்கன்கள் பிரத்யேகமாக நினைவகத்தில் மட்டுமே இருக்கும், உலாவிச் சேமிப்பகத்தில் ஒருபோதும் எழுதப்படாது.",
+    "kn": "ಸೆಷನ್ ಟೋಕನ್‌ಗಳು ಪ್ರತ್ಯೇಕವಾಗಿ ಮೆಮೊರಿಯಲ್ಲಿ ಮಾತ್ರ ಇರುತ್ತವೆ ಮತ್ತು ಬ್ರೌಸರ್ ಸಂಗ್ರಹಣೆಯಲ್ಲಿ ಎಂದಿಗೂ ಬರೆಯಲಾಗುವುದಿಲ್ಲ."
+  },
+  "shellauth.a4.countdownLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:902",
+    "en": "Countdown",
+    "te": "కౌంట్‌డౌన్",
+    "hi": "उलटी गिनती",
+    "ta": "கவுண்ட்டவுன்",
+    "kn": "ಕೌಂಟ್‌ಡೌನ್"
+  },
+  "shellauth.a4.secondsRemaining": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:904",
+    "en": "{secondsRemaining}s remaining",
+    "te": "{secondsRemaining}సె మిగిలి ఉంది",
+    "hi": "{secondsRemaining}से शेष",
+    "ta": "{secondsRemaining}வி மீதமுள்ளது",
+    "kn": "{secondsRemaining}ಸೆ ಬಾಕಿ"
+  },
+  "shellauth.a4.expiresUtcLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:908",
+    "en": "Expires (UTC)",
+    "te": "గడువు ముగిసే సమయం (UTC)",
+    "hi": "समाप्ति (UTC)",
+    "ta": "காலாவதி (UTC)",
+    "kn": "ಮುಕ್ತಾಯ (UTC)"
+  },
+  "shellauth.a4.draftCheckLabel": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:917",
+    "en": "In-Memory Draft Check (cleared on refresh/sign-out)",
+    "te": "ఇన్-మెమరీ డ్రాఫ్ట్ తనిఖీ (రిఫ్రెష్/సైన్-అవుట్ చేసినప్పుడు క్లియర్ అవుతుంది)",
+    "hi": "इन-मेमोरी ड्राफ्ट जांच (रीफ़्रेश/साइन-आउट पर साफ़ हो जाता है)",
+    "ta": "நினைவக வரைவுச் சரிபார்ப்பு (புதுப்பிப்பு/வெளியேற்றத்தில் அழிக்கப்படும்)",
+    "kn": "ಇನ್-ಮೆಮೊರಿ ಡ್ರಾಫ್ಟ್ ತಪಾಸಣೆ (ರಿಫ್ರೆಶ್/ಸೈನ್-ಔಟ್‌ನಲ್ಲಿ ತೆರವುಗೊಳ್ಳುತ್ತದೆ)"
+  },
+  "shellauth.a4.draftCheckPlaceholder": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:923",
+    "en": "Type a non-sensitive note to test draft preservation during re-auth ping…",
+    "te": "మళ్ళీ-ఆథ్ పింగ్ సమయంలో డ్రాఫ్ట్ నిల్వను పరీక్షించడానికి సున్నితం కాని గమనికను టైప్ చేయండి…",
+    "hi": "पुनः-प्रमाणीकरण पिंग के दौरान ड्राफ्ट संरक्षण जांचने के लिए एक गैर-संवेदनशील टिप्पणी लिखें…",
+    "ta": "மறு-அங்கீகார பிங்கின்போது வரைவுப் பாதுகாப்பைச் சோதிக்க உணர்திறனற்ற குறிப்பைத் தட்டச்சு செய்யவும்…",
+    "kn": "ಮರು-ದೃಢೀಕರಣ ಪಿಂಗ್ ಸಮಯದಲ್ಲಿ ಡ್ರಾಫ್ಟ್ ಸಂರಕ್ಷಣೆಯನ್ನು ಪರೀಕ್ಷಿಸಲು ಸೂಕ್ಷ್ಮವಲ್ಲದ ಟಿಪ್ಪಣಿಯನ್ನು ಟೈಪ್ ಮಾಡಿ…"
+  },
+  "shellauth.a4.pingSessionBtn": {
+    "sourceLines": "ShellAuthOpsPanel.tsx:934",
+    "en": "Ping Session (Keep Draft Safe)",
+    "te": "సెషన్ పింగ్ చేయండి (డ్రాఫ్ట్ సురక్షితంగా ఉంచండి)",
+    "hi": "सत्र पिंग करें (ड्राफ्ट सुरक्षित रखें)",
+    "ta": "அமர்வை பிங் செய் (வரைவைப் பாதுகாக்கவும்)",
+    "kn": "ಸೆಷನ್ ಪಿಂಗ್ ಮಾಡಿ (ಡ್ರಾಫ್ಟ್ ಸುರಕ್ಷಿತವಾಗಿಡಿ)"
+  }
+}

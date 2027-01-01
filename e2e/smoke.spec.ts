@@ -119,10 +119,10 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     await page.goto('/dev');
     await openNavTab(page, 'Workspace Hub');
 
-    // Buyer Supervisor Muster (B13)
+    // Buyer Supervisor Muster (B13) — unauthenticated preview shows honest empty state (zero fake shortfall rows)
     await page.getByTestId('tab-muster').click();
     await expect(page.getByTestId('buyer-muster-panel')).toBeVisible();
-    await expect(page.getByTestId('muster-shortfall-alert')).toBeVisible();
+    await expect(page.getByText('No role assignments available for muster yet.').first()).toBeVisible();
     await assertZeroCriticalAxe('Buyer Muster');
 
     // Worker My Shift — demo shift BK-2601 disables live alert actions inside inline drawers when unauthenticated

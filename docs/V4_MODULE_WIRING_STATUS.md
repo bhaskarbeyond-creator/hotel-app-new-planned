@@ -12,7 +12,7 @@ Tests (`*.test.ts`) never count toward any class.
 
 ## Totals
 
-Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 41 + GUARD_CLI 14 + STANDALONE_LIBRARY 88
+Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 45 + GUARD_CLI 14 + STANDALONE_LIBRARY 84
 
 ## Modules
 
@@ -20,10 +20,10 @@ Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 41 + GUARD_C
 |---|---|---|
 | `server/v4AdminBuyerPolishRules.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4AgencyCompliance.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
-| `server/v4AgencyComplianceExpiryEngine.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4AgencyComplianceExpiryEngine.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4AgencyWorkerPolishRules.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4ApiErrorEnvelope.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
-| `server/v4ApiKeyRotationGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4ApiKeyRotationGuard.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4ApiResponseSchemaGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4ApprovalQueueCursorCodec.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4AttendanceDisputeWorkflow.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
@@ -38,7 +38,7 @@ Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 41 + GUARD_C
 | `server/v4BanquetEventRosterEngine.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4BanquetMealBreakGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4BulkOpsAuditContract.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
-| `server/v4BulkShiftCsvValidator.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4BulkShiftCsvValidator.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4BuyerCreditLimitGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4CanaryAutoRollbackEvaluator.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4CidrLockoutGuard.ts` | GUARD_CLI | referenced by scripts/fix-report-static-sec.mjs |
@@ -88,7 +88,7 @@ Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 41 + GUARD_C
 | `server/v4LocaleBundleParityChecker.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4LocaleDraftPreserver.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4LogSanitizer.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
-| `server/v4MakerCheckerContract.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4MakerCheckerContract.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4ManifestPromotionDryRun.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4MigrationOrderGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4MoneyContractGuard.ts` | GUARD_CLI | referenced by scripts/verify-v4-money-payout-contracts.ts |

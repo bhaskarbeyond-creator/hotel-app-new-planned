@@ -232,25 +232,27 @@ class LazyDestinationErrorBoundary extends React.Component<
   {
     resetKey: string;
     onBack: () => void;
+    backLabel?: string;
+    fallbackMessage?: string;
     children: React.ReactNode;
   },
-  { hasError: boolean; errorMessage: string }
+  { hasError: boolean; errorMessage: string; resetting: boolean }
 > {
-  constructor(props: { resetKey: string; onBack: () => void; children: React.ReactNode }) {
+  constructor(props: { resetKey: string; onBack: () => void; backLabel?: string; fallbackMessage?: string; children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false, errorMessage: '' };
+    this.state = { hasError: false, errorMessage: '', resetting: false };
   }
 
   static getDerivedStateFromError(error: Error) {
     return {
       hasError: true,
-      errorMessage: error?.message || 'Unable to load destination.',
+      errorMessage: error?.message || '',
     };
   }
 
   componentDidUpdate(prevProps: { resetKey: string }) {
     if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
-      this.setState({ hasError: false, errorMessage: '' });
+      this.setState({ hasError: false, errorMessage: '', resetting: true });
     }
   }
 
@@ -258,18 +260,24 @@ class LazyDestinationErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <div role="alert" data-testid="lazy-destination-error">
-          <p>{this.state.errorMessage || 'Failed to load view.'}</p>
+          <p>{this.state.errorMessage || this.props.fallbackMessage || 'Failed to load view.'}</p>
           <button
             type="button"
+            className="ao-focus min-h-11 min-w-11 px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-sm text-[var(--ao-ink)] hover:bg-[var(--ao-tonal-soft)]"
             onClick={() => {
               this.setState({ hasError: false, errorMessage: '' });
               this.props.onBack();
             }}
           >
-            Back to overview
+            {this.props.backLabel || 'Back to overview'}
           </button>
         </div>
       );
+    }
+    // Resetting after a back/error navigation remounts the lazy panel — show an honest loading state.
+    if (this.state.resetting) {
+      this.setState({ resetting: false });
+      return <div role="status" aria-live="polite">{'Loading…'}</div>;
     }
     return this.props.children;
   }
@@ -1381,8 +1389,9 @@ export function ProductShellView({
       try {
         const drafts = await import('../domain/waveCLocaleDraftPreserver');
         drafts.clearWaveCDraftsForPrincipal({ tenantId: activeUser.tenantId, userId: activeUser.sub });
-      } catch {
+      } catch (err) {
         // In-memory only: a purge failure never blocks or fakes a successful logout.
+        console.warn('[waveC] Draft purge skipped on logout:', err instanceof Error ? err.name : 'unknown');
       }
     }
     // P1-OFFLINE-02: Await clearForOwner explicitly on logout and surface cleanup errors honestly
@@ -2008,7 +2017,7 @@ export function ProductShellView({
         <div className="space-y-2">
           <PrepaidExhaustedCard availableLabel="₹0" />
           <p className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] px-3 py-2">
-            Self-serve wallet top-up is not enabled in this pilot shell. Contact Operations to credit your account before retrying.
+            {t('shell.prepaid.creditNote')}
           </p>
         </div>
       );
@@ -2344,7 +2353,7 @@ export function ProductShellView({
       ? [
           {
             id: '__signout__',
-            label: 'Sign Out',
+            label: t('auth.signOut'),
             icon: <LogOut className="h-4 w-4" />,
           },
         ]
@@ -2477,7 +2486,7 @@ export function ProductShellView({
           autoComplete="organization"
           value={tenantId}
           onChange={(e) => setTenantId(e.target.value)}
-          placeholder="Optional — only if prompted"
+          placeholder={t('shell.placeholder.tenantOptional')}
           className="ao-focus w-full min-h-11 px-3 text-xs ao-tabular border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
         />
       </div>
@@ -2492,7 +2501,7 @@ export function ProductShellView({
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="Enter per-user account password"
+          placeholder={t('shell.placeholder.password')}
           className="ao-focus w-full min-h-11 px-3 text-sm border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
         />
       </div>
@@ -2520,6 +2529,8 @@ export function ProductShellView({
       </Button>
     </>
   );
+
+  const MainContainer = standalone ? 'main' : 'div';
 
   return (
     <div className={standalone ? 'min-h-screen flex flex-col bg-[var(--ao-canvas)] text-[var(--ao-ink)]' : 'space-y-6'}>
@@ -2573,7 +2584,7 @@ export function ProductShellView({
                     setNotifOpen(true);
                     if (token) void loadNotifications(token, false);
                   }}
-                  aria-label={notifUnread > 0 ? `Notifications (${notifUnread} unread)` : 'Notifications'}
+                  aria-label={notifUnread > 0 ? t('shell.notif.bellUnread').replace('{count}', String(notifUnread)) : t('shell.notif.title')}
                   className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 px-2 gap-1 rounded-[var(--ao-radius-md)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)]"
                 >
                   <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -2587,7 +2598,7 @@ export function ProductShellView({
                   type="button"
                   data-testid="worker-mobile-sessions"
                   onClick={() => setSessionsDrawerOpen(true)}
-                  aria-label="Active sessions"
+                  aria-label={t('shell.sessions.title')}
                   className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 px-2 rounded-[var(--ao-radius-md)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)]"
                 >
                   <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -2644,7 +2655,7 @@ export function ProductShellView({
                         setNotifOpen(true);
                         if (token) void loadNotifications(token, false);
                       }}
-                      aria-label={notifUnread > 0 ? `Notifications (${notifUnread} unread)` : 'Notifications'}
+                      aria-label={notifUnread > 0 ? t('shell.notif.bellUnread').replace('{count}', String(notifUnread)) : t('shell.notif.title')}
                       className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 px-2.5 gap-1 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)] hover:text-[var(--ao-ink)]"
                     >
                       <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -2724,7 +2735,7 @@ export function ProductShellView({
                         setNotifOpen(true);
                         if (token) void loadNotifications(token, false);
                       }}
-                      aria-label={notifUnread > 0 ? `Notifications (${notifUnread} unread)` : 'Notifications'}
+                      aria-label={notifUnread > 0 ? t('shell.notif.bellUnread').replace('{count}', String(notifUnread)) : t('shell.notif.title')}
                       className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 px-2 gap-1 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)]"
                     >
                       <Bell className="h-4 w-4" aria-hidden="true" />
@@ -2767,7 +2778,7 @@ export function ProductShellView({
         </>
       )}
 
-      <div
+      <MainContainer
         className={
           standalone
             ? user
@@ -2854,7 +2865,7 @@ export function ProductShellView({
                       type="tel"
                       value={otpDest}
                       onChange={(e) => setOtpDest(e.target.value)}
-                      placeholder="+91 98XXXXXX10"
+                      placeholder={t('shell.placeholder.phoneSample')}
                       aria-label="Phone number"
                       className="ao-focus flex-1 min-h-11 px-3 text-xs border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                     />
@@ -2875,7 +2886,7 @@ export function ProductShellView({
                         inputMode="numeric"
                         value={otpCode}
                         onChange={(e) => setOtpCode(e.target.value)}
-                        placeholder={`OTP for ${otpMaskedDest ?? 'phone'}`}
+                        placeholder={t('shell.placeholder.otpFor').replace('{dest}', otpMaskedDest ?? t('shell.placeholder.phoneFallback'))}
                         aria-label="OTP verification code"
                         className="ao-focus flex-1 min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                       />
@@ -2983,7 +2994,7 @@ export function ProductShellView({
                     >
                       <span className="inline-flex items-center gap-2 truncate">
                         <Compass className="h-3.5 w-3.5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-                        <span>Coming Soon</span>
+                        <span>{t('shell.more.comingSoon')}</span>
                       </span>
                       <StatusPill tone="neutral" label={`${rolePendingDestinations.length}`} mono showDot={false} />
                     </button>
@@ -3213,13 +3224,13 @@ export function ProductShellView({
             };
             if (selectedPendingDest.surface === user.role && (selectedPendingDest.deliveryStatus === 'NOT_AVAILABLE' || selectedPendingDest.deliveryStatus === 'STATIC_LOCAL')) {
               const resetKey = `${user.tenantId}:${user.sub}:${user.role}:wave-c:${selectedPendingDest.id}`;
-              return <LazyDestinationErrorBoundary resetKey={resetKey} onBack={resetToOverview}><Suspense fallback={<div role="status">…</div>}><LazyWaveCDestinationRoute key={resetKey} navKey={'wave-c:'+selectedPendingDest.id} surface={user.role} onBack={resetToOverview} draftPrincipal={{tenantId:user.tenantId,userId:user.sub,role:user.role}} sessionsPanel={['buyer.settings.sessions','agency.settings.sessions','worker.account.devices'].includes(selectedPendingDest.id)?<LazyActiveSessionsPanel authToken={token} authUser={user} onCurrentSessionRevoked={handleCurrentSessionRevoked}/>:undefined}/></Suspense></LazyDestinationErrorBoundary>;
+              return <LazyDestinationErrorBoundary resetKey={resetKey} onBack={resetToOverview} backLabel={t('shell.error.backToOverview')} fallbackMessage={t('shell.error.failedToLoad')}><Suspense fallback={<div role="status">{t('shell.loading.generic')}</div>}><LazyWaveCDestinationRoute key={resetKey} navKey={'wave-c:'+selectedPendingDest.id} surface={user.role} onBack={resetToOverview} draftPrincipal={{tenantId:user.tenantId,userId:user.sub,role:user.role}} sessionsPanel={['buyer.settings.sessions','agency.settings.sessions','worker.account.devices'].includes(selectedPendingDest.id)?<LazyActiveSessionsPanel authToken={token} authUser={user} onCurrentSessionRevoked={handleCurrentSessionRevoked}/>:undefined}/></Suspense></LazyDestinationErrorBoundary>;
             }
             if (resolveGm25Entry(selectedPendingDest.id)?.surface === user.role) {
               const resetKey = `${user.tenantId}:${user.sub}:${user.role}:${selectedPendingDest.id}`;
               return (
-                <LazyDestinationErrorBoundary resetKey={resetKey} onBack={resetToOverview}>
-                  <Suspense fallback={<div role="status">Loading…</div>}>
+                <LazyDestinationErrorBoundary resetKey={resetKey} onBack={resetToOverview} backLabel={t('shell.error.backToOverview')} fallbackMessage={t('shell.error.failedToLoad')}>
+                  <Suspense fallback={<div role="status">{t('shell.loading.generic')}</div>}>
                     <LazyGm25AuthenticatedRoute key={resetKey} destinationId={selectedPendingDest.id} authToken={token} authUser={user} onBack={resetToOverview} />
                   </Suspense>
                 </LazyDestinationErrorBoundary>
@@ -3230,8 +3241,10 @@ export function ProductShellView({
                 <LazyDestinationErrorBoundary
                   resetKey={selectedPendingDest.id}
                   onBack={resetToOverview}
+                  backLabel={t('shell.error.backToOverview')}
+                  fallbackMessage={t('shell.error.failedToLoad')}
                 >
-                  <Suspense fallback={<div role="status">Loading…</div>}>
+                  <Suspense fallback={<div role="status">{t('shell.loading.generic')}</div>}>
                     <LazyUnifiedDestinationPanel authToken={token} authUser={user} />
                   </Suspense>
                 </LazyDestinationErrorBoundary>
@@ -3242,7 +3255,7 @@ export function ProductShellView({
                 destination={selectedPendingDest}
                 onBackToOverview={resetToOverview}
               />,
-              'Loading feature availability…'
+              t('shell.loading.generic')
             );
           })() : (
             <>
@@ -3673,7 +3686,7 @@ export function ProductShellView({
                 hasActiveAssignment={Boolean(detail?.assignments[0])}
                 onScanQrClick={detail?.assignments[0] ? () => setActiveNavId('scan-qr') : undefined}
               />,
-              'Loading My Shift…'
+              t('shell.loading.generic')
             )}
 
           {standalone && effectiveNavId === 'earnings' && user.role === 'WORKER' && (
@@ -3689,14 +3702,14 @@ export function ProductShellView({
                     ₹0 worker fee forever · No worker wallet · Direct bank DBT
                   </p>
                   <p className="text-[11px] text-[var(--ao-muted)]">
-                    No stored-value wallet balance or hidden platform deductions. Payout status mirrors verified shift closes only.
+                    No stored-value balances or hidden platform deductions. Payout status mirrors verified shift closes only.
                   </p>
                 </div>
                 <StatusPill tone="success" label="DBT Only · ₹0 Fee" showDot={false} />
               </SurfaceCard>
               {renderLazyPanel(
                 <LazyFinalSixOpsPanel authToken={token} authUser={user} initialScreen="W-06" />,
-                'Loading Earnings & Payouts…'
+                t('shell.loading.generic')
               )}
             </div>
           )}
@@ -3900,7 +3913,7 @@ export function ProductShellView({
                           type="text"
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Filter loaded page (title, role, ID)…"
+                          placeholder={t('shell.placeholder.filterBookings')}
                           className="w-full min-h-11 pl-9 pr-3 text-xs border border-[var(--ao-border-strong)] rounded-md"
                         />
                       </div>
@@ -4550,15 +4563,15 @@ export function ProductShellView({
             {moreDrawerOpen && hasOverflowDockItems && (
               <div
                 role="dialog"
-                aria-label="More workspace sections"
+                aria-label={t('shell.more.ariaLabel')}
                 className="bg-[var(--ao-surface)] border-t border-[var(--ao-border-strong)] shadow-[var(--ao-elevation-2)] p-4 space-y-2"
               >
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--ao-border)]">
-                  <span className="text-xs font-semibold text-[var(--ao-ink)]">More Sections</span>
+                  <span className="text-xs font-semibold text-[var(--ao-ink)]">{t('shell.more.title')}</span>
                   <button
                     type="button"
                     onClick={() => setMoreDrawerOpen(false)}
-                    aria-label="Close more menu"
+                    aria-label={t('shell.more.close')}
                     className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-sm)] text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)]"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
@@ -4590,7 +4603,7 @@ export function ProductShellView({
                     className="pt-2 border-t border-[var(--ao-border)] space-y-2"
                   >
                     <summary className="ao-focus cursor-pointer min-h-11 flex items-center justify-between gap-2 text-xs font-semibold text-[var(--ao-ink)] rounded-[var(--ao-radius-sm)]">
-                      <span>Coming Soon</span>
+                      <span>{t('shell.more.comingSoon')}</span>
                       <StatusPill tone="neutral" label={`${rolePendingDestinations.length}`} mono showDot={false} />
                     </summary>
                     <div className="max-h-48 overflow-y-auto grid grid-cols-1 gap-1.5 pr-1">
@@ -4624,7 +4637,7 @@ export function ProductShellView({
         </div>
       )}
 
-      </div>
+      </MainContainer>
 
       {standalone ? (
         user ? (
@@ -4703,8 +4716,7 @@ export function ProductShellView({
               })),
               {
                 id: 'action-refresh',
-                label: 'Refresh Bookings',
-                description: 'Reload live records from server',
+                label: t('shell.palette.refreshBookings'),
                 category: 'Quick Action',
                 icon: <RefreshCw className="h-4 w-4" />,
                 onSelect: () => {
@@ -4714,7 +4726,7 @@ export function ProductShellView({
               },
               {
                 id: 'action-notifications',
-                label: 'Open Notifications',
+                label: t('shell.palette.openNotifications'),
                 description: `${notifUnread} unread`,
                 category: 'Quick Action',
                 icon: <Bell className="h-4 w-4" />,
@@ -4727,8 +4739,7 @@ export function ProductShellView({
                 ? [
                     {
                       id: 'action-active-sessions',
-                      label: 'Active Sessions',
-                      description: 'Inspect and revoke active devices',
+                      label: t('shell.palette.activeSessions'),
                       category: 'Quick Action' as const,
                       icon: <KeyRound className="h-4 w-4" />,
                       onSelect: () => {
@@ -4739,29 +4750,28 @@ export function ProductShellView({
                 : []),
               {
                 id: 'lang-en',
-                label: 'Switch Language: English',
+                label: t('shell.palette.langSwitch') + ' English',
                 category: 'Language',
                 keywords: ['en', 'language'],
                 onSelect: () => setLang('en'),
               },
               {
                 id: 'lang-te',
-                label: 'Switch Language: తెలుగు (Telugu)',
+                label: t('shell.palette.langSwitch') + ' తెలుగు',
                 category: 'Language',
                 keywords: ['te', 'telugu', 'language'],
                 onSelect: () => setLang('te'),
               },
               {
                 id: 'lang-hi',
-                label: 'Switch Language: हिन्दी (Hindi)',
+                label: t('shell.palette.langSwitch') + ' हिन्दी',
                 category: 'Language',
                 keywords: ['hi', 'hindi', 'language'],
                 onSelect: () => setLang('hi'),
               },
               {
                 id: 'action-sign-out',
-                label: 'Sign Out',
-                description: 'Revoke session and return to sign-in',
+                label: t('auth.signOut'),
                 category: 'Quick Action',
                 icon: <LogOut className="h-4 w-4" />,
                 onSelect: () => {
@@ -4794,7 +4804,7 @@ export function ProductShellView({
               <aside
                 role="dialog"
                 aria-modal="true"
-                aria-label="Notifications"
+                aria-label={t('shell.notif.title')}
                 data-testid="notifications-drawer"
                 className="w-full max-w-sm h-full bg-[var(--ao-surface)] border border-[var(--ao-border)] shadow-[var(--ao-elevation-4)] flex flex-col"
               >
@@ -4802,7 +4812,7 @@ export function ProductShellView({
                   <div className="flex items-center gap-2 min-w-0">
                     <Bell className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
                     <h2 className="font-display text-lg font-semibold text-[var(--ao-ink)] truncate">
-                      Notifications
+                      {t('shell.notif.title')}
                     </h2>
                     {notifUnread > 0 && <StatusPill tone="petrol" label={`${notifUnread}`} showDot={false} mono />}
                   </div>
@@ -4811,7 +4821,7 @@ export function ProductShellView({
                       type="button"
                       onClick={() => token && void loadNotifications(token, false)}
                       disabled={notifLoading}
-                      aria-label="Refresh notifications"
+                      aria-label={t('shell.notif.refresh')}
                       className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-sm)] text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)]"
                     >
                       <RefreshCw className={`h-4 w-4 ${notifLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
@@ -4819,7 +4829,7 @@ export function ProductShellView({
                     <button
                       type="button"
                       onClick={() => setNotifOpen(false)}
-                      aria-label="Close notifications"
+                      aria-label={t('shell.notif.close')}
                       className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-sm)] text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)]"
                     >
                       <X className="h-4 w-4" aria-hidden="true" />
@@ -4834,12 +4844,12 @@ export function ProductShellView({
                     </div>
                   )}
                   {notifLoading && notifItems.length === 0 ? (
-                    <p className="text-xs text-[var(--ao-muted)]">Loading notifications…</p>
+                    <p className="text-xs text-[var(--ao-muted)]">{t('shell.notif.loading')}</p>
                   ) : notifItems.length === 0 ? (
                     <div className="px-4 py-6 text-center rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] space-y-1">
-                      <p className="text-sm font-medium text-[var(--ao-ink)]">All caught up</p>
+                      <p className="text-sm font-medium text-[var(--ao-ink)]">{t('shell.notif.allCaughtUp')}</p>
                       <p className="text-xs text-[var(--ao-muted)]">
-                        Shift alerts, outbox events, and DPDP updates will appear here.
+                        {t('shell.notif.emptyHint')}
                       </p>
                     </div>
                   ) : (
@@ -4871,7 +4881,7 @@ export function ProductShellView({
                             loading={notifBusyId === `${n.itemKind}:${n.itemId}`}
                             onClick={() => void handleMarkNotifRead(n)}
                           >
-                            Mark read
+                            {t('shell.notif.markRead')}
                           </Button>
                         )}
                       </article>
@@ -4892,7 +4902,7 @@ export function ProductShellView({
               <aside
                 role="dialog"
                 aria-modal="true"
-                aria-label="Active Sessions"
+                aria-label={t('shell.sessions.titleLong')}
                 data-testid="active-sessions-drawer"
                 className="w-full max-w-lg h-full bg-[var(--ao-surface)] border border-[var(--ao-border)] shadow-[var(--ao-elevation-4)] flex flex-col"
               >
@@ -4900,14 +4910,14 @@ export function ProductShellView({
                   <div className="flex items-center gap-2 min-w-0">
                     <KeyRound className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
                     <h2 className="font-display text-lg font-semibold text-[var(--ao-ink)] truncate">
-                      Active Sessions &amp; Devices
+                      {t('shell.sessions.titleLong')}
                     </h2>
                   </div>
                   <button
                     type="button"
                     data-testid="close-active-sessions-drawer"
                     onClick={() => setSessionsDrawerOpen(false)}
-                    aria-label="Close active sessions"
+                    aria-label={t('shell.sessions.close')}
                     className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-sm)] text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)]"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
@@ -4921,7 +4931,7 @@ export function ProductShellView({
                       compact
                       onCurrentSessionRevoked={handleCurrentSessionRevoked}
                     />,
-                    'Loading Active Sessions…'
+                    t('shell.loading.generic')
                   )}
                 </div>
               </aside>
@@ -4938,7 +4948,7 @@ export function ProductShellView({
               <aside
                 role="dialog"
                 aria-modal="true"
-                aria-label="Coming Soon"
+                aria-label={t('shell.more.comingSoon')}
                 data-testid="coming-soon-drawer"
                 className="w-full max-w-md h-full bg-[var(--ao-surface)] border border-[var(--ao-border)] shadow-[var(--ao-elevation-4)] flex flex-col"
               >
@@ -4946,14 +4956,14 @@ export function ProductShellView({
                   <div className="flex items-center gap-2 min-w-0">
                     <Compass className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
                     <h2 className="font-display text-lg font-semibold text-[var(--ao-ink)] truncate">
-                      Coming Soon
+                      {t('shell.more.comingSoon')}
                     </h2>
                   </div>
                   <button
                     type="button"
                     data-testid="close-coming-soon-drawer"
                     onClick={() => setComingSoonDrawerOpen(false)}
-                    aria-label="Close coming soon drawer"
+                    aria-label={t('shell.comingSoon.close')}
                     className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-sm)] text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)]"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
@@ -4961,7 +4971,7 @@ export function ProductShellView({
                 </div>
                 <div className="flex-1 overflow-y-auto p-4 space-y-2">
                   <p className="text-xs text-[var(--ao-muted)] pb-1">
-                    Preview upcoming features in this portal. Active tools stay in your main navigation.
+                    {t('shell.more.previewHint')}
                   </p>
                   {rolePendingDestinations.map((dest) => (
                     <button
@@ -4975,7 +4985,7 @@ export function ProductShellView({
                       className="ao-focus w-full min-h-11 px-3 py-2.5 text-left rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] hover:bg-[var(--ao-tonal-soft)] flex items-center justify-between gap-2"
                     >
                       <span className="text-xs font-semibold text-[var(--ao-ink)] truncate">{dest.label}</span>
-                      <StatusPill tone="neutral" label="Coming Soon" showDot={false} className="shrink-0" />
+                      <StatusPill tone="neutral" label={t('shell.more.comingSoon')} showDot={false} className="shrink-0" />
                     </button>
                   ))}
                 </div>
@@ -4988,7 +4998,7 @@ export function ProductShellView({
               <div
                 role="dialog"
                 aria-modal="true"
-                aria-label="Session expiring soon"
+                aria-label={t('shell.session.expiringTitle')}
                 data-testid="idle-timeout-modal"
                 className="w-full max-w-md bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] shadow-[var(--ao-elevation-4)] p-6 space-y-4"
               >
@@ -4996,14 +5006,14 @@ export function ProductShellView({
                   <Clock className="h-5 w-5 text-[var(--ao-warn-fg)] shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="space-y-1">
                     <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
-                      Session expiring soon
+                      {t('shell.session.expiringTitle')}
                     </h2>
                     <p className="text-xs text-[var(--ao-ink-soft)]">
-                      Your session expires in{' '}
+                      {t('shell.session.expiringPrefix')}
                       <strong className="font-mono tabular-nums text-[var(--ao-ink)]">
                         {sessionSecondsRemaining}s
                       </strong>
-                      . Draft preserved — session cannot be extended in-place; sign in again before expiry to continue.
+                      {t('shell.session.expiringSuffix')}
                     </p>
                   </div>
                 </div>
@@ -5014,10 +5024,10 @@ export function ProductShellView({
                 )}
                 <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--ao-border)]">
                   <Button type="button" variant="secondary" onClick={handleLogout} disabled={reauthBusy}>
-                    Sign Out
+                    {t('auth.signOut')}
                   </Button>
                   <Button type="button" variant="secondary" loading={reauthBusy} onClick={() => void handleStaySignedIn()}>
-                    Refresh Timer
+                    {t('shell.session.refreshTimer')}
                   </Button>
                   <Button
                     type="button"
@@ -5046,7 +5056,7 @@ export function ProductShellView({
                       if (standalone && onNavigate) onNavigate('/login');
                     }}
                   >
-                    Sign In Again
+                    {t('shell.session.signInAgain')}
                   </Button>
                 </div>
               </div>

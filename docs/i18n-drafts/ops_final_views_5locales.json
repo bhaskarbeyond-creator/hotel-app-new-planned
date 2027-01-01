@@ -1,0 +1,826 @@
+{
+  "snapshot": "main (V14.78 / V4-08E.4b)",
+  "sources": [
+    "src/components/OpsViewsPanel.tsx",
+    "src/components/FinalViewsPanel.tsx"
+  ],
+  "keyCount": 102,
+  "keys": {
+    "opsViews.tab.liveRoster": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:54",
+      "en": "Live Roster (O-02)",
+      "te": "లైవ్ రోస్టర్ (O-02)",
+      "hi": "लाइव रोस्टर (O-02)",
+      "ta": "நேரடிப் பணிப் பட்டியல் (O-02)",
+      "kn": "ಲೈವ್ ರೋಸ್ಟರ್ (O-02)"
+    },
+    "opsViews.tab.fraudMonitor": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:55",
+      "en": "Fraud Signals (O-04)",
+      "te": "మోసపూరిత సంకేతాలు (O-04)",
+      "hi": "धोखाधड़ी संकेत (O-04)",
+      "ta": "மோசடி சமிக்கைகள் (O-04)",
+      "kn": "ವಂಚನೆ ಸಂಕೇತಗಳು (O-04)"
+    },
+    "opsViews.tab.eventQuotes": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:56",
+      "en": "Event Quotes (B9)",
+      "te": "ఈవెంట్ కొటేషన్లు (B9)",
+      "hi": "कार्यक्रम कोटेशन (B9)",
+      "ta": "நிகழ்வு விலைப்பட்டியல் (B9)",
+      "kn": "ಕಾರ್ಯಕ್ರಮ ದರಪಟ್ಟಿಗಳು (B9)"
+    },
+    "opsViews.tab.agencyAlerts": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:57",
+      "en": "Agency Alerts (C5)",
+      "te": "ఏజెన్సీ అలర్ట్‌లు (C5)",
+      "hi": "एजेंसी अलर्ट (C5)",
+      "ta": "ஏஜென்சி எச்சரிக்கைகள் (C5)",
+      "kn": "ಏಜೆನ್ಸಿ ಎಚ್ಚರಿಕೆಗಳು (C5)"
+    },
+    "opsViews.tab.statutory": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:58",
+      "en": "Statutory Summary (L3)",
+      "te": "చట్టబద్ధమైన సారాంశం (L3)",
+      "hi": "वैधानिक सारांश (L3)",
+      "ta": "சட்டபூர்வ சுருக்கம் (L3)",
+      "kn": "ಶಾಸನಬದ್ಧ ಸಾರಾಂಶ (L3)"
+    },
+    "opsViews.tab.preprodGates": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:59",
+      "en": "Pre-Prod Gates (J2)",
+      "te": "ప్రీ-ప్రాడ్ గేట్లు (J2)",
+      "hi": "प्री-प्रॉड गेट्स (J2)",
+      "ta": "தயாரிப்பு முன் வாயில்கள் (J2)",
+      "kn": "ಪ್ರಿ-ಪ್ರಾಡ್ ಗೇಟ್‌ಗಳು (J2)"
+    },
+    "opsViews.col.booking": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:175",
+      "en": "Booking",
+      "te": "బుకింగ్",
+      "hi": "बुकिंग",
+      "ta": "முன்பதிவு",
+      "kn": "ಬುಕಿಂಗ್"
+    },
+    "opsViews.col.role": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:176",
+      "en": "Role",
+      "te": "పాత్ర",
+      "hi": "भूमिका",
+      "ta": "பங்கு",
+      "kn": "ಪಾತ್ರ"
+    },
+    "opsViews.col.shiftWindow": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:177",
+      "en": "Shift Window",
+      "te": "షిఫ్ట్ సమయం",
+      "hi": "शिफ्ट अवधि",
+      "ta": "பணி நேரம்",
+      "kn": "ಶಿಫ್ಟ್ ಅವಧಿ"
+    },
+    "opsViews.col.status": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:178",
+      "en": "Status",
+      "te": "స్థితి",
+      "hi": "स्थिति",
+      "ta": "நிலை",
+      "kn": "ಸ್ಥಿತಿ"
+    },
+    "opsViews.col.openAlerts": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:179",
+      "en": "Open Alerts",
+      "te": "తెరిచిన అలర్ట్‌లు",
+      "hi": "सक्रिय अलर्ट",
+      "ta": "திறந்த எச்சரிக்கைகள்",
+      "kn": "ತೆರೆದ ಎಚ್ಚರಿಕೆಗಳು"
+    },
+    "opsViews.col.ratePerSeat": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:187",
+      "en": "Rate / Seat",
+      "te": "సీటు ధర",
+      "hi": "दर / सीट",
+      "ta": "ஒரு இடத்திற்கான கட்டணம்",
+      "kn": "ದರ / ಸೀಟು"
+    },
+    "opsViews.col.seats": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:188",
+      "en": "Seats",
+      "te": "సీట్లు",
+      "hi": "सीटें",
+      "ta": "இடங்கள்",
+      "kn": "ಸೀಟುಗಳು"
+    },
+    "opsViews.col.estimatedTotal": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:189",
+      "en": "Estimated Total",
+      "te": "అంచనా మొత్తం",
+      "hi": "अनुमानित कुल",
+      "ta": "மதிப்பிடப்பட்ட மொத்தம்",
+      "kn": "ಅಂದಾಜು ಮೊತ್ತ"
+    },
+    "opsViews.col.shiftRef": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:197",
+      "en": "Shift Ref",
+      "te": "షిఫ్ట్ రిఫరెన్స్",
+      "hi": "शिफ्ट संदर्भ",
+      "ta": "பணி குறிப்பு",
+      "kn": "ಶಿಫ್ಟ್ ಉಲ್ಲೇಖ"
+    },
+    "opsViews.col.alertType": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:198",
+      "en": "Alert Type",
+      "te": "అలర్ట్ రకం",
+      "hi": "अलर्ट प्रकार",
+      "ta": "எச்சரிக்கை வகை",
+      "kn": "ಎಚ್ಚರಿಕೆ ಪ್ರಕಾರ"
+    },
+    "opsViews.col.etaMin": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:199",
+      "en": "ETA (min)",
+      "te": "ETA (నిమి.)",
+      "hi": "ETA (मिनट)",
+      "ta": "ETA (நிமி.)",
+      "kn": "ETA (ನಿಮಿ.)"
+    },
+    "opsViews.col.created": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:201",
+      "en": "Created",
+      "te": "సృష్టించిన తేదీ",
+      "hi": "बनाया गया",
+      "ta": "உருவாக்கப்பட்டது",
+      "kn": "ರಚಿಸಿದ ದಿನಾಂಕ"
+    },
+    "opsViews.panel.ariaLabel": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:209",
+      "en": "Read-Only Operator, Buyer Quote, Agency Alert & Gate Views",
+      "te": "చదవడానికి మాత్రమే ఆపరేటర్, కొనుగోలుదారు కొటేషన్, ఏజెన్సీ అలర్ట్ & గేట్ వీక్షణలు",
+      "hi": "केवल-पठनीय ऑपरेटर, क्रेता कोटेशन, एजेंसी अलर्ट और गेट दृश्य",
+      "ta": "படிக்க மட்டும் இயக்குநர், வாங்குபவர் விலைப்புள்ளி, ஏஜென்சி எச்சரிக்கை & வாயில் காட்சிகள்",
+      "kn": "ಓದಲು ಮಾತ್ರ ಆಪರೇಟರ್, ಖರೀದಿದಾರ ದರಪಟ್ಟಿ, ಏಜೆನ್ಸಿ ಎಚ್ಚರಿಕೆ ಮತ್ತು ಗೇಟ್ ವೀಕ್ಷಣೆಗಳು"
+    },
+    "opsViews.header.title": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:218",
+      "en": "Ops, Quote & Pre-Prod Gate Views (Read-Only PG16)",
+      "te": "ఆప్స్, కొటేషన్ & ప్రీ-ప్రాడ్ గేట్ వీక్షణలు (చదవడానికి మాత్రమే PG16)",
+      "hi": "ऑप्स, कोटेशन और प्री-प्रॉड गेट दृश्य (केवल-पठनीय PG16)",
+      "ta": "செயல்பாடு, விலைப்புள்ளி & தயாரிப்பு முன் வாயில் காட்சிகள் (படிக்க மட்டும் PG16)",
+      "kn": "ಕಾರ್ಯಾಚರಣೆ, ದರಪಟ್ಟಿ ಮತ್ತು ಪ್ರಿ-ಪ್ರಾಡ್ ಗೇಟ್ ವೀಕ್ಷಣೆಗಳು (ಓದಲು ಮಾತ್ರ PG16)"
+    },
+    "opsViews.header.subtitle": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:222",
+      "en": "Live PostgreSQL aggregates over rosters, risk signals, commercial quotes, shift alerts, statutory records, and external launch gates. Zero fabricated scores or mock rows.",
+      "te": "రోస్టర్లు, రిస్క్ సంకేతాలు, వాణిజ్య కొటేషన్లు, షిఫ్ట్ అలర్ట్‌లు, చట్టబద్ధమైన రికార్డులు మరియు బాహ్య ప్రారంభ గేట్లపై లైవ్ PostgreSQL సారాంశాలు. కల్పిత స్కోర్లు లేదా నకిలీ వరుసలు లేవు.",
+      "hi": "रोस्टर, जोखिम संकेतों, वाणिज्यिक कोटेशन, शिफ्ट अलर्ट, वैधानिक रिकॉर्ड और बाहरी लॉन्च गेट्स का लाइव PostgreSQL सारांश। कोई मनगढ़ंत स्कोर या नकली पंक्तियाँ नहीं।",
+      "ta": "பணிப் பட்டியல்கள், அபாய சமிக்கைகள், வணிக விலைப்புள்ளிகள், பணி எச்சரிக்கைகள், சட்டபூர்வ பதிவுகள் மற்றும் வெளிப்புற வெளியீட்டு வாயில்களின் நேரடி PostgreSQL தொகுப்புகள். போலி மதிப்பெண்கள் அல்லது மாதிரி வரிசைகள் இல்லை.",
+      "kn": "ರೋಸ್ಟರ್‌ಗಳು, ಅಪಾಯ ಸಂಕೇತಗಳು, ವಾಣಿಜ್ಯ ದರಪಟ್ಟಿಗಳು, ಶಿಫ್ಟ್ ಎಚ್ಚರಿಕೆಗಳು, ಶಾಸನಬದ್ಧ ದಾಖಲೆಗಳು ಮತ್ತು ಬಾಹ್ಯ ಆರಂಭಿಕ ಗೇಟ್‌ಗಳ ಲೈವ್ PostgreSQL ಸಾರಾಂಶಗಳು. ಕೃತಕ ಅಂಕಗಳು ಅಥವಾ ನಕಲಿ ಸಾಲುಗಳಿಲ್ಲ."
+    },
+    "opsViews.tabs.ariaLabel": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:235",
+      "en": "Ops read-view tabs",
+      "te": "ఆప్స్ రీడ్-వ్యూ ట్యాబ్‌లు",
+      "hi": "ऑप्स रीड-व्यू टैब",
+      "ta": "செயல்பாடு பார்வைத் தாவல்கள்",
+      "kn": "ಕಾರ್ಯಾಚರಣೆ ಓದು-ವೀಕ್ಷಣೆ ಟ್ಯಾಬ್‌ಗಳು"
+    },
+    "opsViews.auth.signInNotice": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:256",
+      "en": "Sign in with a verified product session to load live PG16 ops views. Zero synthetic rows are substituted offline.",
+      "te": "లైవ్ PG16 ఆప్స్ వీక్షణలను లోడ్ చేయడానికి ధృవీకరించిన ప్రోడక్ట్ సెషన్‌తో సైన్ ఇన్ చేయండి. ఆఫ్‌లైన్‌లో కృత్రిమ వరుసలు ఏవీ చూపబడవు.",
+      "hi": "लाइव PG16 ऑप्स दृश्य लोड करने के लिए सत्यापित उत्पाद सत्र से साइन इन करें। ऑफ़लाइन कोई कृत्रिम पंक्ति नहीं दिखाई जाती।",
+      "ta": "நேரடி PG16 செயல்பாட்டுக் காட்சிகளை ஏற்ற சரிபார்க்கப்பட்ட தயாரிப்பு அமர்வில் உள்நுழையவும். ஆஃப்லைனில் போலி வரிசைகள் எதுவும் மாற்றப்படாது.",
+      "kn": "ಲೈವ್ PG16 ಕಾರ್ಯಾಚರಣೆ ವೀಕ್ಷಣೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಪರಿಶೀಲಿಸಿದ ಉತ್ಪನ್ನ ಅಧಿವೇಶನದೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ. ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಯಾವುದೇ ಕೃತಕ ಸಾಲುಗಳನ್ನು ಬದಲಿಸಲಾಗುವುದಿಲ್ಲ."
+    },
+    "opsViews.roster.metric.totalOpenAlerts": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:266",
+      "en": "Total Open Shift Alerts",
+      "te": "మొత్తం తెరిచిన షిఫ్ట్ అలర్ట్‌లు",
+      "hi": "कुल सक्रिय शिफ्ट अलर्ट",
+      "ta": "மொத்த திறந்த பணி எச்சரிக்கைகள்",
+      "kn": "ಒಟ್ಟು ತೆರೆದ ಶಿಫ್ಟ್ ಎಚ್ಚರಿಕೆಗಳು"
+    },
+    "opsViews.roster.table.ariaLabel": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:271",
+      "en": "Admin live shift roster",
+      "te": "నిర్వాహక లైవ్ షిఫ్ట్ రోస్టర్",
+      "hi": "व्यवस्थापक लाइव शिफ्ट रोस्टर",
+      "ta": "நிர்வாகி நேரடிப் பணிப் பட்டியல்",
+      "kn": "ನಿರ್ವಾಹಕ ಲೈವ್ ಶಿಫ್ಟ್ ರೋಸ್ಟರ್"
+    },
+    "opsViews.roster.table.empty": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:277",
+      "en": "No active or confirmed assignments found.",
+      "te": "సక్రియ లేదా ధృవీకరించిన కేటాయింపులు ఏవీ కనుగొనబడలేదు.",
+      "hi": "कोई सक्रिय या पुष्ट असाइनमेंट नहीं मिला।",
+      "ta": "செயலில் உள்ள அல்லது உறுதிசெய்யப்பட்ட ஒதுக்கீடுகள் எதுவும் கிடைக்கவில்லை.",
+      "kn": "ಯಾವುದೇ ಸಕ್ರಿಯ ಅಥವಾ ದೃಢೀಕರಿಸಿದ ನಿಯೋಜನೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ."
+    },
+    "opsViews.fraud.metric.disqualifiedDisputes": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:297",
+      "en": "Disqualified Disputes",
+      "te": "అనర్హమైన వివాదాలు",
+      "hi": "अयोग्य विवाद",
+      "ta": "தகுதிநீக்கம் செய்யப்பட்ட சர்ச்சைகள்",
+      "kn": "ಅನರ್ಹಗೊಂಡ ವಿವಾದಗಳು"
+    },
+    "opsViews.fraud.metric.openCriticalGrievances": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:298",
+      "en": "Open Critical Grievances",
+      "te": "తెరిచిన క్లిష్టమైన ఫిర్యాదులు",
+      "hi": "सक्रिय गंभीर शिकायतें",
+      "ta": "திறந்த தீவிர குறைகள்",
+      "kn": "ತೆರೆದ ಗಂಭೀರ ದೂರುಗಳು"
+    },
+    "opsViews.fraud.metric.expiredKycDocs": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:299",
+      "en": "Expired KYC Docs (IST)",
+      "te": "గడువు ముగిసిన KYC పత్రాలు (IST)",
+      "hi": "समाप्त KYC दस्तावेज़ (IST)",
+      "ta": "காலாவதியான KYC ஆவணங்கள் (IST)",
+      "kn": "ಅವಧಿ ಮುಗಿದ KYC ದಾಖಲೆಗಳು (IST)"
+    },
+    "opsViews.fraud.metric.failedOutboxItems": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:300",
+      "en": "Failed Outbox Items",
+      "te": "విఫలమైన అవుట్‌బాక్స్ అంశాలు",
+      "hi": "विफल आउटबॉक्स आइटम",
+      "ta": "தோல்வியடைந்த அவுட்பாக்ஸ் உருப்படிகள்",
+      "kn": "ವಿಫಲವಾದ ಔಟ್‌ಬಾಕ್ಸ್ ಅಂಶಗಳು"
+    },
+    "opsViews.fraud.metric.selfReferralCheck": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:301",
+      "en": "Self-Referral Check",
+      "te": "స్వీయ-రిఫరల్ తనిఖీ",
+      "hi": "स्व-रेफ़रल जाँच",
+      "ta": "சுய-பரிந்துரை சரிபார்ப்பு",
+      "kn": "ಸ್ವಯಂ-ರೆಫರಲ್ ಪರಿಶೀಲನೆ"
+    },
+    "opsViews.fraud.metric.workerFeeInvariant": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:302",
+      "en": "Worker Fee Invariant",
+      "te": "కార్మిక రుసుము స్థిరత్వం",
+      "hi": "श्रमिक शुल्क अपरिवर्तनीयता",
+      "ta": "தொழிலாளர் கட்டண மாறிலி",
+      "kn": "ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಸ್ಥಿರತೆ"
+    },
+    "opsViews.quotes.table.ariaLabel": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:309",
+      "en": "Buyer event quote cost summaries",
+      "te": "కొనుగోలుదారు ఈవెంట్ కొటేషన్ వ్యయ సారాంశాలు",
+      "hi": "क्रेता कार्यक्रम कोटेशन लागत सारांश",
+      "ta": "வாங்குபவர் நிகழ்வு விலைப்புள்ளி செலவு சுருக்கங்கள்",
+      "kn": "ಖರೀದಿದಾರ ಕಾರ್ಯಕ್ರಮ ದರಪಟ್ಟಿ ವೆಚ್ಚ ಸಾರಾಂಶಗಳು"
+    },
+    "opsViews.quotes.table.empty": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:315",
+      "en": "No shift quotes recorded for this buyer scope.",
+      "te": "ఈ కొనుగోలుదారు పరిధిలో షిఫ్ట్ కొటేషన్లు ఏవీ నమోదు కాలేదు.",
+      "hi": "इस क्रेता दायरे के लिए कोई शिफ्ट कोटेशन दर्ज नहीं है।",
+      "ta": "இந்த வாங்குபவர் வரம்பிற்குப் பணி விலைப்புள்ளிகள் எதுவும் பதிவு செய்யப்படவில்லை.",
+      "kn": "ಈ ಖರೀದಿದಾರ ವ್ಯಾಪ್ತಿಗೆ ಯಾವುದೇ ಶಿಫ್ಟ್ ದರಪಟ್ಟಿಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+    },
+    "opsViews.alerts.table.ariaLabel": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:327",
+      "en": "Agency attendance alerts queue",
+      "te": "ఏజెన్సీ హాజరు అలర్ట్‌ల క్యూ",
+      "hi": "एजेंसी उपस्थिति अलर्ट कतार",
+      "ta": "ஏஜென்சி வருகை எச்சரிக்கை வரிசை",
+      "kn": "ಏಜೆನ್ಸಿ ಹಾಜರಾತಿ ಎಚ್ಚರಿಕೆಗಳ ಸರತಿ"
+    },
+    "opsViews.alerts.table.empty": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:333",
+      "en": "No attendance alerts matched active agency assignments.",
+      "te": "సక్రియ ఏజెన్సీ కేటాయింపులకు హాజరు అలర్ట్‌లు ఏవీ సరిపోలలేదు.",
+      "hi": "सक्रिय एजेंसी असाइनमेंट से कोई उपस्थिति अलर्ट मेल नहीं खाया।",
+      "ta": "செயலில் உள்ள ஏஜென்சி ஒதுக்கீடுகளுடன் வருகை எச்சரிக்கைகள் எதுவும் பொருந்தவில்லை.",
+      "kn": "ಸಕ್ರಿಯ ಏಜೆನ್ಸಿ ನಿಯೋಜನೆಗಳಿಗೆ ಯಾವುದೇ ಹಾಜರಾತಿ ಎಚ್ಚರಿಕೆಗಳು ಹೊಂದಿಕೆಯಾಗಿಲ್ಲ."
+    },
+    "opsViews.statutory.fallbackDisclaimer": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:348",
+      "en": "Legal/CA statutory sign-off pending external review",
+      "te": "న్యాయ/CA చట్టబద్ధమైన ఆమోదం బాహ్య సమీక్షలో పెండింగ్‌లో ఉంది",
+      "hi": "कानूनी/CA वैधानिक स्वीकृति बाहरी समीक्षा के अधीन लंबित है",
+      "ta": "சட்ட/CA சட்டபூர்வ ஒப்புதல் வெளிப்புற மதிப்பாய்வில் நிலுவையில் உள்ளது",
+      "kn": "ಕಾನೂನು/CA ಶಾಸನಬದ್ಧ ಅನುಮೋದನೆ ಬಾಹ್ಯ ವಿಮರ್ಶೆಯಲ್ಲಿ ಬಾಕಿ ಇದೆ"
+    },
+    "opsViews.statutory.metric.gstInvoicesFy": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:357",
+      "en": "GST Invoices (FY Range)",
+      "te": "GST ఇన్‌వాయిస్‌లు (FY పరిధి)",
+      "hi": "GST चालान (FY श्रेणी)",
+      "ta": "GST விலைப்பட்டியல்கள் (FY வரம்பு)",
+      "kn": "GST ಇನ್‌ವಾಯ್ಸ್‌ಗಳು (FY ವ್ಯಾಪ್ತಿ)"
+    },
+    "opsViews.statutory.metric.dpdpConsents": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:364",
+      "en": "DPDP Consents",
+      "te": "DPDP సమ్మతులు",
+      "hi": "DPDP सहमतियाँ",
+      "ta": "DPDP சம்மதங்கள்",
+      "kn": "DPDP ಸಮ್ಮತಿಗಳು"
+    },
+    "opsViews.statutory.metric.dpdpLegalHolds": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:365",
+      "en": "DPDP Legal Holds",
+      "te": "DPDP న్యాయపరమైన నిలుపుదలలు",
+      "hi": "DPDP कानूनी होल्ड",
+      "ta": "DPDP சட்டப் பிடிப்புகள்",
+      "kn": "DPDP ಕಾನೂನು ತಡೆಗಳು"
+    },
+    "opsViews.statutory.metric.poshAcknowledgements": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:366",
+      "en": "PoSH Acknowledgements",
+      "te": "PoSH అంగీకారాలు",
+      "hi": "PoSH स्वीकृतियाँ",
+      "ta": "PoSH ஒப்புதல்கள்",
+      "kn": "PoSH ಸ್ವೀಕೃತಿಗಳು"
+    },
+    "opsViews.gates.metric.cityLaunch": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:380",
+      "en": "City Launch (Dark/Pilot/Gen)",
+      "te": "నగర ప్రారంభం (డార్క్/పైలట్/సాధారణ)",
+      "hi": "शहर लॉन्च (डार्क/पायलट/सामान्य)",
+      "ta": "நகரத் தொடக்கம் (டார்க்/பைலட்/பொது)",
+      "kn": "ನಗರ ಆರಂಭ (ಡಾರ್ಕ್/ಪೈಲಟ್/ಸಾಮಾನ್ಯ)"
+    },
+    "opsViews.gates.metric.policyApprovals": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:387",
+      "en": "Policy Approvals",
+      "te": "విధాన ఆమోదాలు",
+      "hi": "नीति अनुमोदन",
+      "ta": "கொள்கை ஒப்புதல்கள்",
+      "kn": "ನೀತಿ ಅನುಮೋದನೆಗಳು"
+    },
+    "opsViews.gates.metric.opsChecklistRecords": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:388",
+      "en": "Ops Checklist Records",
+      "te": "ఆప్స్ చెక్‌లిస్ట్ రికార్డులు",
+      "hi": "ऑप्स चेकलिस्ट रिकॉर्ड",
+      "ta": "செயல்பாடு சரிபார்ப்புப் பட்டியல் பதிவுகள்",
+      "kn": "ಕಾರ್ಯಾಚರಣೆ ಪರಿಶೀಲನಾಪಟ್ಟಿ ದಾಖಲೆಗಳು"
+    },
+    "opsViews.gates.metric.externalGatesPending": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:390",
+      "en": "External Gates Pending",
+      "te": "పెండింగ్ బాహ్య గేట్లు",
+      "hi": "लंबित बाहरी गेट्स",
+      "ta": "நிலுவையிலுள்ள வெளிப்புற வாயில்கள்",
+      "kn": "ಬಾಕಿ ಇರುವ ಬಾಹ್ಯ ಗೇಟ್‌ಗಳು"
+    },
+    "opsViews.gates.pendingSignoffsList": {
+      "sourceRef": "src/components/OpsViewsPanel.tsx:396",
+      "en": "Pending external sign-offs: {gates}",
+      "te": "పెండింగ్ బాహ్య ఆమోదాలు: {gates}",
+      "hi": "लंबित बाहरी स्वीकृतियाँ: {gates}",
+      "ta": "நிலுவையிலுள்ள வெளிப்புற ஒப்புதல்கள்: {gates}",
+      "kn": "ಬಾಕಿ ಇರುವ ಬಾಹ್ಯ ಅನುಮೋದನೆಗಳು: {gates}"
+    },
+    "finalViews.tab.handoverManifest": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:54",
+      "en": "Handover Manifest (O-09)",
+      "te": "హ్యాండోవర్ మానిఫెస్ట్ (O-09)",
+      "hi": "हैंडओवर मैनिफ़ेस्ट (O-09)",
+      "ta": "ஒப்படைப்புப் பட்டியல் (O-09)",
+      "kn": "ಹ್ಯಾಂಡ್‌ಓವರ್ ಮ್ಯಾನಿಫೆಸ್ಟ್ (O-09)"
+    },
+    "finalViews.tab.payoutLedger": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:55",
+      "en": "Payout Ledger (C7)",
+      "te": "చెల్లింపు ఖాతా (C7)",
+      "hi": "भुगतान खाता बही (C7)",
+      "ta": "பணம் செலுத்துதல் பேரேடு (C7)",
+      "kn": "ಪಾವತಿ ಲೆಡ್ಜರ್ (C7)"
+    },
+    "finalViews.tab.commercialSolver": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:56",
+      "en": "Commercial Solver (E-07)",
+      "te": "వాణిజ్య గణన (E-07)",
+      "hi": "वाणिज्यिक सॉल्वर (E-07)",
+      "ta": "வணிகத் தீர்வு (E-07)",
+      "kn": "ವಾಣಿಜ್ಯ ಸಾಲ್ವರ್ (E-07)"
+    },
+    "finalViews.tab.utrReconciliation": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:57",
+      "en": "UTR Recon (E-08)",
+      "te": "UTR సయోధ్య (E-08)",
+      "hi": "UTR मिलान (E-08)",
+      "ta": "UTR சமரசம் (E-08)",
+      "kn": "UTR ಹೊಂದಾಣಿಕೆ (E-08)"
+    },
+    "finalViews.tab.threeWayMatch": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:58",
+      "en": "3-Way Match (E3)",
+      "te": "3-మార్గాల సరిపోలిక (E3)",
+      "hi": "3-तरफ़ा मिलान (E3)",
+      "ta": "3-வழி பொருத்தம் (E3)",
+      "kn": "3-ಮಾರ್ಗ ಹೊಂದಾಣಿಕೆ (E3)"
+    },
+    "finalViews.tab.batchReadiness": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:59",
+      "en": "Batch Readiness (E5)",
+      "te": "బ్యాచ్ సిద్ధత (E5)",
+      "hi": "बैच तत्परता (E5)",
+      "ta": "தொகுப்புத் தயார்நிலை (E5)",
+      "kn": "ಬ್ಯಾಚ್ ಸಿದ್ಧತೆ (E5)"
+    },
+    "finalViews.col.booking": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:174",
+      "en": "Booking",
+      "te": "బుకింగ్",
+      "hi": "बुकिंग",
+      "ta": "முன்பதிவு",
+      "kn": "ಬುಕಿಂಗ್"
+    },
+    "finalViews.col.bookingStatus": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:184",
+      "en": "Booking Status",
+      "te": "బుకింగ్ స్థితి",
+      "hi": "बुकिंग स्थिति",
+      "ta": "முன்பதிவு நிலை",
+      "kn": "ಬುಕಿಂಗ್ ಸ್ಥಿತಿ"
+    },
+    "finalViews.col.ratePerSeat": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:194",
+      "en": "Rate / Seat",
+      "te": "సీటు ధర",
+      "hi": "दर / सीट",
+      "ta": "ஒரு இடத்திற்கான கட்டணம்",
+      "kn": "ದರ / ಸೀಟು"
+    },
+    "finalViews.col.seats": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:204",
+      "en": "Seats",
+      "te": "సీట్లు",
+      "hi": "सीटें",
+      "ta": "இடங்கள்",
+      "kn": "ಸೀಟುಗಳು"
+    },
+    "finalViews.col.acceptedTotal": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:214",
+      "en": "Accepted Total",
+      "te": "ఆమోదించిన మొత్తం",
+      "hi": "स्वीकृत कुल",
+      "ta": "ஏற்கப்பட்ட மொத்தம்",
+      "kn": "ಅಂಗೀಕರಿಸಿದ ಮೊತ್ತ"
+    },
+    "finalViews.col.shiftClose": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:224",
+      "en": "Shift Close",
+      "te": "షిఫ్ట్ ముగింపు",
+      "hi": "शिफ्ट समापन",
+      "ta": "பணி முடிவு",
+      "kn": "ಶಿಫ್ಟ್ ಮುಕ್ತಾಯ"
+    },
+    "finalViews.col.created": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:234",
+      "en": "Created",
+      "te": "సృష్టించిన తేదీ",
+      "hi": "बनाया गया",
+      "ta": "உருவாக்கப்பட்டது",
+      "kn": "ರಚಿಸಿದ ದಿನಾಂಕ"
+    },
+    "finalViews.col.bookedHc": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:260",
+      "en": "Booked HC",
+      "te": "బుక్ చేసిన సిబ్బంది",
+      "hi": "बुक किए गए कर्मी",
+      "ta": "பதிவான பணியாளர்கள்",
+      "kn": "ಬುಕ್ ಮಾಡಿದ ಸಿಬ್ಬಂದಿ"
+    },
+    "finalViews.col.quotedHc": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:270",
+      "en": "Quoted HC",
+      "te": "కోట్ చేసిన సిబ్బంది",
+      "hi": "कोटेड कर्मी",
+      "ta": "விலைப்புள்ளி பணியாளர்கள்",
+      "kn": "ದರಪಟ್ಟಿ ಸಿಬ್ಬಂದಿ"
+    },
+    "finalViews.col.approvedHc": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:280",
+      "en": "Approved HC",
+      "te": "ఆమోదించిన సిబ్బంది",
+      "hi": "स्वीकृत कर्मी",
+      "ta": "ஒப்புதல் பெற்ற பணியாளர்கள்",
+      "kn": "ಅನುಮೋದಿತ ಸಿಬ್ಬಂದಿ"
+    },
+    "finalViews.col.quotedAmt": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:290",
+      "en": "Quoted Amt",
+      "te": "కోట్ చేసిన మొత్తం",
+      "hi": "कोटेड राशि",
+      "ta": "விலைப்புள்ளி தொகை",
+      "kn": "ದರಪಟ್ಟಿ ಮೊತ್ತ"
+    },
+    "finalViews.col.invoicedAmt": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:300",
+      "en": "Invoiced Amt",
+      "te": "ఇన్‌వాయిస్ మొత్తం",
+      "hi": "चालान राशि",
+      "ta": "விலைப்பட்டியல் தொகை",
+      "kn": "ಇನ್‌ವಾಯ್ಸ್ ಮೊತ್ತ"
+    },
+    "finalViews.col.matchStatus": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:310",
+      "en": "Match Status",
+      "te": "సరిపోలిక స్థితి",
+      "hi": "मिलान स्थिति",
+      "ta": "பொருத்த நிலை",
+      "kn": "ಹೊಂದಾಣಿಕೆ ಸ್ಥಿತಿ"
+    },
+    "finalViews.panel.ariaLabel": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:327",
+      "en": "Read-Only Handover Manifest, Agency Payout Ledger, Commercial Solver, UTR Reconciliation, 3-Way Match & Batch Readiness",
+      "te": "చదవడానికి మాత్రమే హ్యాండోవర్ మానిఫెస్ట్, ఏజెన్సీ చెల్లింపు ఖాతా, వాణిజ్య గణన, UTR సయోధ్య, 3-మార్గాల సరిపోలిక & బ్యాచ్ సిద్ధత",
+      "hi": "केवल-पठनीय हैंडओवर मैनिफ़ेस्ट, एजेंसी भुगतान खाता बही, वाणिज्यिक सॉल्वर, UTR मिलान, 3-तरफ़ा मिलान और बैच तत्परता",
+      "ta": "படிக்க மட்டும் ஒப்படைப்புப் பட்டியல், ஏஜென்சி பணம் செலுத்துதல் பேரேடு, வணிகத் தீர்வு, UTR சமரசம், 3-வழி பொருத்தம் & தொகுப்புத் தயார்நிலை",
+      "kn": "ಓದಲು ಮಾತ್ರ ಹ್ಯಾಂಡ್‌ಓವರ್ ಮ್ಯಾನಿಫೆಸ್ಟ್, ಏಜೆನ್ಸಿ ಪಾವತಿ ಲೆಡ್ಜರ್, ವಾಣಿಜ್ಯ ಸಾಲ್ವರ್, UTR ಹೊಂದಾಣಿಕೆ, 3-ಮಾರ್ಗ ಹೊಂದಾಣಿಕೆ ಮತ್ತು ಬ್ಯಾಚ್ ಸಿದ್ಧತೆ"
+    },
+    "finalViews.header.title": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:336",
+      "en": "Handover, Recon & Batch Readiness Views (Read-Only PG16)",
+      "te": "హ్యాండోవర్, సయోధ్య & బ్యాచ్ సిద్ధత వీక్షణలు (చదవడానికి మాత్రమే PG16)",
+      "hi": "हैंडओवर, मिलान और बैच तत्परता दृश्य (केवल-पठनीय PG16)",
+      "ta": "ஒப்படைப்பு, சமரசம் & தொகுப்புத் தயார்நிலை காட்சிகள் (படிக்க மட்டும் PG16)",
+      "kn": "ಹ್ಯಾಂಡ್‌ಓವರ್, ಹೊಂದಾಣಿಕೆ ಮತ್ತು ಬ್ಯಾಚ್ ಸಿದ್ಧತೆ ವೀಕ್ಷಣೆಗಳು (ಓದಲು ಮಾತ್ರ PG16)"
+    },
+    "finalViews.header.subtitle": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:340",
+      "en": "Live PostgreSQL read-views covering handover manifest counts, accepted agency quotes, server-side commercial totals, UTR outbox status, 3-way match exceptions, and DBT batch readiness. Zero money movement and ₹0 worker fee enforced.",
+      "te": "హ్యాండోవర్ మానిఫెస్ట్ సంఖ్యలు, ఆమోదించిన ఏజెన్సీ కొటేషన్లు, సర్వర్-సైడ్ వాణిజ్య మొత్తాలు, UTR అవుట్‌బాక్స్ స్థితి, 3-మార్గాల సరిపోలిక మినహాయింపులు మరియు DBT బ్యాచ్ సిద్ధతను కవర్ చేసే లైవ్ PostgreSQL రీడ్-వ్యూలు. నగదు బదిలీ లేదు మరియు ₹0 కార్మిక రుసుము అమలులో ఉంది.",
+      "hi": "हैंडओवर मैनिफ़ेस्ट संख्या, स्वीकृत एजेंसी कोटेशन, सर्वर-साइड वाणिज्यिक योग, UTR आउटबॉक्स स्थिति, 3-तरफ़ा मिलान अपवाद और DBT बैच तत्परता को कवर करने वाले लाइव PostgreSQL रीड-व्यू। शून्य धन हस्तांतरण और ₹0 श्रमिक शुल्क लागू।",
+      "ta": "ஒப்படைப்புப் பட்டியல் எண்ணிக்கைகள், ஏற்கப்பட்ட ஏஜென்சி விலைப்புள்ளிகள், சர்வர் தரப்பு வணிக மொத்தங்கள், UTR அவுட்பாக்ஸ் நிலை, 3-வழி பொருத்த விதிவிலக்குகள் மற்றும் DBT தொகுப்புத் தயார்நிலை ஆகியவற்றை உள்ளடக்கிய நேரடி PostgreSQL வாசிப்புக் காட்சிகள். பணப் பரிமாற்றம் இல்லை மற்றும் ₹0 தொழிலாளர் கட்டணம் அமலில் உள்ளது.",
+      "kn": "ಹ್ಯಾಂಡ್‌ಓವರ್ ಮ್ಯಾನಿಫೆಸ್ಟ್ ಎಣಿಕೆಗಳು, ಅಂಗೀಕರಿಸಿದ ಏಜೆನ್ಸಿ ದರಪಟ್ಟಿಗಳು, ಸರ್ವರ್-ಬದಿಯ ವಾಣಿಜ್ಯ ಮೊತ್ತಗಳು, UTR ಔಟ್‌ಬಾಕ್ಸ್ ಸ್ಥಿತಿ, 3-ಮಾರ್ಗ ಹೊಂದಾಣಿಕೆ ವಿನಾಯಿತಿಗಳು ಮತ್ತು DBT ಬ್ಯಾಚ್ ಸಿದ್ಧತೆಯನ್ನು ಒಳಗೊಂಡ ಲೈವ್ PostgreSQL ಓದು-ವೀಕ್ಷಣೆಗಳು. ಶೂನ್ಯ ಹಣ ಚಲನೆ ಮತ್ತು ₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಜಾರಿಯಲ್ಲಿದೆ."
+    },
+    "finalViews.tabs.ariaLabel": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:357",
+      "en": "Final read-view tabs",
+      "te": "తుది రీడ్-వ్యూ ట్యాబ్‌లు",
+      "hi": "अंतिम रीड-व्यू टैब",
+      "ta": "இறுதி வாசிப்புக் காட்சித் தாவல்கள்",
+      "kn": "ಅಂತಿಮ ಓದು-ವೀಕ್ಷಣೆ ಟ್ಯಾಬ್‌ಗಳು"
+    },
+    "finalViews.auth.signInNotice": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:383",
+      "en": "Sign in with a verified product session to load live PG16 final views. Zero synthetic rows are substituted offline.",
+      "te": "లైవ్ PG16 తుది వీక్షణలను లోడ్ చేయడానికి ధృవీకరించిన ప్రోడక్ట్ సెషన్‌తో సైన్ ఇన్ చేయండి. ఆఫ్‌లైన్‌లో కృత్రిమ వరుసలు ఏవీ చూపబడవు.",
+      "hi": "लाइव PG16 अंतिम दृश्य लोड करने के लिए सत्यापित उत्पाद सत्र से साइन इन करें। ऑफ़लाइन कोई कृत्रिम पंक्ति नहीं दिखाई जाती।",
+      "ta": "நேரடி PG16 இறுதி காட்சிகளை ஏற்ற சரிபார்க்கப்பட்ட தயாரிப்பு அமர்வில் உள்நுழையவும். ஆஃப்லைனில் போலி வரிசைகள் எதுவும் மாற்றப்படாது.",
+      "kn": "ಲೈವ್ PG16 ಅಂತಿಮ ವೀಕ್ಷಣೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಪರಿಶೀಲಿಸಿದ ಉತ್ಪನ್ನ ಅಧಿವೇಶನದೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ. ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಯಾವುದೇ ಕೃತಕ ಸಾಲುಗಳನ್ನು ಬದಲಿಸಲಾಗುವುದಿಲ್ಲ."
+    },
+    "finalViews.manifest.fallbackNote": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:394",
+      "en": "ZIP export & runbook download pending",
+      "te": "ZIP ఎగుమతి & రన్‌బుక్ డౌన్‌లోడ్ పెండింగ్‌లో ఉంది",
+      "hi": "ZIP निर्यात और रनबुक डाउनलोड लंबित है",
+      "ta": "ZIP ஏற்றுமதி & இயக்கக் கையேடு பதிவிறக்கம் நிலுவையில் உள்ளது",
+      "kn": "ZIP ರಫ್ತು ಮತ್ತು ರನ್‌ಬುಕ್ ಡೌನ್‌ಲೋಡ್ ಬಾಕಿ ಇದೆ"
+    },
+    "finalViews.manifest.metric.bookings": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:405",
+      "en": "Bookings",
+      "te": "బుకింగ్‌లు",
+      "hi": "बुकिंग",
+      "ta": "முன்பதிவுகள்",
+      "kn": "ಬುಕಿಂಗ್‌ಗಳು"
+    },
+    "finalViews.manifest.metric.gstInvoices": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:406",
+      "en": "GST Invoices",
+      "te": "GST ఇన్‌వాయిస్‌లు",
+      "hi": "GST चालान",
+      "ta": "GST விலைப்பட்டியல்கள்",
+      "kn": "GST ಇನ್‌ವಾಯ್ಸ್‌ಗಳು"
+    },
+    "finalViews.manifest.metric.approvedPolicies": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:407",
+      "en": "Approved Policies",
+      "te": "ఆమోదించిన విధానాలు",
+      "hi": "स्वीकृत नीतियाँ",
+      "ta": "ஒப்புதல் பெற்ற கொள்கைகள்",
+      "kn": "ಅನುಮೋದಿತ ನೀತಿಗಳು"
+    },
+    "finalViews.manifest.metric.cityLaunchConfigs": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:408",
+      "en": "City Launch Configs",
+      "te": "నగర ప్రారంభ కాన్ఫిగరేషన్‌లు",
+      "hi": "शहर लॉन्च विन्यास",
+      "ta": "நகரத் தொடக்க அமைப்புகள்",
+      "kn": "ನಗರ ಆರಂಭಿಕ ಸಂರಚನೆಗಳು"
+    },
+    "finalViews.manifest.metric.disputeCases": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:409",
+      "en": "Dispute Cases",
+      "te": "వివాద కేసులు",
+      "hi": "विवाद मामले",
+      "ta": "சர்ச்சை வழக்குகள்",
+      "kn": "ವಿವಾದ ಪ್ರಕರಣಗಳು"
+    },
+    "finalViews.manifest.metric.opsRecords": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:410",
+      "en": "Ops Records",
+      "te": "ఆప్స్ రికార్డులు",
+      "hi": "ऑप्स रिकॉर्ड",
+      "ta": "செயல்பாட்டுப் பதிவுகள்",
+      "kn": "ಕಾರ್ಯಾಚರಣೆ ದಾಖಲೆಗಳು"
+    },
+    "finalViews.ledger.fallbackNote": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:420",
+      "en": "UTR bank statements pending live RazorpayX",
+      "te": "UTR బ్యాంక్ స్టేట్‌మెంట్లు లైవ్ RazorpayX కోసం పెండింగ్‌లో ఉన్నాయి",
+      "hi": "UTR बैंक विवरण लाइव RazorpayX के लिए लंबित हैं",
+      "ta": "UTR வங்கி அறிக்கைகள் நேரடி RazorpayX-க்காக நிலுவையில் உள்ளன",
+      "kn": "UTR ಬ್ಯಾಂಕ್ ಸ್ಟೇಟ್‌ಮೆಂಟ್‌ಗಳು ಲೈವ್ RazorpayX ಗಾಗಿ ಬಾಕಿ ಇವೆ"
+    },
+    "finalViews.ledger.table.ariaLabel": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:423",
+      "en": "Agency accepted quote payout ledger",
+      "te": "ఏజెన్సీ ఆమోదించిన కొటేషన్ చెల్లింపు ఖాతా",
+      "hi": "एजेंसी स्वीकृत कोटेशन भुगतान खाता बही",
+      "ta": "ஏஜென்சி ஏற்ற விலைப்புள்ளி பணம் செலுத்துதல் பேரேடு",
+      "kn": "ಏಜೆನ್ಸಿ ಅಂಗೀಕರಿಸಿದ ದರಪಟ್ಟಿ ಪಾವತಿ ಲೆಡ್ಜರ್"
+    },
+    "finalViews.ledger.table.empty": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:429",
+      "en": "No accepted agency quotes found in this scope.",
+      "te": "ఈ పరిధిలో ఆమోదించిన ఏజెన్సీ కొటేషన్లు ఏవీ కనుగొనబడలేదు.",
+      "hi": "इस दायरे में कोई स्वीकृत एजेंसी कोटेशन नहीं मिला।",
+      "ta": "இந்த வரம்பில் ஏற்கப்பட்ட ஏஜென்சி விலைப்புள்ளிகள் எதுவும் கிடைக்கவில்லை.",
+      "kn": "ಈ ವ್ಯಾಪ್ತಿಯಲ್ಲಿ ಅಂಗೀಕರಿಸಿದ ಏಜೆನ್ಸಿ ದರಪಟ್ಟಿಗಳು ಕಂಡುಬಂದಿಲ್ಲ."
+    },
+    "finalViews.solver.metric.acceptedQuotes": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:452",
+      "en": "Accepted Quotes",
+      "te": "ఆమోదించిన కొటేషన్లు",
+      "hi": "स्वीकृत कोटेशन",
+      "ta": "ஏற்கப்பட்ட விலைப்புள்ளிகள்",
+      "kn": "ಅಂಗೀಕರಿಸಿದ ದರಪಟ್ಟಿಗಳು"
+    },
+    "finalViews.solver.metric.totalTaxable": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:453",
+      "en": "Total Taxable",
+      "te": "మొత్తం పన్ను విధించదగిన మొత్తం",
+      "hi": "कुल कर-योग्य राशि",
+      "ta": "மொத்த வரி விதிக்கத்தக்க தொகை",
+      "kn": "ಒಟ್ಟು ತೆರಿಗೆಗೆ ಒಳಪಡುವ ಮೊತ್ತ"
+    },
+    "finalViews.solver.metric.totalGst": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:454",
+      "en": "Total GST",
+      "te": "మొత్తం GST",
+      "hi": "कुल GST",
+      "ta": "மொத்த GST",
+      "kn": "ಒಟ್ಟು GST"
+    },
+    "finalViews.solver.metric.totalBilled": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:455",
+      "en": "Total Billed",
+      "te": "మొత్తం బిల్ చేయబడింది",
+      "hi": "कुल बिल राशि",
+      "ta": "மொத்த பில் தொகை",
+      "kn": "ಒಟ್ಟು ಬಿಲ್ ಮೊತ್ತ"
+    },
+    "finalViews.solver.metric.acceptedQuoteTotal": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:456",
+      "en": "Accepted Quote Total",
+      "te": "ఆమోదించిన కొటేషన్ మొత్తం",
+      "hi": "स्वीकृत कोटेशन कुल",
+      "ta": "ஏற்கப்பட்ட விலைப்புள்ளி மொத்தம்",
+      "kn": "ಅಂಗೀಕರಿಸಿದ ದರಪಟ್ಟಿ ಮೊತ್ತ"
+    },
+    "finalViews.solver.metric.workerFeeForever": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:457",
+      "en": "Worker Fee Forever",
+      "te": "ఎల్లప్పుడూ కార్మిక రుసుము",
+      "hi": "श्रमिक शुल्क हमेशा",
+      "ta": "என்றென்றும் தொழிலாளர் கட்டணம்",
+      "kn": "ಶಾಶ್ವತ ಕಾರ್ಮಿಕ ಶುಲ್ಕ"
+    },
+    "finalViews.utr.fallbackNote": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:467",
+      "en": "Bank statement UTR feed pending live RazorpayX",
+      "te": "బ్యాంక్ స్టేట్‌మెంట్ UTR ఫీడ్ లైవ్ RazorpayX కోసం పెండింగ్‌లో ఉంది",
+      "hi": "बैंक विवरण UTR फ़ीड लाइव RazorpayX के लिए लंबित है",
+      "ta": "வங்கி அறிக்கை UTR ஊட்டம் நேரடி RazorpayX-க்காக நிலுவையில் உள்ளது",
+      "kn": "ಬ್ಯಾಂಕ್ ಸ್ಟೇಟ್‌ಮೆಂಟ್ UTR ಫೀಡ್ ಲೈವ್ RazorpayX ಗಾಗಿ ಬಾಕಿ ಇದೆ"
+    },
+    "finalViews.utr.outboxSelectNotice": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:474",
+      "en": "Legacy payout outbox table is not granted SELECT to the active DB role — showing zeroed outbox counters alongside live shift-close counts.",
+      "te": "సక్రియ DB పాత్రకు లెగసీ పేఅవుట్ అవుట్‌బాక్స్ పట్టికపై SELECT అనుమతి లేదు — లైవ్ షిఫ్ట్-క్లోజ్ సంఖ్యలతో పాటు సున్నా అవుట్‌బాక్స్ కౌంటర్లను చూపుతోంది.",
+      "hi": "सक्रिय DB भूमिका को लीगेसी पेआउट आउटबॉक्स तालिका पर SELECT अनुमति नहीं है — लाइव शिफ्ट-क्लोज़ संख्याओं के साथ शून्य आउटबॉक्स काउंटर दिखा रहा है।",
+      "ta": "செயலில் உள்ள DB பங்கிற்கு பழைய பேஅவுட் அவுட்பாக்ஸ் அட்டவணையில் SELECT அனுமதி வழங்கப்படவில்லை — நேரடி பணி-முடிவு எண்ணிக்கைகளுடன் பூஜ்ஜிய அவுட்பாக்ஸ் எண்ணிக்கைகள் காட்டப்படுகின்றன.",
+      "kn": "ಸಕ್ರಿಯ DB ಪಾತ್ರಕ್ಕೆ ಲೆಗಸಿ ಪಾವತಿ ಔಟ್‌ಬಾಕ್ಸ್ ಕೋಷ್ಟಕದಲ್ಲಿ SELECT ಅನುಮತಿ ನೀಡಿಲ್ಲ — ಲೈವ್ ಶಿಫ್ಟ್-ಮುಕ್ತಾಯ ಎಣಿಕೆಗಳೊಂದಿಗೆ ಶೂನ್ಯ ಔಟ್‌ಬಾಕ್ಸ್ ಕೌಂಟರ್‌ಗಳನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ."
+    },
+    "finalViews.utr.metric.outboxPending": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:486",
+      "en": "Outbox Pending",
+      "te": "అవుట్‌బాక్స్ పెండింగ్",
+      "hi": "आउटबॉक्स लंबित",
+      "ta": "அவுட்பாக்ஸ் நிலுவை",
+      "kn": "ಔಟ್‌ಬಾಕ್ಸ್ ಬಾಕಿ"
+    },
+    "finalViews.utr.metric.outboxDispatching": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:487",
+      "en": "Outbox Dispatching",
+      "te": "అవుట్‌బాక్స్ పంపిస్తోంది",
+      "hi": "आउटबॉक्स प्रेषित हो रहा है",
+      "ta": "அவுட்பாக்ஸ் அனுப்பப்படுகிறது",
+      "kn": "ಔಟ್‌ಬಾಕ್ಸ್ ರವಾನೆಯಾಗುತ್ತಿದೆ"
+    },
+    "finalViews.utr.metric.outboxRetryWait": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:488",
+      "en": "Outbox Retry Wait",
+      "te": "అవుట్‌బాక్స్ మళ్లీ ప్రయత్న వేచి",
+      "hi": "आउटबॉक्स पुनः प्रयास प्रतीक्षा",
+      "ta": "அவுட்பாக்ஸ் மறுமுயற்சி காத்திருப்பு",
+      "kn": "ಔಟ್‌ಬಾಕ್ಸ್ ಮರುಪ್ರಯತ್ನ ಕಾಯುವಿಕೆ"
+    },
+    "finalViews.utr.metric.outboxSucceeded": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:489",
+      "en": "Outbox Succeeded",
+      "te": "అవుట్‌బాక్స్ విజయవంతం",
+      "hi": "आउटबॉक्स सफल",
+      "ta": "அவுட்பாக்ஸ் வெற்றி",
+      "kn": "ಔಟ್‌ಬಾಕ್ಸ್ ಯಶಸ್ವಿ"
+    },
+    "finalViews.utr.metric.outboxDeadLetter": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:490",
+      "en": "Outbox Dead Letter",
+      "te": "అవుట్‌బాక్స్ డెడ్ లెటర్",
+      "hi": "आउटबॉक्स डेड लेटर",
+      "ta": "அவுட்பாக்ஸ் டெட்ட் லெட்டர்",
+      "kn": "ಔಟ್‌ಬಾಕ್ಸ್ ಡೆಡ್ ಲೆಟರ್"
+    },
+    "finalViews.utr.metric.rowsWithUtr": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:491",
+      "en": "Rows With UTR",
+      "te": "UTR ఉన్న వరుసలు",
+      "hi": "UTR वाली पंक्तियाँ",
+      "ta": "UTR உள்ள வரிசைகள்",
+      "kn": "UTR ಇರುವ ಸಾಲುಗಳು"
+    },
+    "finalViews.utr.metric.shiftClosesSummary": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:493",
+      "en": "Shift Closes (Sub/Appr/Disp)",
+      "te": "షిఫ్ట్ ముగింపులు (సమర్పిత/ఆమోదిత/వివాదిత)",
+      "hi": "शिफ्ट समापन (प्रस्तुत/स्वीकृत/विवादित)",
+      "ta": "பணி முடிவுகள் (சமர்ப்பி/ஒப்புதல்/சர்ச்சை)",
+      "kn": "ಶಿಫ್ಟ್ ಮುಕ್ತಾಯಗಳು (ಸಲ್ಲಿಕೆ/ಅನುಮೋದನೆ/ವಿವಾದ)"
+    },
+    "finalViews.match.table.ariaLabel": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:506",
+      "en": "Per-booking three-way match exception viewer",
+      "te": "ప్రతి బుకింగ్ మూడు-మార్గాల సరిపోలిక మినహాయింపు వీక్షకుడు",
+      "hi": "प्रति-बुकिंग तीन-तरफ़ा मिलान अपवाद दर्शक",
+      "ta": "ஒரு முன்பதிவிற்கான மூன்று-வழி பொருத்த விதிவிலக்குக் காட்டி",
+      "kn": "ಪ್ರತಿ ಬುಕಿಂಗ್ ಮೂರು-ಮಾರ್ಗ ಹೊಂದಾಣಿಕೆ ವಿನಾಯಿತಿ ವೀಕ್ಷಕ"
+    },
+    "finalViews.match.table.empty": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:512",
+      "en": "No bookings found for three-way match reconciliation.",
+      "te": "మూడు-మార్గాల సరిపోలిక సయోధ్యకు బుకింగ్‌లు ఏవీ కనుగొనబడలేదు.",
+      "hi": "तीन-तरफ़ा मिलान के लिए कोई बुकिंग नहीं मिली।",
+      "ta": "மூன்று-வழி பொருத்த சமரசத்திற்கு முன்பதிவுகள் எதுவும் கிடைக்கவில்லை.",
+      "kn": "ಮೂರು-ಮಾರ್ಗ ಹೊಂದಾಣಿಕೆಗಾಗಿ ಯಾವುದೇ ಬುಕಿಂಗ್‌ಗಳು ಕಂಡುಬಂದಿಲ್ಲ."
+    },
+    "finalViews.batch.executionStatusBanner": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:525",
+      "en": "Execution status: PENDING_EXTERNAL_RAZORPAYX — read-only readiness count only; zero money movement occurs in this view.",
+      "te": "అమలు స్థితి: PENDING_EXTERNAL_RAZORPAYX — చదవడానికి మాత్రమే సిద్ధత సంఖ్య మాత్రమే; ఈ వీక్షణలో ఎలాంటి నగదు బదిలీ జరగదు.",
+      "hi": "निष्पादन स्थिति: PENDING_EXTERNAL_RAZORPAYX — केवल-पठनीय तत्परता गणना; इस दृश्य में कोई धन हस्तांतरण नहीं होता।",
+      "ta": "செயல்பாட்டு நிலை: PENDING_EXTERNAL_RAZORPAYX — படிக்க மட்டும் தயார்நிலை எண்ணிக்கை; இந்தக் காட்சியில் பணப் பரிமாற்றம் எதுவும் நடைபெறாது.",
+      "kn": "ಕಾರ್ಯಗತಗೊಳಿಸುವ ಸ್ಥಿತಿ: PENDING_EXTERNAL_RAZORPAYX — ಓದಲು ಮಾತ್ರ ಸಿದ್ಧತೆ ಎಣಿಕೆ; ಈ ವೀಕ್ಷಣೆಯಲ್ಲಿ ಯಾವುದೇ ಹಣ ಚಲನೆ ನಡೆಯುವುದಿಲ್ಲ."
+    },
+    "finalViews.batch.metric.financeApprovedCloses": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:537",
+      "en": "Finance Approved Closes",
+      "te": "ఫైనాన్స్ ఆమోదించిన ముగింపులు",
+      "hi": "वित्त स्वीकृत समापन",
+      "ta": "நிதி ஒப்புதல் பெற்ற முடிவுகள்",
+      "kn": "ಹಣಕಾಸು ಅನುಮೋದಿತ ಮುಕ್ತಾಯಗಳು"
+    },
+    "finalViews.batch.metric.approvedHeadcountTotal": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:538",
+      "en": "Approved Headcount Total",
+      "te": "ఆమోదించిన మొత్తం సిబ్బంది సంఖ్య",
+      "hi": "स्वीकृत कुल कर्मी संख्या",
+      "ta": "ஒப்புதல் பெற்ற மொத்த பணியாளர் எண்ணிக்கை",
+      "kn": "ಅನುಮೋದಿತ ಒಟ್ಟು ಸಿಬ್ಬಂದಿ ಸಂಖ್ಯೆ"
+    },
+    "finalViews.batch.metric.submittedPending": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:539",
+      "en": "Submitted Pending",
+      "te": "సమర్పించినవి పెండింగ్",
+      "hi": "प्रस्तुत लंबित",
+      "ta": "சமர்ப்பிக்கப்பட்ட நிலுவை",
+      "kn": "ಸಲ್ಲಿಸಿದ ಬಾಕಿ"
+    },
+    "finalViews.batch.metric.disputedCloses": {
+      "sourceRef": "src/components/FinalViewsPanel.tsx:540",
+      "en": "Disputed Closes",
+      "te": "వివాదాస్పద ముగింపులు",
+      "hi": "विवादित समापन",
+      "ta": "சர்ச்சைக்குரிய முடிவுகள்",
+      "kn": "ವಿವಾದಿತ ಮುಕ್ತಾಯಗಳು"
+    }
+  }
+}

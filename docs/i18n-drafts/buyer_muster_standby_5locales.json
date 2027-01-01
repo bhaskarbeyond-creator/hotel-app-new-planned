@@ -1,0 +1,1322 @@
+{
+  "muster.coverageBand.unknown": {
+    "sourceLines": "BuyerMusterPanel.tsx:105,113,121",
+    "en": "Unknown",
+    "te": "తెలియదు (Unknown)",
+    "hi": "अज्ञात (Unknown)",
+    "ta": "தெரியாது (Unknown)",
+    "kn": "ತಿಳಿದಿಲ್ಲ (Unknown)"
+  },
+  "muster.coverageBand.suppressed": {
+    "sourceLines": "BuyerMusterPanel.tsx:106,114,122",
+    "en": "Suppressed (k < 5)",
+    "te": "గోప్యత రక్షితం (k < 5)",
+    "hi": "गोपनीयता रक्षित (k < 5)",
+    "ta": "தனியுரிமை மறைப்பு (k < 5)",
+    "kn": "ಗೌಪ್ಯತೆ ರಕ್ಷಿತ (k < 5)"
+  },
+  "muster.coverageBand.full": {
+    "sourceLines": "BuyerMusterPanel.tsx:107,115,123",
+    "en": "Full (100%+)",
+    "te": "పూర్తి (100%+)",
+    "hi": "पूर्ण (100%+)",
+    "ta": "முழுமை (100%+)",
+    "kn": "ಪೂರ್ಣ (100%+)"
+  },
+  "muster.coverageBand.high": {
+    "sourceLines": "BuyerMusterPanel.tsx:108,116,124",
+    "en": "High (80–99%)",
+    "te": "అధికం (80–99%)",
+    "hi": "उच्च (80–99%)",
+    "ta": "அதிகம் (80–99%)",
+    "kn": "ಹೆಚ್ಚು (80–99%)"
+  },
+  "muster.coverageBand.partial": {
+    "sourceLines": "BuyerMusterPanel.tsx:109,117,125",
+    "en": "Partial (50–79%)",
+    "te": "పాక్షికం (50–79%)",
+    "hi": "आंशिक (50–79%)",
+    "ta": "பகுதி (50–79%)",
+    "kn": "ಭಾಗಶಃ (50–79%)"
+  },
+  "muster.coverageBand.low": {
+    "sourceLines": "BuyerMusterPanel.tsx:110,118,126",
+    "en": "Low (<50%)",
+    "te": "తక్కువ (<50%)",
+    "hi": "कम (<50%)",
+    "ta": "குறைவு (<50%)",
+    "kn": "ಕಡಿಮೆ (<50%)"
+  },
+  "muster.copy.hospitalityRoleFallback": {
+    "sourceLines": "BuyerMusterPanel.tsx:227,330,429,531",
+    "en": "Hospitality Role",
+    "te": "ఆతిథ్య పాత్ర",
+    "hi": "आतिथ्य भूमिका",
+    "ta": "விருந்தோம்பல் பணி",
+    "kn": "ಆತಿಥ್ಯ ಪಾತ್ರ"
+  },
+  "muster.copy.unavailableShort": {
+    "sourceLines": "BuyerMusterPanel.tsx:228,331,430,542,560,769,1176",
+    "en": "Unavailable",
+    "te": "అందుబాటులో లేదు",
+    "hi": "उपलब्ध नहीं",
+    "ta": "கிடைக்கவில்லை",
+    "kn": "ಲಭ್ಯವಿಲ್ಲ"
+  },
+  "muster.copy.previewSnapshot": {
+    "sourceLines": "BuyerMusterPanel.tsx:229,332,431",
+    "en": "Preview snapshot",
+    "te": "ప్రివ్యూ స్నాప్‌షాట్",
+    "hi": "प्रीव्यू स्नैपशॉट",
+    "ta": "முன்னோட்ட நிலைச்சுருக்கம்",
+    "kn": "ಪೂರ್ವವೀಕ್ಷಣೆ ಸ್ನ್ಯಾಪ್‌ಶಾಟ್"
+  },
+  "muster.copy.commandPrefix": {
+    "sourceLines": "BuyerMusterPanel.tsx:230,333,432,1176",
+    "en": "Hotel Buyer · Command",
+    "te": "హోటల్ కొనుగోలుదారు · కమాండ్",
+    "hi": "होटल बायर · कमांड",
+    "ta": "ஹோட்டல் வாங்குநர் · கட்டுப்பாடு",
+    "kn": "ಹೋಟೆಲ್ ಖರೀದಿದಾರ · ಕಮಾಂಡ್"
+  },
+  "muster.copy.statusLoading": {
+    "sourceLines": "BuyerMusterPanel.tsx:231,334,433,1191,1654,1665",
+    "en": "Loading…",
+    "te": "లోడ్ అవుతోంది…",
+    "hi": "लोड हो रहा है…",
+    "ta": "ஏற்றப்படுகிறது…",
+    "kn": "ಲೋಡ್ ಆಗುತ್ತಿದೆ…"
+  },
+  "muster.copy.statusUnavailable": {
+    "sourceLines": "BuyerMusterPanel.tsx:232,335,434,1193",
+    "en": "○ Data unavailable",
+    "te": "○ డేటా అందుబాటులో లేదు",
+    "hi": "○ डेटा उपलब्ध नहीं",
+    "ta": "○ தரவு கிடைக்கவில்லை",
+    "kn": "○ ಡೇಟಾ ಲಭ್ಯವಿಲ್ಲ"
+  },
+  "muster.copy.onTrack": {
+    "sourceLines": "BuyerMusterPanel.tsx:233,336,435,1196",
+    "en": "On Track",
+    "te": "సమయానికి ఉన్నారు",
+    "hi": "समय पर",
+    "ta": "நேரத்திற்குச் சரி",
+    "kn": "ಸರಿಯಾದ ಹಾದಿಯಲ್ಲಿ"
+  },
+  "muster.copy.gapPrefix": {
+    "sourceLines": "BuyerMusterPanel.tsx:234,337,436,1195,1708",
+    "en": "Gap",
+    "te": "లోటు",
+    "hi": "कमी",
+    "ta": "பற்றாக்குறை",
+    "kn": "ಕೊರತೆ"
+  },
+  "muster.copy.covered": {
+    "sourceLines": "BuyerMusterPanel.tsx:235,338,437,1712",
+    "en": "Covered",
+    "te": "పూర్తయింది",
+    "hi": "पूर्ण",
+    "ta": "நிரம்பியது",
+    "kn": "ಪೂರ್ಣಗೊಂಡಿದೆ"
+  },
+  "muster.copy.syncing": {
+    "sourceLines": "BuyerMusterPanel.tsx:236,339,438,1218",
+    "en": "Syncing…",
+    "te": "సింక్ అవుతోంది…",
+    "hi": "सिंक हो रहा है…",
+    "ta": "ஒத்திசைக்கப்படுகிறது…",
+    "kn": "ಸಿಂಕ್ ಆಗುತ್ತಿದೆ…"
+  },
+  "muster.copy.refreshLive": {
+    "sourceLines": "BuyerMusterPanel.tsx:237,340,439,1218",
+    "en": "Refresh Live",
+    "te": "లైవ్ రిఫ్రెష్",
+    "hi": "लाइव रीफ़्रेश",
+    "ta": "நேரலை புதுப்பி",
+    "kn": "ಲೈವ್ ರಿಫ್ರೆಶ್"
+  },
+  "muster.copy.liveSelectEvent": {
+    "sourceLines": "BuyerMusterPanel.tsx:238,341,440,1148",
+    "en": "LIVE · Select event or awaiting feed",
+    "te": "LIVE · ఈవెంట్ ఎంచుకోండి లేదా ఫీడ్ కోసం వేచి ఉంది",
+    "hi": "LIVE · इवेंट चुनें या फ़ीड की प्रतीक्षा में",
+    "ta": "நேரலை · நிகழ்வைத் தேர்ந்தெடுக்கவும் அல்லது தரவுக்காகக் காத்திருக்கிறது",
+    "kn": "ಲೈವ್ · ಕಾರ್ಯಕ್ರಮ ಆಯ್ಕೆಮಾಡಿ ಅಥವಾ ಫೀಡ್‌ಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ"
+  },
+  "muster.copy.liveAlertsPreview": {
+    "sourceLines": "BuyerMusterPanel.tsx:239,342,441",
+    "en": "LIVE ALERTS · Headcounts preview",
+    "te": "LIVE అలర్ట్‌లు · హెడ్‌కౌంట్ ప్రివ్యూ",
+    "hi": "LIVE अलर्ट · हेडकाउंट प्रीव्यू",
+    "ta": "நேரலை எச்சரிக்கைகள் · எண்ணிக்கை முன்னோட்டம்",
+    "kn": "ಲೈವ್ ಎಚ್ಚರಿಕೆಗಳು · ಸಿಬ್ಬಂದಿ ಸಂಖ್ಯೆ ಪೂರ್ವವೀಕ್ಷಣೆ"
+  },
+  "muster.copy.summaryFailedPrefix": {
+    "sourceLines": "BuyerMusterPanel.tsx:240,343,442,1245",
+    "en": "Data unavailable — attendance summary request failed",
+    "te": "డేటా అందుబాటులో లేదు — హాజరు సారాంశ అభ్యర్థన విఫలమైంది",
+    "hi": "डेटा उपलब्ध नहीं — उपस्थिति सारांश अनुरोध विफल रहा",
+    "ta": "தரவு கிடைக்கவில்லை — வருகைச் சுருக்கக் கோரிக்கை தோல்வியடைந்தது",
+    "kn": "ಡೇಟಾ ಲಭ್ಯವಿಲ್ಲ — ಹಾಜರಾತಿ ಸಾರಾಂಶ ವಿನಂತಿ ವಿಫಲವಾಗಿದೆ"
+  },
+  "muster.copy.coverageFailedPrefix": {
+    "sourceLines": "BuyerMusterPanel.tsx:241,344,443,1538",
+    "en": "Data unavailable — venue coverage feed failed",
+    "te": "డేటా అందుబాటులో లేదు — వేదిక కవరేజ్ ఫీడ్ విఫలమైంది",
+    "hi": "डेटा उपलब्ध नहीं — वेन्यू कवरेज फ़ीड विफल रहा",
+    "ta": "தரவு கிடைக்கவில்லை — இடப் பணிநிறைவுத் தரவு தோல்வியடைந்தது",
+    "kn": "ಡೇಟಾ ಲಭ್ಯವಿಲ್ಲ — ಸ್ಥಳದ ಕವರೇಜ್ ಫೀಡ್ ವಿಫಲವಾಗಿದೆ"
+  },
+  "muster.copy.retry": {
+    "sourceLines": "BuyerMusterPanel.tsx:242,345,444,1253,1546,1834",
+    "en": "Retry",
+    "te": "మళ్లీ ప్రయత్నించండి",
+    "hi": "पुनः प्रयास करें",
+    "ta": "மீண்டும் முயற்சி செய்",
+    "kn": "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ"
+  },
+  "muster.copy.retrySync": {
+    "sourceLines": "BuyerMusterPanel.tsx:243,346,445,1273",
+    "en": "Retry Sync",
+    "te": "సింక్ మళ్లీ ప్రయత్నించండి",
+    "hi": "सिंक पुनः प्रयास करें",
+    "ta": "ஒத்திசைவை மீண்டும் முயற்சி செய்",
+    "kn": "ಸಿಂಕ್ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ"
+  },
+  "muster.copy.stalePrefix": {
+    "sourceLines": "BuyerMusterPanel.tsx:244,347,446,1265",
+    "en": "Background 15s refresh interrupted",
+    "te": "బ్యాక్‌గ్రౌండ్ 15s రిఫ్రెష్ అంతరాయం",
+    "hi": "पृष्ठभूमि 15s रीफ़्रेश बाधित हुआ",
+    "ta": "பின்னணி 15s புதுப்பிப்பு தடைபட்டது",
+    "kn": "ಹಿನ್ನೆಲೆ 15s ರಿಫ್ರೆಶ್ ಅಡಚಣೆಯಾಗಿದೆ"
+  },
+  "muster.copy.staleSuffix": {
+    "sourceLines": "BuyerMusterPanel.tsx:245,348,447,1265",
+    "en": "showing last verified snapshot.",
+    "te": "చివరిగా ధృవీకరించబడిన స్నాప్‌షాట్ చూపబడుతోంది.",
+    "hi": "अंतिम सत्यापित स्नैपशॉट दिखाया जा रहा है।",
+    "ta": "கடைசியாகச் சரிபார்க்கப்பட்ட நிலை காட்டப்படுகிறது.",
+    "kn": "ಕೊನೆಯದಾಗಿ ಪರಿಶೀಲಿಸಿದ ಸ್ನ್ಯಾಪ್‌ಶಾಟ್ ತೋರಿಸಲಾಗುತ್ತಿದೆ."
+  },
+  "muster.copy.unknownNotZeroBanner": {
+    "sourceLines": "BuyerMusterPanel.tsx:246-247,349-350,448-449,1285",
+    "en": "Unknown is not zero — awaiting verified attendance feed. Preview muster numbers are never loaded into authenticated sessions; enter verified headcount explicitly before recording Shift Close.",
+    "te": "తెలియదు అంటే సున్నా కాదు — ధృవీకరించిన హాజరు ఫీడ్ కోసం వేచి ఉంది. ప్రివ్యూ సంఖ్యలు సైన్-ఇన్ చేసిన సెషన్‌లో లోడ్ కావు; షిఫ్ట్ క్లోజ్ నమోదు చేయడానికి ముందు ధృవీకరించిన సంఖ్యను స్పష్టంగా నమోదు చేయండి.",
+    "hi": "अज्ञात का अर्थ शून्य नहीं है — सत्यापित उपस्थिति फ़ीड की प्रतीक्षा है। प्रमाणित सत्र में प्रीव्यू संख्याएँ लोड नहीं होतीं; शिफ्ट क्लोज़ दर्ज करने से पहले सत्यापित संख्या स्पष्ट रूप से दर्ज करें।",
+    "ta": "தெரியாது என்பது பூஜ்ஜியம் அல்ல — சரிபார்க்கப்பட்ட வருகைத் தரவுக்காகக் காத்திருக்கிறது. முன்னோட்ட எண்ணிக்கைகள் உள்நுழைந்த அமர்வுகளில் ஏற்றப்படாது; ஷிப்ட் நிறைவைப் பதிவு செய்யும் முன் சரிபார்க்கப்பட்ட எண்ணிக்கையைத் தெளிவாக உள்ளிடவும்.",
+    "kn": "ತಿಳಿದಿಲ್ಲ ಎಂದರೆ ಸೊನ್ನೆ ಅಲ್ಲ — ಪರಿಶೀಲಿಸಿದ ಹಾಜರಾತಿ ಫೀಡ್‌ಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ. ಪೂರ್ವವೀಕ್ಷಣೆ ಸಂಖ್ಯೆಗಳನ್ನು ಲಾಗಿನ್ ಆದ ಸೆಷನ್‌ಗೆ ಲೋಡ್ ಮಾಡಲಾಗುವುದಿಲ್ಲ; ಶಿಫ್ಟ್ ಕ್ಲೋಸ್ ದಾಖಲಿಸುವ ಮೊದಲು ಪರಿಶೀಲಿಸಿದ ಸಿಬ್ಬಂದಿ ಸಂಖ್ಯೆಯನ್ನು ಸ್ಪಷ್ಟವಾಗಿ ನಮೂದಿಸಿ."
+  },
+  "muster.copy.unknownNotZeroShort": {
+    "sourceLines": "BuyerMusterPanel.tsx:248,351,450,1656,1667",
+    "en": "Unknown is not zero — awaiting verified attendance feed.",
+    "te": "తెలియదు అంటే సున్నా కాదు — ధృవీకరించిన హాజరు ఫీడ్ కోసం వేచి ఉంది.",
+    "hi": "अज्ञात का अर्थ शून्य नहीं है — सत्यापित उपस्थिति फ़ीड की प्रतीक्षा है।",
+    "ta": "தெரியாது என்பது பூஜ்ஜியம் அல்ல — சரிபார்க்கப்பட்ட வருகைத் தரவுக்காகக் காத்திருக்கிறது.",
+    "kn": "ತಿಳಿದಿಲ್ಲ ಎಂದರೆ ಸೊನ್ನೆ ಅಲ್ಲ — ಪರಿಶೀಲಿಸಿದ ಹಾಜರಾತಿ ಫೀಡ್‌ಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ."
+  },
+  "muster.copy.allRolesLabel": {
+    "sourceLines": "BuyerMusterPanel.tsx:249,352,451,1299",
+    "en": "All roles",
+    "te": "అన్ని పాత్రలు",
+    "hi": "सभी भूमिकाएँ",
+    "ta": "அனைத்துப் பொறுப்புகளும்",
+    "kn": "ಎಲ್ಲಾ ಪಾತ್ರಗಳು"
+  },
+  "muster.copy.pipelineOffered": {
+    "sourceLines": "BuyerMusterPanel.tsx:250,353,452,1302",
+    "en": "Offered",
+    "te": "ఆఫర్ చేయబడినవి",
+    "hi": "प्रस्तावित",
+    "ta": "வழங்கப்பட்டது",
+    "kn": "ಆಫರ್ ಮಾಡಲಾಗಿದೆ"
+  },
+  "muster.copy.pipelineAccepted": {
+    "sourceLines": "BuyerMusterPanel.tsx:251,354,453,1308",
+    "en": "Accepted",
+    "te": "ఆమోదించినవి",
+    "hi": "स्वीकृत",
+    "ta": "ஏற்கப்பட்டது",
+    "kn": "ಅಂಗೀಕರಿಸಲಾಗಿದೆ"
+  },
+  "muster.copy.pipelinePresent": {
+    "sourceLines": "BuyerMusterPanel.tsx:252,355,454,1314",
+    "en": "On-Floor Present",
+    "te": "వేదికపై ఉన్నవారు",
+    "hi": "फ़्लोर पर उपस्थित",
+    "ta": "பணித்தளத்தில் உள்ளோர்",
+    "kn": "ಸ್ಥಳದಲ್ಲಿ ಹಾಜರಿರುವವರು"
+  },
+  "muster.copy.pipelineCompleted": {
+    "sourceLines": "BuyerMusterPanel.tsx:253,356,455,1320",
+    "en": "Completed",
+    "te": "పూర్తయినవి",
+    "hi": "पूर्ण",
+    "ta": "நிறைவடைந்தது",
+    "kn": "ಪೂರ್ಣಗೊಂಡಿದೆ"
+  },
+  "muster.copy.closeLabel": {
+    "sourceLines": "BuyerMusterPanel.tsx:254,357,456,1330",
+    "en": "Close",
+    "te": "క్లోజ్",
+    "hi": "क्लोज़",
+    "ta": "நிறைவு",
+    "kn": "ಕ್ಲೋಸ್"
+  },
+  "muster.copy.seatsUnit": {
+    "sourceLines": "BuyerMusterPanel.tsx:255,358,457,1330,1970",
+    "en": "seats",
+    "te": "సీట్లు",
+    "hi": "सीटें",
+    "ta": "இடங்கள்",
+    "kn": "ಸ್ಥಾನಗಳು"
+  },
+  "muster.copy.evidenceVerified": {
+    "sourceLines": "BuyerMusterPanel.tsx:256,359,458,1331",
+    "en": "Evidence verified",
+    "te": "సాక్ష్యం ధృవీకరించబడింది",
+    "hi": "साक्ष्य सत्यापित",
+    "ta": "ஆதாரம் சரிபார்க்கப்பட்டது",
+    "kn": "ಪುರಾವೆ ಪರಿಶೀಲಿಸಲಾಗಿದೆ"
+  },
+  "muster.copy.evidenceUnverified": {
+    "sourceLines": "BuyerMusterPanel.tsx:257,360,459,1331",
+    "en": "Unverified evidence",
+    "te": "ధృవీకరించని సాక్ష్యం",
+    "hi": "असत्यापित साक्ष्य",
+    "ta": "சரிபார்க்கப்படாத ஆதாரம்",
+    "kn": "ಪರಿಶೀಲಿಸದ ಪುರಾವೆ"
+  },
+  "muster.copy.noFinanceCloseYet": {
+    "sourceLines": "BuyerMusterPanel.tsx:258,361,460,1342",
+    "en": "No finance shift close recorded yet",
+    "te": "ఫైనాన్స్ షిఫ్ట్ క్లోజ్ ఇంకా నమోదు కాలేదు",
+    "hi": "अभी तक कोई फ़ाइनेंस शिफ्ट क्लोज़ दर्ज नहीं हुआ",
+    "ta": "நிதி ஷிப்ட் நிறைவு இன்னும் பதிவு செய்யப்படவில்லை",
+    "kn": "ಹಣಕಾಸು ಶಿಫ್ಟ್ ಕ್ಲೋಸ್ ಇನ್ನೂ ದಾಖಲಾಗಿಲ್ಲ"
+  },
+  "muster.copy.verifiedArrivalsHeading": {
+    "sourceLines": "BuyerMusterPanel.tsx:259,362,461,1363",
+    "en": "Verified Arrivals",
+    "te": "ధృవీకరించబడిన హాజరు",
+    "hi": "सत्यापित आगमन",
+    "ta": "சரிபார்க்கப்பட்ட வருகைகள்",
+    "kn": "ಪರಿಶೀಲಿಸಿದ ಆಗಮನಗಳು"
+  },
+  "muster.copy.crewArrivalRateAria": {
+    "sourceLines": "BuyerMusterPanel.tsx:260,363,462,1377",
+    "en": "Crew arrival rate",
+    "te": "సిబ్బంది రాక శాతం",
+    "hi": "क्रू आगमन दर",
+    "ta": "குழு வருகை விகிதம்",
+    "kn": "ಸಿಬ್ಬಂದಿ ಆಗಮನ ದರ"
+  },
+  "muster.copy.staffingCoverageHeading": {
+    "sourceLines": "BuyerMusterPanel.tsx:261,364,463,1433",
+    "en": "Staffing Coverage",
+    "te": "సిబ్బంది కవరేజ్",
+    "hi": "स्टाफ़िंग कवरेज",
+    "ta": "பணியாளர் நிறைவு",
+    "kn": "ಸಿಬ್ಬಂದಿ ಕವರೇಜ್"
+  },
+  "muster.copy.rolesUnit": {
+    "sourceLines": "BuyerMusterPanel.tsx:262,365,464,1435",
+    "en": "roles",
+    "te": "పాత్రలు",
+    "hi": "भूमिकाएँ",
+    "ta": "பொறுப்புகள்",
+    "kn": "ಪಾತ್ರಗಳು"
+  },
+  "muster.copy.liveCoverageHeading": {
+    "sourceLines": "BuyerMusterPanel.tsx:263,366,465,1499",
+    "en": "Live Venue Coverage (M3 k≥5 Band-Protected)",
+    "te": "లైవ్ వేదిక కవరేజ్ (M3 k≥5 గోప్యత)",
+    "hi": "लाइव वेन्यू कवरेज (M3 k≥5 गोपनीयता)",
+    "ta": "நேரலை இடப் பணிநிறைவு (M3 k≥5 தனியுரிமை)",
+    "kn": "ಲೈವ್ ಸ್ಥಳ ಕವರೇಜ್ (M3 k≥5 ಗೌಪ್ಯತೆ)"
+  },
+  "muster.copy.liveCoverageDesc": {
+    "sourceLines": "BuyerMusterPanel.tsx:264-265,367-368,466-467,1501",
+    "en": "Worker counts under 5 are privacy-suppressed to band labels (<5). Unmapped zones display Unknown.",
+    "te": "5 కంటే తక్కువ సిబ్బంది సంఖ్యలు గోప్యత కోసం బ్యాండ్‌లుగా (<5) చూపబడతాయి. మ్యాప్ కాని జోన్లు తెలియదు అని చూపుతాయి.",
+    "hi": "5 से कम कर्मियों की गिनती गोपनीयता हेतु बैंड (<5) में दिखती है। अनमैप्ड ज़ोन अज्ञात दिखते हैं।",
+    "ta": "5-க்குக் குறைவான பணியாளர் எண்ணிக்கை தனியுரிமைக்காக வரம்பாக (<5) காட்டப்படும். இணைக்கப்படாத மண்டலங்கள் தெரியாது எனக் காட்டும்.",
+    "kn": "5 ಕ್ಕಿಂತ ಕಡಿಮೆ ಕಾರ್ಮಿಕರ ಸಂಖ್ಯೆಯನ್ನು ಗೌಪ್ಯತೆಗಾಗಿ ಬ್ಯಾಂಡ್‌ಗಳಾಗಿ (<5) ತೋರಿಸಲಾಗುತ್ತದೆ. ಮ್ಯಾಪ್ ಆಗದ ವಲಯಗಳು ತಿಳಿದಿಲ್ಲ ಎಂದು ತೋರಿಸುತ್ತವೆ."
+  },
+  "muster.copy.windowDaysSuffix": {
+    "sourceLines": "BuyerMusterPanel.tsx:266,369,468,1516",
+    "en": "d window",
+    "te": "రోజుల విండో",
+    "hi": "दिन विंडो",
+    "ta": "நாள் சாளரம்",
+    "kn": "ದಿನಗಳ ಅವಧಿ"
+  },
+  "muster.copy.mappedVenueFallback": {
+    "sourceLines": "BuyerMusterPanel.tsx:267,370,469,1561",
+    "en": "Mapped Venue",
+    "te": "మ్యాప్ చేసిన వేదిక",
+    "hi": "मैप्ड वेन्यू",
+    "ta": "இணைக்கப்பட்ட இடம்",
+    "kn": "ಮ್ಯಾಪ್ ಮಾಡಿದ ಸ್ಥಳ"
+  },
+  "muster.copy.zonePrefix": {
+    "sourceLines": "BuyerMusterPanel.tsx:268,371,470,1561",
+    "en": "Zone",
+    "te": "జోన్",
+    "hi": "ज़ोन",
+    "ta": "மண்டலம்",
+    "kn": "ವಲಯ"
+  },
+  "muster.copy.unmappedZoneText": {
+    "sourceLines": "BuyerMusterPanel.tsx:269,372,471,1564",
+    "en": "Unmapped zone (no geofence config)",
+    "te": "మ్యాప్ కాని జోన్ (జియోఫెన్స్ లేదు)",
+    "hi": "अनमैप्ड ज़ोन (जियोफ़ेंस कॉन्फ़िग नहीं)",
+    "ta": "இணைக்கப்படாத மண்டலம் (ஜியோஃபென்ஸ் அமைப்பில்லை)",
+    "kn": "ಮ್ಯಾಪ್ ಆಗದ ವಲಯ (ಜಿಯೋಫೆನ್ಸ್ ಕಾನ್ಫಿಗ್ ಇಲ್ಲ)"
+  },
+  "muster.copy.committedLabel": {
+    "sourceLines": "BuyerMusterPanel.tsx:270,373,472,1588",
+    "en": "Committed",
+    "te": "నిర్ణయించినది",
+    "hi": "निर्धारित",
+    "ta": "உறுதியளிக்கப்பட்டது",
+    "kn": "ನಿಗದಿತ"
+  },
+  "muster.copy.assignedBandLabel": {
+    "sourceLines": "BuyerMusterPanel.tsx:271,374,473,1593",
+    "en": "Assigned band",
+    "te": "కేటాయించిన బ్యాండ్",
+    "hi": "आवंटित बैंड",
+    "ta": "ஒதுக்கப்பட்ட வரம்பு",
+    "kn": "ನಿಯೋಜಿತ ಬ್ಯಾಂಡ್"
+  },
+  "muster.copy.arrivedBandLabel": {
+    "sourceLines": "BuyerMusterPanel.tsx:272,375,474,1594",
+    "en": "Arrived band",
+    "te": "వచ్చిన బ్యాండ్",
+    "hi": "आगमन बैंड",
+    "ta": "வருகை வரம்பு",
+    "kn": "ಆಗಮನ ಬ್ಯಾಂಡ್"
+  },
+  "muster.copy.shortfallBandLabel": {
+    "sourceLines": "BuyerMusterPanel.tsx:273,376,475,1595",
+    "en": "Shortfall band",
+    "te": "లోటు బ్యాండ్",
+    "hi": "कमी बैंड",
+    "ta": "பற்றாக்குறை வரம்பு",
+    "kn": "ಕೊರತೆ ಬ್ಯಾಂಡ್"
+  },
+  "muster.copy.m3PrivacyActive": {
+    "sourceLines": "BuyerMusterPanel.tsx:274,377,476,1597",
+    "en": "M3 privacy k<5 active",
+    "te": "M3 గోప్యత k<5 అమలులో ఉంది",
+    "hi": "M3 गोपनीयता k<5 सक्रिय",
+    "ta": "M3 தனியுரிமை k<5 செயலில்",
+    "kn": "M3 ಗೌಪ್ಯತೆ k<5 ಸಕ್ರಿಯ"
+  },
+  "muster.copy.noCoverageBookings": {
+    "sourceLines": "BuyerMusterPanel.tsx:275,378,477,1554",
+    "en": "No bookings in selected coverage window.",
+    "te": "ఎంచుకున్న కవరేజ్ విండోలో బుకింగ్‌లు లేవు.",
+    "hi": "चयनित कवरेज विंडो में कोई बुकिंग नहीं है।",
+    "ta": "தேர்ந்தெடுத்த கால இடைவெளியில் முன்பதிவுகள் இல்லை.",
+    "kn": "ಆಯ್ಕೆಮಾಡಿದ ಅವಧಿಯಲ್ಲಿ ಯಾವುದೇ ಬುಕಿಂಗ್‌ಗಳಿಲ್ಲ."
+  },
+  "muster.copy.inspectingMuster": {
+    "sourceLines": "BuyerMusterPanel.tsx:276,379,478,1607",
+    "en": "Inspecting Muster",
+    "te": "మస్టర్ పరిశీలిస్తోంది",
+    "hi": "मस्टर देख रहे हैं",
+    "ta": "வருகைப் பட்டியல் பார்க்கப்படுகிறது",
+    "kn": "ಮಸ್ಟರ್ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ"
+  },
+  "muster.copy.loadMuster": {
+    "sourceLines": "BuyerMusterPanel.tsx:277,380,479,1607",
+    "en": "Load Muster",
+    "te": "మస్టర్ లోడ్ చేయండి",
+    "hi": "मस्टर लोड करें",
+    "ta": "வருகைப் பட்டியலை ஏற்று",
+    "kn": "ಮಸ್ಟರ್ ಲೋಡ್ ಮಾಡಿ"
+  },
+  "muster.copy.ganttTitle": {
+    "sourceLines": "BuyerMusterPanel.tsx:278,381,480,1620",
+    "en": "Venue crew coverage (4 PM – 12 AM IST)",
+    "te": "వేదిక సిబ్బంది కవరేజ్ (4 PM – 12 AM IST)",
+    "hi": "वेन्यू क्रू कवरेज (4 PM – 12 AM IST)",
+    "ta": "இடப் பணியாளர் நிறைவு (4 PM – 12 AM IST)",
+    "kn": "ಸ್ಥಳದ ಸಿಬ್ಬಂದಿ ಕವರೇಜ್ (4 PM – 12 AM IST)"
+  },
+  "muster.copy.timeIntervalsHeading": {
+    "sourceLines": "BuyerMusterPanel.tsx:279,382,481,1651",
+    "en": "Time Intervals & Uncovered Gaps",
+    "te": "సమయ విరామాలు & ఖాళీలు",
+    "hi": "समय अंतराल और रिक्त स्थान",
+    "ta": "நேர இடைவெளிகள் மற்றும் நிரம்பாத இடங்கள்",
+    "kn": "ಸಮಯದ ಮಧ್ಯಂತರಗಳು ಮತ್ತು ಭರ್ತಿಯಾಗದ ಕೊರತೆಗಳು"
+  },
+  "muster.copy.allRolesCovered": {
+    "sourceLines": "BuyerMusterPanel.tsx:280,383,482,1659",
+    "en": "All roles covered",
+    "te": "అన్ని పాత్రలు పూర్తయ్యాయి",
+    "hi": "सभी भूमिकाएँ पूर्ण",
+    "ta": "அனைத்துப் பொறுப்புகளும் நிரம்பின",
+    "kn": "ಎಲ್ಲಾ ಪಾತ್ರಗಳು ಭರ್ತಿಯಾಗಿವೆ"
+  },
+  "muster.copy.unknownEta": {
+    "sourceLines": "BuyerMusterPanel.tsx:281,384,483,1717",
+    "en": "Unknown ETA",
+    "te": "ETA తెలియదు",
+    "hi": "ETA अज्ञात",
+    "ta": "ETA தெரியாது",
+    "kn": "ETA ತಿಳಿದಿಲ್ಲ"
+  },
+  "muster.copy.liveAlertsHeading": {
+    "sourceLines": "BuyerMusterPanel.tsx:282,385,484,1735",
+    "en": "Live Worker Shift Alerts",
+    "te": "లైవ్ షిఫ్ట్ అలర్ట్‌లు",
+    "hi": "लाइव वर्कर शिफ्ट अलर्ट",
+    "ta": "நேரலைப் பணியாளர் ஷிப்ட் எச்சரிக்கைகள்",
+    "kn": "ಲೈವ್ ಕಾರ್ಮಿಕ ಶಿಫ್ಟ್ ಎಚ್ಚರಿಕೆಗಳು"
+  },
+  "muster.copy.alertsSuffix": {
+    "sourceLines": "BuyerMusterPanel.tsx:283,386,485,1738",
+    "en": "alerts",
+    "te": "అలర్ట్‌లు",
+    "hi": "अलर्ट",
+    "ta": "எச்சரிக்கைகள்",
+    "kn": "ಎಚ್ಚರಿಕೆಗಳು"
+  },
+  "muster.copy.signInRequired": {
+    "sourceLines": "BuyerMusterPanel.tsx:284,387,486,1738",
+    "en": "Sign-in required",
+    "te": "సైన్-ఇన్ అవసరం",
+    "hi": "साइन-इन आवश्यक",
+    "ta": "உள்நுழைவு தேவை",
+    "kn": "ಸೈನ್-ಇನ್ ಅಗತ್ಯವಿದೆ"
+  },
+  "muster.copy.signInForAlerts": {
+    "sourceLines": "BuyerMusterPanel.tsx:285-286,388,487,1744",
+    "en": "Sign in with an active buyer session to receive real-time running late and SOS swap alerts.",
+    "te": "లైవ్ ఆలస్య మరియు SOS అలర్ట్‌ల కోసం కొనుగోలుదారు ఖాతాతో సైన్-ఇన్ చేయండి.",
+    "hi": "रीयल-टाइम देरी और SOS अलर्ट के लिए सक्रिय बायर सत्र से साइन इन करें।",
+    "ta": "நிகழ்நேரத் தாமத மற்றும் SOS மாற்று எச்சரிக்கைகளைப் பெற செயலில் உள்ள வாங்குநர் அமர்வில் உள்நுழையவும்.",
+    "kn": "ರಿಯಲ್-ಟೈಮ್ ವಿಳಂಬ ಮತ್ತು SOS ಬದಲಾವಣೆ ಎಚ್ಚರಿಕೆಗಳನ್ನು ಪಡೆಯಲು ಸಕ್ರಿಯ ಖರೀದಿದಾರರ ಸೆಷನ್‌ನೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "muster.copy.noOpenAlerts": {
+    "sourceLines": "BuyerMusterPanel.tsx:287,389,488,1756",
+    "en": "No open shift alerts recorded.",
+    "te": "తెరిచిన షిఫ్ట్ అలర్ట్‌లు లేవు.",
+    "hi": "कोई खुला शिफ्ट अलर्ट दर्ज नहीं है।",
+    "ta": "திறந்த ஷிப்ட் எச்சரிக்கைகள் எதுவும் இல்லை.",
+    "kn": "ಯಾವುದೇ ತೆರೆದ ಶಿಫ್ಟ್ ಎಚ್ಚರಿಕೆಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "muster.copy.acknowledge": {
+    "sourceLines": "BuyerMusterPanel.tsx:288,390,489,1778",
+    "en": "Acknowledge",
+    "te": "గుర్తించండి",
+    "hi": "स्वीकार करें",
+    "ta": "ஒப்புக்கொள்",
+    "kn": "ಅಂಗೀಕರಿಸಿ"
+  },
+  "muster.copy.resolve": {
+    "sourceLines": "BuyerMusterPanel.tsx:289,391,490,1787",
+    "en": "Resolve",
+    "te": "పరిష్కరించండి",
+    "hi": "समाधान करें",
+    "ta": "தீர்வு காண்",
+    "kn": "ಪರಿಹರಿಸಿ"
+  },
+  "muster.copy.standbyPoolHeading": {
+    "sourceLines": "BuyerMusterPanel.tsx:290,392,491,1799",
+    "en": "Standby Replacement Pool",
+    "te": "స్టాండ్‌బై ప్రత్యామ్నాయ పూల్",
+    "hi": "स्टैंडबाय प्रतिस्थापन पूल",
+    "ta": "காத்திருப்பு மாற்றுப் பட்டியல்",
+    "kn": "ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಬದಲಿ ಪೂಲ್"
+  },
+  "muster.copy.refreshPool": {
+    "sourceLines": "BuyerMusterPanel.tsx:291,393,492,1808",
+    "en": "Refresh Pool",
+    "te": "పూల్ రిఫ్రెష్",
+    "hi": "पूल रीफ़्रेश",
+    "ta": "பட்டியலைப் புதுப்பி",
+    "kn": "ಪೂಲ್ ರಿಫ್ರೆಶ್ ಮಾಡಿ"
+  },
+  "muster.copy.refreshing": {
+    "sourceLines": "BuyerMusterPanel.tsx:292,394,493,1808",
+    "en": "Refreshing…",
+    "te": "రిఫ్రెష్ అవుతోంది…",
+    "hi": "रीफ़्रेश हो रहा है…",
+    "ta": "புதுப்பிக்கப்படுகிறது…",
+    "kn": "ರಿಫ್ರೆಶ್ ಆಗುತ್ತಿದೆ…"
+  },
+  "muster.copy.retrying": {
+    "sourceLines": "BuyerMusterPanel.tsx:293,395,494,1834",
+    "en": "Retrying…",
+    "te": "ప్రయత్నిస్తోంది…",
+    "hi": "प्रयास जारी…",
+    "ta": "மீண்டும் முயற்சிக்கிறது…",
+    "kn": "ಮರುಪ್ರಯತ್ನಿಸಲಾಗುತ್ತಿದೆ…"
+  },
+  "muster.copy.readOnly": {
+    "sourceLines": "BuyerMusterPanel.tsx:294,396,495,1811",
+    "en": "Read-only",
+    "te": "రీడ్-ఓన్లీ",
+    "hi": "केवल पढ़ने योग्य",
+    "ta": "படிக்க மட்டும்",
+    "kn": "ಓದಲು ಮಾತ್ರ"
+  },
+  "muster.copy.signInForStandby": {
+    "sourceLines": "BuyerMusterPanel.tsx:295-296,397,496,1816",
+    "en": "Sign in with an active buyer session to view standby crew availability and dispatch replacements.",
+    "te": "స్టాండ్‌బై సిబ్బంది లభ్యత చూడటానికి కొనుగోలుదారు సెషన్‌తో సైన్-ఇన్ చేయండి.",
+    "hi": "स्टैंडबाय क्रू उपलब्धता देखने के लिए सक्रिय बायर सत्र से साइन इन करें।",
+    "ta": "காத்திருப்புக் குழு இருப்பைக் காணவும் மாற்றுப் பணியாளர்களை அனுப்பவும் செயலில் உள்ள வாங்குநர் அமர்வில் உள்நுழையவும்.",
+    "kn": "ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಸಿಬ್ಬಂದಿ ಲಭ್ಯತೆ ನೋಡಲು ಮತ್ತು ಬದಲಿಗಳನ್ನು ಕಳುಹಿಸಲು ಸಕ್ರಿಯ ಖರೀದಿದಾರರ ಸೆಷನ್‌ನೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "muster.copy.standbyLoadErrorFallback": {
+    "sourceLines": "BuyerMusterPanel.tsx:297,398,497,849,1110,1825",
+    "en": "Unable to load standby pool — retry",
+    "te": "స్టాండ్‌బై పూల్ లోడ్ కాలేదు — మళ్లీ ప్రయత్నించండి",
+    "hi": "स्टैंडबाय पूल लोड नहीं हो सका — पुनः प्रयास करें",
+    "ta": "காத்திருப்புப் பட்டியலை ஏற்ற முடியவில்லை — மீண்டும் முயற்சி செய்",
+    "kn": "ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಪೂಲ್ ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ — ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ"
+  },
+  "muster.copy.noStandbyConfigured": {
+    "sourceLines": "BuyerMusterPanel.tsx:298,399,498,1839",
+    "en": "No standby pool entries configured.",
+    "te": "స్టాండ్‌బై పూల్ ఎంట్రీలు లేవు.",
+    "hi": "कोई स्टैंडबाय पूल प्रविष्टि कॉन्फ़िगर नहीं है।",
+    "ta": "காத்திருப்புப் பட்டியல் பதிவுகள் எதுவும் அமைக்கப்படவில்லை.",
+    "kn": "ಯಾವುದೇ ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಪೂಲ್ ನಮೂದುಗಳನ್ನು ಕಾನ್ಫಿಗರ್ ಮಾಡಲಾಗಿಲ್ಲ."
+  },
+  "muster.copy.shiftCloseHeading": {
+    "sourceLines": "BuyerMusterPanel.tsx:299,400,499,1869",
+    "en": "Append-only Shift Close Record",
+    "te": "అపెండ్-ఓన్లీ షిఫ్ట్ క్లోజ్ రికార్డ్",
+    "hi": "अपेंड-ओनली शिफ्ट क्लोज़ रिकॉर्ड",
+    "ta": "சேர்ப்பு-மட்டும் ஷிப்ட் நிறைவுப் பதிவு",
+    "kn": "ಸೇರ್ಪಡೆ-ಮಾತ್ರ ಶಿಫ್ಟ್ ಕ್ಲೋಸ್ ದಾಖಲೆ"
+  },
+  "muster.copy.shiftCloseDescSynced": {
+    "sourceLines": "BuyerMusterPanel.tsx:300-301,401-402,500-501,1873",
+    "en": "Append-only Shift Close Record — synced with verified attendance totals. Buyers and agencies may submit or dispute; only Admin may approve FINANCE_APPROVED.",
+    "te": "ధృవీకరించిన హాజరుతో సింక్ అయిన షిఫ్ట్ క్లోజ్ రికార్డ్. కొనుగోలుదారులు మరియు ఏజెన్సీలు సమర్పించవచ్చు లేదా వివాదం చేయవచ్చు; ADMIN మాత్రమే FINANCE_APPROVED ఆమోదించగలరు.",
+    "hi": "सत्यापित उपस्थिति से सिंक अपेंड-ओनली शिफ्ट क्लोज़ रिकॉर्ड। बायर व एजेंसी सबमिट या विवाद कर सकते हैं; केवल ADMIN FINANCE_APPROVED स्वीकृत कर सकता है।",
+    "ta": "சேர்ப்பு-மட்டும் ஷிப்ட் நிறைவுப் பதிவு — சரிபார்க்கப்பட்ட வருகை மொத்தத்துடன் ஒத்திசைக்கப்பட்டது. வாங்குநர்களும் முகமைகளும் சமர்ப்பிக்கலாம் அல்லது மறுக்கலாம்; ADMIN மட்டுமே FINANCE_APPROVED ஒப்புதல் அளிக்க முடியும்.",
+    "kn": "ಸೇರ್ಪಡೆ-ಮಾತ್ರ ಶಿಫ್ಟ್ ಕ್ಲೋಸ್ ದಾಖಲೆ — ಪರಿಶೀಲಿಸಿದ ಹಾಜರಾತಿ ಮೊತ್ತಗಳೊಂದಿಗೆ ಸಿಂಕ್ ಆಗಿದೆ. ಖರೀದಿದಾರರು ಮತ್ತು ಏಜೆನ್ಸಿಗಳು ಸಲ್ಲಿಸಬಹುದು ಅಥವಾ ವಿವಾದಿಸಬಹುದು; ADMIN ಮಾತ್ರ FINANCE_APPROVED ಅನುಮೋದಿಸಬಹುದು."
+  },
+  "muster.copy.shiftCloseDescPending": {
+    "sourceLines": "BuyerMusterPanel.tsx:302-303,403-404,502-503,1874",
+    "en": "Append-only Shift Close Record (headcount lock pending live attendance feed). Buyers and agencies may submit or dispute; only Admin may approve FINANCE_APPROVED.",
+    "te": "షిఫ్ట్ క్లోజ్ రికార్డ్ (లైవ్ హాజరు ఫీడ్ కోసం వేచి ఉంది). కొనుగోలుదారులు మరియు ఏజెన్సీలు సమర్పించవచ్చు; ADMIN మాత్రమే FINANCE_APPROVED ఆమోదించగలరు.",
+    "hi": "अपेंड-ओनली शिफ्ट क्लोज़ रिकॉर्ड (लाइव उपस्थिति फ़ीड लंबित)। बायर व एजेंसी सबमिट कर सकते हैं; केवल ADMIN FINANCE_APPROVED स्वीकृत कर सकता है।",
+    "ta": "சேர்ப்பு-மட்டும் ஷிப்ட் நிறைவுப் பதிவு (நேரலை வருகைத் தரவால் எண்ணிக்கை பூட்டு நிலுவையில் உள்ளது). வாங்குநர்களும் முகமைகளும் சமர்ப்பிக்கலாம் அல்லது மறுக்கலாம்; ADMIN மட்டுமே FINANCE_APPROVED ஒப்புதல் அளிக்க முடியும்.",
+    "kn": "ಸೇರ್ಪಡೆ-ಮಾತ್ರ ಶಿಫ್ಟ್ ಕ್ಲೋಸ್ ದಾಖಲೆ (ಲೈವ್ ಹಾಜರಾತಿ ಫೀಡ್‌ಗಾಗಿ ಸಿಬ್ಬಂದಿ ಸಂಖ್ಯೆ ಲಾಕ್ ಬಾಕಿ ಇದೆ). ಖರೀದಿದಾರರು ಮತ್ತು ಏಜೆನ್ಸಿಗಳು ಸಲ್ಲಿಸಬಹುದು ಅಥವಾ ವಿವಾದಿಸಬಹುದು; ADMIN ಮಾತ್ರ FINANCE_APPROVED ಅನುಮೋದಿಸಬಹುದು."
+  },
+  "muster.copy.livePrefix": {
+    "sourceLines": "BuyerMusterPanel.tsx:304,405,504,1881",
+    "en": "LIVE",
+    "te": "LIVE",
+    "hi": "LIVE",
+    "ta": "நேரலை",
+    "kn": "ಲೈವ್"
+  },
+  "muster.copy.disabledDemoBooking": {
+    "sourceLines": "BuyerMusterPanel.tsx:305,406,505,1882",
+    "en": "DISABLED — demo booking",
+    "te": "నిలిపివేయబడింది — డెమో బుకింగ్",
+    "hi": "अक्षम — डेमो बुकिंग",
+    "ta": "முடக்கப்பட்டது — மாதிரி முன்பதிவு",
+    "kn": "ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ — ಡೆಮೊ ಬುಕಿಂಗ್"
+  },
+  "muster.copy.demoCloseNote": {
+    "sourceLines": "BuyerMusterPanel.tsx:306-307,407-408,506-507,1894",
+    "en": "Finance shift close is disabled on demo bookings. Sign in and select a live booking UUID in Product Shell to submit an append-only close record.",
+    "te": "డెమో బుకింగ్‌లపై ఫైనాన్స్ షిఫ్ట్ క్లోజ్ నిలిపివేయబడింది. సమర్పించడానికి లైవ్ బుకింగ్ UUID ఎంచుకోండి.",
+    "hi": "डेमो बुकिंग पर फ़ाइनेंस शिफ्ट क्लोज़ अक्षम है। रिकॉर्ड सबमिट करने के लिए लाइव बुकिंग UUID चुनें।",
+    "ta": "மாதிரி முன்பதிவுகளில் நிதி ஷிப்ட் நிறைவு முடக்கப்பட்டுள்ளது. சேர்ப்பு-மட்டும் நிறைவுப் பதிவைச் சமர்ப்பிக்க உள்நுழைந்து Product Shell-இல் நேரலை முன்பதிவு UUID-ஐத் தேர்ந்தெடுக்கவும்.",
+    "kn": "ಡೆಮೊ ಬುಕಿಂಗ್‌ಗಳಲ್ಲಿ ಹಣಕಾಸು ಶಿಫ್ಟ್ ಕ್ಲೋಸ್ ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ. ಸೇರ್ಪಡೆ-ಮಾತ್ರ ಕ್ಲೋಸ್ ದಾಖಲೆ ಸಲ್ಲಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ Product Shell ನಲ್ಲಿ ಲೈವ್ ಬುಕಿಂಗ್ UUID ಆಯ್ಕೆಮಾಡಿ."
+  },
+  "muster.copy.approvedHeadcountLabel": {
+    "sourceLines": "BuyerMusterPanel.tsx:308,409,508,1900",
+    "en": "Approved Headcount",
+    "te": "ఆమోదించిన సంఖ్య",
+    "hi": "स्वीकृत संख्या",
+    "ta": "ஒப்புதல் அளிக்கப்பட்ட எண்ணிக்கை",
+    "kn": "ಅನುಮೋದಿತ ಸಿಬ್ಬಂದಿ ಸಂಖ್ಯೆ"
+  },
+  "muster.copy.approvedHeadcountPlaceholder": {
+    "sourceLines": "BuyerMusterPanel.tsx:309,410,509,1906",
+    "en": "Enter verified count",
+    "te": "ధృవీకరించిన సంఖ్య నమోదు చేయండి",
+    "hi": "सत्यापित संख्या दर्ज करें",
+    "ta": "சரிபார்க்கப்பட்ட எண்ணிக்கையை உள்ளிடவும்",
+    "kn": "ಪರಿಶೀಲಿಸಿದ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ"
+  },
+  "muster.copy.statusLabel": {
+    "sourceLines": "BuyerMusterPanel.tsx:310,411,510,1915",
+    "en": "Status",
+    "te": "స్థితి",
+    "hi": "स्थिति",
+    "ta": "நிலை",
+    "kn": "ಸ್ಥಿತಿ"
+  },
+  "muster.copy.notesLabel": {
+    "sourceLines": "BuyerMusterPanel.tsx:311,412,511,1929",
+    "en": "Notes (no phone/PAN/Aadhaar)",
+    "te": "గమనికలు (ఫోన్/PAN/ఆధార్ వద్దు)",
+    "hi": "टिप्पणी (फ़ोन/PAN/आधार नहीं)",
+    "ta": "குறிப்புகள் (தொலைபேசி/PAN/ஆதார் வேண்டாம்)",
+    "kn": "ಟಿಪ್ಪಣಿಗಳು (ಫೋನ್/PAN/ಆಧಾರ್ ಬೇಡ)"
+  },
+  "muster.copy.notesPlaceholder": {
+    "sourceLines": "BuyerMusterPanel.tsx:312,413,512,1936",
+    "en": "e.g. Gate 2 tally matched muster",
+    "te": "ఉదా. గేట్ 2 లెక్క సరిపోయింది",
+    "hi": "उदा. गेट 2 मिलान पूर्ण",
+    "ta": "எ.கா. வாயில் 2 கணக்கு வருகையுடன் பொருந்தியது",
+    "kn": "ಉದಾ. ಗೇಟ್ 2 ಲೆಕ್ಕ ಮಸ್ಟರ್‌ಗೆ ಹೊಂದಿಕೆಯಾಗಿದೆ"
+  },
+  "muster.copy.submitting": {
+    "sourceLines": "BuyerMusterPanel.tsx:313,414,513,1950",
+    "en": "Submitting…",
+    "te": "సమర్పిస్తోంది…",
+    "hi": "सबमिट हो रहा है…",
+    "ta": "சமர்ப்பிக்கிறது…",
+    "kn": "ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ…"
+  },
+  "muster.copy.recordShiftClose": {
+    "sourceLines": "BuyerMusterPanel.tsx:314,415,514,1950",
+    "en": "Record Shift Close",
+    "te": "షిఫ్ట్ క్లోజ్ నమోదు చేయండి",
+    "hi": "शिफ्ट क्लोज़ दर्ज करें",
+    "ta": "ஷிப்ட் நிறைவைப் பதிவு செய்",
+    "kn": "ಶಿಫ್ಟ್ ಕ್ಲೋಸ್ ದಾಖಲಿಸಿ"
+  },
+  "muster.copy.errNeedBooking": {
+    "sourceLines": "BuyerMusterPanel.tsx:315-316,416,515,1041",
+    "en": "Select an authoritative booking UUID while signed in to submit a live finance shift close.",
+    "te": "లైవ్ ఫైనాన్స్ షిఫ్ట్ క్లోజ్ కోసం చెల్లుబాటు అయ్యే బుకింగ్ UUID ఎంచుకోండి.",
+    "hi": "लाइव फ़ाइनेंस शिफ्ट क्लोज़ के लिए वैध बुकिंग UUID चुनें।",
+    "ta": "நேரலை நிதி ஷிப்ட் நிறைவைச் சமர்ப்பிக்க உள்நுழைந்த நிலையில் செல்லுபடியான முன்பதிவு UUID-ஐத் தேர்ந்தெடுக்கவும்.",
+    "kn": "ಲೈವ್ ಹಣಕಾಸು ಶಿಫ್ಟ್ ಕ್ಲೋಸ್ ಸಲ್ಲಿಸಲು ಸೈನ್ ಇನ್ ಆಗಿರುವಾಗ ಅಧಿಕೃತ ಬುಕಿಂಗ್ UUID ಆಯ್ಕೆಮಾಡಿ."
+  },
+  "muster.copy.errAdminOnlyApprove": {
+    "sourceLines": "BuyerMusterPanel.tsx:317,417,516,1045",
+    "en": "Only ADMIN may approve FINANCE_APPROVED shift closes.",
+    "te": "FINANCE_APPROVED షిఫ్ట్ క్లోజ్‌ను ADMIN మాత్రమే ఆమోదించగలరు.",
+    "hi": "केवल ADMIN ही FINANCE_APPROVED शिफ्ट क्लोज़ स्वीकृत कर सकता है।",
+    "ta": "FINANCE_APPROVED ஷிப்ட் நிறைவுகளுக்கு ADMIN மட்டுமே ஒப்புதல் அளிக்க முடியும்.",
+    "kn": "FINANCE_APPROVED ಶಿಫ್ಟ್ ಕ್ಲೋಸ್‌ಗಳನ್ನು ADMIN ಮಾತ್ರ ಅನುಮೋದಿಸಬಹುದು."
+  },
+  "muster.copy.errEmptyHeadcount": {
+    "sourceLines": "BuyerMusterPanel.tsx:318-319,418,517,1050",
+    "en": "Enter an explicit verified headcount (0–10,000) before recording Shift Close.",
+    "te": "షిఫ్ట్ క్లోజ్ ముందు ధృవీకరించిన సంఖ్య (0–10,000) నమోదు చేయండి.",
+    "hi": "शिफ्ट क्लोज़ दर्ज करने से पहले सत्यापित संख्या (0–10,000) लिखें।",
+    "ta": "ஷிப்ட் நிறைவைப் பதிவு செய்யும் முன் சரிபார்க்கப்பட்ட எண்ணிக்கையை (0–10,000) தெளிவாக உள்ளிடவும்.",
+    "kn": "ಶಿಫ್ಟ್ ಕ್ಲೋಸ್ ದಾಖಲಿಸುವ ಮೊದಲು ಪರಿಶೀಲಿಸಿದ ಸಿಬ್ಬಂದಿ ಸಂಖ್ಯೆಯನ್ನು (0–10,000) ಸ್ಪಷ್ಟವಾಗಿ ನಮೂದಿಸಿ."
+  },
+  "muster.copy.errInvalidHeadcount": {
+    "sourceLines": "BuyerMusterPanel.tsx:320,419,518,1055",
+    "en": "Approved headcount must be a whole number between 0 and 10,000.",
+    "te": "ఆమోదించిన సంఖ్య 0 నుండి 10,000 మధ్య పూర్ణాంకం అయి ఉండాలి.",
+    "hi": "स्वीकृत संख्या 0 से 10,000 के बीच पूर्णांक होनी चाहिए।",
+    "ta": "ஒப்புதல் அளிக்கப்பட்ட எண்ணிக்கை 0 முதல் 10,000 வரை உள்ள முழு எண்ணாக இருக்க வேண்டும்.",
+    "kn": "ಅನುಮೋದಿತ ಸಿಬ್ಬಂದಿ ಸಂಖ್ಯೆ 0 ಮತ್ತು 10,000 ನಡುವಿನ ಪೂರ್ಣಾಂಕವಾಗಿರಬೇಕು."
+  },
+  "muster.copy.errNotesTooLong": {
+    "sourceLines": "BuyerMusterPanel.tsx:321,420,519,1060",
+    "en": "Notes must be 300 characters or fewer.",
+    "te": "గమనికలు 300 అక్షరాలు లేదా అంతకంటే తక్కువ ఉండాలి.",
+    "hi": "टिप्पणी 300 अक्षरों या उससे कम होनी चाहिए।",
+    "ta": "குறிப்புகள் 300 எழுத்துகள் அல்லது அதற்குக் குறைவாக இருக்க வேண்டும்.",
+    "kn": "ಟಿಪ್ಪಣಿಗಳು 300 ಅಕ್ಷರಗಳು ಅಥವಾ ಅದಕ್ಕಿಂತ ಕಡಿಮೆ ಇರಬೇಕು."
+  },
+  "muster.copy.errNotesPii": {
+    "sourceLines": "BuyerMusterPanel.tsx:322,421,520,1064",
+    "en": "Remove raw phone numbers, Aadhaar, or PAN identifiers from notes.",
+    "te": "గమనికల నుండి ఫోన్ నంబర్లు, ఆధార్ లేదా PAN తొలగించండి.",
+    "hi": "टिप्पणी से फ़ोन नंबर, आधार या PAN हटाएँ।",
+    "ta": "குறிப்புகளில் இருந்து தொலைபேசி எண்கள், ஆதார் அல்லது PAN விவரங்களை நீக்கவும்.",
+    "kn": "ಟಿಪ್ಪಣಿಗಳಿಂದ ಫೋನ್ ಸಂಖ್ಯೆಗಳು, ಆಧಾರ್ ಅಥವಾ PAN ಗುರುತುಗಳನ್ನು ತೆಗೆದುಹಾಕಿ."
+  },
+  "muster.copy.closeSuccessLabel": {
+    "sourceLines": "BuyerMusterPanel.tsx:323,422,521,1087",
+    "en": "Recorded",
+    "te": "నమోదైంది",
+    "hi": "दर्ज किया गया",
+    "ta": "பதிவு செய்யப்பட்டது",
+    "kn": "ದಾಖಲಿಸಲಾಗಿದೆ"
+  },
+  "muster.copy.headcountUnit": {
+    "sourceLines": "BuyerMusterPanel.tsx:324,423,522,1087",
+    "en": "headcount",
+    "te": "సిబ్బంది",
+    "hi": "हेडकाउंट",
+    "ta": "எண்ணிக்கை",
+    "kn": "ಸಿಬ್ಬಂದಿ ಸಂಖ್ಯೆ"
+  },
+  "muster.copy.refPrefix": {
+    "sourceLines": "BuyerMusterPanel.tsx:325,424,523,1087",
+    "en": "ref",
+    "te": "రిఫరెన్స్",
+    "hi": "संदर्भ",
+    "ta": "குறிப்பு",
+    "kn": "ಉಲ್ಲೇಖ"
+  },
+  "muster.copy.positionsNeedStandbySingular": {
+    "sourceLines": "BuyerMusterPanel.tsx:326,425,524,1658",
+    "en": "position requires standby fill",
+    "te": "స్థానానికి స్టాండ్‌బై అవసరం",
+    "hi": "पद पर स्टैंडबाय आवश्यक",
+    "ta": "இடத்திற்குக் காத்திருப்பு நிரப்பு தேவை",
+    "kn": "ಸ್ಥಾನಕ್ಕೆ ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಭರ್ತಿ ಅಗತ್ಯವಿದೆ"
+  },
+  "muster.copy.positionsNeedStandbyPlural": {
+    "sourceLines": "BuyerMusterPanel.tsx:327,426,525,1658",
+    "en": "positions require standby fill",
+    "te": "స్థానాలకు స్టాండ్‌బై అవసరం",
+    "hi": "पदों पर स्टैंडबाय आवश्यक",
+    "ta": "இடங்களுக்குக் காத்திருப்பு நிரப்பு தேவை",
+    "kn": "ಸ್ಥಾನಗಳಿಗೆ ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಭರ್ತಿ ಅಗತ್ಯವಿದೆ"
+  },
+  "muster.inline.timeIstSuffix": {
+    "sourceLines": "BuyerMusterPanel.tsx:552,573",
+    "en": "{time} IST",
+    "te": "{time} IST",
+    "hi": "{time} IST",
+    "ta": "{time} IST",
+    "kn": "{time} IST"
+  },
+  "muster.inline.timeUtcSuffix": {
+    "sourceLines": "BuyerMusterPanel.tsx:552,554,575",
+    "en": "{time} UTC",
+    "te": "{time} UTC",
+    "hi": "{time} UTC",
+    "ta": "{time} UTC",
+    "kn": "{time} UTC"
+  },
+  "muster.inline.roleArrivalAria": {
+    "sourceLines": "BuyerMusterPanel.tsx:1472",
+    "en": "{roleLabel}: {arrived} of {committed} arrived",
+    "te": "{roleLabel}: {committed} మందిలో {arrived} మంది వచ్చారు",
+    "hi": "{roleLabel}: {committed} में से {arrived} पहुँचे",
+    "ta": "{roleLabel}: {committed}-இல் {arrived} பேர் வந்துள்ளனர்",
+    "kn": "{roleLabel}: {committed} ರಲ್ಲಿ {arrived} ಮಂದಿ ಆಗಮಿಸಿದ್ದಾರೆ"
+  },
+  "muster.inline.etaDelayBadge": {
+    "sourceLines": "BuyerMusterPanel.tsx:1765",
+    "en": "(+{etaMinutes}m)",
+    "te": "(+{etaMinutes}ని)",
+    "hi": "(+{etaMinutes}मि)",
+    "ta": "(+{etaMinutes}நி)",
+    "kn": "(+{etaMinutes}ನಿ)"
+  },
+  "muster.inline.shiftCloseStatus.submitted": {
+    "sourceLines": "BuyerMusterPanel.tsx:1923",
+    "en": "SUBMITTED",
+    "te": "సమర్పించబడింది (SUBMITTED)",
+    "hi": "सबमिट किया गया (SUBMITTED)",
+    "ta": "சமர்ப்பிக்கப்பட்டது (SUBMITTED)",
+    "kn": "ಸಲ್ಲಿಸಲಾಗಿದೆ (SUBMITTED)"
+  },
+  "muster.inline.shiftCloseStatus.financeApproved": {
+    "sourceLines": "BuyerMusterPanel.tsx:1924",
+    "en": "FINANCE_APPROVED",
+    "te": "ఫైనాన్స్ ఆమోదించింది (FINANCE_APPROVED)",
+    "hi": "फ़ाइनेंस स्वीकृत (FINANCE_APPROVED)",
+    "ta": "நிதி ஒப்புதல் பெற்றது (FINANCE_APPROVED)",
+    "kn": "ಹಣಕಾಸು ಅನುಮೋದಿತ (FINANCE_APPROVED)"
+  },
+  "muster.inline.shiftCloseStatus.disputed": {
+    "sourceLines": "BuyerMusterPanel.tsx:1925",
+    "en": "DISPUTED",
+    "te": "వివాదంలో ఉంది (DISPUTED)",
+    "hi": "विवादित (DISPUTED)",
+    "ta": "மறுக்கப்பட்டது (DISPUTED)",
+    "kn": "ವಿವಾದಿತ (DISPUTED)"
+  },
+  "standby.copy.liveBadge": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:189,226,263,661",
+    "en": "Live",
+    "te": "లైవ్",
+    "hi": "लाइव",
+    "ta": "நேரலை",
+    "kn": "ಲೈವ್"
+  },
+  "standby.copy.heading": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:190,227,264,663,687",
+    "en": "Standby Bench & Rapid Callouts",
+    "te": "స్టాండ్‌బై బెంచ్ & రాపిడ్ కాల్‌అవుట్‌లు",
+    "hi": "स्टैंडबाय बेंच और त्वरित कॉलआउट",
+    "ta": "காத்திருப்புப் பிரிவு & விரைவு அழைப்புகள்",
+    "kn": "ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಬೆಂಚ್ ಮತ್ತು ತ್ವರಿತ ಕಾಲ್‌ಔಟ್‌ಗಳು"
+  },
+  "standby.copy.subtitle": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:191-192,228-229,265-266,666",
+    "en": "Dispatch zone-aware backup callout waves, monitor worker confirmations, and atomically promote accepted seats.",
+    "te": "జోన్ ఆధారిత బ్యాకప్ కాల్‌అవుట్‌లను పంపండి, అంగీకారాలను చూడండి మరియు ఆమోదించిన సిబ్బందిని ప్రమోట్ చేయండి.",
+    "hi": "ज़ोन के अनुसार बैकअप कॉलआउट भेजें, वर्कर पुष्टि ट्रैक करें और स्वीकृत सीटों को सुरक्षित प्रमोट करें।",
+    "ta": "மண்டலம் சார்ந்த மாற்று அழைப்பு அலைகளை அனுப்பவும், பணியாளர் உறுதிப்படுத்தல்களைக் கண்காணிக்கவும், ஏற்றுக்கொண்ட இடங்களைப் பாதுகாப்பாக உயர்த்தவும்.",
+    "kn": "ವಲಯ-ಆಧಾರಿತ ಬ್ಯಾಕಪ್ ಕಾಲ್‌ಔಟ್‌ಗಳನ್ನು ಕಳುಹಿಸಿ, ಕಾರ್ಮಿಕರ ದೃಢೀಕರಣಗಳನ್ನು ಗಮನಿಸಿ ಮತ್ತು ಅಂಗೀಕರಿಸಿದ ಸ್ಥಾನಗಳನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಪ್ರಮೋಟ್ ಮಾಡಿ."
+  },
+  "standby.copy.refresh": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:193,230,267,681",
+    "en": "Refresh",
+    "te": "రిఫ్రెష్",
+    "hi": "रीफ़्रेश",
+    "ta": "புதுப்பி",
+    "kn": "ರಿಫ್ರೆಶ್"
+  },
+  "standby.copy.loading": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:194,231,268,731",
+    "en": "Loading standby callouts...",
+    "te": "స్టాండ్‌బై కాల్‌అవుట్‌లు లోడ్ అవుతున్నాయి...",
+    "hi": "स्टैंडबाय कॉलआउट लोड हो रहे हैं...",
+    "ta": "காத்திருப்பு அழைப்புகள் ஏற்றப்படுகின்றன...",
+    "kn": "ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಕಾಲ್‌ಔಟ್‌ಗಳು ಲೋಡ್ ಆಗುತ್ತಿವೆ..."
+  },
+  "standby.copy.loadMore": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:195,232,269,939",
+    "en": "Load more batches",
+    "te": "మరిన్ని బ్యాచ్‌లు",
+    "hi": "और बैच लोड करें",
+    "ta": "மேலும் தொகுதிகளை ஏற்று",
+    "kn": "ಇನ್ನಷ್ಟು ಬ್ಯಾಚ್‌ಗಳನ್ನು ಲೋಡ್ ಮಾಡಿ"
+  },
+  "standby.copy.syncedPrefix": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:196,233,270,669",
+    "en": "Synced",
+    "te": "సింక్ అయిన సమయం",
+    "hi": "सिंक समय",
+    "ta": "ஒத்திசைத்த நேரம்",
+    "kn": "ಸಿಂಕ್ ಆದ ಸಮಯ"
+  },
+  "standby.copy.noDataState": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:197,234,271,1023",
+    "en": "NO_DATA",
+    "te": "NO_DATA",
+    "hi": "NO_DATA",
+    "ta": "NO_DATA",
+    "kn": "NO_DATA"
+  },
+  "standby.copy.insufficientSample": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:198,235,272,1025",
+    "en": "INSUFFICIENT_SAMPLE (<5)",
+    "te": "INSUFFICIENT_SAMPLE (<5)",
+    "hi": "INSUFFICIENT_SAMPLE (<5)",
+    "ta": "INSUFFICIENT_SAMPLE (<5)",
+    "kn": "INSUFFICIENT_SAMPLE (<5)"
+  },
+  "standby.copy.externalChannelNote": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:199-200,236-237,273-274,777",
+    "en": "IN_APP dispatch is live. SMS, WhatsApp, and Voice channels fail closed (503) until provider templates are configured.",
+    "te": "IN_APP కాల్‌అవుట్ సిద్ధంగా ఉంది. ప్రొవైడర్ సెటప్ పూర్తయ్యే వరకు SMS/WhatsApp/Voice ఫెయిల్-క్లోజ్డ్‌గా ఉంటాయి.",
+    "hi": "IN_APP कॉलआउट लाइव है। SMS, WhatsApp और Voice चैनल प्रदाता कॉन्फ़िगरेशन तक फेल-क्लोज़्ड (503) रहते हैं।",
+    "ta": "IN_APP அனுப்புதல் நேரலையில் உள்ளது. சேவை வழங்குநர் வார்ப்புருக்கள் அமைக்கப்படும் வரை SMS, WhatsApp மற்றும் குரல் வழிகள் மூடிய-தோல்வி (503) நிலையில் இருக்கும்.",
+    "kn": "IN_APP ಕಳುಹಿಸುವಿಕೆ ಲೈವ್ ಆಗಿದೆ. ಪೂರೈಕೆದಾರರ ಟೆಂಪ್ಲೇಟ್‌ಗಳನ್ನು ಕಾನ್ಫಿಗರ್ ಮಾಡುವವರೆಗೆ SMS, WhatsApp ಮತ್ತು ಧ್ವನಿ ಚಾನೆಲ್‌ಗಳು ಫೇಲ್-ಕ್ಲೋಸ್ಡ್ (503) ಆಗಿರುತ್ತವೆ."
+  },
+  "standby.copy.launchTitle": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:201,238,275,774",
+    "en": "Launch Rapid Callout Batch",
+    "te": "రాపిడ్ కాల్‌అవుట్ బ్యాచ్ ప్రారంభించండి",
+    "hi": "नया कॉलआउट बैच भेजें",
+    "ta": "விரைவு அழைப்புத் தொகுதியைத் தொடங்கு",
+    "kn": "ತ್ವರಿತ ಕಾಲ್‌ಔಟ್ ಬ್ಯಾಚ್ ಪ್ರಾರಂಭಿಸಿ"
+  },
+  "standby.copy.bookingLabel": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:202,239,276,781",
+    "en": "Target Booking",
+    "te": "బుకింగ్",
+    "hi": "लक्ष्य बुकिंग",
+    "ta": "இலக்கு முன்பதிவு",
+    "kn": "ಗುರಿ ಬುಕಿಂಗ್"
+  },
+  "standby.copy.assignmentLabel": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:203,240,277,797",
+    "en": "Seat to Replace (Optional for launch, required for promote)",
+    "te": "మార్చాల్సిన సీటు (ప్రమోట్ కోసం అవసరం)",
+    "hi": "बदलने वाली सीट (प्रमोशन के लिए आवश्यक)",
+    "ta": "மாற்ற வேண்டிய இடம் (தொடங்க விருப்பம், உயர்த்துவதற்குத் தேவை)",
+    "kn": "ಬದಲಾಯಿಸಬೇಕಾದ ಸ್ಥಾನ (ಪ್ರಾರಂಭಕ್ಕೆ ಐಚ್ಛಿಕ, ಪ್ರಮೋಟ್‌ಗೆ ಕಡ್ಡಾಯ)"
+  },
+  "standby.copy.triggerLabel": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:204,241,278,813",
+    "en": "Trigger Reason",
+    "te": "కారణం",
+    "hi": "कारण",
+    "ta": "தூண்டுதல் காரணம்",
+    "kn": "ಕಾರಣ"
+  },
+  "standby.copy.channelLabel": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:205,242,279,829",
+    "en": "Channel",
+    "te": "ఛానెల్",
+    "hi": "चैनल",
+    "ta": "வழிமுறை",
+    "kn": "ಚಾನೆಲ್"
+  },
+  "standby.copy.zoneLabel": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:206,243,280,845",
+    "en": "Zone Code (Optional)",
+    "te": "జోన్ కోడ్",
+    "hi": "ज़ोन कोड (वैकल्पिक)",
+    "ta": "மண்டலக் குறியீடு (விருப்பம்)",
+    "kn": "ವಲಯ ಕೋಡ್ (ಐಚ್ಛಿಕ)"
+  },
+  "standby.copy.headcountLabel": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:207,244,281,856",
+    "en": "Requested Seats",
+    "te": "అవసరమైన సిబ్బంది",
+    "hi": "आवश्यक संख्या",
+    "ta": "கோரிய இடங்கள்",
+    "kn": "ಕೋರಿದ ಸ್ಥಾನಗಳು"
+  },
+  "standby.copy.launchButton": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:208,245,282,874",
+    "en": "Dispatch Callout Batch",
+    "te": "కాల్‌అవుట్ పంపండి",
+    "hi": "कॉलआउट बैच भेजें",
+    "ta": "அழைப்புத் தொகுதியை அனுப்பு",
+    "kn": "ಕಾಲ್‌ಔಟ್ ಬ್ಯಾಚ್ ಕಳುಹಿಸಿ"
+  },
+  "standby.copy.launching": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:209,246,283,874",
+    "en": "Dispatching...",
+    "te": "పంపబడుతోంది...",
+    "hi": "भेजा जा रहा है...",
+    "ta": "அனுப்பப்படுகிறது...",
+    "kn": "ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ..."
+  },
+  "standby.copy.cancelBatchButton": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:210,247,284,923",
+    "en": "Cancel Open Batch",
+    "te": "బ్యాచ్ రద్దు చేయండి",
+    "hi": "ओपन बैच रद्द करें",
+    "ta": "திறந்த தொகுதியை ரத்து செய்",
+    "kn": "ತೆರೆದ ಬ್ಯಾಚ್ ರದ್ದುಮಾಡಿ"
+  },
+  "standby.copy.promoteButton": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:211,248,285,980",
+    "en": "Promote to Replacement",
+    "te": "రిప్లేస్‌మెంట్‌కు ప్రమోట్ చేయండి",
+    "hi": "रिप्लेसमेंट के लिए प्रमोट करें",
+    "ta": "மாற்றுப் பணியாளராக உயர்த்து",
+    "kn": "ಬದಲಿಯಾಗಿ ಪ್ರಮೋಟ್ ಮಾಡಿ"
+  },
+  "standby.copy.inspectButton": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:212,249,286,912",
+    "en": "Inspect Offers",
+    "te": "ఆఫర్‌లను చూడండి",
+    "hi": "ऑफ़र देखें",
+    "ta": "அழைப்புகளைப் பார்",
+    "kn": "ಆಫರ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಿ"
+  },
+  "standby.copy.emptyPool": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:213,250,287,740",
+    "en": "No agency standby pool members registered yet.",
+    "te": "స్టాండ్‌బై పూల్ సభ్యులు ఇంకా లేరు.",
+    "hi": "अभी कोई स्टैंडबाय पूल सदस्य पंजीकृत नहीं है।",
+    "ta": "முகமைக் காத்திருப்புப் பட்டியல் உறுப்பினர்கள் இன்னும் பதிவு செய்யப்படவில்லை.",
+    "kn": "ಯಾವುದೇ ಏಜೆನ್ಸಿ ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಪೂಲ್ ಸದಸ್ಯರು ಇನ್ನೂ ನೋಂದಾಯಿಸಲ್ಪಟ್ಟಿಲ್ಲ."
+  },
+  "standby.copy.emptyBatches": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:214,251,288,883",
+    "en": "No standby callout batches dispatched yet.",
+    "te": "ఇంకా స్టాండ్‌బై కాల్‌అవుట్ బ్యాచ్‌లు పంపబడలేదు.",
+    "hi": "अभी तक कोई कॉलआउट बैच नहीं भेजा गया है।",
+    "ta": "காத்திருப்பு அழைப்புத் தொகுதிகள் எதுவும் இன்னும் அனுப்பப்படவில்லை.",
+    "kn": "ಯಾವುದೇ ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಕಾಲ್‌ಔಟ್ ಬ್ಯಾಚ್‌ಗಳನ್ನು ಇನ್ನೂ ಕಳುಹಿಸಲಾಗಿಲ್ಲ."
+  },
+  "standby.copy.emptyConfirmations": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:215,252,289,1006",
+    "en": "Select an open batch above to review worker confirmations and promotions.",
+    "te": "నిర్ధారణలు చూడటానికి ఒక బ్యాచ్‌ను ఎంచుకోండి.",
+    "hi": "पुष्टि देखने के लिए ऊपर से कोई बैच चुनें।",
+    "ta": "பணியாளர் உறுதிப்படுத்தல்கள் மற்றும் உயர்வுகளை மதிப்பாய்வு செய்ய மேலே உள்ள திறந்த தொகுதியைத் தேர்ந்தெடுக்கவும்.",
+    "kn": "ಕಾರ್ಮಿಕರ ದೃಢೀಕರಣಗಳು ಮತ್ತು ಪ್ರಮೋಷನ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಲು ಮೇಲಿನ ತೆರೆದ ಬ್ಯಾಚ್ ಅನ್ನು ಆಯ್ಕೆಮಾಡಿ."
+  },
+  "standby.copy.emptyZones": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:216,253,290,1017",
+    "en": "No active venue zones configured in this tenant.",
+    "te": "జోన్‌లు ఇంకా కాన్ఫిగర్ చేయబడలేదు.",
+    "hi": "इस टेनेंट में कोई सक्रिय ज़ोन नहीं मिला।",
+    "ta": "இந்தக் கணக்கில் செயலில் உள்ள இட மண்டலங்கள் எதுவும் அமைக்கப்படவில்லை.",
+    "kn": "ಈ ಟೆನೆಂಟ್‌ನಲ್ಲಿ ಯಾವುದೇ ಸಕ್ರಿಯ ಸ್ಥಳ ವಲಯಗಳನ್ನು ಕಾನ್ಫಿಗರ್ ಮಾಡಲಾಗಿಲ್ಲ."
+  },
+  "standby.copy.tabs.pool": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:218,255,292,700,738",
+    "en": "Standby Pool",
+    "te": "స్టాండ్‌బై పూల్",
+    "hi": "स्टैंडबाय पूल",
+    "ta": "காத்திருப்புப் பட்டியல்",
+    "kn": "ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಪೂಲ್"
+  },
+  "standby.copy.tabs.callouts": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:219,256,293,700",
+    "en": "Rapid Callouts",
+    "te": "రాపిడ్ కాల్‌అవుట్‌లు",
+    "hi": "त्वरित कॉलआउट",
+    "ta": "விரைவு அழைப்புகள்",
+    "kn": "ತ್ವರಿತ ಕಾಲ್‌ಔಟ್‌ಗಳು"
+  },
+  "standby.copy.tabs.confirmations": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:220,257,294,700",
+    "en": "Confirmations",
+    "te": "నిర్ధారణ క్యూ",
+    "hi": "पुष्टि कतार",
+    "ta": "உறுதிப்படுத்தல்கள்",
+    "kn": "ದೃಢೀಕರಣಗಳು"
+  },
+  "standby.copy.tabs.zones": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:221,258,295,700,1015",
+    "en": "Zone Readiness",
+    "te": "జోన్ సిద్ధత",
+    "hi": "ज़ोन तैयारी",
+    "ta": "மண்டலத் தயார்நிலை",
+    "kn": "ವಲಯ ಸಿದ್ಧತೆ"
+  },
+  "standby.copy.tabs.history": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:222,259,296,700",
+    "en": "History",
+    "te": "చరిత్ర",
+    "hi": "इतिहास",
+    "ta": "வரலாறு",
+    "kn": "ಇತಿಹಾಸ"
+  },
+  "standby.inline.requestFailed": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:396",
+    "en": "Request failed ({code})",
+    "te": "అభ్యర్థన విఫలమైంది ({code})",
+    "hi": "अनुरोध विफल रहा ({code})",
+    "ta": "கோரிக்கை தோல்வியடைந்தது ({code})",
+    "kn": "ವಿನಂತಿ ವಿಫಲವಾಗಿದೆ ({code})"
+  },
+  "standby.inline.networkError": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:527",
+    "en": "NETWORK_ERROR: Unable to load standby callouts.",
+    "te": "NETWORK_ERROR: స్టాండ్‌బై కాల్‌అవుట్‌లను లోడ్ చేయడం సాధ్యం కాలేదు.",
+    "hi": "NETWORK_ERROR: स्टैंडबाय कॉलआउट लोड नहीं हो सके।",
+    "ta": "NETWORK_ERROR: காத்திருப்பு அழைப்புகளை ஏற்ற முடியவில்லை.",
+    "kn": "NETWORK_ERROR: ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಕಾಲ್‌ಔಟ್‌ಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "standby.inline.dispatchedBatch": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:573",
+    "en": "Dispatched standby callout batch.",
+    "te": "స్టాండ్‌బై కాల్‌అవుట్ బ్యాచ్ పంపబడింది.",
+    "hi": "स्टैंडबाय कॉलआउट बैच भेजा गया।",
+    "ta": "காத்திருப்பு அழைப்புத் தொகுதி அனுப்பப்பட்டது.",
+    "kn": "ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಕಾಲ್‌ಔಟ್ ಬ್ಯಾಚ್ ಕಳುಹಿಸಲಾಗಿದೆ."
+  },
+  "standby.inline.dispatchedBatchWithId": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:573",
+    "en": "Dispatched standby callout batch ({id}).",
+    "te": "స్టాండ్‌బై కాల్‌అవుట్ బ్యాచ్ ({id}) పంపబడింది.",
+    "hi": "स्टैंडबाय कॉलआउट बैच ({id}) भेजा गया।",
+    "ta": "காத்திருப்பு அழைப்புத் தொகுதி ({id}) அனுப்பப்பட்டது.",
+    "kn": "ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಕಾಲ್‌ಔಟ್ ಬ್ಯಾಚ್ ({id}) ಕಳುಹಿಸಲಾಗಿದೆ."
+  },
+  "standby.inline.cancelledBatchZeroPenalty": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:599",
+    "en": "Callout batch cancelled with zero worker reliability penalty.",
+    "te": "వర్కర్ విశ్వసనీయతకు ఎటువంటి జరిమానా లేకుండా కాల్‌అవుట్ బ్యాచ్ రద్దు చేయబడింది.",
+    "hi": "वर्कर विश्वसनीयता पर शून्य पेनल्टी के साथ कॉलआउट बैच रद्द किया गया।",
+    "ta": "பணியாளர் நம்பகத்தன்மைக்கு எந்த அபராதமும் இன்றி அழைப்புத் தொகுதி ரத்து செய்யப்பட்டது.",
+    "kn": "ಕಾರ್ಮಿಕರ ವಿಶ್ವಾಸಾರ್ಹತೆಗೆ ಶೂನ್ಯ ದಂಡದೊಂದಿಗೆ ಕಾಲ್‌ಔಟ್ ಬ್ಯಾಚ್ ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ."
+  },
+  "standby.inline.originalAssignmentRequired": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:611",
+    "en": "ORIGINAL_ASSIGNMENT_REQUIRED: Select an original assignment seat before promoting.",
+    "te": "ORIGINAL_ASSIGNMENT_REQUIRED: ప్రమోట్ చేయడానికి ముందు అసలు అసైన్‌మెంట్ సీటును ఎంచుకోండి.",
+    "hi": "ORIGINAL_ASSIGNMENT_REQUIRED: प्रमोट करने से पहले मूल असाइनमेंट सीट चुनें।",
+    "ta": "ORIGINAL_ASSIGNMENT_REQUIRED: உயர்த்துவதற்கு முன் அசல் ஒதுக்கீட்டு இடத்தைத் தேர்ந்தெடுக்கவும்.",
+    "kn": "ORIGINAL_ASSIGNMENT_REQUIRED: ಪ್ರಮೋಟ್ ಮಾಡುವ ಮೊದಲು ಮೂಲ ನಿಯೋಜನೆ ಸ್ಥಾನವನ್ನು ಆಯ್ಕೆಮಾಡಿ."
+  },
+  "standby.inline.promoteAuditReason": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:624",
+    "en": "Agency standby desk promoted accepted callout offer",
+    "te": "ఆమోదించిన కాల్‌అవుట్ ఆఫర్‌ను ఏజెన్సీ స్టాండ్‌బై డెస్క్ ప్రమోట్ చేసింది",
+    "hi": "एजेंसी स्टैंडबाय डेस्क ने स्वीकृत कॉलआउट ऑफ़र को प्रमोट किया",
+    "ta": "ஏற்றுக்கொண்ட அழைப்பு வாய்ப்பை முகமை காத்திருப்பு மையம் உயர்த்தியது",
+    "kn": "ಅಂಗೀಕರಿಸಿದ ಕಾಲ್‌ಔಟ್ ಆಫರ್ ಅನ್ನು ಏಜೆನ್ಸಿ ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಡೆಸ್ಕ್ ಪ್ರಮೋಟ್ ಮಾಡಿದೆ"
+  },
+  "standby.inline.promotedOfferNotice": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:632",
+    "en": "Standby offer atomically promoted into replacement consent queue.",
+    "te": "స్టాండ్‌బై ఆఫర్ రిప్లేస్‌మెంట్ సమ్మతి క్యూలోకి సురక్షితంగా ప్రమోట్ చేయబడింది.",
+    "hi": "स्टैंडबाय ऑफ़र रिप्लेसमेंट सहमति कतार में सुरक्षित रूप से प्रमोट हो गया।",
+    "ta": "காத்திருப்பு வாய்ப்பு மாற்று ஒப்புதல் வரிசைக்குப் பாதுகாப்பாக உயர்த்தப்பட்டது.",
+    "kn": "ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಆಫರ್ ಬದಲಿ ಸಮ್ಮತಿ ಸರತಿಗೆ ಸುರಕ್ಷಿತವಾಗಿ ಪ್ರಮೋಟ್ ಆಗಿದೆ."
+  },
+  "standby.inline.restrictedRoleNotice": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:645",
+    "en": "Standby bench & rapid callout dispatch is restricted to Staffing Agencies and Operations Admins.",
+    "te": "స్టాండ్‌బై బెంచ్ & రాపిడ్ కాల్‌అవుట్ పంపకం స్టాఫింగ్ ఏజెన్సీలు మరియు ఆపరేషన్స్ అడ్మిన్‌లకు మాత్రమే పరిమితం.",
+    "hi": "स्टैंडबाय बेंच और त्वरित कॉलआउट भेजना केवल स्टाफ़िंग एजेंसियों और संचालन एडमिन के लिए सीमित है।",
+    "ta": "காத்திருப்புப் பிரிவு மற்றும் விரைவு அழைப்பு அனுப்புதல் பணியாளர் முகமைகள் மற்றும் செயல்பாட்டு நிர்வாகிகளுக்கு மட்டுமே அனுமதிக்கப்படுகிறது.",
+    "kn": "ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಬೆಂಚ್ ಮತ್ತು ತ್ವರಿತ ಕಾಲ್‌ಔಟ್ ಕಳುಹಿಸುವಿಕೆಯು ಸಿಬ್ಬಂದಿ ಏಜೆನ್ಸಿಗಳು ಮತ್ತು ಕಾರ್ಯಾಚರಣೆ ನಿರ್ವಾಹಕರಿಗೆ ಮಾತ್ರ ಸೀಮಿತವಾಗಿದೆ."
+  },
+  "standby.inline.syncedTimestampIst": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:669",
+    "en": "{syncedPrefix}: {timestamp} IST",
+    "te": "{syncedPrefix}: {timestamp} IST",
+    "hi": "{syncedPrefix}: {timestamp} IST",
+    "ta": "{syncedPrefix}: {timestamp} IST",
+    "kn": "{syncedPrefix}: {timestamp} IST"
+  },
+  "standby.inline.roleFallbackBanquetSteward": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:745",
+    "en": "Banquet Steward",
+    "te": "బాంక్వెట్ స్టీవార్డ్",
+    "hi": "बैंक्वेट स्टीवर्ड",
+    "ta": "விருந்துப் பணிப்பாளர்",
+    "kn": "ಬ್ಯಾಂಕ್ವೆಟ್ ಸ್ಟೀವರ್ಡ್"
+  },
+  "standby.inline.poolMemberRoleRank": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:756",
+    "en": "{roleName} · Rank #{rank}",
+    "te": "{roleName} · ర్యాంక్ #{rank}",
+    "hi": "{roleName} · रैंक #{rank}",
+    "ta": "{roleName} · தரம் #{rank}",
+    "kn": "{roleName} · ಶ್ರೇಣಿ #{rank}"
+  },
+  "standby.inline.selectBookingPlaceholder": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:787",
+    "en": "-- Select booking --",
+    "te": "-- బుకింగ్ ఎంచుకోండి --",
+    "hi": "-- बुकिंग चुनें --",
+    "ta": "-- முன்பதிவைத் தேர்ந்தெடுக்கவும் --",
+    "kn": "-- ಬುಕಿಂಗ್ ಆಯ್ಕೆಮಾಡಿ --"
+  },
+  "standby.inline.selectSeatPlaceholder": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:803",
+    "en": "-- Select seat if replacing --",
+    "te": "-- మారుస్తుంటే సీటును ఎంచుకోండి --",
+    "hi": "-- बदल रहे हों तो सीट चुनें --",
+    "ta": "-- மாற்றினால் இடத்தைத் தேர்ந்தெடுக்கவும் --",
+    "kn": "-- ಬದಲಾಯಿಸುತ್ತಿದ್ದರೆ ಸ್ಥಾನವನ್ನು ಆಯ್ಕೆಮಾಡಿ --"
+  },
+  "standby.inline.seatOptionLabel": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:806",
+    "en": "Seat #{seatNo} · {workerLabel} ({status})",
+    "te": "సీటు #{seatNo} · {workerLabel} ({status})",
+    "hi": "सीट #{seatNo} · {workerLabel} ({status})",
+    "ta": "இடம் #{seatNo} · {workerLabel} ({status})",
+    "kn": "ಸ್ಥಾನ #{seatNo} · {workerLabel} ({status})"
+  },
+  "standby.inline.triggerOption.noShowShortfall": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:821",
+    "en": "NO_SHOW_SHORTFALL",
+    "te": "హాజరు కాని లోటు (NO_SHOW_SHORTFALL)",
+    "hi": "अनुपस्थिति कमी (NO_SHOW_SHORTFALL)",
+    "ta": "வராத பற்றாக்குறை (NO_SHOW_SHORTFALL)",
+    "kn": "ಗೈರುಹಾಜರಿ ಕೊರತೆ (NO_SHOW_SHORTFALL)"
+  },
+  "standby.inline.triggerOption.lastMinuteDropout": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:822",
+    "en": "LAST_MINUTE_DROPOUT",
+    "te": "చివరి నిమిషంలో రద్దు (LAST_MINUTE_DROPOUT)",
+    "hi": "अंतिम समय में वापसी (LAST_MINUTE_DROPOUT)",
+    "ta": "கடைசி நேர விலகல் (LAST_MINUTE_DROPOUT)",
+    "kn": "ಕೊನೆಯ ಕ್ಷಣದ ಹಿಂಪಡೆಯುವಿಕೆ (LAST_MINUTE_DROPOUT)"
+  },
+  "standby.inline.triggerOption.agencyEscalation": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:823",
+    "en": "AGENCY_ESCALATION",
+    "te": "ఏజెన్సీ ఎస్కలేషన్ (AGENCY_ESCALATION)",
+    "hi": "एजेंसी एस्केलेशन (AGENCY_ESCALATION)",
+    "ta": "முகமை மேல்முறையீடு (AGENCY_ESCALATION)",
+    "kn": "ಏಜೆನ್ಸಿ ಎಸ್ಕಲೇಶನ್ (AGENCY_ESCALATION)"
+  },
+  "standby.inline.triggerOption.manualFill": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:824",
+    "en": "MANUAL_FILL",
+    "te": "మాన్యువల్ భర్తీ (MANUAL_FILL)",
+    "hi": "मैनुअल भरण (MANUAL_FILL)",
+    "ta": "கைமுறை நிரப்புதல் (MANUAL_FILL)",
+    "kn": "ಹಸ್ತಚಾಲಿತ ಭರ್ತಿ (MANUAL_FILL)"
+  },
+  "standby.inline.channelOption.inApp": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:837",
+    "en": "IN_APP (Live)",
+    "te": "IN_APP (లైవ్)",
+    "hi": "IN_APP (लाइव)",
+    "ta": "IN_APP (நேரலை)",
+    "kn": "IN_APP (ಲೈವ್)"
+  },
+  "standby.inline.channelOption.smsTemplate": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:838",
+    "en": "SMS_TEMPLATE (Provider Unconfigured)",
+    "te": "SMS_TEMPLATE (ప్రొవైడర్ సెటప్ కాలేదు)",
+    "hi": "SMS_TEMPLATE (प्रदाता कॉन्फ़िगर नहीं)",
+    "ta": "SMS_TEMPLATE (வழங்குநர் அமைக்கப்படவில்லை)",
+    "kn": "SMS_TEMPLATE (ಪೂರೈಕೆದಾರ ಕಾನ್ಫಿಗರ್ ಆಗಿಲ್ಲ)"
+  },
+  "standby.inline.channelOption.whatsappTemplate": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:839",
+    "en": "WHATSAPP_TEMPLATE (Provider Unconfigured)",
+    "te": "WHATSAPP_TEMPLATE (ప్రొవైడర్ సెటప్ కాలేదు)",
+    "hi": "WHATSAPP_TEMPLATE (प्रदाता कॉन्फ़िगर नहीं)",
+    "ta": "WHATSAPP_TEMPLATE (வழங்குநர் அமைக்கப்படவில்லை)",
+    "kn": "WHATSAPP_TEMPLATE (ಪೂರೈಕೆದಾರ ಕಾನ್ಫಿಗರ್ ಆಗಿಲ್ಲ)"
+  },
+  "standby.inline.channelOption.voiceIvr": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:840",
+    "en": "VOICE_IVR (Provider Unconfigured)",
+    "te": "VOICE_IVR (ప్రొవైడర్ సెటప్ కాలేదు)",
+    "hi": "VOICE_IVR (प्रदाता कॉन्फ़िगर नहीं)",
+    "ta": "VOICE_IVR (வழங்குநர் அமைக்கப்படவில்லை)",
+    "kn": "VOICE_IVR (ಪೂರೈಕೆದಾರ ಕಾನ್ಫಿಗರ್ ಆಗಿಲ್ಲ)"
+  },
+  "standby.inline.batchMetricsLine": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:900-902",
+    "en": "{triggerCode} · Candidates {candidateCount} · Accepted {acceptedCount} · Promoted {promotedCount} / {requestedHeadcount} · Expires {expiresAt} IST",
+    "te": "{triggerCode} · అభ్యర్థులు {candidateCount} · ఆమోదించినవి {acceptedCount} · ప్రమోట్ {promotedCount} / {requestedHeadcount} · గడువు {expiresAt} IST",
+    "hi": "{triggerCode} · उम्मीदवार {candidateCount} · स्वीकृत {acceptedCount} · प्रमोट {promotedCount} / {requestedHeadcount} · समाप्ति {expiresAt} IST",
+    "ta": "{triggerCode} · விண்ணப்பதாரர்கள் {candidateCount} · ஏற்றவை {acceptedCount} · உயர்த்தப்பட்டவை {promotedCount} / {requestedHeadcount} · முடிவு {expiresAt} IST",
+    "kn": "{triggerCode} · ಅಭ್ಯರ್ಥಿಗಳು {candidateCount} · ಅಂಗೀಕರಿಸಿದವು {acceptedCount} · ಪ್ರಮೋಟ್ {promotedCount} / {requestedHeadcount} · ಮುಕ್ತಾಯ {expiresAt} IST"
+  },
+  "standby.inline.batchInspectorHeading": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:952",
+    "en": "Batch Offers & Timeline ({bookingTitle})",
+    "te": "బ్యాచ్ ఆఫర్‌లు & కాలక్రమం ({bookingTitle})",
+    "hi": "बैच ऑफ़र और टाइमलाइन ({bookingTitle})",
+    "ta": "தொகுதி அழைப்புகள் & காலவரிசை ({bookingTitle})",
+    "kn": "ಬ್ಯಾಚ್ ಆಫರ್‌ಗಳು ಮತ್ತು ಟೈಮ್‌ಲೈನ್ ({bookingTitle})"
+  },
+  "standby.inline.offerWorkerRank": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:965",
+    "en": "{workerAlias} (Rank #{priorityRank})",
+    "te": "{workerAlias} (ర్యాంక్ #{priorityRank})",
+    "hi": "{workerAlias} (रैंक #{priorityRank})",
+    "ta": "{workerAlias} (தரம் #{priorityRank})",
+    "kn": "{workerAlias} (ಶ್ರೇಣಿ #{priorityRank})"
+  },
+  "standby.inline.offerZoneLabel": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:969",
+    "en": "Zone {zoneCode}",
+    "te": "జోన్ {zoneCode}",
+    "hi": "ज़ोन {zoneCode}",
+    "ta": "மண்டலம் {zoneCode}",
+    "kn": "ವಲಯ {zoneCode}"
+  },
+  "standby.inline.auditEventsHeading": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:990",
+    "en": "Append-Only Callout Audit Events",
+    "te": "అపెండ్-ఓన్లీ కాల్‌అవుట్ ఆడిట్ ఈవెంట్‌లు",
+    "hi": "अपेंड-ओनली कॉलआउट ऑडिट इवेंट",
+    "ta": "சேர்ப்பு-மட்டும் அழைப்புத் தணிக்கை நிகழ்வுகள்",
+    "kn": "ಸೇರ್ಪಡೆ-ಮಾತ್ರ ಕಾಲ್‌ಔಟ್ ಆಡಿಟ್ ಘಟನೆಗಳು"
+  },
+  "standby.inline.auditEventLine": {
+    "sourceLines": "StandbyCalloutsPanel.tsx:995",
+    "en": "{timestamp} IST · {eventCode} ({reasonCode})",
+    "te": "{timestamp} IST · {eventCode} ({reasonCode})",
+    "hi": "{timestamp} IST · {eventCode} ({reasonCode})",
+    "ta": "{timestamp} IST · {eventCode} ({reasonCode})",
+    "kn": "{timestamp} IST · {eventCode} ({reasonCode})"
+  }
+}
