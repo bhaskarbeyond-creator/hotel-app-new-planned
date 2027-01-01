@@ -485,6 +485,13 @@ export async function handlePendingAgencyRequest(
     return true;
   }
 
+  // 1b. Family gate: this module only admits AGENCY and ADMIN. Per-route allowedRoles (below) narrows further,
+  //     e.g. vendor-docs is ADMIN only, so an AGENCY caller still gets 403 there.
+  if (principal.role !== 'AGENCY' && principal.role !== 'ADMIN') {
+    sendErr(res, 403, 'FORBIDDEN', `Role "${principal.role}" is not permitted to access pending agency routes`);
+    return true;
+  }
+
   // 2. Method enforcement -> 405 METHOD_NOT_ALLOWED
   const method = (req.method ?? 'GET').toUpperCase();
   if (method !== 'GET') {
@@ -495,7 +502,7 @@ export async function handlePendingAgencyRequest(
   }
 
   // 3. Role allowlist check -> 403 FORBIDDEN (zero SYSTEM role; ADMIN-only for vendor-docs)
-  if (principal.role === 'SYSTEM' || !route.allowedRoles.has(principal.role)) {
+  if (!route.allowedRoles.has(principal.role)) {
     sendErr(
       res,
       403,
@@ -579,7 +586,7 @@ export async function handlePendingAgencyRequest(
              WHERE b.tenant_id = $1::uuid
                AND (
                  $2::uuid IS NULL
-                 OR b.agency_tenant_id = $2::uuid
+                 OR b.agency_tenant_id = $1::uuid
                  OR EXISTS (
                    SELECT 1 FROM atithi_product_v1.worker_shift_assignments wsa2
                    WHERE wsa2.tenant_id = b.tenant_id
@@ -683,7 +690,7 @@ export async function handlePendingAgencyRequest(
                AND (
                  $2::uuid IS NULL
                  OR rr.submitted_by = $2::uuid
-                 OR b.agency_tenant_id = $2::uuid
+                 OR b.agency_tenant_id = $1::uuid
                )
                ${cursorClause}
              ORDER BY rr.created_at DESC, rr.id DESC

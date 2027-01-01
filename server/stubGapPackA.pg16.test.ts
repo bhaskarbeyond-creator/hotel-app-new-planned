@@ -247,8 +247,14 @@ test('[SGA-PG16-04] Live: webhook cycle signs, retries with backoff, and dead-le
       return input.body.includes('"marker":"ok"') ? { ok: true, statusCode: 204 } : { ok: false, statusCode: 500, errorCode: 'HTTP_ERROR' };
     };
     const tx = { tenantId: f.tenantA, role: 'app_runtime' as const };
+    // Egress policy for the seeded partner host: the real allowlist check and the real public-address
+    // vetting still run; only DNS is pinned to a public documentation address so the test is offline-deterministic.
+    const egress = {
+      allowlist: ['hooks.partner.example.com'],
+      lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+    };
 
-    const c1 = await dispatchWebhookCycle(app, tx, { nowMs: NOW, signingSecret: SIGNING_SECRET, sender, limit: 10 });
+    const c1 = await dispatchWebhookCycle(app, tx, { nowMs: NOW, signingSecret: SIGNING_SECRET, sender, limit: 10, egress });
     assert.equal(c1.claimed, 3);
     assert.equal(c1.delivered, 1);
     // Two failures with budget remaining (6 and 2 attempts) → both RETRY_SCHEDULED, none dead-lettered yet.
@@ -259,7 +265,7 @@ test('[SGA-PG16-04] Live: webhook cycle signs, retries with backoff, and dead-le
     for (const h of seenHeaders) assert.match(h, /^t=\d+,v1=[0-9a-f]{64}$/);
 
     // 31s later the second-attempt failure on max_attempts=2 becomes DEAD_LETTER; the retry row reschedules.
-    const c2 = await dispatchWebhookCycle(app, tx, { nowMs: NOW + 31_000, signingSecret: SIGNING_SECRET, sender, limit: 10 });
+    const c2 = await dispatchWebhookCycle(app, tx, { nowMs: NOW + 31_000, signingSecret: SIGNING_SECRET, sender, limit: 10, egress });
     // Only the max_attempts=2 row exhausts its budget on its second failure; the 6-attempt row is still retrying.
     assert.equal(c2.deadLettered, 1, 'dead-letter after exhausting attempt budget');
 
