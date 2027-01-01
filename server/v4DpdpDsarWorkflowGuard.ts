@@ -72,6 +72,7 @@ export type DsarErrorCode =
   | 'MFA_STEP_UP_EXPIRED'
   | 'INVALID_STATE_TRANSITION'
   | 'IDEMPOTENCY_CONFLICT'
+  | 'RECEIPT_INTEGRITY_FAILED'
   | 'STATUTORY_RETENTION_REQUIRES_LEGAL_HOLD'
   | 'PII_REDACTION_INCOMPLETE'
   | 'NOT_FOUND';
@@ -280,8 +281,11 @@ function assertSafeIdentifier(value: unknown, field: string): string {
   return value.trim();
 }
 
+const STRICT_ISO_TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+
 function assertIsoTimestampMs(value: unknown, field: string): { iso: string; ms: number } {
-  if (typeof value !== 'string' || CONTROL_CHARS_RE.test(value)) {
+  // Strict ISO-8601 shape first: Date.parse alone accepts non-ISO strings such as "1" or "March 1 2027".
+  if (typeof value !== 'string' || CONTROL_CHARS_RE.test(value) || !STRICT_ISO_TS_RE.test(value)) {
     throw new DsarWorkflowError('MALFORMED_INPUT', `${field} must be a valid ISO-8601 timestamp string.`);
   }
   const ms = Date.parse(value);
@@ -442,6 +446,7 @@ export function submitDsarRequest(
   if (registryByKey && registryByKey.has(compositeIdemKey)) {
     const existing = registryByKey.get(compositeIdemKey)!;
     if (
+      existing.requestId !== requestId ||
       existing.requestType !== input.requestType ||
       existing.makerActorId !== makerActorId ||
       JSON.stringify(existing.statutoryHoldCategories) !== JSON.stringify(holdCategories)
@@ -523,7 +528,17 @@ export function transitionDsarWorkflow(
     throw new DsarWorkflowError('MALFORMED_INPUT', 'Current DSAR record and transition payload are required.');
   }
 
-  const allowedNext = ALLOWED_TRANSITIONS[current.state] ?? [];
+  // Integrity first: never re-seal a record whose receipt no longer matches its content.
+  if (!verifyDsarReceiptHash(current)) {
+    throw new DsarWorkflowError(
+      'RECEIPT_INTEGRITY_FAILED',
+      `DSAR '${String(current.requestId)}' receipt does not match its content; transition refused.`,
+    );
+  }
+
+  const allowedNext: readonly DsarState[] = Object.prototype.hasOwnProperty.call(ALLOWED_TRANSITIONS, current.state)
+    ? ALLOWED_TRANSITIONS[current.state]
+    : [];
   if (!allowedNext.includes(input.targetState)) {
     throw new DsarWorkflowError(
       'INVALID_STATE_TRANSITION',
@@ -663,6 +678,14 @@ export function transitionDsarWorkflow(
           retentionYears: rec.retentionYears,
           pseudonymizedRef: rec.pseudonymizedRef.trim(),
         });
+      }
+      const retainedCategories = new Set(validatedLedgers.map((l) => l.category));
+      const uncovered = current.statutoryHoldCategories.filter((cat) => !retainedCategories.has(cat));
+      if (uncovered.length > 0) {
+        throw new DsarWorkflowError(
+          'STATUTORY_RETENTION_REQUIRES_LEGAL_HOLD',
+          `LEGAL_HOLD_PARTIAL must retain a pseudonymized ledger for every declared statutory hold; missing: ${uncovered.join(', ')}.`,
+        );
       }
       statutoryLedgersRetained = validatedLedgers.sort((a, b) => a.category.localeCompare(b.category));
     }

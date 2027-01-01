@@ -245,3 +245,47 @@ test('[V4-PGR-10] Sorts batch archival plans deterministically without mutating 
   );
   assert.deepEqual(input, snapshot);
 });
+
+test('[V4-PGR-11] WORM URI rejects traversal and empty/dot key segments even when the scheme and bucket are valid', () => {
+  for (const bad of [
+    's3://bucket-name/../../x',
+    's3://bucket-name/a/../b/archive.tar',
+    's3://bucket-name/./archive.tar',
+    's3://bucket-name/a//b.tar',
+    'gs://bucket-name/',
+  ]) {
+    const d = evaluatePartitionDropSafety(makeEligibleWebhookPlan({ archiveWormUri: bad }));
+    assert.equal(d.allowed, false, `WORM URI '${bad}' must block the drop`);
+    assert.ok(d.blockCodes.includes('MISSING_WORM_STORAGE_URI'), `WORM URI '${bad}' must raise MISSING_WORM_STORAGE_URI`);
+  }
+  const ok = evaluatePartitionDropSafety(makeEligibleWebhookPlan({ archiveWormUri: 's3://bucket-name/archive/webhook/2020-01.tar' }));
+  assert.equal(ok.allowed, true, 'a well-formed WORM URI must still be accepted');
+});
+
+test('[V4-PGR-12] Inherited prototype keys are NOT retention classes: forged constructor/toString/__proto__ cannot skip retention or legal hold', () => {
+  for (const forged of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    // A 2-week-old partition (inside the 90d window) that would otherwise be approved.
+    const fresh = evaluatePartitionDropSafety(
+      makeEligibleWebhookPlan({ retentionClass: forged as never, partitionEndIso: '2026-12-15T00:00:00Z' })
+    );
+    assert.equal(fresh.allowed, false, `forged class '${forged}' must never approve a drop`);
+    assert.ok(fresh.blockCodes.includes('INVALID_RETENTION_CLASS'), `forged class '${forged}' must raise INVALID_RETENTION_CLASS`);
+
+    // The 8y legal-hold class must stay locked even when the class is forged.
+    const held = evaluatePartitionDropSafety(
+      makeEligibleWebhookPlan({
+        retentionClass: forged as never,
+        baseTable: 'audit_chain',
+        partitionName: 'audit_chain_y2024m01',
+        partitionEndIso: '2024-02-01T00:00:00Z',
+      })
+    );
+    assert.equal(held.allowed, false, `forged class '${forged}' must not bypass the audit_chain legal hold`);
+
+    assert.throws(
+      () => generateChildPartitionDdl({ baseTable: 'webhook_events', year: 2027, month: 1, retentionClass: forged as never }),
+      /Unsupported retentionClass/,
+      `DDL generation must reject forged class '${forged}'`
+    );
+  }
+});
