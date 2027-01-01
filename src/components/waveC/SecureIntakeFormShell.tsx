@@ -4,6 +4,8 @@ import { hasE2eBinding, writeLocal, readReceipts, readSettlementExport, getPubli
 import { fieldSchema, refSchema, type CellValue } from '../../navigation/waveC/contracts';
 import { BATCH2_OPTIONS } from '../../navigation/waveC/batch2Contracts';
 import { formCopy, formFailure, receiptText } from './wavecFormCopy';
+import { type WaveCDraftExtras, type WaveCDraftHandle } from './waveCDraftBridge';
+import type { DraftPrimitive } from '../../domain/waveCLocaleDraftPreserver';
 
 const contactKeys = {VENUE_SECURITY:'venueSecurity',VENUE_MANAGER:'venueManager',AGENCY_DISPATCH:'agencyDispatch',MEDICAL_DESK:'medicalDesk',NATIONAL_EMERGENCY:'nationalEmergency'} as const;
 type EmergencyContact = {kind:keyof typeof contactKeys;ref:string;id:string|null};
@@ -23,7 +25,7 @@ function emergencyContacts(raw:unknown):EmergencyContact[]|null {
   }
   return contacts;
 }
-export function SecureIntakeFormShell({contract,t,locale}: ShellProps) {
+export function SecureIntakeFormShell({contract,t,locale,draftBridge,draftRestore,onDraftCommitted}: ShellProps & WaveCDraftExtras) {
   const copy = formCopy(locale);
   const [receipts,setReceipts] = useState<LocalReceipt[]|null>(null);
   const [latest,setLatest] = useState<LocalReceipt|null>(null);
@@ -45,6 +47,15 @@ export function SecureIntakeFormShell({contract,t,locale}: ShellProps) {
   const req = useLocalRequest();
   const publicCsrf = useRef<string|null>(null);
   const fieldId = useId();
+  // Draft preservation bridge: locale-switch dirty-edit survival, in-memory only (no PII/secrets).
+  const pendingRestoreRef = useRef<typeof draftRestore>(draftRestore ?? null);
+  const draftSnapshotRef = useRef<{dirty:boolean;fields:Record<string,DraftPrimitive>}>({dirty:false,fields:{}});
+  useEffect(()=>{
+    if(!draftBridge)return;
+    const handle:WaveCDraftHandle={isDirty:()=>draftSnapshotRef.current.dirty,exportFields:()=>draftSnapshotRef.current.fields};
+    draftBridge.register(handle);
+    return ()=>draftBridge.register(null);
+  },[draftBridge]);
   const isPublic = contract.surface === 'PUBLIC';
   const isInvite = contract.id === 'public.access.invite';
   const readOnly = contract.id === 'worker.appeals.sla';
@@ -96,6 +107,20 @@ export function SecureIntakeFormShell({contract,t,locale}: ShellProps) {
   useEffect(() => {
     if (!hasE2eBinding(contract)) return;
     setValues({});setInvalid([]);setLatest(null);setReceipts(null);show('');
+    // Rehydrate preserved dirty edits from the in-memory locale-draft snapshot (≤30m TTL, no PII).
+    const saved=pendingRestoreRef.current;
+    if(saved&&Object.keys(saved.fields).length>0){
+      pendingRestoreRef.current=null;
+      setValues(prev=>{
+        const next={...prev};
+        for(const [k,v] of Object.entries(saved.fields)){
+          if(!contract.fields.some(f=>f.key===k))continue;
+          next[k]=v as CellValue;
+        }
+        return next;
+      });
+      show(copy.draftRestored,'warning');
+    }
     req.reset();setPublicReady(false);
     // Guard the anonymous-CSRF bootstrap separately from protected request generations:
     // its plain fetch has no gm25 session generation and may resolve after navigation.
@@ -144,6 +169,8 @@ export function SecureIntakeFormShell({contract,t,locale}: ShellProps) {
       setLatest(r.data);
       show(copy.receipt+': '+receiptText(r.data.status,locale),'success');
       setValues({});setInvalid([]);req.reset();
+      // Confirmed submission: clear the preserved draft snapshot (in-memory only).
+      onDraftCommitted?.();
       await loadReceipts();
     } catch {show(copy.uncertain,'error');}
     finally {setBusy(false);}
@@ -183,6 +210,15 @@ export function SecureIntakeFormShell({contract,t,locale}: ShellProps) {
   };
 
   if (!hasE2eBinding(contract)) return <Unavailable t={t}/>;
+  // Snapshot of unsaved intake edits for the route-level locale-draft bridge (no PII export rules
+  // are bypassed: the preserver strips Aadhaar/PAN/OTP/password/UPI/bank-like keys and values).
+  const intakeDirty = contract.fields.some(f=>{const v=values[f.key];return v!==undefined&&v!==''&&v!==false&&v!==null;});
+  draftSnapshotRef.current = {
+    dirty: intakeDirty&&!readOnly,
+    fields: Object.fromEntries(contract.fields
+      .filter(f=>{const v=values[f.key];return v!==undefined&&v!==''&&v!==false&&v!==null;})
+      .map(f=>[f.key,values[f.key] as DraftPrimitive])),
+  };
   const rows = latest && !receipts?.some(r=>r.id===latest.id)
     ? [latest,...(receipts??[])] : (receipts??[]);
   return <section className="wavec-surface space-y-3">

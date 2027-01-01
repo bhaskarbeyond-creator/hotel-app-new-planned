@@ -1,12 +1,14 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { type ShellProps, Unavailable, useLocalRequest, FieldInput } from './ScopedDataTableShell';
 import { hasE2eBinding, readPreference, writeLocal, type LocalReceipt } from '../../domain/waveCBindingsClient';
 import { fieldSchema, type CellValue } from '../../navigation/waveC/contracts';
 import { BATCH3_OPTIONS } from '../../navigation/waveC/batch3Contracts';
 import { BATCH2_OPTIONS } from '../../navigation/waveC/batch2Contracts';
 import { formCopy, formFailure, receiptText } from './wavecFormCopy';
+import { type WaveCDraftExtras, type WaveCDraftHandle } from './waveCDraftBridge';
+import type { DraftPrimitive } from '../../domain/waveCLocaleDraftPreserver';
 
-export function PreferenceControlShell({contract,t,locale}:ShellProps) {
+export function PreferenceControlShell({contract,t,locale,draftBridge,draftRestore,onDraftCommitted}:ShellProps & WaveCDraftExtras) {
   const copy = formCopy(locale);
   const [clientSecret,setClientSecret] = useState('');
   const [record,setRecord] = useState<string|null>(null);
@@ -23,8 +25,24 @@ export function PreferenceControlShell({contract,t,locale}:ShellProps) {
   const fieldId = useId();
   const isClient = contract.id === 'admin.adapters.api-clients';
   const fields = contract.fields.filter(f=>f.key!=='version');
+  // Draft preservation bridge: locale-switch dirty-edit survival, in-memory only (no PII/secrets).
+  const pendingRestoreRef = useRef<typeof draftRestore>(draftRestore ?? null);
+  const draftSnapshotRef = useRef<{dirty:boolean;fields:Record<string,DraftPrimitive>}>({dirty:false,fields:{}});
   const fieldValue = (f:typeof fields[number],v:Record<string,CellValue>)=>v[f.key]??(f.kind==='boolean'?false:'');
   const dirty = clientSecret.length>0 || fields.some(f=>fieldValue(f,values)!==fieldValue(f,baseline??{}));
+  // Only dirty edits (differing from server baseline) are exported; `clientSecret` is never exported.
+  draftSnapshotRef.current = {
+    dirty,
+    fields: Object.fromEntries(fields
+      .filter(f=>fieldValue(f,values)!==fieldValue(f,baseline??{}))
+      .map(f=>[f.key,fieldValue(f,values) as DraftPrimitive])),
+  };
+  useEffect(()=>{
+    if(!draftBridge)return;
+    const handle:WaveCDraftHandle={isDirty:()=>draftSnapshotRef.current.dirty,exportFields:()=>draftSnapshotRef.current.fields};
+    draftBridge.register(handle);
+    return ()=>draftBridge.register(null);
+  },[draftBridge]);
   const show = (message:string, kind:typeof tone = 'neutral')=>{setStatus(message);setTone(kind);};
   const updateFromServer = (server: {values:Record<string,CellValue>|null;recordRef?:string;version:number}) => {
     setValues(server.values??{});setBaseline(server.values);setRecord(server.recordRef??null);
@@ -35,7 +53,23 @@ export function PreferenceControlShell({contract,t,locale}:ShellProps) {
     show(t('loading'));req.reset();
     try {
       const r=await readPreference(contract,req.context());
-      if(r.ok){updateFromServer(r.data);setReceipt(null);show(r.data.values?'':copy.initial);}
+      if(r.ok){
+        updateFromServer(r.data);setReceipt(null);
+        const saved=pendingRestoreRef.current;
+        if(saved&&Object.keys(saved.fields).length>0){
+          pendingRestoreRef.current=null;
+          // Overlay preserved dirty edits on the freshly read server baseline.
+          setValues(prev=>{
+            const next={...prev};
+            for(const [k,v] of Object.entries(saved.fields)){
+              if(k==='version'||!fields.some(f=>f.key===k))continue;
+              next[k]=v as CellValue;
+            }
+            return next;
+          });
+          show(copy.draftRestored,'warning');
+        } else show(r.data.values?'':copy.initial);
+      }
       else if(r.kind!=='STALE_SESSION')show(copy.readIssue+' '+formFailure(r,locale,t),'error');
     } catch {show(copy.readIssue,'error');}
     finally {setBusy(false);}
@@ -80,6 +114,8 @@ export function PreferenceControlShell({contract,t,locale}:ShellProps) {
       // A successful write receipt is real evidence of acceptance, not proof that
       // the latest policy is visible. Block another mutation until read-back.
       req.reset();setClientSecret('');setReceipt(r.data);setVersion(null);
+      // The unsaved edits are now server-accepted: clear the preserved draft snapshot.
+      onDraftCommitted?.();
       const read=await readPreference(contract,req.context());
       if(!read.ok){if(read.kind!=='STALE_SESSION')show(copy.confirmRead,'warning');return;}
       updateFromServer(read.data);

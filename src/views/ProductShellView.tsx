@@ -1375,6 +1375,16 @@ export function ProductShellView({
       setApiError(res.error);
       return;
     }
+    // Wave C locale-draft snapshots are in-memory and session-scoped: purge this
+    // principal's snapshots on logout so they never outlive the session (P1 hygiene).
+    if (activeUser?.sub && activeUser?.tenantId) {
+      try {
+        const drafts = await import('../domain/waveCLocaleDraftPreserver');
+        drafts.clearWaveCDraftsForPrincipal({ tenantId: activeUser.tenantId, userId: activeUser.sub });
+      } catch {
+        // In-memory only: a purge failure never blocks or fakes a successful logout.
+      }
+    }
     // P1-OFFLINE-02: Await clearForOwner explicitly on logout and surface cleanup errors honestly
     let queueCleanupError: string | null = null;
     if (activeUser?.sub && activeUser?.tenantId && typeof indexedDB !== 'undefined') {
@@ -3203,7 +3213,7 @@ export function ProductShellView({
             };
             if (selectedPendingDest.surface === user.role && (selectedPendingDest.deliveryStatus === 'NOT_AVAILABLE' || selectedPendingDest.deliveryStatus === 'STATIC_LOCAL')) {
               const resetKey = `${user.tenantId}:${user.sub}:${user.role}:wave-c:${selectedPendingDest.id}`;
-              return <LazyDestinationErrorBoundary resetKey={resetKey} onBack={resetToOverview}><Suspense fallback={<div role="status">…</div>}><LazyWaveCDestinationRoute key={resetKey} navKey={'wave-c:'+selectedPendingDest.id} surface={user.role} onBack={resetToOverview} sessionsPanel={['buyer.settings.sessions','agency.settings.sessions','worker.account.devices'].includes(selectedPendingDest.id)?<LazyActiveSessionsPanel authToken={token} authUser={user} onCurrentSessionRevoked={handleCurrentSessionRevoked}/>:undefined}/></Suspense></LazyDestinationErrorBoundary>;
+              return <LazyDestinationErrorBoundary resetKey={resetKey} onBack={resetToOverview}><Suspense fallback={<div role="status">…</div>}><LazyWaveCDestinationRoute key={resetKey} navKey={'wave-c:'+selectedPendingDest.id} surface={user.role} onBack={resetToOverview} draftPrincipal={{tenantId:user.tenantId,userId:user.sub,role:user.role}} sessionsPanel={['buyer.settings.sessions','agency.settings.sessions','worker.account.devices'].includes(selectedPendingDest.id)?<LazyActiveSessionsPanel authToken={token} authUser={user} onCurrentSessionRevoked={handleCurrentSessionRevoked}/>:undefined}/></Suspense></LazyDestinationErrorBoundary>;
             }
             if (resolveGm25Entry(selectedPendingDest.id)?.surface === user.role) {
               const resetKey = `${user.tenantId}:${user.sub}:${user.role}:${selectedPendingDest.id}`;

@@ -19,4 +19,6 @@ export default Object.freeze({
     draft: 'समीक्षाधीन सामग्री', saved: 'सहेजा गया', opened: 'खोला गया', open: 'खुला', logged: 'दर्ज', accepted: 'स्वीकृत',
     pendingReview: 'समीक्षा लंबित', pendingProvider: 'प्रदाता की प्रतीक्षा — भेजा नहीं गया', revoked: 'रद्द', active: 'सक्रिय',
     submitted: 'प्रस्तुत', underReview: 'समीक्षाधीन', resolved: 'हल किया गया', rejected: 'अस्वीकृत', closed: 'बंद',
+    draftRestored: 'इस भाषा बदलाव के लिए बिना सेव किए गए बदलाव पुनर्स्थापित किए गए (इस टैब में 30 मिनट तक; डिस्क पर कभी सेव नहीं होते)',
+    trustBadge: '₹0 वर्कर शुल्क · डायरेक्ट बैंक DBT · कोई वॉलेट नहीं',
   });

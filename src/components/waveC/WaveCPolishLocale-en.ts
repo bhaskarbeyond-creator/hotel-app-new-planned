@@ -19,4 +19,6 @@ export default Object.freeze({
     draft: 'Copy under review', saved: 'Saved', opened: 'Opened', open: 'Open', logged: 'Recorded', accepted: 'Accepted',
     pendingReview: 'Pending review', pendingProvider: 'Awaiting provider — not dispatched', revoked: 'Revoked', active: 'Active',
     submitted: 'Submitted', underReview: 'Under review', resolved: 'Resolved', rejected: 'Rejected', closed: 'Closed',
+    draftRestored: 'Unsaved edits restored for this language switch (kept up to 30 minutes in this tab; never saved to disk)',
+    trustBadge: '₹0 Worker Fee · Direct Bank DBT · No Wallet',
   });

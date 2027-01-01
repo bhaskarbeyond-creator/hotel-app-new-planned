@@ -161,14 +161,77 @@ export const E2E_BINDINGS = {
 export function hasE2eBinding(c:WaveCContract) {return Object.hasOwn(E2E_BINDINGS,c.id);}
 export function waveCPath(c:WaveCContract) {return '/api/v1/wave-c-bindings/'+c.id.replaceAll('.','/');}
 export interface LocalPreference {version:number;values:Row|null;recordRef?:string}
-export interface LocalReceipt {id:string;status:string;version?:number;createdAt?:string;updatedAt?:string}
+/**
+ * Decision receipt, aligned with the real backend response fields:
+ * - minimal binding receipt `{id,status,version?}` (`waveCE2eApi.ts`), and
+ * - decision evidence emitted by the receipt presenter / queue projection
+ *   (`decisionSha256`, `intentDigest`, `proposedAt`, `decidedAt`, MFA timestamps).
+ * Every evidence field is optional and nullable; absent evidence stays
+ * `null`/`UNKNOWN` — the client NEVER fabricates a hash.
+ */
+export interface LocalReceipt {
+  id:string;status:string;version?:number;createdAt?:string;updatedAt?:string;
+  decisionSha256?:string|null;
+  presenterEnvelopeSha256?:string|null;
+  digestVerified?:boolean|null;
+  makerCheckerDistinct?:boolean|null;
+  intentDigest?:string|null;
+  proposedAt?:string|null;
+  decidedAt?:string|null;
+  decidedAtUtcIso?:string|null;
+  mfaIssuedAt?:string|null;
+  mfaExpiresAt?:string|null;
+  mfaConsumedAt?:string|null;
+  mfaStepUpExpiresAtUtcIso?:string|null;
+}
 export interface LocalPlan {id:string;version:number;makerIsCurrentUser:boolean;description:string;status:string;disputeRef:string;reason:string|null;priorValue?:string|null;requestedValue?:string|null;amount_paise?:string|null;proposedAt?:string|null;decidedAt?:string|null;intentDigest?:string|null;mfaIssuedAt?:string|null;mfaExpiresAt?:string|null;mfaConsumedAt?:string|null}
 type MetricBand= 'UNKNOWN'|'SUPPRESSED'|'5-9'|'10-19'|'20+'|'AVAILABLE'|'0-24%'|'25-49%'|'50-74%'|'75-100%'|'INR_LT_10K'|'INR_10K_100K'|'INR_100K_1M'|'INR_GE_1M';
 export interface LocalMetric {band:MetricBand;asOf:string;buckets?:{label:string;band:MetricBand}[]}
 import { refSchema, statusSchema, countSchema, safeTextSchema, dateSchema, type Row } from '../navigation/waveC/contracts';
 import * as z from 'zod/mini';
 const prefVersion = countSchema;
-const receipt = z.strictObject({id:refSchema,status:statusSchema,version:z.optional(prefVersion),createdAt:z.optional(dateSchema),updatedAt:z.optional(dateSchema)});
+// --- Decision receipt evidence schemas (strict; aligned with server/v4DecisionReceiptPresenter.ts) ---
+// A digest is either the literal 'UNKNOWN' or verified 64-char lowercase hex; timestamps use the
+// same strict UTC ISO-8601 regex (with calendar round-trip) as the presenter. Malformed input is
+// rejected fail-closed so a fabricated hash can never enter the UI.
+const RECEIPT_HEX64_RE=/^[0-9a-f]{64}$/;
+const hex64Schema = z.string().check(z.refine(s=>RECEIPT_HEX64_RE.test(s)));
+const digestOrUnknownSchema = z.string().check(z.refine(s=>s==='UNKNOWN'||RECEIPT_HEX64_RE.test(s)));
+const strictUtcIsoSchema = z.string().check(z.refine(s=>{
+  const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/.exec(s);
+  if(!m)return false;
+  const [y,mo,d,h,mi,se]=m.slice(1,7).map(Number);
+  if(mo<1||mo>12||d<1||d>31||h>23||mi>59||se>59)return false;
+  const ms=m[7]!==undefined?Number(m[7].padEnd(3,'0')):0;
+  const t=Date.UTC(y,mo-1,d,h,mi,se,ms);
+  const dt=new Date(t);
+  return dt.getUTCFullYear()===y&&dt.getUTCMonth()+1===mo&&dt.getUTCDate()===d&&dt.getUTCHours()===h&&dt.getUTCMinutes()===mi&&dt.getUTCSeconds()===se&&dt.getUTCMilliseconds()===ms;
+}));
+const receipt = z.strictObject({
+  id:refSchema,status:statusSchema,version:z.optional(prefVersion),createdAt:z.optional(dateSchema),updatedAt:z.optional(dateSchema),
+  decisionSha256:z.optional(z.nullable(digestOrUnknownSchema)),
+  presenterEnvelopeSha256:z.optional(z.nullable(hex64Schema)),
+  digestVerified:z.optional(z.nullable(z.boolean())),
+  makerCheckerDistinct:z.optional(z.nullable(z.boolean())),
+  intentDigest:z.optional(z.nullable(hex64Schema)),
+  proposedAt:z.optional(z.nullable(strictUtcIsoSchema)),
+  decidedAt:z.optional(z.nullable(strictUtcIsoSchema)),
+  decidedAtUtcIso:z.optional(z.nullable(strictUtcIsoSchema)),
+  mfaIssuedAt:z.optional(z.nullable(strictUtcIsoSchema)),
+  mfaExpiresAt:z.optional(z.nullable(strictUtcIsoSchema)),
+  mfaConsumedAt:z.optional(z.nullable(strictUtcIsoSchema)),
+  mfaStepUpExpiresAtUtcIso:z.optional(z.nullable(strictUtcIsoSchema)),
+});
+/**
+ * Honest decision-digest accessor: returns the verified 64-char lowercase hex
+ * digest only when the backend actually sent one; `null` (render an explicit
+ * unverified/unknown indicator) for `UNKNOWN`, absent or malformed values. The
+ * client NEVER fabricates, pads or synthesizes a hash.
+ */
+export function resolveWaveCReceiptDigest(receipt: LocalReceipt): string | null {
+  const v=receipt.decisionSha256;
+  return typeof v==='string'&&RECEIPT_HEX64_RE.test(v)?v:null;
+}
 const plan = z.strictObject({id:refSchema,version:prefVersion,makerIsCurrentUser:z.boolean(),description:safeTextSchema,status:statusSchema,disputeRef:refSchema,reason:z.nullable(safeTextSchema),priorValue:z.optional(z.nullable(z.string())),requestedValue:z.optional(z.nullable(z.string())),amount_paise:z.optional(z.nullable(paiseSchema)),proposedAt:z.optional(z.nullable(dateSchema)),decidedAt:z.optional(z.nullable(dateSchema)),intentDigest:z.optional(z.nullable(z.string().check(z.refine(x=>/^[0-9a-f]{64}$/.test(x))))),mfaIssuedAt:z.optional(z.nullable(dateSchema)),mfaExpiresAt:z.optional(z.nullable(dateSchema)),mfaConsumedAt:z.optional(z.nullable(dateSchema))});
 const metricBand=z.enum(['UNKNOWN','SUPPRESSED','5-9','10-19','20+','AVAILABLE','0-24%','25-49%','50-74%','75-100%','INR_LT_10K','INR_10K_100K','INR_100K_1M','INR_GE_1M']);
 const metric = z.strictObject({band:metricBand,asOf:dateSchema,buckets:z.optional(z.array(z.strictObject({label:z.string().check(z.refine(s=>/^[A-Z0-9_-]{2,48}$/.test(s))),band:metricBand})).check(z.maxLength(100)))});

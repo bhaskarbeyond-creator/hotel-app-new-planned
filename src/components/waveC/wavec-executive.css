@@ -166,3 +166,23 @@
 .wavec-root fieldset { min-inline-size:0; }
 .wavec-metric dd[data-wavec-metric-band] { font-size:.875rem; }
 [data-wavec-receipt-meta] { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
+
+/* Wave C trust badge (WORKER surfaces): immutable ₹0 worker fee / direct bank DBT / no wallet
+   clarity. Light mode only, token-based, expansion-safe (no truncate/overflow clipping). */
+.wavec-trust-badge {
+  display: block;
+  min-width: 0;
+  padding: .55rem .8rem;
+  border: 1px solid var(--ao-success-border);
+  border-inline-start: 4px solid var(--ao-success-fg);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-success-bg, var(--ao-surface));
+  color: var(--ao-success-fg);
+  font-size: .875rem;
+  font-weight: 650;
+  line-height: 1.6;
+  letter-spacing: .01em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wavec-root :where(h1, h2, p, [data-wavec-trust-badge]) { overflow-wrap: anywhere; }
