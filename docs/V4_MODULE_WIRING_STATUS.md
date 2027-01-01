@@ -12,7 +12,7 @@ Tests (`*.test.ts`) never count toward any class.
 
 ## Totals
 
-Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 31 + GUARD_CLI 12 + STANDALONE_LIBRARY 100
+Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 38 + GUARD_CLI 10 + STANDALONE_LIBRARY 95
 
 ## Modules
 
@@ -25,7 +25,7 @@ Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 31 + GUARD_C
 | `server/v4ApiErrorEnvelope.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4ApiKeyRotationGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4ApiResponseSchemaGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
-| `server/v4ApprovalQueueCursorCodec.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4ApprovalQueueCursorCodec.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4AttendanceDisputeWorkflow.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4AttendanceStateMachine.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4AudienceIsolation.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
@@ -37,7 +37,7 @@ Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 31 + GUARD_C
 | `server/v4BankUpiValidationGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4BanquetEventRosterEngine.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4BanquetMealBreakGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
-| `server/v4BulkOpsAuditContract.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4BulkOpsAuditContract.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4BulkShiftCsvValidator.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4BuyerCreditLimitGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4CanaryAutoRollbackEvaluator.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
@@ -48,10 +48,10 @@ Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 31 + GUARD_C
 | `server/v4CsvSafeExporter.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4DataRetentionPurgeCli.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4DbConnectionPoolPolicy.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
-| `server/v4DbSecurityGuards.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4DbSecurityGuards.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4DecisionReceiptPresenter.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4DeploymentSmokeCheck.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
-| `server/v4DisputeEvidencePackVerifier.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4DisputeEvidencePackVerifier.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4DpdpConsentContract.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4DpdpConsentLedger.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4DpdpDsarWorkflowGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
@@ -92,7 +92,7 @@ Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 31 + GUARD_C
 | `server/v4ManifestPromotionDryRun.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4MigrationOrderGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4MoneyContractGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
-| `server/v4MultiCityTaxZoneResolver.ts` | GUARD_CLI | referenced by scripts/verify-v4-statutory-compliance.ts |
+| `server/v4MultiCityTaxZoneResolver.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4MultiLangI18nParityGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4MultiPropertyContextGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4MultiPropertyRbacMatrix.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
@@ -126,7 +126,7 @@ Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 31 + GUARD_C
 | `server/v4RollbackSafetyCheck.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4RuntimeGuardMiddleware.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4SafetySosContract.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
-| `server/v4ScheduledExportPackager.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4ScheduledExportPackager.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4SecurityHeadersGuard.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4SecurityMiddlewareBundle.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4SessionPolicyEvaluator.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
@@ -145,7 +145,7 @@ Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 31 + GUARD_C
 | `server/v4StandbyCapacityContract.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4StaticSecurityAudit.ts` | GUARD_CLI | referenced by scripts/fix-report-static-sec.mjs |
 | `server/v4StatutoryCompliancePipeline.ts` | GUARD_CLI | referenced by scripts/verify-v4-statutory-compliance.ts |
-| `server/v4StatutoryReturnFormatter.ts` | GUARD_CLI | referenced by scripts/verify-v4-statutory-compliance.ts |
+| `server/v4StatutoryReturnFormatter.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4TdsSection194cCalc.ts` | GUARD_CLI | referenced by scripts/verify-v4-statutory-compliance.ts |
 | `server/v4TenantQuotaEnforcer.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4TenantRbacMatrix.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |

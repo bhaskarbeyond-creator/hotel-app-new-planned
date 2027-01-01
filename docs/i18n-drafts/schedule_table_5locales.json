@@ -1,0 +1,650 @@
+{
+  "snapshot": "main (V14.78 / V4-08E.4b)",
+  "sources": [
+    "src/components/ScheduleCalendarPanel.tsx",
+    "src/components/DataTableShell.tsx"
+  ],
+  "keyCount": 80,
+  "keys": {
+    "schedule.weekday.mon": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:43",
+      "en": "Mon",
+      "te": "సోమ",
+      "hi": "सोम",
+      "ta": "திங்",
+      "kn": "ಸೋಮ"
+    },
+    "schedule.weekday.tue": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:43",
+      "en": "Tue",
+      "te": "మంగళ",
+      "hi": "मंगल",
+      "ta": "செவ்",
+      "kn": "ಮಂಗಳ"
+    },
+    "schedule.weekday.wed": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:43",
+      "en": "Wed",
+      "te": "బుధ",
+      "hi": "बुध",
+      "ta": "புத",
+      "kn": "ಬುಧ"
+    },
+    "schedule.weekday.thu": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:43",
+      "en": "Thu",
+      "te": "గురు",
+      "hi": "गुरु",
+      "ta": "வியா",
+      "kn": "ಗುರು"
+    },
+    "schedule.weekday.fri": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:43",
+      "en": "Fri",
+      "te": "శుక్ర",
+      "hi": "शुक्र",
+      "ta": "வெள்",
+      "kn": "ಶುಕ್ರ"
+    },
+    "schedule.weekday.sat": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:43",
+      "en": "Sat",
+      "te": "శని",
+      "hi": "शनि",
+      "ta": "சனி",
+      "kn": "ಶನಿ"
+    },
+    "schedule.weekday.sun": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:43",
+      "en": "Sun",
+      "te": "ఆది",
+      "hi": "रवि",
+      "ta": "ஞாயி",
+      "kn": "ಭಾನು"
+    },
+    "schedule.format.timeUnavailable": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:96",
+      "en": "Time unavailable",
+      "te": "సమయం అందుబాటులో లేదు",
+      "hi": "समय उपलब्ध नहीं है",
+      "ta": "நேரம் கிடைக்கவில்லை",
+      "kn": "ಸಮಯ ಲಭ್ಯವಿಲ್ಲ"
+    },
+    "schedule.format.unavailable": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:117,119",
+      "en": "Unavailable",
+      "te": "అందుబాటులో లేదు",
+      "hi": "उपलब्ध नहीं",
+      "ta": "கிடைக்கவில்லை",
+      "kn": "ಲಭ್ಯವಿಲ್ಲ"
+    },
+    "schedule.error.requestFailedCode": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:155",
+      "en": "Request failed ({code})",
+      "te": "అభ్యర్థన విఫలమైంది ({code})",
+      "hi": "अनुरोध विफल रहा ({code})",
+      "ta": "கோரிக்கை தோல்வியடைந்தது ({code})",
+      "kn": "ವಿನಂತಿ ವಿಫಲವಾಗಿದೆ ({code})"
+    },
+    "schedule.error.networkReach": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:291",
+      "en": "Unable to reach scheduling service.",
+      "te": "షెడ్యూలింగ్ సేవను చేరుకోవడం సాధ్యం కాలేదు.",
+      "hi": "शेड्यूलिंग सेवा से संपर्क नहीं हो पा रहा है।",
+      "ta": "அட்டவணை சேவையை அணுக முடியவில்லை.",
+      "kn": "ಶೆಡ್ಯೂಲಿಂಗ್ ಸೇವೆಯನ್ನು ತಲುಪಲು ಸಾಧ್ಯವಾಗುತ್ತಿಲ್ಲ."
+    },
+    "schedule.validation.endAfterStart": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:397",
+      "en": "Proposed end time must be strictly after proposed start time.",
+      "te": "ప్రతిపాదిత ముగింపు సమయం ప్రారంభ సమయం తర్వాత మాత్రమే ఉండాలి.",
+      "hi": "प्रस्तावित समाप्ति समय अनिवार्य रूप से प्रारंभ समय के बाद होना चाहिए।",
+      "ta": "பரிந்துரைக்கப்பட்ட முடிவு நேரம் தொடக்க நேரத்திற்குப் பிறகே இருக்க வேண்டும்.",
+      "kn": "ಪ್ರಸ್ತಾವಿತ ಅಂತ್ಯದ ಸಮಯವು ಪ್ರಾರಂಭದ ಸಮಯದ ನಂತರವೇ ಇರಬೇಕು."
+    },
+    "schedule.validation.reasonLength": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:407",
+      "en": "Reason must be between 5 and 250 characters.",
+      "te": "కారణం 5 నుండి 250 అక్షరాల మధ్య ఉండాలి.",
+      "hi": "कारण 5 से 250 अक्षरों के बीच होना चाहिए।",
+      "ta": "காரணம் 5 முதல் 250 எழுத்துக்களுக்குள் இருக்க வேண்டும்.",
+      "kn": "ಕಾರಣವು 5 ರಿಂದ 250 ಅಕ್ಷರಗಳ ನಡುವೆ ಇರಬೇಕು."
+    },
+    "schedule.notice.changeSubmitted": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:466",
+      "en": "Schedule change request submitted. A second reviewer (ADMIN or owning BUYER) must approve or reject it.",
+      "te": "షెడ్యూల్ మార్పు అభ్యర్థన సమర్పించబడింది. రెండవ సమీక్షకుడు (ADMIN లేదా సంబంధిత BUYER) దీనిని ఆమోదించాలి లేదా తిరస్కరించాలి.",
+      "hi": "शेड्यूल परिवर्तन अनुरोध सबमिट हो गया है। किसी दूसरे समीक्षक (ADMIN या संबंधित BUYER) को इसे स्वीकृत या अस्वीकृत करना होगा।",
+      "ta": "அட்டவணை மாற்றக் கோரிக்கை சமர்ப்பிக்கப்பட்டது. இரண்டாவது மதிப்பாய்வாளர் (ADMIN அல்லது உரிய BUYER) இதை ஏற்கவோ நிராகரிக்கவோ வேண்டும்.",
+      "kn": "ಶೆಡ್ಯೂಲ್ ಬದಲಾವಣೆ ವಿನಂತಿಯನ್ನು ಸಲ್ಲಿಸಲಾಗಿದೆ. ಎರಡನೇ ಪರಿಶೀಲಕರು (ADMIN ಅಥವಾ ಸಂಬಂಧಿತ BUYER) ಇದನ್ನು ಅನುಮೋದಿಸಬೇಕು ಅಥವಾ ತಿರಸ್ಕರಿಸಬೇಕು."
+    },
+    "schedule.error.submitNetwork": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:473",
+      "en": "Network error submitting schedule change request.",
+      "te": "షెడ్యూల్ మార్పు అభ్యర్థన సమర్పించడంలో నెట్‌వర్క్ లోపం.",
+      "hi": "शेड्यूल परिवर्तन अनुरोध सबमिट करते समय नेटवर्क त्रुटि हुई।",
+      "ta": "அட்டவணை மாற்றக் கோரிக்கையைச் சமர்ப்பிப்பதில் பிணையப் பிழை.",
+      "kn": "ಶೆಡ್ಯೂಲ್ ಬದಲಾವಣೆ ವಿನಂತಿ ಸಲ್ಲಿಸುವಾಗ ನೆಟ್‌ವರ್ಕ್ ದೋಷ."
+    },
+    "schedule.notice.changeApproved": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:537",
+      "en": "Schedule change approved and booking timing updated.",
+      "te": "షెడ్యూల్ మార్పు ఆమోదించబడింది మరియు బుకింగ్ సమయం నవీకరించబడింది.",
+      "hi": "शेड्यूल परिवर्तन स्वीकृत हुआ और बुकिंग समय अपडेट कर दिया गया।",
+      "ta": "அட்டவணை மாற்றம் ஏற்கப்பட்டது மற்றும் முன்பதிவு நேரம் புதுப்பிக்கப்பட்டது.",
+      "kn": "ಶೆಡ್ಯೂಲ್ ಬದಲಾವಣೆ ಅನುಮೋದಿಸಲಾಗಿದೆ ಮತ್ತು ಬುಕಿಂಗ್ ಸಮಯವನ್ನು ನವೀಕರಿಸಲಾಗಿದೆ."
+    },
+    "schedule.notice.changeRejected": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:538",
+      "en": "Schedule change request rejected.",
+      "te": "షెడ్యూల్ మార్పు అభ్యర్థన తిరస్కరించబడింది.",
+      "hi": "शेड्यूल परिवर्तन अनुरोध अस्वीकृत कर दिया गया।",
+      "ta": "அட்டவணை மாற்றக் கோரிக்கை நிராகரிக்கப்பட்டது.",
+      "kn": "ಶೆಡ್ಯೂಲ್ ಬದಲಾವಣೆ ವಿನಂತಿಯನ್ನು ತಿರಸ್ಕರಿಸಲಾಗಿದೆ."
+    },
+    "schedule.error.reviewNetwork": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:546",
+      "en": "Network error reviewing schedule change.",
+      "te": "షెడ్యూల్ మార్పును సమీక్షించడంలో నెట్‌వర్క్ లోపం.",
+      "hi": "शेड्यूल परिवर्तन की समीक्षा करते समय नेटवर्क त्रुटि हुई।",
+      "ta": "அட்டவணை மாற்றத்தை மதிப்பாய்வு செய்வதில் பிணையப் பிழை.",
+      "kn": "ಶೆಡ್ಯೂಲ್ ಬದಲಾವಣೆಯನ್ನು ಪರಿಶೀಲಿಸುವಾಗ ನೆಟ್‌ವರ್ಕ್ ದೋಷ."
+    },
+    "schedule.signedOut.heading": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:556",
+      "en": "Schedule Calendar",
+      "te": "షెడ్యూల్ క్యాలెండర్",
+      "hi": "शेड्यूल कैलेंडर",
+      "ta": "அட்டவணை நாட்காட்டி",
+      "kn": "ಶೆಡ್ಯೂಲ್ ಕ್ಯಾಲೆಂಡರ್"
+    },
+    "schedule.signedOut.hint": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:557",
+      "en": "Sign in to view live scheduled shifts.",
+      "te": "లైవ్ షెడ్యూల్ చేసిన షిఫ్ట్‌లను చూడటానికి సైన్ ఇన్ చేయండి.",
+      "hi": "लाइव शेड्यूल की गई शिफ्ट देखने के लिए साइन इन करें।",
+      "ta": "நேரடி திட்டமிடப்பட்ட ஷிப்டுகளைப் பார்க்க உள்நுழையவும்.",
+      "kn": "ಲೈವ್ ನಿಗದಿತ ಶಿಫ್ಟ್‌ಗಳನ್ನು ನೋಡಲು ಸೈನ್ ಇನ್ ಮಾಡಿ."
+    },
+    "schedule.card.myShiftStatus": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:616",
+      "en": "My shift: {status}",
+      "te": "నా షిఫ్ట్: {status}",
+      "hi": "मेरी शिफ्ट: {status}",
+      "ta": "எனது ஷிப்ட்: {status}",
+      "kn": "ನನ್ನ ಶಿಫ್ಟ್: {status}"
+    },
+    "schedule.card.timeChangePending": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:626",
+      "en": "Time change pending",
+      "te": "సమయ మార్పు పెండింగ్‌లో ఉంది",
+      "hi": "समय परिवर्तन लंबित है",
+      "ta": "நேர மாற்றம் நிலுவையில் உள்ளது",
+      "kn": "ಸಮಯ ಬದಲಾವಣೆ ಬಾಕಿ ಇದೆ"
+    },
+    "schedule.section.ariaLabel": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:638",
+      "en": "Authoritative Schedule Calendar",
+      "te": "అధికారిక షెడ్యూల్ క్యాలెండర్",
+      "hi": "प्रामाणिक शेड्यूल कैलेंडर",
+      "ta": "அதிகாரப்பூர்வ அட்டவணை நாட்காட்டி",
+      "kn": "ಅಧಿಕೃತ ಶೆಡ್ಯೂಲ್ ಕ್ಯಾಲೆಂಡರ್"
+    },
+    "schedule.title.worker": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:648",
+      "en": "Upcoming Shifts Schedule",
+      "te": "రాబోయే షిఫ్ట్‌ల షెడ్యూల్",
+      "hi": "आगामी शिफ्ट शेड्यूल",
+      "ta": "வரவிருக்கும் ஷிப்ட் அட்டவணை",
+      "kn": "ಮುಂಬರುವ ಶಿಫ್ಟ್‌ಗಳ ವೇಳಾಪಟ್ಟಿ"
+    },
+    "schedule.title.buyer": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:650",
+      "en": "Event Schedule Calendar",
+      "te": "ఈవెంట్ షెడ్యూల్ క్యాలెండర్",
+      "hi": "इवेंट शेड्यूल कैलेंडर",
+      "ta": "நிகழ்வு அட்டவணை நாட்காட்டி",
+      "kn": "ಕಾರ್ಯಕ್ರಮ ಶೆಡ್ಯೂಲ್ ಕ್ಯಾಲೆಂಡರ್"
+    },
+    "schedule.title.agency": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:652",
+      "en": "Confirmed Shift Calendar",
+      "te": "నిర్ధారించిన షిఫ్ట్ క్యాలెండర్",
+      "hi": "पुष्ट शिफ्ट कैलेंडर",
+      "ta": "உறுதிப்படுத்தப்பட்ட ஷிப்ட் நாட்காட்டி",
+      "kn": "ದೃಢೀಕೃತ ಶಿಫ್ಟ್ ಕ್ಯಾಲೆಂಡರ್"
+    },
+    "schedule.title.admin": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:653",
+      "en": "Master Schedule Calendar",
+      "te": "మాస్టర్ షెడ్యూల్ క్యాలెండర్",
+      "hi": "मास्टर शेड्यूल कैलेंडर",
+      "ta": "முதன்மை அட்டவணை நாட்காட்டி",
+      "kn": "ಮಾಸ್ಟರ್ ಶೆಡ್ಯೂಲ್ ಕ್ಯಾಲೆಂಡರ್"
+    },
+    "schedule.subtitle.worker": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:659",
+      "en": "Assigned shifts with live timing and overlap protection.",
+      "te": "లైవ్ సమయం మరియు ఓవర్‌ల్యాప్ రక్షణతో కేటాయించిన షిఫ్ట్‌లు.",
+      "hi": "लाइव समय और ओवरलैप सुरक्षा के साथ आवंटित शिफ्ट।",
+      "ta": "நேரடி நேரம் மற்றும் நேர மோதல் பாதுகாப்புடன் ஒதுக்கப்பட்ட ஷிப்டுகள்.",
+      "kn": "ಲೈವ್ ಸಮಯ ಮತ್ತು ಅತಿಕ್ರಮಣ ರಕ್ಷಣೆಯೊಂದಿಗೆ ನಿಯೋಜಿತ ಶಿಫ್ಟ್‌ಗಳು."
+    },
+    "schedule.subtitle.ops": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:660",
+      "en": "Authoritative shift timing with Maker != Checker approval and GiST worker overlap protection.",
+      "te": "మేకర్ != చెకర్ ఆమోదం మరియు GiST వర్కర్ ఓవర్‌ల్యాప్ రక్షణతో అధికారిక షిఫ్ట్ సమయం.",
+      "hi": "मेकर != चेकर अनुमोदन और GiST वर्कर ओवरलैप सुरक्षा के साथ प्रामाणिक शिफ्ट समय।",
+      "ta": "Maker != Checker ஒப்புதல் மற்றும் GiST பணியாளர் நேர மோதல் பாதுகாப்புடன் கூடிய அதிகாரப்பூர்வ ஷிப்ட் நேரம்.",
+      "kn": "Maker != Checker ಅನುಮೋದನೆ ಮತ್ತು GiST ಕಾರ್ಮಿಕ ಅತಿಕ್ರಮಣ ರಕ್ಷಣೆಯೊಂದಿಗೆ ಅಧಿಕೃತ ಶಿಫ್ಟ್ ಸಮಯ."
+    },
+    "schedule.subtitle.updatedAt": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:661",
+      "en": " Updated {dateTime}.",
+      "te": " {dateTime} నాడు నవీకరించబడింది.",
+      "hi": " {dateTime} को अपडेट किया गया।",
+      "ta": " {dateTime} அன்று புதுப்பிக்கப்பட்டது.",
+      "kn": " {dateTime} ರಂದು ನವೀಕರಿಸಲಾಗಿದೆ."
+    },
+    "schedule.controls.windowLengthAria": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:668",
+      "en": "Calendar window length",
+      "te": "క్యాలెండర్ వ్యవధి",
+      "hi": "कैलेंडर अवधि",
+      "ta": "நாட்காட்டி கால அளவு",
+      "kn": "ಕ್ಯಾಲೆಂಡರ್ ಅವಧಿ"
+    },
+    "schedule.controls.week": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:682",
+      "en": "Week",
+      "te": "వారం",
+      "hi": "सप्ताह",
+      "ta": "வாரம்",
+      "kn": "ವಾರ"
+    },
+    "schedule.controls.twoWeeks": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:695",
+      "en": "2 Weeks",
+      "te": "2 వారాలు",
+      "hi": "2 सप्ताह",
+      "ta": "2 வாரங்கள்",
+      "kn": "2 ವಾರಗಳು"
+    },
+    "schedule.controls.prev": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:712",
+      "en": "Prev",
+      "te": "మునుపటి",
+      "hi": "पिछला",
+      "ta": "முந்தையது",
+      "kn": "ಹಿಂದಿನ"
+    },
+    "schedule.controls.today": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:722",
+      "en": "Today",
+      "te": "ఈరోజు",
+      "hi": "आज",
+      "ta": "இன்று",
+      "kn": "ಇಂದು"
+    },
+    "schedule.controls.next": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:737",
+      "en": "Next",
+      "te": "తదుపరి",
+      "hi": "अगला",
+      "ta": "அடுத்தது",
+      "kn": "ಮುಂದಿನ"
+    },
+    "schedule.controls.refresh": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:753",
+      "en": "Refresh",
+      "te": "రిఫ్రెష్",
+      "hi": "रीफ़्रेश",
+      "ta": "புதுப்பி",
+      "kn": "ರಿಫ್ರೆಶ್"
+    },
+    "schedule.error.dataUnavailable": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:767",
+      "en": "Data unavailable",
+      "te": "డేటా అందుబాటులో లేదు",
+      "hi": "डेटा उपलब्ध नहीं है",
+      "ta": "தரவு கிடைக்கவில்லை",
+      "kn": "ಡೇಟಾ ಲಭ್ಯವಿಲ್ಲ"
+    },
+    "schedule.controls.retry": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:780",
+      "en": "Retry",
+      "te": "మళ్ళీ ప్రయత్నించండి",
+      "hi": "पुनः प्रयास करें",
+      "ta": "மீண்டும் முயற்சி",
+      "kn": "ಮರುಪ್ರಯತ್ನಿಸಿ"
+    },
+    "schedule.loading.ariaLabel": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:788",
+      "en": "Loading schedule calendar",
+      "te": "షెడ్యూల్ క్యాలెండర్ లోడ్ అవుతోంది",
+      "hi": "शेड्यूल कैलेंडर लोड हो रहा है",
+      "ta": "அட்டவணை நாட்காட்டி ஏற்றப்படுகிறது",
+      "kn": "ಶೆಡ್ಯೂಲ್ ಕ್ಯಾಲೆಂಡರ್ ಲೋಡ್ ಆಗುತ್ತಿದೆ"
+    },
+    "schedule.empty.heading": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:805",
+      "en": "No scheduled shifts in this range",
+      "te": "ఈ వ్యవధిలో షెడ్యూల్ చేసిన షిఫ్ట్‌లు లేవు",
+      "hi": "इस अवधि में कोई शेड्यूल की गई शिफ्ट नहीं है",
+      "ta": "இந்தக் கால அளவில் திட்டமிடப்பட்ட ஷிப்டுகள் இல்லை",
+      "kn": "ಈ ಅವಧಿಯಲ್ಲಿ ಯಾವುದೇ ನಿಗದಿತ ಶಿಫ್ಟ್‌ಗಳಿಲ್ಲ"
+    },
+    "schedule.empty.workerHint": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:809",
+      "en": "Accepted shifts assigned to you inside these dates will appear here.",
+      "te": "ఈ తేదీలలో మీకు కేటాయించిన ఆమోదించిన షిఫ్ట్‌లు ఇక్కడ కనిపిస్తాయి.",
+      "hi": "इन तिथियों में आपको आवंटित स्वीकृत शिफ्ट यहां दिखाई देंगी।",
+      "ta": "இந்தத் தேதிகளில் உங்களுக்கு ஒதுக்கப்பட்ட ஒப்புக்கொண்ட ஷிப்டுகள் இங்கே தோன்றும்.",
+      "kn": "ಈ ದಿನಾಂಕಗಳಲ್ಲಿ ನಿಮಗೆ ನಿಯೋಜಿಸಿದ ಒಪ್ಪಿಕೊಂಡ ಶಿಫ್ಟ್‌ಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ."
+    },
+    "schedule.empty.opsHint": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:810",
+      "en": "Shift bookings overlapping this date window will appear here.",
+      "te": "ఈ తేదీ వ్యవధిలో ఉన్న షిఫ్ట్ బుకింగ్‌లు ఇక్కడ కనిపిస్తాయి.",
+      "hi": "इस तिथि अवधि में आने वाली शिफ्ट बुकिंग यहां दिखाई देंगी।",
+      "ta": "இந்தத் தேதி வரம்பில் உள்ள ஷிப்ட் முன்பதிவுகள் இங்கே தோன்றும்.",
+      "kn": "ಈ ದಿನಾಂಕ ವ್ಯಾಪ್ತಿಯಲ್ಲಿರುವ ಶಿಫ್ಟ್ ಬುಕಿಂಗ್‌ಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ."
+    },
+    "schedule.grid.ariaLabel": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:818",
+      "en": "Weekly schedule grid",
+      "te": "వారపు షెడ్యూల్ గ్రిడ్",
+      "hi": "साप्ताहिक शेड्यूल ग्रिड",
+      "ta": "வாராந்திர அட்டவணை கட்டம்",
+      "kn": "ವಾರದ ಶೆಡ್ಯೂಲ್ ಗ್ರಿಡ್"
+    },
+    "schedule.day.noShifts": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:862",
+      "en": "No shifts",
+      "te": "షిఫ్ట్‌లు లేవు",
+      "hi": "कोई शिफ्ट नहीं",
+      "ta": "ஷிப்டுகள் இல்லை",
+      "kn": "ಶಿಫ್ಟ್‌ಗಳಿಲ್ಲ"
+    },
+    "schedule.agenda.todaySuffix": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:897",
+      "en": " · Today",
+      "te": " · ఈరోజు",
+      "hi": " · आज",
+      "ta": " · இன்று",
+      "kn": " · ಇಂದು"
+    },
+    "schedule.agenda.shiftCountOne": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:901",
+      "en": "{count} shift",
+      "te": "{count} షిఫ్ట్",
+      "hi": "{count} शिफ्ट",
+      "ta": "{count} ஷிப்ட்",
+      "kn": "{count} ಶಿಫ್ಟ್"
+    },
+    "schedule.agenda.shiftCountMany": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:901",
+      "en": "{count} shifts",
+      "te": "{count} షిఫ్ట్‌లు",
+      "hi": "{count} शिफ्ट",
+      "ta": "{count} ஷிப்டுகள்",
+      "kn": "{count} ಶಿಫ್ಟ್‌ಗಳು"
+    },
+    "schedule.agenda.noShiftsToday": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:906",
+      "en": "No shifts scheduled today.",
+      "te": "ఈరోజు షిఫ్ట్‌లు ఏవీ షెడ్యూల్ చేయబడలేదు.",
+      "hi": "आज कोई शिफ्ट शेड्यूल नहीं है।",
+      "ta": "இன்று எந்த ஷிப்டும் திட்டமிடப்படவில்லை.",
+      "kn": "ಇಂದು ಯಾವುದೇ ಶಿಫ್ಟ್‌ಗಳನ್ನು ನಿಗದಿಪಡಿಸಿಲ್ಲ."
+    },
+    "schedule.pagination.loadingMore": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:927",
+      "en": "Loading more shifts…",
+      "te": "మరిన్ని షిఫ్ట్‌లు లోడ్ అవుతున్నాయి…",
+      "hi": "अधिक शिफ्ट लोड हो रही हैं…",
+      "ta": "மேலும் ஷிப்டுகள் ஏற்றப்படுகின்றன…",
+      "kn": "ಇನ್ನಷ್ಟು ಶಿಫ್ಟ್‌ಗಳು ಲೋಡ್ ಆಗುತ್ತಿವೆ…"
+    },
+    "schedule.pagination.loadMore": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:927",
+      "en": "Load More Shifts",
+      "te": "మరిన్ని షిఫ్ట్‌లు లోడ్ చేయండి",
+      "hi": "और शिफ्ट लोड करें",
+      "ta": "மேலும் ஷிப்டுகளை ஏற்றவும்",
+      "kn": "ಇನ್ನಷ್ಟು ಶಿಫ್ಟ್‌ಗಳನ್ನು ಲೋಡ್ ಮಾಡಿ"
+    },
+    "schedule.drawer.ariaLabel": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:942",
+      "en": "Selected shift schedule controls",
+      "te": "ఎంచుకున్న షిఫ్ట్ షెడ్యూల్ నియంత్రణలు",
+      "hi": "चयनित शिफ्ट शेड्यूल नियंत्रण",
+      "ta": "தேர்ந்தெடுக்கப்பட்ட ஷிப்ட் அட்டவணை கட்டுப்பாடுகள்",
+      "kn": "ಆಯ್ಕೆಮಾಡಿದ ಶಿಫ್ಟ್ ಶೆಡ್ಯೂಲ್ ನಿಯಂತ್ರಣಗಳು"
+    },
+    "schedule.drawer.metaSummary": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:959",
+      "en": "{roleCode} · {assignedCount}/{headcount} staffed · Booking v{rowVersion}",
+      "te": "{roleCode} · {assignedCount}/{headcount} సిబ్బంది · బుకింగ్ v{rowVersion}",
+      "hi": "{roleCode} · {assignedCount}/{headcount} स्टाफ · बुकिंग v{rowVersion}",
+      "ta": "{roleCode} · {assignedCount}/{headcount} பணியாளர்கள் · முன்பதிவு v{rowVersion}",
+      "kn": "{roleCode} · {assignedCount}/{headcount} ಸಿಬ್ಬಂದಿ · ಬುಕಿಂಗ್ v{rowVersion}"
+    },
+    "schedule.drawer.scheduledRange": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:962",
+      "en": "Scheduled: {start} – {end}",
+      "te": "షెడ్యూల్ సమయం: {start} – {end}",
+      "hi": "निर्धारित समय: {start} – {end}",
+      "ta": "திட்டமிடப்பட்ட நேரம்: {start} – {end}",
+      "kn": "ನಿಗದಿತ ಸಮಯ: {start} – {end}"
+    },
+    "schedule.drawer.assignmentStatus": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:966",
+      "en": "Your assignment status: {status}",
+      "te": "మీ కేటాయింపు స్థితి: {status}",
+      "hi": "आपकी असाइनमेंट स्थिति: {status}",
+      "ta": "உங்கள் ஒதுக்கீட்டு நிலை: {status}",
+      "kn": "ನಿಮ್ಮ ನಿಯೋಜನೆ ಸ್ಥಿತಿ: {status}"
+    },
+    "schedule.drawer.openBooking": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:980",
+      "en": "Open Booking",
+      "te": "బుకింగ్ తెరవండి",
+      "hi": "बुकिंग खोलें",
+      "ta": "முன்பதிவைத் திற",
+      "kn": "ಬುಕಿಂಗ್ ತೆರೆಯಿರಿ"
+    },
+    "schedule.drawer.closeAria": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:986",
+      "en": "Close shift schedule drawer",
+      "te": "షిఫ్ట్ షెడ్యూల్ డ్రాయర్‌ను మూసివేయండి",
+      "hi": "शिफ्ट शेड्यूल ड्रॉअर बंद करें",
+      "ta": "ஷிப்ட் அட்டவணைப் பலகத்தை மூடு",
+      "kn": "ಶಿಫ್ಟ್ ಶೆಡ್ಯೂಲ್ ಡ್ರಾಯರ್ ಮುಚ್ಚಿ"
+    },
+    "schedule.pending.heading": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1039",
+      "en": "Pending Schedule Change Request",
+      "te": "పెండింగ్‌లో ఉన్న షెడ్యూల్ మార్పు అభ్యర్థన",
+      "hi": "लंबित शेड्यूल परिवर्तन अनुरोध",
+      "ta": "நிலுவையில் உள்ள அட்டவணை மாற்றக் கோரிக்கை",
+      "kn": "ಬಾಕಿ ಇರುವ ಶೆಡ್ಯೂಲ್ ಬದಲಾವಣೆ ವಿನಂತಿ"
+    },
+    "schedule.change.proposedStart": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1050,1127",
+      "en": "Proposed Start",
+      "te": "ప్రతిపాదిత ప్రారంభం",
+      "hi": "प्रस्तावित प्रारंभ",
+      "ta": "பரிந்துரைக்கப்பட்ட தொடக்கம்",
+      "kn": "ಪ್ರಸ್ತಾವಿತ ಪ್ರಾರಂಭ"
+    },
+    "schedule.change.proposedEnd": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1056,1147",
+      "en": "Proposed End",
+      "te": "ప్రతిపాదిత ముగింపు",
+      "hi": "प्रस्तावित समाप्ति",
+      "ta": "பரிந்துரைக்கப்பட்ட முடிவு",
+      "kn": "ಪ್ರಸ್ತಾವಿತ ಅಂತ್ಯ"
+    },
+    "schedule.pending.reason": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1063",
+      "en": "Reason: {reason}",
+      "te": "కారణం: {reason}",
+      "hi": "कारण: {reason}",
+      "ta": "காரணம்: {reason}",
+      "kn": "ಕಾರಣ: {reason}"
+    },
+    "schedule.pending.makerCheckerNotice": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1073",
+      "en": "Maker != Checker enforced: you submitted this schedule change, so another ADMIN or owning BUYER must approve or reject it.",
+      "te": "మేకర్ != చెకర్ నియమం అమలులో ఉంది: మీరు ఈ షెడ్యూల్ మార్పును సమర్పించారు కాబట్టి మరో ADMIN లేదా సంబంధిత BUYER దీనిని ఆమోదించాలి లేదా తిరస్కరించాలి.",
+      "hi": "मेकर != चेकर लागू है: यह शेड्यूल परिवर्तन आपने सबमिट किया है, इसलिए किसी अन्य ADMIN या संबंधित BUYER को इसे स्वीकृत या अस्वीकृत करना होगा।",
+      "ta": "Maker != Checker விதி அமலில் உள்ளது: இந்த மாற்றத்தை நீங்களே சமர்ப்பித்ததால் வேறொரு ADMIN அல்லது உரிய BUYER மட்டுமே ஏற்கவோ நிராகரிக்கவோ முடியும்.",
+      "kn": "Maker != Checker ನಿಯಮ ಜಾರಿಯಲ್ಲಿದೆ: ನೀವೇ ಈ ಬದಲಾವಣೆಯನ್ನು ಸಲ್ಲಿಸಿರುವುದರಿಂದ ಮತ್ತೊಬ್ಬ ADMIN ಅಥವಾ ಸಂಬಂಧಿತ BUYER ಅನುಮೋದಿಸಬೇಕು ಅಥವಾ ತಿರಸ್ಕರಿಸಬೇಕು."
+    },
+    "schedule.pending.approve": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1086",
+      "en": "Approve Change",
+      "te": "మార్పును ఆమోదించండి",
+      "hi": "परिवर्तन स्वीकृत करें",
+      "ta": "மாற்றத்தை ஏற்றுக்கொள்",
+      "kn": "ಬದಲಾವಣೆ ಅನುಮೋದಿಸಿ"
+    },
+    "schedule.pending.reject": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1097",
+      "en": "Reject Change",
+      "te": "మార్పును తిరస్కరించండి",
+      "hi": "परिवर्तन अस्वीकृत करें",
+      "ta": "மாற்றத்தை நிராகரி",
+      "kn": "ಬದಲಾವಣೆ ತಿರಸ್ಕರಿಸಿ"
+    },
+    "schedule.pending.awaitingReviewer": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1103",
+      "en": "Awaiting ADMIN or owning BUYER review.",
+      "te": "ADMIN లేదా సంబంధిత BUYER సమీక్ష కోసం వేచి ఉంది.",
+      "hi": "ADMIN या संबंधित BUYER की समीक्षा की प्रतीक्षा है।",
+      "ta": "ADMIN அல்லது உரிய BUYER மதிப்பாய்விற்காகக் காத்திருக்கிறது.",
+      "kn": "ADMIN ಅಥವಾ ಸಂಬಂಧಿತ BUYER ಪರಿಶೀಲನೆಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ."
+    },
+    "schedule.form.terminalBlocked": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1110",
+      "en": "Closed or cancelled bookings cannot be rescheduled.",
+      "te": "మూసివేసిన లేదా రద్దు చేసిన బుకింగ్‌లను రీషెడ్యూల్ చేయలేరు.",
+      "hi": "बंद या रद्द की गई बुकिंग को पुनर्निर्धारित नहीं किया जा सकता।",
+      "ta": "முடிந்த அல்லது ரத்து செய்யப்பட்ட முன்பதிவுகளை மறுஅட்டவணை செய்ய முடியாது.",
+      "kn": "ಮುಕ್ತಾಯಗೊಂಡ ಅಥವಾ ರದ್ದಾದ ಬುಕಿಂಗ್‌ಗಳನ್ನು ಮರುನಿಗದಿ ಮಾಡಲು ಸಾಧ್ಯವಿಲ್ಲ."
+    },
+    "schedule.form.heading": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1119",
+      "en": "Request Schedule Time Change",
+      "te": "షెడ్యూల్ సమయ మార్పును అభ్యర్థించండి",
+      "hi": "शेड्यूल समय परिवर्तन का अनुरोध करें",
+      "ta": "அட்டவணை நேர மாற்றத்தைக் கோருக",
+      "kn": "ಶೆಡ್ಯೂಲ್ ಸಮಯ ಬದಲಾವಣೆಗೆ ವಿನಂತಿಸಿ"
+    },
+    "schedule.form.auditReasonLabel": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1168",
+      "en": "Audit Reason (5–250 chars; no personal phone, email, PAN, or exact GPS)",
+      "te": "ఆడిట్ కారణం (5–250 అక్షరాలు; వ్యక్తిగత ఫోన్, ఇమెయిల్, PAN లేదా ఖచ్చితమైన GPS వద్దు)",
+      "hi": "ऑडिट कारण (5–250 अक्षर; व्यक्तिगत फ़ोन, ईमेल, PAN या सटीक GPS न डालें)",
+      "ta": "தணிக்கைக் காரணம் (5–250 எழுத்துக்கள்; தனிப்பட்ட தொலைபேசி, மின்னஞ்சல், PAN அல்லது துல்லியமான GPS வேண்டாம்)",
+      "kn": "ಆಡಿಟ್ ಕಾರಣ (5–250 ಅಕ್ಷರಗಳು; ವೈಯಕ್ತಿಕ ಫೋನ್, ಇಮೇಲ್, PAN ಅಥವಾ ನಿಖರ GPS ಬೇಡ)"
+    },
+    "schedule.form.auditReasonPlaceholder": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1181",
+      "en": "e.g. Ballroom setup pushed by 60 minutes per duty manager",
+      "te": "ఉదా. డ్యూటీ మేనేజర్ సూచన మేరకు బాల్‌రూమ్ సెటప్ 60 నిమిషాలు వాయిదా పడింది",
+      "hi": "उदा. ड्यूटी मैनेजर के अनुसार बॉलरूम सेटअप 60 मिनट आगे बढ़ाया गया",
+      "ta": "எ.கா. பணி மேலாளர் அறிவுறுத்தலின்படி மண்டப ஏற்பாடு 60 நிமிடங்கள் தள்ளிவைக்கப்பட்டது",
+      "kn": "ಉದಾ. ಡ್ಯೂಟಿ ಮ್ಯಾನೇಜರ್ ಸೂಚನೆಯಂತೆ ಬಾಲ್‌ರೂಮ್ ಸಿದ್ಧತೆ 60 ನಿಮಿಷ ಮುಂದೂಡಲಾಗಿದೆ"
+    },
+    "schedule.form.optimisticLock": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1188",
+      "en": "Optimistic lock: v{rowVersion}",
+      "te": "ఆప్టిమిస్టిక్ లాక్: v{rowVersion}",
+      "hi": "ऑप्टिमिस्टिक लॉक: v{rowVersion}",
+      "ta": "ஆப்டிமிஸ்டிக் பூட்டு: v{rowVersion}",
+      "kn": "ಆಪ್ಟಿಮಿಸ್ಟಿಕ್ ಲಾಕ್: v{rowVersion}"
+    },
+    "schedule.form.submit": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1198",
+      "en": "Submit Change Request",
+      "te": "మార్పు అభ్యర్థన సమర్పించండి",
+      "hi": "परिवर्तन अनुरोध सबमिट करें",
+      "ta": "மாற்றக் கோரிக்கையைச் சமர்ப்பி",
+      "kn": "ಬದಲಾವಣೆ ವಿನಂತಿ ಸಲ್ಲಿಸಿ"
+    },
+    "schedule.drawer.workerReadOnly": {
+      "sourceRef": "src/components/ScheduleCalendarPanel.tsx:1205",
+      "en": "Read-only schedule view for workers. Contact your agency dispatcher if timing needs adjustment.",
+      "te": "కార్మికులకు ఇది చదవడానికి మాత్రమే షెడ్యూల్ వీక్షణ. సమయం మార్పు అవసరమైతే మీ ఏజెన్సీ డిస్పాచర్‌ను సంప్రదించండి.",
+      "hi": "कर्मचारियों के लिए यह केवल-पढ़ने योग्य शेड्यूल दृश्य है। समय में बदलाव के लिए अपने एजेंसी डिस्पैचर से संपर्क करें।",
+      "ta": "தொழிலாளர்களுக்கான பார்வைக்கு மட்டும் அட்டவணை. நேரம் மாற்ற வேண்டுமெனில் உங்கள் ஏஜென்சி அனுப்புநரைத் தொடர்பு கொள்ளவும்.",
+      "kn": "ಕಾರ್ಮಿಕರಿಗೆ ಇದು ಓದಲು ಮಾತ್ರ ಶೆಡ್ಯೂಲ್ ವೀಕ್ಷಣೆ. ಸಮಯ ಬದಲಾವಣೆ ಅಗತ್ಯವಿದ್ದರೆ ನಿಮ್ಮ ಏಜೆನ್ಸಿ ಡಿಸ್ಪ್ಯಾಚರ್ ಅನ್ನು ಸಂಪರ್ಕಿಸಿ."
+    },
+    "dataTable.defaultEmptyMessage": {
+      "sourceRef": "src/components/DataTableShell.tsx:47",
+      "en": "No records available.",
+      "te": "రికార్డులు అందుబాటులో లేవు.",
+      "hi": "कोई रिकॉर्ड उपलब्ध नहीं है।",
+      "ta": "பதிவுகள் எதுவும் இல்லை.",
+      "kn": "ಯಾವುದೇ ದಾಖಲೆಗಳು ಲಭ್ಯವಿಲ್ಲ."
+    },
+    "dataTable.defaultFilterLabel": {
+      "sourceRef": "src/components/DataTableShell.tsx:52",
+      "en": "Filter status",
+      "te": "స్థితిని ఫిల్టర్ చేయండి",
+      "hi": "स्थिति फ़िल्टर करें",
+      "ta": "நிலை வடிப்பான்",
+      "kn": "ಸ್ಥಿತಿ ಫಿಲ್ಟರ್"
+    },
+    "dataTable.filterAllOption": {
+      "sourceRef": "src/components/DataTableShell.tsx:92",
+      "en": "All",
+      "te": "అన్నీ",
+      "hi": "सभी",
+      "ta": "அனைத்தும்",
+      "kn": "ಎಲ್ಲಾ"
+    },
+    "dataTable.refreshAria": {
+      "sourceRef": "src/components/DataTableShell.tsx:107",
+      "en": "Refresh {ariaLabel}",
+      "te": "{ariaLabel} రిఫ్రెష్ చేయండి",
+      "hi": "{ariaLabel} रीफ़्रेश करें",
+      "ta": "{ariaLabel} புதுப்பி",
+      "kn": "{ariaLabel} ರಿಫ್ರೆಶ್ ಮಾಡಿ"
+    },
+    "dataTable.refreshLabel": {
+      "sourceRef": "src/components/DataTableShell.tsx:111",
+      "en": "Refresh",
+      "te": "రిఫ్రెష్",
+      "hi": "रीफ़्रेश",
+      "ta": "புதுப்பி",
+      "kn": "ರಿಫ್ರೆಶ್"
+    },
+    "dataTable.loadingRecords": {
+      "sourceRef": "src/components/DataTableShell.tsx:180",
+      "en": "Loading records…",
+      "te": "రికార్డులు లోడ్ అవుతున్నాయి…",
+      "hi": "रिकॉर्ड लोड हो रहे हैं…",
+      "ta": "பதிவுகள் ஏற்றப்படுகின்றன…",
+      "kn": "ದಾಖಲೆಗಳು ಲೋಡ್ ಆಗುತ್ತಿವೆ…"
+    },
+    "dataTable.nextPageAria": {
+      "sourceRef": "src/components/DataTableShell.tsx:214",
+      "en": "Next page of {ariaLabel}",
+      "te": "{ariaLabel} తదుపరి పేజీ",
+      "hi": "{ariaLabel} का अगला पृष्ठ",
+      "ta": "{ariaLabel} அடுத்த பக்கம்",
+      "kn": "{ariaLabel} ಮುಂದಿನ ಪುಟ"
+    },
+    "dataTable.nextPageLabel": {
+      "sourceRef": "src/components/DataTableShell.tsx:217",
+      "en": "Next Page",
+      "te": "తదుపరి పేజీ",
+      "hi": "अगला पृष्ठ",
+      "ta": "அடுத்த பக்கம்",
+      "kn": "ಮುಂದಿನ ಪುಟ"
+    }
+  }
+}

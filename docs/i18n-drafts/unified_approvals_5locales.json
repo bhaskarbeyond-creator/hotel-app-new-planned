@@ -1,0 +1,562 @@
+{
+  "approvals.title": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:414,1108",
+    "en": "Unified Approval Queue",
+    "te": "ఏకీకృత ఆమోద క్యూ",
+    "hi": "एकीकृत अनुमोदन कतार",
+    "ta": "ஒருங்கிணைந்த ஒப்புதல் வரிசை",
+    "kn": "ಏಕೀಕೃತ ಅನುಮೋದನೆ ಸರತಿ"
+  },
+  "approvals.subtitle": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:415,1113",
+    "en": "Tenant-scoped maker-checker queue with optimistic version control and 5-minute MFA step-up for high-risk admin actions.",
+    "te": "టెనెంట్ పరిధిలో ఆప్టిమిస్టిక్ వెర్షన్ నియంత్రణతో కూడిన మేకర్-చెకర్ క్యూ మరియు అధిక-రిస్క్ అడ్మిన్ చర్యలకు 5-నిమిషాల MFA స్టెప్-అప్.",
+    "hi": "आशावादी संस्करण नियंत्रण के साथ टेनेंट-सीमित मेकर-चेकर कतार और उच्च-जोखिम एडमिन कार्रवाइयों के लिए 5-मिनट का MFA स्टेप-अप।",
+    "ta": "டெனன்ட் வரம்பிற்குட்பட்ட பதிப்பு கட்டுப்பாட்டுடன் கூடிய மேக்கர்-செக்கர் வரிசை மற்றும் உயர்-இடர் நிர்வாக நடவடிக்கைகளுக்கு 5-நிமிட MFA ஸ்டெப்-அப்.",
+    "kn": "ಟೆನೆಂಟ್-ವ್ಯಾಪ್ತಿಯ ಆಶಾವಾದಿ ಆವೃತ್ತಿ ನಿಯಂತ್ರಣದೊಂದಿಗೆ ಮೇಕರ್-ಚೆಕರ್ ಸರತಿ ಮತ್ತು ಹೆಚ್ಚಿನ-ಅಪಾಯದ ನಿರ್ವಾಹಕ ಕ್ರಿಯೆಗಳಿಗೆ 5-ನಿಮಿಷದ MFA ಸ್ಟೆಪ್-ಅಪ್."
+  },
+  "approvals.historySubtitle": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:416,1113",
+    "en": "Pending property approvals, shift reports, swaps, and immutable maker-checker audit trail.",
+    "te": "పెండింగ్ ప్రాపర్టీ ఆమోదాలు, షిఫ్ట్ నివేదికలు, మార్పులు మరియు మార్చలేని మేకర్-చెకర్ ఆడిట్ జాడ.",
+    "hi": "लंबित प्रॉपर्टी अनुमोदन, शिफ्ट रिपोर्ट, अदला-बदली और अपरिवर्तनीय मेकर-चेकर ऑडिट रिकॉर्ड।",
+    "ta": "நிலுவையில் உள்ள சொத்து ஒப்புதல்கள், ஷிப்ட் அறிக்கைகள், மாற்றங்கள் மற்றும் மாற்ற முடியாத மேக்கர்-செக்கர் தணிக்கைச் சுவடு.",
+    "kn": "ಬಾಕಿ ಇರುವ ಹೋಟೆಲ್ ಅನುಮೋದನೆಗಳು, ಶಿಫ್ಟ್ ವರದಿಗಳು, ಬದಲಾವಣೆಗಳು ಮತ್ತು ಬದಲಾಗದ ಮೇಕರ್-ಚೆಕರ್ ಆಡಿಟ್ ಜಾಡು."
+  },
+  "approvals.makerCheckerBadge": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:417,1110",
+    "en": "Maker != Checker",
+    "te": "Maker != Checker",
+    "hi": "Maker != Checker",
+    "ta": "Maker != Checker",
+    "kn": "Maker != Checker"
+  },
+  "approvals.filterLabel": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:418,1153",
+    "en": "Approval Category",
+    "te": "ఆమోద వర్గం",
+    "hi": "अनुमोदन श्रेणी",
+    "ta": "ஒப்புதல் வகை",
+    "kn": "ಅನುಮೋದನೆ ವರ್ಗ"
+  },
+  "approvals.allKindsLabel": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:419,1162",
+    "en": "All Pending Categories",
+    "te": "అన్ని పెండింగ్ వర్గాలు",
+    "hi": "सभी लंबित श्रेणियाँ",
+    "ta": "நிலுவையில் உள்ள அனைத்து வகைகளும்",
+    "kn": "ಬಾಕಿ ಇರುವ ಎಲ್ಲಾ ವರ್ಗಗಳು"
+  },
+  "approvals.refreshBtn": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:420,1140",
+    "en": "Refresh Queue",
+    "te": "క్యూ రిఫ్రెష్",
+    "hi": "कतार रीफ़्रेश करें",
+    "ta": "வரிசையைப் புதுப்பி",
+    "kn": "ಸರತಿ ರಿಫ್ರೆಶ್ ಮಾಡಿ"
+  },
+  "approvals.loadMoreBtn": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:421,1499",
+    "en": "Load More",
+    "te": "మరిన్ని లోడ్ చేయండి",
+    "hi": "और लोड करें",
+    "ta": "மேலும் ஏற்று",
+    "kn": "ಹೆಚ್ಚು ಲೋಡ್ ಮಾಡಿ"
+  },
+  "approvals.loadingLabel": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:422,1213",
+    "en": "Loading pending approvals…",
+    "te": "పెండింగ్ ఆమోదాలు లోడ్ అవుతున్నాయి…",
+    "hi": "लंबित अनुमोदन लोड हो रहे हैं…",
+    "ta": "நிலுவை ஒப்புதல்கள் ஏற்றப்படுகின்றன…",
+    "kn": "ಬಾಕಿ ಇರುವ ಅನುಮೋದನೆಗಳು ಲೋಡ್ ಆಗುತ್ತಿವೆ…"
+  },
+  "approvals.emptyTitle": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:423,1219",
+    "en": "No pending approvals in this queue",
+    "te": "ఈ క్యూలో పెండింగ్ ఆమోదాలు లేవు",
+    "hi": "इस कतार में कोई लंबित अनुमोदन नहीं है",
+    "ta": "இந்த வரிசையில் நிலுவை ஒப்புதல்கள் இல்லை",
+    "kn": "ಈ ಸರತಿಯಲ್ಲಿ ಬಾಕಿ ಅನುಮೋದನೆಗಳಿಲ್ಲ"
+  },
+  "approvals.emptyBody": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:424,1220",
+    "en": "All tenant-scoped items matching your role and category filter have been decided or none are awaiting sign-off.",
+    "te": "మీ పాత్ర మరియు వర్గ ఫిల్టర్‌కు సరిపోయే టెనెంట్-పరిధి అంశాలు అన్నీ నిర్ణయించబడ్డాయి లేదా ఆమోదానికి ఏవీ లేవు.",
+    "hi": "आपकी भूमिका और श्रेणी फ़िल्टर से मेल खाने वाले सभी टेनेंट-सीमित आइटम तय हो चुके हैं या अनुमोदन के लिए कोई शेष नहीं है।",
+    "ta": "உங்கள் பொறுப்பு மற்றும் வகை வடிகட்டிக்குப் பொருந்தும் அனைத்து டெனன்ட்-வரம்பு உருப்படிகளும் முடிவு செய்யப்பட்டுவிட்டன அல்லது ஒப்புதலுக்கு எதுவுமில்லை.",
+    "kn": "ನಿಮ್ಮ ಪಾತ್ರ ಮತ್ತು ವರ್ಗ ಫಿಲ್ಟರ್‌ಗೆ ಹೊಂದಿಕೆಯಾಗುವ ಎಲ್ಲಾ ಟೆನೆಂಟ್-ವ್ಯಾಪ್ತಿಯ ಅಂಶಗಳನ್ನು ನಿರ್ಧರಿಸಲಾಗಿದೆ ಅಥವಾ ಅನುಮೋದನೆಗೆ ಯಾವುದೂ ಬಾಕಿ ಇಲ್ಲ."
+  },
+  "approvals.workerBlockedTitle": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:425,1070",
+    "en": "Approvals Restricted",
+    "te": "ఆమోదాలు పరిమితం చేయబడ్డాయి",
+    "hi": "अनुमोदन प्रतिबंधित",
+    "ta": "ஒப்புதல்கள் கட்டுப்படுத்தப்பட்டுள்ளன",
+    "kn": "ಅನುಮೋದನೆಗಳು ನಿರ್ಬಂಧಿತವಾಗಿವೆ"
+  },
+  "approvals.workerBlockedBody": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:426,1071",
+    "en": "Worker accounts cannot view or decide organization approval queues.",
+    "te": "వర్కర్ ఖాతాలు సంస్థ ఆమోద క్యూలను చూడలేవు లేదా నిర్ణయించలేవు.",
+    "hi": "वर्कर खाते संगठन की अनुमोदन कतारें देख या उन पर निर्णय नहीं ले सकते।",
+    "ta": "பணியாளர் கணக்குகள் நிறுவன ஒப்புதல் வரிசைகளைப் பார்க்கவோ முடிவு செய்யவோ முடியாது.",
+    "kn": "ಕಾರ್ಮಿಕ ಖಾತೆಗಳು ಸಂಸ್ಥೆಯ ಅನುಮೋದನೆ ಸರತಿಗಳನ್ನು ವೀಕ್ಷಿಸಲು ಅಥವಾ ನಿರ್ಧರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ."
+  },
+  "approvals.syncInitial": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:427,1093",
+    "en": "INITIAL · Awaiting first queue sync",
+    "te": "ప్రారంభం · మొదటి క్యూ సింక్ కోసం వేచి ఉంది",
+    "hi": "प्रारंभिक · पहले कतार सिंक की प्रतीक्षा",
+    "ta": "தொடக்கம் · முதல் வரிசை ஒத்திசைவிற்காகக் காத்திருக்கிறது",
+    "kn": "ಪ್ರಾರಂಭಿಕ · ಮೊದಲ ಸರತಿ ಸಿಂಕ್‌ಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ"
+  },
+  "approvals.syncLive": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:428,1088",
+    "en": "LIVE",
+    "te": "లైవ్",
+    "hi": "लाइव",
+    "ta": "நேரலை",
+    "kn": "ನೇರ"
+  },
+  "approvals.syncStale": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:429,1090",
+    "en": "STALE · Showing previous queue",
+    "te": "పాత డేటా · మునుపటి క్యూ చూపుతోంది",
+    "hi": "पुराना डेटा · पिछली कतार दिखाई जा रही है",
+    "ta": "பழைய தரவு · முந்தைய வரிசை காட்டப்படுகிறது",
+    "kn": "ಹಳೆಯ ಡೇಟಾ · ಹಿಂದಿನ ಸರತಿಯನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ"
+  },
+  "approvals.syncUnavailable": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:430,1092",
+    "en": "UNAVAILABLE",
+    "te": "అందుబాటులో లేదు",
+    "hi": "अनुपलब्ध",
+    "ta": "கிடைக்கவில்லை",
+    "kn": "ಲಭ್ಯವಿಲ್ಲ"
+  },
+  "approvals.reasonLabel": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:431,1335",
+    "en": "Decision Reason (5–240 safe characters, zero PII/GPS)",
+    "te": "నిర్ణయ కారణం (5–240 సురక్షిత అక్షరాలు, PII/GPS లేకుండా)",
+    "hi": "निर्णय कारण (5–240 सुरक्षित अक्षर, बिना PII/GPS)",
+    "ta": "முடிவு காரணம் (5–240 பாதுகாப்பான எழுத்துகள், PII/GPS இன்றி)",
+    "kn": "ನಿರ್ಧಾರದ ಕಾರಣ (5–240 ಸುರಕ್ಷಿತ ಅಕ್ಷರಗಳು, PII/GPS ರಹಿತ)"
+  },
+  "approvals.reasonPlaceholder": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:432,1349",
+    "en": "e.g. Verified hotel shift muster count and SLA evidence",
+    "te": "ఉదా. హోటల్ షిఫ్ట్ మస్టర్ సంఖ్య మరియు SLA ఆధారాలు ధృవీకరించబడ్డాయి",
+    "hi": "जैसे: होटल शिफ्ट मस्टर संख्या और SLA साक्ष्य सत्यापित",
+    "ta": "எ.கா. ஹோட்டல் ஷிப்ட் வருகைப் பட்டியல் எண்ணிக்கை மற்றும் SLA சான்று சரிபார்க்கப்பட்டது",
+    "kn": "ಉದಾ. ಹೋಟೆಲ್ ಶಿಫ್ಟ್ ಹಾಜರಾತಿ ಸಂಖ್ಯೆ ಮತ್ತು SLA ಪುರಾವೆ ಪರಿಶೀಲಿಸಲಾಗಿದೆ"
+  },
+  "approvals.approveBtn": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:433,1311,1364",
+    "en": "Approve",
+    "te": "ఆమోదించు",
+    "hi": "स्वीकृत करें",
+    "ta": "அங்கீகரி",
+    "kn": "ಅನುಮೋದಿಸಿ"
+  },
+  "approvals.rejectBtn": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:434,1324,1375",
+    "en": "Reject",
+    "te": "తిరస్కరించు",
+    "hi": "अस्वीकार करें",
+    "ta": "நிராகரி",
+    "kn": "ತಿರಸ್ಕರಿಸಿ"
+  },
+  "approvals.makerBlockedHint": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:435,908,1289,1296,1306,1319",
+    "en": "Maker != Checker rule: You submitted this request and cannot decide it.",
+    "te": "Maker != Checker నియమం: ఈ అభ్యర్థనను మీరే సమర్పించారు కనుక మీరే నిర్ణయించలేరు.",
+    "hi": "Maker != Checker नियम: आपने यह अनुरोध जमा किया है, इसलिए आप इस पर निर्णय नहीं ले सकते।",
+    "ta": "Maker != Checker விதி: இந்தக் கோரிக்கையை நீங்களே சமர்ப்பித்ததால் நீங்களே முடிவு செய்ய முடியாது.",
+    "kn": "Maker != Checker ನಿಯಮ: ಈ ವಿನಂತಿಯನ್ನು ನೀವೇ ಸಲ್ಲಿಸಿದ್ದರಿಂದ ನೀವೇ ನಿರ್ಧರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ."
+  },
+  "approvals.roleViewOnlyHint": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:436,908,1290,1297,1307,1320",
+    "en": "Visible for tracking only — your role cannot decide this category.",
+    "te": "ట్రాకింగ్ కోసం మాత్రమే కనిపిస్తుంది — మీ పాత్ర ఈ వర్గాన్ని నిర్ణయించలేదు.",
+    "hi": "केवल ट्रैकिंग के लिए दृश्यमान — आपकी भूमिका इस श्रेणी पर निर्णय नहीं ले सकती।",
+    "ta": "கண்காணிப்பதற்காக மட்டுமே காட்டப்படுகிறது — உங்கள் பொறுப்பு இந்த வகையில் முடிவு செய்ய முடியாது.",
+    "kn": "ಟ್ರ್ಯಾಕಿಂಗ್‌ಗಾಗಿ ಮಾತ್ರ ಗೋಚರಿಸುತ್ತದೆ — ನಿಮ್ಮ ಪಾತ್ರವು ಈ ವರ್ಗವನ್ನು ನಿರ್ಧರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ."
+  },
+  "approvals.mfaRequiredBadge": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:437,1257",
+    "en": "5-min MFA Step-Up",
+    "te": "5-నిమి MFA స్టెప్-అప్",
+    "hi": "5-मिनट MFA स्टेप-अप",
+    "ta": "5-நிமி MFA ஸ்டெప్-அப்",
+    "kn": "5-ನಿಮಿ MFA ಸ್ಟೆಪ್-ಅಪ್"
+  },
+  "approvals.mfaBarTitle": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:438,1386,1394",
+    "en": "5-Minute Single-Use MFA Step-Up Required",
+    "te": "5-నిమిషాల ఒకసారి వాడే MFA స్టెప్-అప్ అవసరం",
+    "hi": "5-मिनट एकल-उपयोग MFA स्टेप-अप आवश्यक",
+    "ta": "5-நிமிட ஒருமுறை-பயன்பாட்டு MFA ஸ்டெப்-அப் தேவை",
+    "kn": "5-ನಿಮಿಷದ ಏಕ-ಬಳಕೆಯ MFA ಸ್ಟೆಪ್-ಅಪ್ ಅಗತ್ಯವಿದೆ"
+  },
+  "approvals.mfaBarDesc": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:439,1397",
+    "en": "This high-risk admin decision is bound to an action-specific 5-minute MFA step-up grant.",
+    "te": "ఈ అధిక-రిస్క్ అడ్మిన్ నిర్ణయం చర్య-నిర్దిష్ట 5-నిమిషాల MFA స్టెప్-అప్ గ్రాంట్‌కు బద్ధమై ఉంది.",
+    "hi": "यह उच्च-जोखिम एडमिन निर्णय कार्रवाई-विशिष्ट 5-मिनट MFA स्टेप-अप अनुदान से बंधा है।",
+    "ta": "இந்த உயர்-இடர் நிர்வாக முடிவு செயல்-சார்ந்த 5-நிமிட MFA ஸ்டெப்-அப் அனுமதியுடன் பிணைக்கப்பட்டுள்ளது.",
+    "kn": "ಈ ಹೆಚ್ಚಿನ-ಅಪಾಯದ ನಿರ್ವಾಹಕ ನಿರ್ಧಾರವು ಕ್ರಿಯೆ-ನಿರ್ದಿಷ್ಟ 5-ನಿಮಿಷದ MFA ಸ್ಟೆಪ್-ಅಪ್ ಅನುಮತಿಗೆ ಬದ್ಧವಾಗಿದೆ."
+  },
+  "approvals.mfaConfirmSubmitBtn": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:440,1458",
+    "en": "Issue 5-min MFA Grant & Submit",
+    "te": "5-నిమి MFA గ్రాంట్ జారీ చేసి సమర్పించు",
+    "hi": "5-मिनट MFA अनुदान जारी करें और सबमिट करें",
+    "ta": "5-நிமி MFA அனுமதி வழங்கிச் சமர்ப்பி",
+    "kn": "5-ನಿಮಿ MFA ಅನುಮತಿ ನೀಡಿ ಸಲ್ಲಿಸಿ"
+  },
+  "approvals.mfaVerifyAndSubmitBtn": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:441,1458",
+    "en": "Verify TOTP, Issue Grant & Submit",
+    "te": "TOTP ధృవీకరించి, గ్రాంట్ జారీ చేసి సమర్పించు",
+    "hi": "TOTP सत्यापित करें, अनुदान जारी करें और सबमिट करें",
+    "ta": "TOTP சரிபார்த்து, அனுமதி வழங்கிச் சமர்ப்பி",
+    "kn": "TOTP ಪರಿಶೀಲಿಸಿ, ಅನುಮತಿ ನೀಡಿ ಸಲ್ಲಿಸಿ"
+  },
+  "approvals.mfaTotpLabel": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:442,1417",
+    "en": "6-digit Authenticator TOTP (required if session is not MFA-verified yet)",
+    "te": "6-అంకెల Authenticator TOTP (సెషన్ ఇంకా MFA-ధృవీకరించబడకపోతే అవసరం)",
+    "hi": "6-अंकों का Authenticator TOTP (यदि सेशन अभी MFA-सत्यापित नहीं है तो आवश्यक)",
+    "ta": "6-இலக்க Authenticator TOTP (அமர்வு இன்னும் MFA-சரிபார்க்கப்படாவிட்டால் தேவை)",
+    "kn": "6-ಅಂಕಿಯ Authenticator TOTP (ಸೆಷನ್ ಇನ್ನೂ MFA-ಪರಿಶೀಲಿಸದಿದ್ದರೆ ಅಗತ್ಯವಿದೆ)"
+  },
+  "approvals.mfaTokenInputLabel": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:443,1437",
+    "en": "Or paste existing X-MFA-Step-Up token (optional)",
+    "te": "లేదా ఉన్న X-MFA-Step-Up టోకెన్‌ను పేస్ట్ చేయండి (ఐచ్ఛికం)",
+    "hi": "या मौजूदा X-MFA-Step-Up टोकन पेस्ट करें (वैकल्पिक)",
+    "ta": "அல்லது ஏற்கனவே உள்ள X-MFA-Step-Up டோக்கனை ஒட்டவும் (விருப்பம்)",
+    "kn": "ಅಥವಾ ಅಸ್ತಿತ್ವದಲ್ಲಿರುವ X-MFA-Step-Up ಟೋಕನ್ ಅನ್ನು ಅಂಟಿಸಿ (ಐಚ್ಛಿಕ)"
+  },
+  "approvals.mfaTokenPlaceholder": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:1444",
+    "en": "Optional step-up token",
+    "te": "ఐచ్ఛిక స్టెప్-అప్ టోకెన్",
+    "hi": "वैकल्पिक स्टेप-अप टोकन",
+    "ta": "விருப்ப ஸ்டெప్-அப் டோக்கன்",
+    "kn": "ಐಚ್ಛಿಕ ಸ್ಟೆಪ್-ಅಪ್ ಟೋಕನ್"
+  },
+  "approvals.mfaCancelBtn": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:444,1470",
+    "en": "Cancel",
+    "te": "రద్దు చేయి",
+    "hi": "रद्द करें",
+    "ta": "ரத்து செய்",
+    "kn": "ರದ್ದುಮಾಡಿ"
+  },
+  "approvals.mfaOpenSettingsBtn": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:445,1479",
+    "en": "Open MFA & Active Sessions",
+    "te": "MFA & క్రియాశీల సెషన్లను తెరువు",
+    "hi": "MFA एवं सक्रिय सेशन खोलें",
+    "ta": "MFA & செயலில் உள்ள அமர்வுகளைத் திற",
+    "kn": "MFA ಮತ್ತು ಸಕ್ರಿಯ ಸೆಷನ್‌ಗಳನ್ನು ತೆರೆಯಿರಿ"
+  },
+  "approvals.mfaVerifiedBadge": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:1204",
+    "en": "MFA Verified",
+    "te": "MFA ధృవీకరించబడింది",
+    "hi": "MFA सत्यापित",
+    "ta": "MFA சரிபார்க்கப்பட்டது",
+    "kn": "MFA ಪರಿಶೀಲಿಸಲಾಗಿದೆ"
+  },
+  "approvals.rowVersionLabel": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:446,1252",
+    "en": "Version",
+    "te": "వెర్షన్",
+    "hi": "संस्करण",
+    "ta": "பதிப்பு",
+    "kn": "ಆವೃತ್ತಿ"
+  },
+  "approvals.expiresLabel": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:447,1276",
+    "en": "Expires",
+    "te": "గడువు",
+    "hi": "समाप्ति",
+    "ta": "காலாவதி",
+    "kn": "ಅವಧಿ ಮುಕ್ತಾಯ"
+  },
+  "approvals.createdLabel": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:448,1270",
+    "en": "Submitted",
+    "te": "సమర్పించబడింది",
+    "hi": "प्रस्तुत",
+    "ta": "சமர்ப்பிக்கப்பட்டது",
+    "kn": "ಸಲ್ಲಿಸಲಾಗಿದೆ"
+  },
+  "approvals.kind.BOOKING_CORRECTION": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:450",
+    "en": "Booking Correction",
+    "te": "బుకింగ్ సవరణ",
+    "hi": "बुकिंग सुधार",
+    "ta": "முன்பதிவு திருத்தம்",
+    "kn": "ಬುಕಿಂಗ್ ತಿದ್ದುಪಡಿ"
+  },
+  "approvals.kind.TENANT_FEATURE_FLAG": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:451",
+    "en": "Feature Flag",
+    "te": "ఫీచర్ ఫ్లాగ్",
+    "hi": "फ़ीचर फ़्लैग",
+    "ta": "அம்சக் கொடி",
+    "kn": "ವೈಶಿಷ್ಟ್ಯ ಫ್ಲ್ಯಾಗ್"
+  },
+  "approvals.kind.AGENCY_COMPLIANCE_DOC": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:452",
+    "en": "Compliance Doc",
+    "te": "నియమావళి పత్రం",
+    "hi": "अनुपालन दस्तावेज़",
+    "ta": "இணக்க ஆவணம்",
+    "kn": "ಅನುಸರಣೆ ದಾಖಲೆ"
+  },
+  "approvals.kind.DISPUTE_RESOLUTION": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:453",
+    "en": "Dispute Resolution",
+    "te": "వివాద పరిష్కారం",
+    "hi": "विवाद समाधान",
+    "ta": "சர்ச்சைத் தீர்வு",
+    "kn": "ವಿವಾದ ಪರಿಹಾರ"
+  },
+  "approvals.kind.WORKER_SWAP": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:454",
+    "en": "Worker Swap",
+    "te": "కార్మిక మార్పు",
+    "hi": "कर्मचारी अदला-बदली",
+    "ta": "பணியாளர் மாற்றம்",
+    "kn": "ಕಾರ್ಮಿಕ ಬದಲಾವಣೆ"
+  },
+  "approvals.kind.SHIFT_QUOTE": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:455",
+    "en": "Shift Quote",
+    "te": "షిఫ్ట్ కొటేషన్",
+    "hi": "शिफ्ट कोटेशन",
+    "ta": "ஷிப்ட் விலைப்புள்ளி",
+    "kn": "ಶಿಫ್ಟ್ ದರಪಟ್ಟಿ"
+  },
+  "approvals.decision.APPROVED": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:54,1198,1394",
+    "en": "APPROVED",
+    "te": "ఆమోదించబడింది",
+    "hi": "स्वीकृत",
+    "ta": "அங்கீகரிக்கப்பட்டது",
+    "kn": "ಅನುಮೋದಿಸಲಾಗಿದೆ"
+  },
+  "approvals.decision.REJECTED": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:54,1198,1394",
+    "en": "REJECTED",
+    "te": "తిరస్కరించబడింది",
+    "hi": "अस्वीकृत",
+    "ta": "நிராகரிக்கப்பட்டது",
+    "kn": "ತಿರಸ್ಕರಿಸಲಾಗಿದೆ"
+  },
+  "approvals.schema.queueLabel": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:146",
+    "en": "Approvals queue response",
+    "te": "ఆమోదాల క్యూ ప్రతిస్పందన",
+    "hi": "अनुमोदन कतार प्रतिक्रिया",
+    "ta": "ஒப்புதல் வரிசைப் பதில்",
+    "kn": "ಅನುಮೋದನೆ ಸರತಿ ಪ್ರತಿಕ್ರಿಯೆ"
+  },
+  "approvals.schema.decisionLabel": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:152",
+    "en": "Approval decision response",
+    "te": "ఆమోద నిర్ణయ ప్రతిస్పందన",
+    "hi": "अनुमोदन निर्णय प्रतिक्रिया",
+    "ta": "ஒப்புதல் முடிவுப் பதில்",
+    "kn": "ಅನುಮೋದನೆ ನಿರ್ಧಾರ ಪ್ರತಿಕ್ರಿಯೆ"
+  },
+  "approvals.schema.failed": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:140",
+    "en": "{label} failed schema validation.",
+    "te": "{label} స్కీమా ధృవీకరణలో విఫలమైంది.",
+    "hi": "{label} स्कीमा सत्यापन में विफल रहा।",
+    "ta": "{label} ஸ்கீமா சரிபார்ப்பில் தோல்வியடைந்தது.",
+    "kn": "{label} ಸ್ಕೀಮಾ ಪರಿಶೀಲನೆಯಲ್ಲಿ ವಿಫಲವಾಗಿದೆ."
+  },
+  "approvals.sanitizer.nonString": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:199",
+    "en": "Decision reason must be 5–240 safe characters.",
+    "te": "నిర్ణయ కారణం 5–240 సురక్షిత అక్షరాలలో ఉండాలి.",
+    "hi": "निर्णय कारण 5–240 सुरक्षित अक्षरों का होना चाहिए।",
+    "ta": "முடிவு காரணம் 5–240 பாதுகாப்பான எழுத்துகளாக இருக்க வேண்டும்.",
+    "kn": "ನಿರ್ಧಾರದ ಕಾರಣ 5–240 ಸುರಕ್ಷಿತ ಅಕ್ಷರಗಳಲ್ಲಿರಬೇಕು."
+  },
+  "approvals.sanitizer.controlChars": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:206",
+    "en": "Decision reason cannot contain control or newline characters.",
+    "te": "నిర్ణయ కారణంలో కంట్రోల్ లేదా కొత్త-వరుస అక్షరాలు ఉండకూడదు.",
+    "hi": "निर्णय कारण में कंट्रोल या न्यूलाइन अक्षर नहीं हो सकते।",
+    "ta": "முடிவு காரணத்தில் கட்டுப்பாடு அல்லது புதிய-வரி எழுத்துகள் இருக்கக் கூடாது.",
+    "kn": "ನಿರ್ಧಾರದ ಕಾರಣದಲ್ಲಿ ಕಂಟ್ರೋಲ್ ಅಥವಾ ಹೊಸ-ಸಾಲು ಅಕ್ಷರಗಳು ಇರಬಾರದು."
+  },
+  "approvals.sanitizer.lengthRange": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:215",
+    "en": "Decision reason must be between 5 and 240 characters.",
+    "te": "నిర్ణయ కారణం 5 నుండి 240 అక్షరాల మధ్య ఉండాలి.",
+    "hi": "निर्णय कारण 5 से 240 अक्षरों के बीच होना चाहिए।",
+    "ta": "முடிவு காரணம் 5 முதல் 240 எழுத்துகளுக்குள் இருக்க வேண்டும்.",
+    "kn": "ನಿರ್ಧಾರದ ಕಾರಣ 5 ರಿಂದ 240 ಅಕ್ಷರಗಳ ನಡುವೆ ಇರಬೇಕು."
+  },
+  "approvals.sanitizer.gpsCoords": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:225",
+    "en": "Decision reason cannot include exact GPS latitude/longitude coordinates.",
+    "te": "నిర్ణయ కారణంలో ఖచ్చితమైన GPS అక్షాంశ/రేఖాంశ కోఆర్డినేట్లు ఉండకూడదు.",
+    "hi": "निर्णय कारण में सटीक GPS अक्षांश/देशांतर निर्देशांक शामिल नहीं हो सकते।",
+    "ta": "முடிவு காரணத்தில் துல்லியமான GPS அட்சரேகை/தீர்க்கரேகை ஆயத்தொலைவுகள் இருக்கக் கூடாது.",
+    "kn": "ನಿರ್ಧಾರದ ಕಾರಣದಲ್ಲಿ ನಿಖರ GPS ಅಕ್ಷಾಂಶ/ರೇಖಾಂಶ ನಿರ್ದೇಶಾಂಕಗಳು ಇರಬಾರದು."
+  },
+  "approvals.sanitizer.emailOrHandle": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:232",
+    "en": "Decision reason cannot contain email addresses, UPI handles, or phone links.",
+    "te": "నిర్ణయ కారణంలో ఇమెయిల్ చిరునామాలు, UPI హ్యాండిల్స్ లేదా ఫోన్ లింక్‌లు ఉండకూడదు.",
+    "hi": "निर्णय कारण में ईमेल पते, UPI हैंडल या फ़ोन लिंक नहीं हो सकते।",
+    "ta": "முடிவு காரணத்தில் மின்னஞ்சல் முகவரிகள், UPI முகவரிகள் அல்லது தொலைபேசி இணைப்புகள் இருக்கக் கூடாது.",
+    "kn": "ನಿರ್ಧಾರದ ಕಾರಣದಲ್ಲಿ ಇಮೇಲ್ ವಿಳಾಸಗಳು, UPI ಹ್ಯಾಂಡಲ್‌ಗಳು ಅಥವಾ ಫೋನ್ ಲಿಂಕ್‌ಗಳು ಇರಬಾರದು."
+  },
+  "approvals.sanitizer.pan": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:239",
+    "en": "Decision reason cannot include PAN identifiers.",
+    "te": "నిర్ణయ కారణంలో PAN గుర్తింపు సంఖ్యలు ఉండకూడదు.",
+    "hi": "निर्णय कारण में PAN पहचान संख्या शामिल नहीं हो सकती।",
+    "ta": "முடிவு காரணத்தில் PAN அடையாள எண்கள் இருக்கக் கூடாது.",
+    "kn": "ನಿರ್ಧಾರದ ಕಾರಣದಲ್ಲಿ PAN ಗುರುತಿನ ಸಂಖ್ಯೆಗಳು ಇರಬಾರದು."
+  },
+  "approvals.sanitizer.aadhaar": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:246",
+    "en": "Decision reason cannot include 12-digit Aadhaar numbers.",
+    "te": "నిర్ణయ కారణంలో 12-అంకెల ఆధార్ నంబర్లు ఉండకూడదు.",
+    "hi": "निर्णय कारण में 12-अंकों की आधार संख्या शामिल नहीं हो सकती।",
+    "ta": "முடிவு காரணத்தில் 12-இலக்க ஆதார் எண்கள் இருக்கக் கூடாது.",
+    "kn": "ನಿರ್ಧಾರದ ಕಾರಣದಲ್ಲಿ 12-ಅಂಕಿಯ ಆಧಾರ್ ಸಂಖ್ಯೆಗಳು ಇರಬಾರದು."
+  },
+  "approvals.sanitizer.phone": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:253",
+    "en": "Decision reason cannot include mobile or phone numbers.",
+    "te": "నిర్ణయ కారణంలో మొబైల్ లేదా ఫోన్ నంబర్లు ఉండకూడదు.",
+    "hi": "निर्णय कारण में मोबाइल या फ़ोन नंबर शामिल नहीं हो सकते।",
+    "ta": "முடிவு காரணத்தில் மொபைல் அல்லது தொலைபேசி எண்கள் இருக்கக் கூடாது.",
+    "kn": "ನಿರ್ಧಾರದ ಕಾರಣದಲ್ಲಿ ಮೊಬೈಲ್ ಅಥವಾ ಫೋನ್ ಸಂಖ್ಯೆಗಳು ಇರಬಾರದು."
+  },
+  "approvals.sanitizer.tokenSecret": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:260",
+    "en": "Decision reason cannot include OTPs, PINs, passwords, or tokens.",
+    "te": "నిర్ణయ కారణంలో OTPలు, PINలు, పాస్‌వర్డ్‌లు లేదా టోకెన్లు ఉండకూడదు.",
+    "hi": "निर्णय कारण में OTP, PIN, पासवर्ड या टोकन शामिल नहीं हो सकते।",
+    "ta": "முடிவு காரணத்தில் OTP, PIN, கடவுச்சொற்கள் அல்லது டோக்கன்கள் இருக்கக் கூடாது.",
+    "kn": "ನಿರ್ಧಾರದ ಕಾರಣದಲ್ಲಿ OTP, PIN, ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಅಥವಾ ಟೋಕನ್‌ಗಳು ಇರಬಾರದು."
+  },
+  "approvals.sanitizer.sensitiveDigits": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:273",
+    "en": "Decision reason cannot include phone numbers or sensitive 12-digit IDs.",
+    "te": "నిర్ణయ కారణంలో ఫోన్ నంబర్లు లేదా సున్నితమైన 12-అంకెల IDలు ఉండకూడదు.",
+    "hi": "निर्णय कारण में फ़ोन नंबर या संवेदनशील 12-अंकों की ID शामिल नहीं हो सकती।",
+    "ta": "முடிவு காரணத்தில் தொலைபேசி எண்கள் அல்லது முக்கியமான 12-இலக்க ID-கள் இருக்கக் கூடாது.",
+    "kn": "ನಿರ್ಧಾರದ ಕಾರಣದಲ್ಲಿ ಫೋನ್ ಸಂಖ್ಯೆಗಳು ಅಥವಾ ಸೂಕ್ಷ್ಮ 12-ಅಂಕಿಯ ID ಗಳು ಇರಬಾರದು."
+  },
+  "approvals.err.requestFailed": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:586",
+    "en": "Request failed ({code})",
+    "te": "అభ్యర్థన విఫలమైంది ({code})",
+    "hi": "अनुरोध विफल रहा ({code})",
+    "ta": "கோரிக்கை தோல்வியடைந்தது ({code})",
+    "kn": "ವಿನಂತಿ ವಿಫಲವಾಗಿದೆ ({code})"
+  },
+  "approvals.err.selfApproval": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:601",
+    "en": "Maker != Checker blocked this decision: requester cannot decide their own request.",
+    "te": "Maker != Checker ఈ నిర్ణయాన్ని నిరోధించింది: అభ్యర్థించిన వారే తమ అభ్యర్థనను నిర్ణయించలేరు.",
+    "hi": "Maker != Checker ने इस निर्णय को रोक दिया: अनुरोधकर्ता अपने स्वयं के अनुरोध पर निर्णय नहीं ले सकता।",
+    "ta": "Maker != Checker இந்த முடிவைத் தடுத்தது: கோரிக்கையாளர் தமது சொந்தக் கோரிக்கையில் முடிவு செய்ய முடியாது.",
+    "kn": "Maker != Checker ಈ ನಿರ್ಧಾರವನ್ನು ನಿರ್ಬಂಧಿಸಿದೆ: ವಿನಂತಿದಾರರು ತಮ್ಮ ಸ್ವಂತ ವಿನಂತಿಯನ್ನು ನಿರ್ಧರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ."
+  },
+  "approvals.err.versionConflictWithServer": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:604",
+    "en": "Version conflict (server version {currentVersion}). Refresh the queue and retry with your draft reason.",
+    "te": "వెర్షన్ వైరుధ్యం (సర్వర్ వెర్షన్ {currentVersion}). క్యూను రిఫ్రెష్ చేసి మీ డ్రాఫ్ట్ కారణంతో మళ్లీ ప్రయత్నించండి.",
+    "hi": "संस्करण टकराव (सर्वर संस्करण {currentVersion})। कतार रीफ़्रेश करें और अपने ड्राफ्ट कारण के साथ पुनः प्रयास करें।",
+    "ta": "பதிப்பு முரண்பாடு (சேவையகப் பதிப்பு {currentVersion}). வரிசையைப் புதுப்பித்து உங்கள் வரைவுக் காரணத்துடன் மீண்டும் முயற்சிக்கவும்.",
+    "kn": "ಆವೃತ್ತಿ ಸಂಘರ್ಷ (ಸರ್ವರ್ ಆವೃತ್ತಿ {currentVersion}). ಸರತಿಯನ್ನು ರಿಫ್ರೆಶ್ ಮಾಡಿ ನಿಮ್ಮ ಕರಡು ಕಾರಣದೊಂದಿಗೆ ಮರುಪ್ರಯತ್ನಿಸಿ."
+  },
+  "approvals.err.rowVersionMismatch": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:605",
+    "en": "Row version mismatch. Refresh the queue and retry.",
+    "te": "వరుస వెర్షన్ సరిపోలలేదు. క్యూను రిఫ్రెష్ చేసి మళ్లీ ప్రయత్నించండి.",
+    "hi": "पंक्ति संस्करण मेल नहीं खाया। कतार रीफ़्रेश करें और पुनः प्रयास करें।",
+    "ta": "வரிசைப் பதிப்பு பொருந்தவில்லை. வரிசையைப் புதுப்பித்து மீண்டும் முயற்சிக்கவும்.",
+    "kn": "ಸಾಲು ಆವೃತ್ತಿ ಹೊಂದಿಕೆಯಾಗಲಿಲ್ಲ. ಸರತಿಯನ್ನು ರಿಫ್ರೆಶ್ ಮಾಡಿ ಮರುಪ್ರಯತ್ನಿಸಿ."
+  },
+  "approvals.err.alreadyDecided": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:607",
+    "en": "This approval item has already been finalized by another checker. Refreshing queue recommended.",
+    "te": "ఈ ఆమోద అంశాన్ని మరో చెకర్ ఇప్పటికే ఖరారు చేశారు. క్యూను రిఫ్రెష్ చేయడం సిఫార్సు చేయబడింది.",
+    "hi": "इस अनुमोदन आइटम को किसी अन्य चेकर द्वारा पहले ही अंतिम रूप दिया जा चुका है। कतार रीफ़्रेश करने की अनुशंसा की जाती है।",
+    "ta": "இந்த ஒப்புதல் உருப்படி ஏற்கனவே வேறொரு சரிபார்ப்பாளரால் இறுதி செய்யப்பட்டுவிட்டது. வரிசையைப் புதுப்பிப்பது பரிந்துரைக்கப்படுகிறது.",
+    "kn": "ಈ ಅನುಮೋದನೆ ಅಂಶವನ್ನು ಈಗಾಗಲೇ ಮತ್ತೊಬ್ಬ ಚೆಕರ್ ಅಂತಿಮಗೊಳಿಸಿದ್ದಾರೆ. ಸರತಿಯನ್ನು ರಿಫ್ರೆಶ್ ಮಾಡಲು ಶಿಫಾರಸು ಮಾಡಲಾಗಿದೆ."
+  },
+  "approvals.err.workerConsentRequired": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:609",
+    "en": "Worker consent is required before this replacement swap can be approved.",
+    "te": "ఈ ప్రత్యామ్నాయ మార్పును ఆమోదించే ముందు కార్మికుడి సమ్మతి అవసరం.",
+    "hi": "इस प्रतिस्थापन अदला-बदली को स्वीकृत करने से पहले कर्मचारी की सहमति आवश्यक है।",
+    "ta": "இந்த மாற்று இடமாற்றத்தை அங்கீகரிப்பதற்கு முன் பணியாளரின் ஒப்புதல் தேவை.",
+    "kn": "ಈ ಬದಲಿ ಬದಲಾವಣೆಯನ್ನು ಅನುಮೋದಿಸುವ ಮೊದಲು ಕಾರ್ಮಿಕರ ಒಪ್ಪಿಗೆ ಅಗತ್ಯವಿದೆ."
+  },
+  "approvals.err.quoteExpired": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:611",
+    "en": "This shift quote has expired and can no longer be approved.",
+    "te": "ఈ షిఫ్ట్ కొటేషన్ గడువు ముగిసింది మరియు ఇకపై ఆమోదించబడదు.",
+    "hi": "यह शिफ्ट कोटेशन समाप्त हो गया है और अब इसे स्वीकृत नहीं किया जा सकता।",
+    "ta": "இந்த ஷிப்ட் விலைப்புள்ளி காலாவதியாகிவிட்டதால் இனி அங்கீகரிக்க முடியாது.",
+    "kn": "ಈ ಶಿಫ್ಟ್ ದರಪಟ್ಟಿ ಅವಧಿ ಮುಗಿದಿದ್ದು ಇನ್ನು ಮುಂದೆ ಅನುಮೋದಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ."
+  },
+  "approvals.err.mfaStepUpFailed": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:617",
+    "en": "MFA Step-Up check failed ({code}): {message}",
+    "te": "MFA స్టెప్-అప్ తనిఖీ విఫలమైంది ({code}): {message}",
+    "hi": "MFA स्टेप-अप जाँच विफल ({code}): {message}",
+    "ta": "MFA ஸ்டெప్-அப் சரிபார்ப்பு தோல்வியடைந்தது ({code}): {message}",
+    "kn": "MFA ಸ್ಟೆಪ್-ಅಪ್ ಪರಿಶೀಲನೆ ವಿಫಲವಾಗಿದೆ ({code}): {message}"
+  },
+  "approvals.err.mfaNotEnrolled": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:619",
+    "en": "Admin TOTP MFA is not enrolled yet. Open MFA & Active Sessions to enroll first.",
+    "te": "అడ్మిన్ TOTP MFA ఇంకా నమోదు కాలేదు. ముందుగా నమోదు చేయడానికి MFA & క్రియాశీల సెషన్లను తెరవండి.",
+    "hi": "एडमिन TOTP MFA अभी नामांकित नहीं है। पहले नामांकन के लिए MFA एवं सक्रिय सेशन खोलें।",
+    "ta": "நிர்வாக TOTP MFA இன்னும் பதிவு செய்யப்படவில்லை. முதலில் பதிவு செய்ய MFA & செயலில் உள்ள அமர்வுகளைத் திறக்கவும்.",
+    "kn": "ನಿರ್ವಾಹಕ TOTP MFA ಇನ್ನೂ ನೋಂದಾಯಿಸಲ್ಪಟ್ಟಿಲ್ಲ. ಮೊದಲು ನೋಂದಾಯಿಸಲು MFA ಮತ್ತು ಸಕ್ರಿಯ ಸೆಷನ್‌ಗಳನ್ನು ತೆರೆಯಿರಿ."
+  },
+  "approvals.err.unreachableQueue": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:797",
+    "en": "Unable to reach approvals queue service.",
+    "te": "ఆమోదాల క్యూ సేవను చేరుకోవడం సాధ్యం కాలేదు.",
+    "hi": "अनुमोदन कतार सेवा तक पहुँचने में असमर्थ।",
+    "ta": "ஒப்புதல் வரிசைச் சேவையை அணுக முடியவில்லை.",
+    "kn": "ಅನುಮೋದನೆ ಸರತಿ ಸೇವೆಯನ್ನು ತಲುಪಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "approvals.err.networkSubmit": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:943",
+    "en": "Network error submitting decision.",
+    "te": "నిర్ణయాన్ని సమర్పించడంలో నెట్‌వర్క్ లోపం.",
+    "hi": "निर्णय जमा करने में नेटवर्क त्रुटि।",
+    "ta": "முடிவைச் சமர்ப்பிப்பதில் பிணையப் பிழை.",
+    "kn": "ನಿರ್ಧಾರ ಸಲ್ಲಿಸುವಲ್ಲಿ ನೆಟ್‌ವರ್ಕ್ ದೋಷ."
+  },
+  "approvals.err.networkMfaSubmit": {
+    "sourceLines": "UnifiedApprovalsPanel.tsx:1056",
+    "en": "Network error during MFA step-up decision.",
+    "te": "MFA స్టెప్-అప్ నిర్ణయ సమయంలో నెట్‌వర్క్ లోపం.",
+    "hi": "MFA स्टेप-अप निर्णय के दौरान नेटवर्क त्रुटि।",
+    "ta": "MFA ஸ்டெప్-அப் முடிவின்போது பிணையப் பிழை.",
+    "kn": "MFA ಸ್ಟೆಪ್-ಅಪ್ ನಿರ್ಧಾರದ ಸಮಯದಲ್ಲಿ ನೆಟ್‌ವರ್ಕ್ ದೋಷ."
+  }
+}

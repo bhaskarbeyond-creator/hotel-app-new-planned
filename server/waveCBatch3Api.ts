@@ -4,6 +4,9 @@ import {isIP} from 'node:net';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {STRICT_UUID_REGEX,withTenantTx,type QueryablePool} from './db';
 import {Batch2Error} from './waveCBatch2Api';
+// [V4-WIRE-T14] value-identical k-anonymity floor (5) and lowercase SHA-256 hex from STANDALONE_LIBRARY modules.
+import {M3_K_ANONYMITY_MIN} from './v4ScheduledExportPackager';
+import {SHA256_LOWER_HEX_RE} from './v4DisputeEvidencePackVerifier';
 import {fieldSchema,paiseSchema,type WaveCContract} from '../src/navigation/waveC/contracts';
 const P='atithi_product_v1.';
 const fail=(status:number,code:string):never=>{throw new Batch2Error(status,code)};
@@ -116,8 +119,8 @@ export async function batch3DispatchGuard(db:PoolClient,id:string,actor:string,t
 export async function batch3FillSpeed(db:PoolClient,actor:string){
  // Acceptance time is the existing quote updated_at timestamp, not fabricated worker arrival.
  const q=await db.query(`WITH accepted AS (SELECT b.id,b.created_at,q.updated_at,sum(q.headcount) OVER(PARTITION BY b.id ORDER BY q.updated_at,q.id) AS filled,b.headcount FROM ${P}bookings b JOIN ${P}shift_quotes q ON (q.tenant_id,q.booking_id)=(b.tenant_id,b.id) WHERE b.buyer_user_id=$1 AND b.created_at>=now()-interval '30 days' AND q.status='ACCEPTED' AND q.updated_at>=b.created_at), completion AS (SELECT id,min(updated_at-created_at) AS elapsed FROM accepted WHERE filled>=headcount GROUP BY id) SELECT count(*)::int AS n,count(*) FILTER(WHERE elapsed<interval '2 hours')::int AS fast,count(*) FILTER(WHERE elapsed>=interval '2 hours' AND elapsed<interval '24 hours')::int AS medium,count(*) FILTER(WHERE elapsed>=interval '24 hours')::int AS slow FROM completion`,[actor]);
- const {n,fast,medium,slow}=q.rows[0];const band=(v:number)=>n===0?'UNKNOWN':n<5||v<5||n-v<5?'SUPPRESSED':v<10?'5-9':v<20?'10-19':'20+';
- return {band:n===0?'UNKNOWN':n<5?'SUPPRESSED':n<10?'5-9':n<20?'10-19':'20+',asOf:new Date().toISOString(),buckets:[{label:'UNDER_2H',band:band(fast)},{label:'BETWEEN_2_24H',band:band(medium)},{label:'OVER_24H',band:band(slow)}]};
+ const {n,fast,medium,slow}=q.rows[0];const band=(v:number)=>n===0?'UNKNOWN':n<M3_K_ANONYMITY_MIN||v<M3_K_ANONYMITY_MIN||n-v<M3_K_ANONYMITY_MIN?'SUPPRESSED':v<10?'5-9':v<20?'10-19':'20+';
+ return {band:n===0?'UNKNOWN':n<M3_K_ANONYMITY_MIN?'SUPPRESSED':n<10?'5-9':n<20?'10-19':'20+',asOf:new Date().toISOString(),buckets:[{label:'UNDER_2H',band:band(fast)},{label:'BETWEEN_2_24H',band:band(medium)},{label:'OVER_24H',band:band(slow)}]};
 }
 async function agencyScope(db:PoolClient,actor:string,owner:string){return actor===owner||!!await one(db,`SELECT 1 FROM (SELECT member_state FROM ${P}wave_c_agency_team_versions WHERE agency_id=$1 AND member_id=$2 ORDER BY version DESC LIMIT 1) m WHERE m.member_state='ACTIVE'`,[owner,actor])&&await acceptedInvite(db,actor,owner,'AGENCY')}
 const reviewKind=(id:string)=>id==='agency.onboarding.agreements'?'AGREEMENT':'APPEAL';
@@ -130,7 +133,7 @@ export async function batch3QueueRead(db:PoolClient,id:string,actor:string){
  const out=[];for(const row of r.rows){if(await agencyScope(db,actor,row.agency_id)){const {agency_id,...safeRow}=row;out.push(safeRow)}}return out;
 }
 export async function batch3QueueCreate(db:PoolClient,id:string,actor:string,tenant:string,p:Record<string,unknown>,safe:(x:unknown)=>string){
- exact(p,['targetRef','reason','value']);const target=ref(p.targetRef),reason=safe(p.reason),value=id==='agency.onboarding.agreements'?(typeof p.value==='string'&&/^[0-9a-f]{64}$/.test(p.value)?p.value:fail(422,'AGREEMENT_DIGEST_REQUIRED')):choice(p.value,['UPHOLD','DISMISS','REMAND']);if(reason.length<3)fail(422,'INVALID_REASON');const src=await reviewSource(db,id,target,actor);const subject=randomUUID();
+ exact(p,['targetRef','reason','value']);const target=ref(p.targetRef),reason=safe(p.reason),value=id==='agency.onboarding.agreements'?(typeof p.value==='string'&&SHA256_LOWER_HEX_RE.test(p.value)?p.value:fail(422,'AGREEMENT_DIGEST_REQUIRED')):choice(p.value,['UPHOLD','DISMISS','REMAND']);if(reason.length<3)fail(422,'INVALID_REASON');const src=await reviewSource(db,id,target,actor);const subject=randomUUID();
  await lock(db,'wave-c-agency-review:'+tenant+':'+id+':'+target);
  if(await one(db,`SELECT 1 FROM ${P}wave_c_agency_reviews p LEFT JOIN ${P}wave_c_agency_review_decisions d ON d.tenant_id=p.tenant_id AND d.proposal_id=p.id WHERE p.review_kind=$1 AND p.target_id=$2 AND d.proposal_id IS NULL`,[reviewKind(id),target]))fail(409,'PENDING_REVIEW_EXISTS');
  await db.query(`INSERT INTO ${P}wave_c_agency_reviews(tenant_id,id,agency_id,maker_id,target_id,review_kind,source_version,requested_value,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[tenant,subject,src.agency_id,actor,target,reviewKind(id),src.version,value,reason]);return {subject,status:'PENDING',v:1};
@@ -170,7 +173,7 @@ export async function handleWaveCClientRead(req:IncomingMessage,res:ServerRespon
   if(match[3]==='status')return {state:'AVAILABLE'};
   if(client.client_scope!=='REPORTS_READ')fail(403,'CLIENT_SCOPE_FORBIDDEN');
   const n=BigInt((await one(db,`SELECT count(DISTINCT id)::text AS n FROM ${P}bookings WHERE created_at>=now()-interval '30 days'`)).n);
-  return {band:n===0n?'UNKNOWN':n<5n?'SUPPRESSED':n<10n?'5-9':n<20n?'10-19':'20+',asOf:new Date().toISOString()};
+  return {band:n===0n?'UNKNOWN':n<BigInt(M3_K_ANONYMITY_MIN)?'SUPPRESSED':n<10n?'5-9':n<20n?'10-19':'20+',asOf:new Date().toISOString()};
  });
  return send(200,{ok:true,data:record});
  }catch(e){return send(e instanceof Batch2Error?e.status:503,{ok:false,code:e instanceof Batch2Error?e.code:'DB_UNAVAILABLE'})}

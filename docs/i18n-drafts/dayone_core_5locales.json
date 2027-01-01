@@ -1,0 +1,1698 @@
+{
+  "dayone.ariaPanel": {
+    "sourceLines": "DayOneOpsPanel.tsx:461,467,470",
+    "en": "Day-One Operations",
+    "te": "డే-వన్ కార్యకలాపాలు",
+    "hi": "डे-वन संचालन",
+    "ta": "முதல்-நாள் செயல்பாடுகள்",
+    "kn": "ಡೇ-ಒನ್ ಕಾರ್ಯಾಚರಣೆಗಳು"
+  },
+  "dayone.header.eyebrowAgency": {
+    "sourceLines": "DayOneOpsPanel.tsx:467",
+    "en": "Agency Command",
+    "te": "ఏజెన్సీ కమాండ్",
+    "hi": "एजेंसी कमांड",
+    "ta": "முகமை கட்டளை மையம்",
+    "kn": "ಏಜೆನ್ಸಿ ಕಮಾಂಡ್"
+  },
+  "dayone.header.titleAgency": {
+    "sourceLines": "DayOneOpsPanel.tsx:470",
+    "en": "Crew Operations & Compliance",
+    "te": "సిబ్బంది కార్యకలాపాలు & నిబంధనల పాలన",
+    "hi": "क्रू संचालन एवं अनुपालन",
+    "ta": "பணியாளர் செயல்பாடுகள் & இணக்கம்",
+    "kn": "ಸಿಬ್ಬಂದಿ ಕಾರ್ಯಾಚರಣೆಗಳು ಮತ್ತು ಅನುಸರಣೆ"
+  },
+  "dayone.header.subtitle": {
+    "sourceLines": "DayOneOpsPanel.tsx:473",
+    "en": "Atomic shift swaps, caller-scoped notification bell, mutual ratings, and Tally-compatible CSV export (live API sync pending). ₹0 worker fee forever.",
+    "te": "అటామిక్ షిఫ్ట్ మార్పిడులు, కాలర్-పరిమిత నోటిఫికేషన్ గంట, పరస్పర రేటింగ్‌లు మరియు Tally-అనుకూల CSV ఎగుమతి (లైవ్ API సింక్ పెండింగ్‌లో ఉంది). కార్మికులకు ఎప్పటికీ ₹0 రుసుము.",
+    "hi": "एटॉमिक शिफ्ट स्वैप, कॉलर-सीमित नोटिफिकेशन बेल, आपसी रेटिंग और Tally-अनुकूल CSV निर्यात (लाइव API सिंक लंबित)। कर्मचारियों के लिए हमेशा ₹0 शुल्क।",
+    "ta": "அணுநிலை ஷிப்ட் மாற்றங்கள், அழைப்பாளர் வரம்புடைய அறிவிப்பு மணி, பரஸ்பர மதிப்பீடுகள் மற்றும் Tally-இணக்கமான CSV ஏற்றுமதி (நேரலை API ஒத்திசைவு நிலுவையில் உள்ளது). பணியாளர் கட்டணம் எப்போதும் ₹0.",
+    "kn": "ಅಟಾಮಿಕ್ ಶಿಫ್ಟ್ ಬದಲಾವಣೆಗಳು, ಕಾಲರ್-ವ್ಯಾಪ್ತಿಯ ಅಧಿಸೂಚನೆ ಗಂಟೆ, ಪರಸ್ಪರ ರೇಟಿಂಗ್‌ಗಳು ಮತ್ತು Tally-ಹೊಂದಾಣಿಕೆಯ CSV ರಫ್ತು (ಲೈವ್ API ಸಿಂಕ್ ಬಾಕಿ ಇದೆ). ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಶಾಶ್ವತವಾಗಿ ₹0."
+  },
+  "dayone.badge.live": {
+    "sourceLines": "DayOneOpsPanel.tsx:478; waveQClient.ts:13",
+    "en": "LIVE PG16",
+    "te": "లైవ్ PG16",
+    "hi": "लाइव PG16",
+    "ta": "நேரலை PG16",
+    "kn": "ಲೈವ್ PG16"
+  },
+  "dayone.badge.offline": {
+    "sourceLines": "DayOneOpsPanel.tsx:478; waveQClient.ts:14",
+    "en": "PREVIEW / OFFLINE — sign in for live PG16",
+    "te": "ప్రివ్యూ / ఆఫ్‌లైన్ — లైవ్ PG16 కోసం సైన్ ఇన్ చేయండి",
+    "hi": "प्रीव्यू / ऑफ़लाइन — लाइव PG16 के लिए साइन इन करें",
+    "ta": "முன்னோட்டம் / ஆஃப்லைன் — நேரலை PG16-க்கு உள்நுழையவும்",
+    "kn": "ಪೂರ್ವವೀಕ್ಷಣೆ / ಆಫ್‌ಲೈನ್ — ಲೈವ್ PG16 ಗಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ"
+  },
+  "dayone.kpi.swapsLogged": {
+    "sourceLines": "DayOneOpsPanel.tsx:487",
+    "en": "Shift Swaps Logged",
+    "te": "నమోదైన షిఫ్ట్ మార్పిడులు",
+    "hi": "दर्ज शिफ्ट स्वैप",
+    "ta": "பதிவான ஷிப்ட் மாற்றங்கள்",
+    "kn": "ದಾಖಲಾದ ಶಿಫ್ಟ್ ಬದಲಾವಣೆಗಳು"
+  },
+  "dayone.kpi.unreadNotifications": {
+    "sourceLines": "DayOneOpsPanel.tsx:493",
+    "en": "Unread Notifications",
+    "te": "చదవని నోటిఫికేషన్లు",
+    "hi": "अपठित सूचनाएं",
+    "ta": "படிக்காத அறிவிப்புகள்",
+    "kn": "ಓದದ ಅಧಿಸೂಚನೆಗಳು"
+  },
+  "dayone.kpi.mutualRatings": {
+    "sourceLines": "DayOneOpsPanel.tsx:499",
+    "en": "Mutual Ratings",
+    "te": "పరస్పర రేటింగ్‌లు",
+    "hi": "आपसी रेटिंग",
+    "ta": "பரஸ்பர மதிப்பீடுகள்",
+    "kn": "ಪರಸ್ಪರ ರೇಟಿಂಗ್‌ಗಳು"
+  },
+  "dayone.funnel.title": {
+    "sourceLines": "DayOneOpsPanel.tsx:509",
+    "en": "Live Activity Funnel (Loaded Records)",
+    "te": "లైవ్ కార్యాచరణ ఫనెల్ (లోడ్ అయిన రికార్డులు)",
+    "hi": "लाइव गतिविधि फ़नल (लोड किए गए रिकॉर्ड)",
+    "ta": "நேரலை செயல்பாட்டுப் புனல் (ஏற்றப்பட்ட பதிவுகள்)",
+    "kn": "ಲೈವ್ ಚಟುವಟಿಕೆ ಫನೆಲ್ (ಲೋಡ್ ಆದ ದಾಖಲೆಗಳು)"
+  },
+  "dayone.funnel.ariaLabel": {
+    "sourceLines": "DayOneOpsPanel.tsx:510",
+    "en": "Live activity step-drop summary",
+    "te": "లైవ్ కార్యాచరణ దశల-తగ్గుదల సారాంశం",
+    "hi": "लाइव गतिविधि चरण-वार सारांश",
+    "ta": "நேரலை செயல்பாட்டு படிநிலைச் சுருக்கம்",
+    "kn": "ಲೈವ್ ಚಟುವಟಿಕೆ ಹಂತ-ಇಳಿಕೆ ಸಾರಾಂಶ"
+  },
+  "dayone.funnel.stage.notifTotal": {
+    "sourceLines": "DayOneOpsPanel.tsx:514",
+    "en": "Notifications Fetched",
+    "te": "తీసుకున్న నోటిఫికేషన్లు",
+    "hi": "प्राप्त सूचनाएं",
+    "ta": "பெறப்பட்ட அறிவிப்புகள்",
+    "kn": "ಪಡೆದ ಅಧಿಸೂಚನೆಗಳು"
+  },
+  "dayone.funnel.stage.notifUnread": {
+    "sourceLines": "DayOneOpsPanel.tsx:519",
+    "en": "Unread Action Items",
+    "te": "చదవని చర్య అంశాలు",
+    "hi": "अपठित कार्रवाई आइटम",
+    "ta": "படிக்காத செயல் உருப்படிகள்",
+    "kn": "ಓದದ ಕ್ರಮದ ಅಂಶಗಳು"
+  },
+  "dayone.funnel.stage.swapsCommitted": {
+    "sourceLines": "DayOneOpsPanel.tsx:524",
+    "en": "Swaps Committed",
+    "te": "పూర్తయిన మార్పిడులు",
+    "hi": "पुष्ट किए गए स्वैप",
+    "ta": "உறுதிசெய்யப்பட்ட மாற்றங்கள்",
+    "kn": "ದೃಢೀಕರಿಸಿದ ಬದಲಾವಣೆಗಳು"
+  },
+  "dayone.funnel.stage.ratingsRecorded": {
+    "sourceLines": "DayOneOpsPanel.tsx:529",
+    "en": "Ratings Recorded",
+    "te": "నమోదైన రేటింగ్‌లు",
+    "hi": "दर्ज की गई रेटिंग",
+    "ta": "பதிவான மதிப்பீடுகள்",
+    "kn": "ದಾಖಲಾದ ರೇಟಿಂಗ್‌ಗಳು"
+  },
+  "dayone.compliance.title": {
+    "sourceLines": "DayOneOpsPanel.tsx:539",
+    "en": "Compliance Countdown",
+    "te": "నిబంధనల గడువు కౌంట్‌డౌన్",
+    "hi": "अनुपालन उलटी गिनती",
+    "ta": "இணக்கக் காலக்கெடு கவுண்ட்டவுன்",
+    "kn": "ಅನುಸರಣೆ ಕೌಂಟ್‌ಡೌನ್"
+  },
+  "dayone.compliance.badgeCheckVault": {
+    "sourceLines": "DayOneOpsPanel.tsx:543",
+    "en": "Check Vault",
+    "te": "వాల్ట్ చూడండి",
+    "hi": "वॉल्ट जांचें",
+    "ta": "வால்ட்டைச் சரிபார்",
+    "kn": "ವಾಲ್ಟ್ ಪರಿಶೀಲಿಸಿ"
+  },
+  "dayone.compliance.badgeSignInRequired": {
+    "sourceLines": "DayOneOpsPanel.tsx:543",
+    "en": "Sign-in required",
+    "te": "సైన్ ఇన్ అవసరం",
+    "hi": "साइन इन आवश्यक है",
+    "ta": "உள்நுழைவு தேவை",
+    "kn": "ಸೈನ್ ಇನ್ ಅಗತ್ಯವಿದೆ"
+  },
+  "dayone.compliance.gstRegistration": {
+    "sourceLines": "DayOneOpsPanel.tsx:549",
+    "en": "GST Registration",
+    "te": "GST నమోదు",
+    "hi": "GST पंजीकरण",
+    "ta": "GST பதிவு",
+    "kn": "GST ನೋಂದಣಿ"
+  },
+  "dayone.compliance.clraLicence": {
+    "sourceLines": "DayOneOpsPanel.tsx:553",
+    "en": "CLRA Labour Licence",
+    "te": "CLRA కార్మిక లైసెన్స్",
+    "hi": "CLRA श्रम लाइसेंस",
+    "ta": "CLRA தொழிலாளர் உரிமம்",
+    "kn": "CLRA ಕಾರ್ಮಿಕ ಪರವಾನಗಿ"
+  },
+  "dayone.compliance.statutoryDocs": {
+    "sourceLines": "DayOneOpsPanel.tsx:557",
+    "en": "Statutory Docs (PF / ESIC)",
+    "te": "చట్టబద్ధ పత్రాలు (PF / ESIC)",
+    "hi": "वैधानिक दस्तावेज़ (PF / ESIC)",
+    "ta": "சட்டபூர்வ ஆவணங்கள் (PF / ESIC)",
+    "kn": "ಶಾಸನಬದ್ಧ ದಾಖಲೆಗಳು (PF / ESIC)"
+  },
+  "dayone.compliance.verifyInVault": {
+    "sourceLines": "DayOneOpsPanel.tsx:550,554,558",
+    "en": "Verify in Vault",
+    "te": "వాల్ట్‌లో ధృవీకరించండి",
+    "hi": "वॉल्ट में सत्यापित करें",
+    "ta": "வால்ட்டில் சரிபார்க்கவும்",
+    "kn": "ವಾಲ್ಟ್‌ನಲ್ಲಿ ಪರಿಶೀಲಿಸಿ"
+  },
+  "dayone.compliance.footer": {
+    "sourceLines": "DayOneOpsPanel.tsx:562",
+    "en": "Expiry dates load exclusively from verified Vault records — zero simulated countdowns shown.",
+    "te": "గడువు తేదీలు ధృవీకరించబడిన వాల్ట్ రికార్డుల నుండి మాత్రమే లోడ్ అవుతాయి — కల్పిత కౌంట్‌డౌన్‌లు చూపబడవు.",
+    "hi": "समाप्ति तिथियां केवल सत्यापित वॉल्ट रिकॉर्ड से लोड होती हैं — कोई नकली उलटी गिनती नहीं दिखाई जाती।",
+    "ta": "காலாவதி தேதிகள் சரிபார்க்கப்பட்ட வால்ட் பதிவுகளிலிருந்து மட்டுமே ஏற்றப்படும் — போலி கவுண்ட்டவுன்கள் எதுவும் காட்டப்படாது.",
+    "kn": "ಮುಕ್ತಾಯ ದಿನಾಂಕಗಳು ಪರಿಶೀಲಿಸಿದ ವಾಲ್ಟ್ ದಾಖಲೆಗಳಿಂದ ಮಾತ್ರ ಲೋಡ್ ಆಗುತ್ತವೆ — ಯಾವುದೇ ಕೃತಕ ಕೌಂಟ್‌ಡೌನ್ ತೋರಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "dayone.ariaTablist": {
+    "sourceLines": "DayOneOpsPanel.tsx:567",
+    "en": "Day-One sections",
+    "te": "డే-వన్ విభాగాలు",
+    "hi": "डे-वन अनुभाग",
+    "ta": "முதல்-நாள் பிரிவுகள்",
+    "kn": "ಡೇ-ಒನ್ ವಿಭಾಗಗಳು"
+  },
+  "dayone.tab.swaps": {
+    "sourceLines": "DayOneOpsPanel.tsx:57",
+    "en": "Shift Swaps",
+    "te": "షిఫ్ట్ మార్పిడులు",
+    "hi": "शिफ्ट स्वैप",
+    "ta": "ஷிப்ட் மாற்றங்கள்",
+    "kn": "ಶಿಫ್ಟ್ ಬದಲಾವಣೆಗಳು"
+  },
+  "dayone.tab.notifications": {
+    "sourceLines": "DayOneOpsPanel.tsx:58",
+    "en": "Notifications",
+    "te": "నోటిఫికేషన్లు",
+    "hi": "सूचनाएं",
+    "ta": "அறிவிப்புகள்",
+    "kn": "ಅಧಿಸೂಚನೆಗಳು"
+  },
+  "dayone.tab.ratings": {
+    "sourceLines": "DayOneOpsPanel.tsx:59",
+    "en": "Mutual Ratings",
+    "te": "పరస్పర రేటింగ్‌లు",
+    "hi": "आपसी रेटिंग",
+    "ta": "பரஸ்பர மதிப்பீடுகள்",
+    "kn": "ಪರಸ್ಪರ ರೇಟಿಂಗ್‌ಗಳು"
+  },
+  "dayone.tab.tallyExport": {
+    "sourceLines": "DayOneOpsPanel.tsx:60",
+    "en": "Tally CSV",
+    "te": "Tally CSV",
+    "hi": "Tally CSV",
+    "ta": "Tally CSV",
+    "kn": "Tally CSV"
+  },
+  "dayone.authRequiredBanner": {
+    "sourceLines": "DayOneOpsPanel.tsx:617",
+    "en": "Sign in with a verified session to load live records or submit updates. No synthetic rows are shown.",
+    "te": "లైవ్ రికార్డులను లోడ్ చేయడానికి లేదా అప్‌డేట్‌లను సమర్పించడానికి ధృవీకరించిన సెషన్‌తో సైన్ ఇన్ చేయండి. కృత్రిమ వరుసలు చూపబడవు.",
+    "hi": "लाइव रिकॉर्ड लोड करने या अपडेट सबमिट करने के लिए सत्यापित सत्र से साइन इन करें। कोई कृत्रिम पंक्तियां नहीं दिखाई जातीं।",
+    "ta": "நேரலை பதிவுகளை ஏற்ற அல்லது புதுப்பிப்புகளைச் சமர்ப்பிக்க சரிபார்க்கப்பட்ட அமர்வில் உள்நுழையவும். செயற்கை வரிசைகள் காட்டப்படாது.",
+    "kn": "ಲೈವ್ ದಾಖಲೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಅಥವಾ ನವೀಕರಣಗಳನ್ನು ಸಲ್ಲಿಸಲು ಪರಿಶೀಲಿಸಿದ ಸೆಷನ್‌ನೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ. ಯಾವುದೇ ಕೃತಕ ಸಾಲುಗಳನ್ನು ತೋರಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "dayone.feedback.swapCommitted": {
+    "sourceLines": "DayOneOpsPanel.tsx:192",
+    "en": "Atomic swap committed: replacement assignment {replacementAssignmentId}…",
+    "te": "అటామిక్ మార్పిడి పూర్తయింది: ప్రత్యామ్నాయ నియామకం {replacementAssignmentId}…",
+    "hi": "एटॉमिक स्वैप पूर्ण हुआ: प्रतिस्थापन असाइनमेंट {replacementAssignmentId}…",
+    "ta": "அணுநிலை மாற்றம் உறுதிசெய்யப்பட்டது: மாற்றுப் பணி ஒதுக்கீடு {replacementAssignmentId}…",
+    "kn": "ಅಟಾಮಿಕ್ ಬದಲಾವಣೆ ದೃಢೀಕರಿಸಲಾಗಿದೆ: ಬದಲಿ ನಿಯೋಜನೆ {replacementAssignmentId}…"
+  },
+  "dayone.feedback.markedRead": {
+    "sourceLines": "DayOneOpsPanel.tsx:215",
+    "en": "Marked {itemKind} as read.",
+    "te": "{itemKind} చదివినట్లుగా గుర్తించబడింది.",
+    "hi": "{itemKind} को पठित के रूप में चिह्नित किया गया।",
+    "ta": "{itemKind} படித்ததாகக் குறிக்கப்பட்டது.",
+    "kn": "{itemKind} ಅನ್ನು ಓದಿದಂತೆ ಗುರುತಿಸಲಾಗಿದೆ."
+  },
+  "dayone.feedback.ratingSubmitted": {
+    "sourceLines": "DayOneOpsPanel.tsx:236",
+    "en": "Rating submitted ({score}/5).",
+    "te": "రేటింగ్ సమర్పించబడింది ({score}/5).",
+    "hi": "रेटिंग सबमिट की गई ({score}/5)।",
+    "ta": "மதிப்பீடு சமர்ப்பிக்கப்பட்டது ({score}/5).",
+    "kn": "ರೇಟಿಂಗ್ ಸಲ್ಲಿಸಲಾಗಿದೆ ({score}/5)."
+  },
+  "dayone.feedback.csvDownloaded": {
+    "sourceLines": "DayOneOpsPanel.tsx:269",
+    "en": "Downloaded {count} formula-safe CSV row(s).",
+    "te": "{count} ఫార్ములా-సురక్షిత CSV వరుస(లు) డౌన్‌లోడ్ చేయబడ్డాయి.",
+    "hi": "{count} फ़ॉर्मूला-सुरक्षित CSV पंक्ति(यां) डाउनलोड की गईं।",
+    "ta": "{count} ஃபார்முலா-பாதுகாப்பான CSV வரிசை(கள்) பதிவிறக்கப்பட்டது.",
+    "kn": "{count} ಫಾರ್ಮುಲಾ-ಸುರಕ್ಷಿತ CSV ಸಾಲು(ಗಳು) ಡೌನ್‌ಲೋಡ್ ಆಗಿವೆ."
+  },
+  "dayone.swaps.col.booking": {
+    "sourceLines": "DayOneOpsPanel.tsx:275,352",
+    "en": "Booking",
+    "te": "బుకింగ్",
+    "hi": "बुकिंग",
+    "ta": "முன்பதிவு",
+    "kn": "ಬುಕಿಂಗ್"
+  },
+  "dayone.swaps.col.released": {
+    "sourceLines": "DayOneOpsPanel.tsx:283",
+    "en": "Released",
+    "te": "విడుదల చేసినది",
+    "hi": "मुक्त किया गया",
+    "ta": "விடுவிக்கப்பட்டது",
+    "kn": "ಬಿಡುಗಡೆಯಾದದ್ದು"
+  },
+  "dayone.swaps.col.replacement": {
+    "sourceLines": "DayOneOpsPanel.tsx:291",
+    "en": "Replacement",
+    "te": "ప్రత్యామ్నాయం",
+    "hi": "प्रतिस्थापन",
+    "ta": "மாற்று",
+    "kn": "ಬದಲಿ"
+  },
+  "dayone.swaps.col.reason": {
+    "sourceLines": "DayOneOpsPanel.tsx:298",
+    "en": "Reason",
+    "te": "కారణం",
+    "hi": "कारण",
+    "ta": "காரணம்",
+    "kn": "ಕಾರಣ"
+  },
+  "dayone.swaps.col.created": {
+    "sourceLines": "DayOneOpsPanel.tsx:300,374",
+    "en": "Created",
+    "te": "సృష్టించిన సమయం",
+    "hi": "निर्मित",
+    "ta": "உருவாக்கப்பட்டது",
+    "kn": "ರಚಿಸಿದ ಸಮಯ"
+  },
+  "dayone.swaps.form.releasedAssignmentUuid": {
+    "sourceLines": "DayOneOpsPanel.tsx:628",
+    "en": "Released Assignment UUID",
+    "te": "విడుదల చేసిన అసైన్‌మెంట్ UUID",
+    "hi": "मुक्त असाइनमेंट UUID",
+    "ta": "விடுவிக்கப்பட்ட பணி ஒதுக்கீட்டு UUID",
+    "kn": "ಬಿಡುಗಡೆ ಮಾಡಿದ ನಿಯೋಜನೆ UUID"
+  },
+  "dayone.swaps.form.replacementWorkerUuid": {
+    "sourceLines": "DayOneOpsPanel.tsx:639",
+    "en": "Replacement Worker UUID",
+    "te": "ప్రత్యామ్నాయ కార్మికుడి UUID",
+    "hi": "प्रतिस्थापन कर्मचारी UUID",
+    "ta": "மாற்றுப் பணியாளர் UUID",
+    "kn": "ಬದಲಿ ಕಾರ್ಮಿಕರ UUID"
+  },
+  "dayone.swaps.form.reasonLabel": {
+    "sourceLines": "DayOneOpsPanel.tsx:650",
+    "en": "Reason (masked — no PII)",
+    "te": "కారణం (మాస్క్ చేయబడింది — PII లేదు)",
+    "hi": "कारण (मास्क किया गया — कोई PII नहीं)",
+    "ta": "காரணம் (மறைக்கப்பட்டது — PII இல்லை)",
+    "kn": "ಕಾರಣ (ಮಾಸ್ಕ್ ಮಾಡಲಾಗಿದೆ — PII ಇಲ್ಲ)"
+  },
+  "dayone.swaps.form.reasonPlaceholder": {
+    "sourceLines": "DayOneOpsPanel.tsx:657",
+    "en": "Shift handover due to transit delay",
+    "te": "ప్రయాణ ఆలస్యం వల్ల షిఫ్ట్ అప్పగింత",
+    "hi": "यात्रा में देरी के कारण शिफ्ट हैंडओवर",
+    "ta": "பயண தாமதம் காரணமாக ஷிப்ட் ஒப்படைப்பு",
+    "kn": "ಪ್ರಯಾಣ ವಿಳಂಬದಿಂದಾಗಿ ಶಿಫ್ಟ್ ಹಸ್ತಾಂತರ"
+  },
+  "dayone.swaps.form.atomicNote": {
+    "sourceLines": "DayOneOpsPanel.tsx:663",
+    "en": "Runs atomically: if the replacement worker overlaps another shift, the original assignment remains active.",
+    "te": "అటామిక్‌గా నడుస్తుంది: ప్రత్యామ్నాయ కార్మికుడు మరొక షిఫ్ట్‌తో అతివ్యాప్తి చెందితే, అసలు నియామకం సక్రియంగా కొనసాగుతుంది.",
+    "hi": "एटॉमिक रूप से चलता है: यदि प्रतिस्थापन कर्मचारी की कोई अन्य शिफ्ट टकराती है, तो मूल असाइनमेंट सक्रिय रहता है।",
+    "ta": "அணுநிலையில் இயங்கும்: மாற்றுப் பணியாளருக்கு வேறு ஷிப்ட் நேரம் பொருந்தினால், அசல் ஒதுக்கீடு செயலிலேயே இருக்கும்.",
+    "kn": "ಅಟಾಮಿಕ್ ಆಗಿ ಚಲಿಸುತ್ತದೆ: ಬದಲಿ ಕಾರ್ಮಿಕರು ಬೇರೆ ಶಿಫ್ಟ್‌ನೊಂದಿಗೆ ಅತಿಕ್ರಮಿಸಿದರೆ, ಮೂಲ ನಿಯೋಜನೆ ಸಕ್ರಿಯವಾಗಿಯೇ ಇರುತ್ತದೆ."
+  },
+  "dayone.swaps.form.submitting": {
+    "sourceLines": "DayOneOpsPanel.tsx:666",
+    "en": "Swapping…",
+    "te": "మారుస్తోంది…",
+    "hi": "स्वैप हो रहा है…",
+    "ta": "மாற்றுகிறது…",
+    "kn": "ಬದಲಾಯಿಸಲಾಗುತ್ತಿದೆ…"
+  },
+  "dayone.swaps.form.submit": {
+    "sourceLines": "DayOneOpsPanel.tsx:666",
+    "en": "Execute Atomic Swap",
+    "te": "అటామిక్ మార్పిడిని అమలు చేయండి",
+    "hi": "एटॉमिक स्वैप निष्पादित करें",
+    "ta": "அணுநிலை மாற்றத்தைச் செய்",
+    "kn": "ಅಟಾಮಿಕ್ ಬದಲಾವಣೆ ಕಾರ್ಯಗತಗೊಳಿಸಿ"
+  },
+  "dayone.swaps.table.ariaLabel": {
+    "sourceLines": "DayOneOpsPanel.tsx:672",
+    "en": "Atomic shift swaps history",
+    "te": "అటామిక్ షిఫ్ట్ మార్పిడుల చరిత్ర",
+    "hi": "एटॉमिक शिफ्ट स्वैप इतिहास",
+    "ta": "அணுநிலை ஷிப்ட் மாற்றங்களின் வரலாறு",
+    "kn": "ಅಟಾಮಿಕ್ ಶಿಫ್ಟ್ ಬದಲಾವಣೆಗಳ ಇತಿಹಾಸ"
+  },
+  "dayone.swaps.table.empty": {
+    "sourceLines": "DayOneOpsPanel.tsx:677",
+    "en": "No shift swaps recorded yet.",
+    "te": "ఇంకా షిఫ్ట్ మార్పిడులు నమోదు కాలేదు.",
+    "hi": "अभी तक कोई शिफ्ट स्वैप दर्ज नहीं हुआ है।",
+    "ta": "இதுவரை ஷிப்ட் மாற்றங்கள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ಶಿಫ್ಟ್ ಬದಲಾವಣೆಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "dayone.notifications.col.kind": {
+    "sourceLines": "DayOneOpsPanel.tsx:314",
+    "en": "Kind",
+    "te": "రకం",
+    "hi": "प्रकार",
+    "ta": "வகை",
+    "kn": "ಬಗೆ"
+  },
+  "dayone.notifications.col.title": {
+    "sourceLines": "DayOneOpsPanel.tsx:317",
+    "en": "Title",
+    "te": "శీర్షిక",
+    "hi": "शीर्षक",
+    "ta": "தலைப்பு",
+    "kn": "ಶೀರ್ಷಿಕೆ"
+  },
+  "dayone.notifications.col.severity": {
+    "sourceLines": "DayOneOpsPanel.tsx:319",
+    "en": "Severity",
+    "te": "తీవ్రత",
+    "hi": "गंभीरता",
+    "ta": "தீவிரம்",
+    "kn": "ತೀವ್ರತೆ"
+  },
+  "dayone.notifications.col.status": {
+    "sourceLines": "DayOneOpsPanel.tsx:328",
+    "en": "Status",
+    "te": "స్థితి",
+    "hi": "स्थिति",
+    "ta": "நிலை",
+    "kn": "ಸ್ಥಿತಿ"
+  },
+  "dayone.notifications.col.readState": {
+    "sourceLines": "DayOneOpsPanel.tsx:330",
+    "en": "Read State",
+    "te": "చదివిన స్థితి",
+    "hi": "पठन स्थिति",
+    "ta": "படித்த நிலை",
+    "kn": "ಓದಿದ ಸ್ಥಿತಿ"
+  },
+  "dayone.notifications.state.read": {
+    "sourceLines": "DayOneOpsPanel.tsx:333",
+    "en": "Read",
+    "te": "చదివారు",
+    "hi": "पठित",
+    "ta": "படித்தது",
+    "kn": "ಓದಲಾಗಿದೆ"
+  },
+  "dayone.notifications.action.markRead": {
+    "sourceLines": "DayOneOpsPanel.tsx:341",
+    "en": "Mark read",
+    "te": "చదివినట్లు గుర్తించు",
+    "hi": "पठित चिह्नित करें",
+    "ta": "படித்ததாகக் குறி",
+    "kn": "ಓದಿದಂತೆ ಗುರುತಿಸಿ"
+  },
+  "dayone.notifications.filter.source": {
+    "sourceLines": "DayOneOpsPanel.tsx:692",
+    "en": "Source",
+    "te": "మూలం",
+    "hi": "स्रोत",
+    "ta": "மூலம்",
+    "kn": "ಮೂಲ"
+  },
+  "dayone.notifications.filter.all": {
+    "sourceLines": "DayOneOpsPanel.tsx:698",
+    "en": "All",
+    "te": "అన్నీ",
+    "hi": "सभी",
+    "ta": "அனைத்தும்",
+    "kn": "ಎಲ್ಲಾ"
+  },
+  "dayone.notifications.filter.shiftAlerts": {
+    "sourceLines": "DayOneOpsPanel.tsx:699",
+    "en": "Shift Alerts",
+    "te": "షిఫ్ట్ హెచ్చరికలు",
+    "hi": "शिफ्ट अलर्ट",
+    "ta": "ஷிப்ட் எச்சரிக்கைகள்",
+    "kn": "ಶಿಫ್ಟ್ ಎಚ್ಚರಿಕೆಗಳು"
+  },
+  "dayone.notifications.filter.outbox": {
+    "sourceLines": "DayOneOpsPanel.tsx:700",
+    "en": "Outbox",
+    "te": "అవుట్‌బాక్స్",
+    "hi": "आउटबॉक्स",
+    "ta": "அவுட்பாக்ஸ்",
+    "kn": "ಔಟ್‌ಬಾಕ್ಸ್"
+  },
+  "dayone.notifications.filter.privacyRequests": {
+    "sourceLines": "DayOneOpsPanel.tsx:701",
+    "en": "Privacy Requests",
+    "te": "గోప్యతా అభ్యర్థనలు",
+    "hi": "गोपनीयता अनुरोध",
+    "ta": "தனியுரிமை கோரிக்கைகள்",
+    "kn": "ಗೌಪ್ಯತೆ ವಿನಂತಿಗಳು"
+  },
+  "dayone.notifications.filter.unreadOnly": {
+    "sourceLines": "DayOneOpsPanel.tsx:710",
+    "en": "Unread only",
+    "te": "చదవనివి మాత్రమే",
+    "hi": "केवल अपठित",
+    "ta": "படிக்காதவை மட்டும்",
+    "kn": "ಓದದವು ಮಾತ್ರ"
+  },
+  "dayone.notifications.unreadPrefix": {
+    "sourceLines": "DayOneOpsPanel.tsx:714",
+    "en": "Unread:",
+    "te": "చదవనివి:",
+    "hi": "अपठित:",
+    "ta": "படிக்காதவை:",
+    "kn": "ಓದದವು:"
+  },
+  "dayone.notifications.table.ariaLabel": {
+    "sourceLines": "DayOneOpsPanel.tsx:719",
+    "en": "In-app notifications inbox",
+    "te": "యాప్‌లోని నోటిఫికేషన్ల ఇన్‌బాక్స్",
+    "hi": "इन-ऐप सूचना इनबॉक्स",
+    "ta": "பயன்பாட்டு அறிவிப்பு இன்பாக்ஸ்",
+    "kn": "ಆ್ಯಪ್‌ನೊಳಗಿನ ಅಧಿಸೂಚನೆಗಳ ಇನ್‌ಬಾಕ್ಸ್"
+  },
+  "dayone.notifications.table.empty": {
+    "sourceLines": "DayOneOpsPanel.tsx:724",
+    "en": "No notifications found for your account.",
+    "te": "మీ ఖాతాకు నోటిఫికేషన్లు ఏవీ లేవు.",
+    "hi": "आपके खाते के लिए कोई सूचना नहीं मिली।",
+    "ta": "உங்கள் கணக்கிற்கு அறிவிப்புகள் எதுவும் இல்லை.",
+    "kn": "ನಿಮ್ಮ ಖಾತೆಗೆ ಯಾವುದೇ ಅಧಿಸೂಚನೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ."
+  },
+  "dayone.ratings.col.direction": {
+    "sourceLines": "DayOneOpsPanel.tsx:360",
+    "en": "Direction",
+    "te": "దిశ",
+    "hi": "दिशा",
+    "ta": "திசை",
+    "kn": "ದಿಕ್ಕು"
+  },
+  "dayone.ratings.direction.given": {
+    "sourceLines": "DayOneOpsPanel.tsx:362",
+    "en": "Given",
+    "te": "ఇచ్చినది",
+    "hi": "दिया गया",
+    "ta": "வழங்கப்பட்டது",
+    "kn": "ನೀಡಿದ್ದು"
+  },
+  "dayone.ratings.direction.received": {
+    "sourceLines": "DayOneOpsPanel.tsx:362",
+    "en": "Received",
+    "te": "పొందినది",
+    "hi": "प्राप्त",
+    "ta": "பெறப்பட்டது",
+    "kn": "ಪಡೆದಿದ್ದು"
+  },
+  "dayone.ratings.col.score": {
+    "sourceLines": "DayOneOpsPanel.tsx:365",
+    "en": "Score",
+    "te": "స్కోర్",
+    "hi": "स्कोर",
+    "ta": "மதிப்பெண்",
+    "kn": "ಸ್ಕೋರ್"
+  },
+  "dayone.ratings.col.note": {
+    "sourceLines": "DayOneOpsPanel.tsx:372",
+    "en": "Note",
+    "te": "గమనిక",
+    "hi": "टिप्पणी",
+    "ta": "குறிப்பு",
+    "kn": "ಟಿಪ್ಪಣಿ"
+  },
+  "dayone.ratings.form.bookingUuid": {
+    "sourceLines": "DayOneOpsPanel.tsx:737",
+    "en": "Booking UUID",
+    "te": "బుకింగ్ UUID",
+    "hi": "बुकिंग UUID",
+    "ta": "முன்பதிவு UUID",
+    "kn": "ಬುಕಿಂಗ್ UUID"
+  },
+  "dayone.ratings.form.rateeUserUuid": {
+    "sourceLines": "DayOneOpsPanel.tsx:748",
+    "en": "Ratee User UUID",
+    "te": "రేటింగ్ పొందే వినియోగదారు UUID",
+    "hi": "रेट किए जाने वाले उपयोगकर्ता का UUID",
+    "ta": "மதிப்பிடப்படும் பயனர் UUID",
+    "kn": "ರೇಟಿಂಗ್ ಪಡೆಯುವ ಬಳಕೆದಾರರ UUID"
+  },
+  "dayone.ratings.form.scoreLabel": {
+    "sourceLines": "DayOneOpsPanel.tsx:759",
+    "en": "Score (1–5)",
+    "te": "స్కోర్ (1–5)",
+    "hi": "स्कोर (1–5)",
+    "ta": "மதிப்பெண் (1–5)",
+    "kn": "ಸ್ಕೋರ್ (1–5)"
+  },
+  "dayone.ratings.form.score5": {
+    "sourceLines": "DayOneOpsPanel.tsx:765",
+    "en": "5 — Excellent",
+    "te": "5 — అద్భుతం",
+    "hi": "5 — उत्कृष्ट",
+    "ta": "5 — மிகச் சிறப்பு",
+    "kn": "5 — ಅತ್ಯುತ್ತಮ"
+  },
+  "dayone.ratings.form.score4": {
+    "sourceLines": "DayOneOpsPanel.tsx:766",
+    "en": "4 — Good",
+    "te": "4 — బాగుంది",
+    "hi": "4 — अच्छा",
+    "ta": "4 — நன்று",
+    "kn": "4 — ಉತ್ತಮ"
+  },
+  "dayone.ratings.form.score3": {
+    "sourceLines": "DayOneOpsPanel.tsx:767",
+    "en": "3 — Satisfactory",
+    "te": "3 — సంతృప్తికరం",
+    "hi": "3 — संतोषजनक",
+    "ta": "3 — திருப்திகரம்",
+    "kn": "3 — ತೃಪ್ತಿಕರ"
+  },
+  "dayone.ratings.form.score2": {
+    "sourceLines": "DayOneOpsPanel.tsx:768",
+    "en": "2 — Needs Improvement",
+    "te": "2 — మెరుగుదల అవసరం",
+    "hi": "2 — सुधार की आवश्यकता है",
+    "ta": "2 — மேம்பாடு தேவை",
+    "kn": "2 — ಸುಧಾರಣೆ ಅಗತ್ಯ"
+  },
+  "dayone.ratings.form.score1": {
+    "sourceLines": "DayOneOpsPanel.tsx:769",
+    "en": "1 — Issue Reported",
+    "te": "1 — సమస్య నివేదించబడింది",
+    "hi": "1 — समस्या दर्ज की गई",
+    "ta": "1 — சிக்கல் பதிவாகியது",
+    "kn": "1 — ಸಮಸ್ಯೆ ವರದಿಯಾಗಿದೆ"
+  },
+  "dayone.ratings.form.noteLabel": {
+    "sourceLines": "DayOneOpsPanel.tsx:773",
+    "en": "Note (optional, no PII)",
+    "te": "గమనిక (ఐచ్ఛికం, PII వద్దు)",
+    "hi": "टिप्पणी (वैकल्पिक, कोई PII नहीं)",
+    "ta": "குறிப்பு (விருப்பமானது, PII இல்லை)",
+    "kn": "ಟಿಪ್ಪಣಿ (ಐಚ್ಛಿಕ, PII ಬೇಡ)"
+  },
+  "dayone.ratings.form.notePlaceholder": {
+    "sourceLines": "DayOneOpsPanel.tsx:779",
+    "en": "Punctual handover",
+    "te": "సమయానికి షిఫ్ట్ అప్పగింత",
+    "hi": "समय पर हैंडओवर",
+    "ta": "சரியான நேரத்தில் ஒப்படைப்பு",
+    "kn": "ಸಮಯಕ್ಕೆ ಸರಿಯಾದ ಹಸ್ತಾಂತರ"
+  },
+  "dayone.ratings.form.appendOnlyNote": {
+    "sourceLines": "DayOneOpsPanel.tsx:785",
+    "en": "Ratings are append-only. Self-ratings and duplicate ratings per booking are blocked by the database.",
+    "te": "రేటింగ్‌లు జోడింపు-మాత్రమే (మార్చలేనివి). స్వీయ-రేటింగ్‌లు మరియు ఒక్కో బుకింగ్‌కు నకిలీ రేటింగ్‌లను డేటాబేస్ నిరోధిస్తుంది.",
+    "hi": "रेटिंग केवल-जोड़ने योग्य (अपरिवर्तनीय) हैं। स्व-रेटिंग और प्रति बुकिंग डुप्लिकेट रेटिंग डेटाबेस द्वारा अवरुद्ध हैं।",
+    "ta": "மதிப்பீடுகள் சேர்க்கை-மட்டுமே கொண்டவை. சுய-மதிப்பீடுகளும் ஒரு முன்பதிவுக்கான இரட்டை மதிப்பீடுகளும் தரவுத்தளத்தால் தடுக்கப்படும்.",
+    "kn": "ರೇಟಿಂಗ್‌ಗಳು ಸೇರಿಸಲು-ಮಾತ್ರ (ಬದಲಾಯಿಸಲಾಗದವು). ಸ್ವಯಂ-ರೇಟಿಂಗ್‌ಗಳು ಮತ್ತು ಪ್ರತಿ ಬುಕಿಂಗ್‌ಗೆ ನಕಲಿ ರೇಟಿಂಗ್‌ಗಳನ್ನು ಡೇಟಾಬೇಸ್ ನಿರ್ಬಂಧಿಸುತ್ತದೆ."
+  },
+  "dayone.ratings.form.submitting": {
+    "sourceLines": "DayOneOpsPanel.tsx:788",
+    "en": "Submitting…",
+    "te": "సమర్పిస్తోంది…",
+    "hi": "सबमिट हो रहा है…",
+    "ta": "சமர்ப்பிக்கிறது…",
+    "kn": "ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ…"
+  },
+  "dayone.ratings.form.submit": {
+    "sourceLines": "DayOneOpsPanel.tsx:788",
+    "en": "Submit Rating",
+    "te": "రేటింగ్ సమర్పించండి",
+    "hi": "रेटिंग सबमिट करें",
+    "ta": "மதிப்பீட்டைச் சமர்ப்பி",
+    "kn": "ರೇಟಿಂಗ್ ಸಲ್ಲಿಸಿ"
+  },
+  "dayone.ratings.table.ariaLabel": {
+    "sourceLines": "DayOneOpsPanel.tsx:794",
+    "en": "Mutual shift ratings",
+    "te": "పరస్పర షిఫ్ట్ రేటింగ్‌లు",
+    "hi": "आपसी शिफ्ट रेटिंग",
+    "ta": "பரஸ்பர ஷிப்ட் மதிப்பீடுகள்",
+    "kn": "ಪರಸ್ಪರ ಶಿಫ್ಟ್ ರೇಟಿಂಗ್‌ಗಳು"
+  },
+  "dayone.ratings.table.empty": {
+    "sourceLines": "DayOneOpsPanel.tsx:799",
+    "en": "No ratings recorded yet.",
+    "te": "ఇంకా రేటింగ్‌లు నమోదు కాలేదు.",
+    "hi": "अभी तक कोई रेटिंग दर्ज नहीं हुई है।",
+    "ta": "இதுவரை மதிப்பீடுகள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ರೇಟಿಂಗ್‌ಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "dayone.tally.col.type": {
+    "sourceLines": "DayOneOpsPanel.tsx:387",
+    "en": "Type",
+    "te": "రకం",
+    "hi": "प्रकार",
+    "ta": "வகை",
+    "kn": "ಬಗೆ"
+  },
+  "dayone.tally.col.fy": {
+    "sourceLines": "DayOneOpsPanel.tsx:389",
+    "en": "FY",
+    "te": "ఆర్థిక సం.",
+    "hi": "वित्त वर्ष",
+    "ta": "நிதியாண்டு",
+    "kn": "ಹಣಕಾಸು ವರ್ಷ"
+  },
+  "dayone.tally.col.number": {
+    "sourceLines": "DayOneOpsPanel.tsx:397",
+    "en": "Number",
+    "te": "సంఖ్య",
+    "hi": "संख्या",
+    "ta": "எண்",
+    "kn": "ಸಂಖ್ಯೆ"
+  },
+  "dayone.tally.col.issueDate": {
+    "sourceLines": "DayOneOpsPanel.tsx:405",
+    "en": "Issue Date",
+    "te": "జారీ తేదీ",
+    "hi": "जारी तिथि",
+    "ta": "வழங்கிய தேதி",
+    "kn": "ವಿತರಣಾ ದಿನಾಂಕ"
+  },
+  "dayone.tally.col.sac": {
+    "sourceLines": "DayOneOpsPanel.tsx:413",
+    "en": "SAC",
+    "te": "SAC",
+    "hi": "SAC",
+    "ta": "SAC",
+    "kn": "SAC"
+  },
+  "dayone.tally.col.taxable": {
+    "sourceLines": "DayOneOpsPanel.tsx:421",
+    "en": "Taxable",
+    "te": "పన్ను విధించదగిన మొత్తం",
+    "hi": "कर-योग्य",
+    "ta": "வரிக்குட்பட்டது",
+    "kn": "ತೆರಿಗೆಗೆ ಒಳಪಡುವ ಮೊತ್ತ"
+  },
+  "dayone.tally.col.gst": {
+    "sourceLines": "DayOneOpsPanel.tsx:429",
+    "en": "GST",
+    "te": "GST",
+    "hi": "GST",
+    "ta": "GST",
+    "kn": "GST"
+  },
+  "dayone.tally.col.total": {
+    "sourceLines": "DayOneOpsPanel.tsx:437",
+    "en": "Total",
+    "te": "మొత్తం",
+    "hi": "कुल",
+    "ta": "மொத்தம்",
+    "kn": "ಒಟ್ಟು"
+  },
+  "dayone.tally.col.refInvoice": {
+    "sourceLines": "DayOneOpsPanel.tsx:445",
+    "en": "Ref Invoice",
+    "te": "సూచన ఇన్‌వాయిస్",
+    "hi": "संदर्भ चालान",
+    "ta": "குறிப்பு விலைப்பட்டியல்",
+    "kn": "ಉಲ್ಲೇಖ ಇನ್‌ವಾಯ್ಸ್"
+  },
+  "dayone.tally.filter.fyLabel": {
+    "sourceLines": "DayOneOpsPanel.tsx:814",
+    "en": "Financial Year (optional, NN-NN)",
+    "te": "ఆర్థిక సంవత్సరం (ఐచ్ఛికం, NN-NN)",
+    "hi": "वित्तीय वर्ष (वैकल्पिक, NN-NN)",
+    "ta": "நிதியாண்டு (விருப்பமானது, NN-NN)",
+    "kn": "ಹಣಕಾಸು ವರ್ಷ (ಐಚ್ಛಿಕ, NN-NN)"
+  },
+  "dayone.tally.filter.apply": {
+    "sourceLines": "DayOneOpsPanel.tsx:829",
+    "en": "Apply Filter",
+    "te": "ఫిల్టర్ వర్తింపజేయండి",
+    "hi": "फ़िल्टर लागू करें",
+    "ta": "வடிகட்டியைப் பயன்படுத்து",
+    "kn": "ಫಿಲ್ಟರ್ ಅನ್ವಯಿಸಿ"
+  },
+  "dayone.tally.rowsPrefix": {
+    "sourceLines": "DayOneOpsPanel.tsx:834",
+    "en": "Rows:",
+    "te": "వరుసలు:",
+    "hi": "पंक्तियां:",
+    "ta": "வரிசைகள்:",
+    "kn": "ಸಾಲುಗಳು:"
+  },
+  "dayone.tally.exportBtn": {
+    "sourceLines": "DayOneOpsPanel.tsx:843",
+    "en": "Export Formula-Safe CSV",
+    "te": "ఫార్ములా-సురక్షిత CSV ఎగుమతి చేయండి",
+    "hi": "फ़ॉर्मूला-सुरक्षित CSV निर्यात करें",
+    "ta": "ஃபார்முலா-பாதுகாப்பான CSV ஏற்றுமதி செய்",
+    "kn": "ಫಾರ್ಮುಲಾ-ಸುರಕ್ಷಿತ CSV ರಫ್ತು ಮಾಡಿ"
+  },
+  "dayone.tally.note": {
+    "sourceLines": "DayOneOpsPanel.tsx:849",
+    "en": "Tally-compatible CSV export — live API sync pending. Values are formula-escaped before download; worker fee stays ₹0.",
+    "te": "Tally-అనుకూల CSV ఎగుమతి — లైవ్ API సింక్ పెండింగ్‌లో ఉంది. డౌన్‌లోడ్‌కు ముందు విలువలు ఫార్ములా-ఎస్కేప్ చేయబడతాయి; కార్మిక రుసుము ₹0 వద్దే ఉంటుంది.",
+    "hi": "Tally-अनुकूल CSV निर्यात — लाइव API सिंक लंबित। डाउनलोड से पहले मान फ़ॉर्मूला-एस्केप किए जाते हैं; कर्मचारी शुल्क ₹0 रहता है।",
+    "ta": "Tally-இணக்கமான CSV ஏற்றுமதி — நேரலை API ஒத்திசைவு நிலுவையில் உள்ளது. பதிவிறக்கத்திற்கு முன் மதிப்புகள் ஃபார்முலா-பாதுகாக்கப்படுகின்றன; பணியாளர் கட்டணம் ₹0 ஆகவே இருக்கும்.",
+    "kn": "Tally-ಹೊಂದಾಣಿಕೆಯ CSV ರಫ್ತು — ಲೈವ್ API ಸಿಂಕ್ ಬಾಕಿ ಇದೆ. ಡೌನ್‌ಲೋಡ್‌ಗೂ ಮುನ್ನ ಮೌಲ್ಯಗಳನ್ನು ಫಾರ್ಮುಲಾ-ಎಸ್ಕೇಪ್ ಮಾಡಲಾಗುತ್ತದೆ; ಕಾರ್ಮಿಕ ಶುಲ್ಕ ₹0 ಆಗಿರುತ್ತದೆ."
+  },
+  "dayone.tally.table.ariaLabel": {
+    "sourceLines": "DayOneOpsPanel.tsx:853",
+    "en": "Tally-compatible GST invoice export rows",
+    "te": "Tally-అనుకూల GST ఇన్‌వాయిస్ ఎగుమతి వరుసలు",
+    "hi": "Tally-अनुकूल GST चालान निर्यात पंक्तियां",
+    "ta": "Tally-இணக்கமான GST விலைப்பட்டியல் ஏற்றுமதி வரிசைகள்",
+    "kn": "Tally-ಹೊಂದಾಣಿಕೆಯ GST ಇನ್‌ವಾಯ್ಸ್ ರಫ್ತು ಸಾಲುಗಳು"
+  },
+  "dayone.tally.table.empty": {
+    "sourceLines": "DayOneOpsPanel.tsx:858",
+    "en": "No invoice or adjustment note rows match this filter.",
+    "te": "ఈ ఫిల్టర్‌కు సరిపోయే ఇన్‌వాయిస్ లేదా సర్దుబాటు నోట్ వరుసలు ఏవీ లేవు.",
+    "hi": "इस फ़िल्टर से मेल खाने वाली कोई चालान या समायोजन नोट पंक्ति नहीं है।",
+    "ta": "இந்த வடிகட்டிக்குப் பொருந்தும் விலைப்பட்டியல் அல்லது சரிசெய்தல் குறிப்பு வரிசைகள் எதுவும் இல்லை.",
+    "kn": "ಈ ಫಿಲ್ಟರ್‌ಗೆ ಹೊಂದಿಕೆಯಾಗುವ ಯಾವುದೇ ಇನ್‌ವಾಯ್ಸ್ ಅಥವಾ ಹೊಂದಾಣಿಕೆ ಟಿಪ್ಪಣಿ ಸಾಲುಗಳಿಲ್ಲ."
+  },
+  "core.roleGateNotice": {
+    "sourceLines": "CoreOpsPanel.tsx:681",
+    "en": "Core operating workflows are scoped to BUYER, AGENCY, and ADMIN accounts. Worker fees remain ₹0 forever.",
+    "te": "ప్రధాన కార్యకలాపాల వర్క్‌ఫ్లోలు BUYER, AGENCY మరియు ADMIN ఖాతాలకు మాత్రమే పరిమితం. కార్మిక రుసుములు ఎప్పటికీ ₹0 గానే ఉంటాయి.",
+    "hi": "मुख्य संचालन कार्यप्रवाह BUYER, AGENCY और ADMIN खातों तक सीमित हैं। कर्मचारी शुल्क हमेशा ₹0 रहता है।",
+    "ta": "முதன்மை செயல்பாட்டுப் பணிப்பாய்வுகள் BUYER, AGENCY மற்றும் ADMIN கணக்குகளுக்கு மட்டுமே உரியவை. பணியாளர் கட்டணம் எப்போதும் ₹0 ஆக இருக்கும்.",
+    "kn": "ಮುಖ್ಯ ಕಾರ್ಯಾಚರಣೆ ಕಾರ್ಯಪ್ರವಾಹಗಳು BUYER, AGENCY ಮತ್ತು ADMIN ಖಾತೆಗಳಿಗೆ ಮಾತ್ರ ಸೀಮಿತವಾಗಿವೆ. ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಶಾಶ್ವತವಾಗಿ ₹0 ಆಗಿರುತ್ತದೆ."
+  },
+  "core.header.eyebrow": {
+    "sourceLines": "CoreOpsPanel.tsx:691",
+    "en": "Buyer & Agency Operations",
+    "te": "కొనుగోలుదారు & ఏజెన్సీ కార్యకలాపాలు",
+    "hi": "खरीदार एवं एजेंसी संचालन",
+    "ta": "வாங்குநர் & முகமை செயல்பாடுகள்",
+    "kn": "ಖರೀದಿದಾರರು ಮತ್ತು ಏಜೆನ್ಸಿ ಕಾರ್ಯಾಚರಣೆಗಳು"
+  },
+  "core.header.title": {
+    "sourceLines": "CoreOpsPanel.tsx:696",
+    "en": "Bookings, Overtime & Approvals",
+    "te": "బుకింగ్‌లు, ఓవర్‌టైమ్ & ఆమోదాలు",
+    "hi": "बुकिंग, ओवरटाइम एवं अनुमोदन",
+    "ta": "முன்பதிவுகள், கூடுதல் நேரம் & ஒப்புதல்கள்",
+    "kn": "ಬುಕಿಂಗ್‌ಗಳು, ಓವರ್‌ಟೈಮ್ ಮತ್ತು ಅನುಮೋದನೆಗಳು"
+  },
+  "core.badge.live": {
+    "sourceLines": "CoreOpsPanel.tsx:702; wavePClient.ts:12",
+    "en": "LIVE PG16",
+    "te": "లైవ్ PG16",
+    "hi": "लाइव PG16",
+    "ta": "நேரலை PG16",
+    "kn": "ಲೈವ್ PG16"
+  },
+  "core.badge.offline": {
+    "sourceLines": "CoreOpsPanel.tsx:702; wavePClient.ts:13",
+    "en": "PREVIEW / OFFLINE — sign in for live PG16",
+    "te": "ప్రివ్యూ / ఆఫ్‌లైన్ — లైవ్ PG16 కోసం సైన్ ఇన్ చేయండి",
+    "hi": "प्रीव्यू / ऑफ़लाइन — लाइव PG16 के लिए साइन इन करें",
+    "ta": "முன்னோட்டம் / ஆஃப்லைன் — நேரலை PG16-க்கு உள்நுழையவும்",
+    "kn": "ಪೂರ್ವವೀಕ್ಷಣೆ / ಆಫ್‌ಲೈನ್ — ಲೈವ್ PG16 ಗಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ"
+  },
+  "core.ariaTablist": {
+    "sourceLines": "CoreOpsPanel.tsx:707",
+    "en": "Core operating loop tabs",
+    "te": "ప్రధాన కార్యకలాపాల లూప్ ట్యాబ్‌లు",
+    "hi": "मुख्य संचालन लूप टैब",
+    "ta": "முதன்மை செயல்பாட்டுச் சுழற்சி தாவல்கள்",
+    "kn": "ಮುಖ್ಯ ಕಾರ್ಯಾಚರಣೆ ಲೂಪ್ ಟ್ಯಾಬ್‌ಗಳು"
+  },
+  "core.tab.createEvent": {
+    "sourceLines": "CoreOpsPanel.tsx:72",
+    "en": "Post Event",
+    "te": "ఈవెంట్ పోస్ట్ చేయండి",
+    "hi": "इवेंट पोस्ट करें",
+    "ta": "நிகழ்வை இடுகையிடு",
+    "kn": "ಈವೆಂಟ್ ಪೋಸ್ಟ್ ಮಾಡಿ"
+  },
+  "core.tab.overtime": {
+    "sourceLines": "CoreOpsPanel.tsx:73",
+    "en": "Overtime",
+    "te": "ఓవర్‌టైమ్",
+    "hi": "ओवरटाइम",
+    "ta": "கூடுதல் நேரம்",
+    "kn": "ಓವರ್‌ಟೈಮ್"
+  },
+  "core.tab.corrections": {
+    "sourceLines": "CoreOpsPanel.tsx:74",
+    "en": "Corrections",
+    "te": "దిద్దుబాట్లు",
+    "hi": "सुधार",
+    "ta": "திருத்தங்கள்",
+    "kn": "ತಿದ್ದುಪಡಿಗಳು"
+  },
+  "core.tab.rosterImports": {
+    "sourceLines": "CoreOpsPanel.tsx:75",
+    "en": "Roster CSV",
+    "te": "రోస్టర్ CSV",
+    "hi": "रोस्टर CSV",
+    "ta": "ரோஸ்டர் CSV",
+    "kn": "ರೋಸ್ಟರ್ CSV"
+  },
+  "core.tab.buyerDelegations": {
+    "sourceLines": "CoreOpsPanel.tsx:76",
+    "en": "Delegations",
+    "te": "అధికార బదలాయింపులు",
+    "hi": "प्रत्यायोजन",
+    "ta": "அதிகாரப் பகிர்வுகள்",
+    "kn": "ಅಧಿಕಾರ ಹಂಚಿಕೆಗಳು"
+  },
+  "core.tab.agencyPermissions": {
+    "sourceLines": "CoreOpsPanel.tsx:77",
+    "en": "Staff Scopes",
+    "te": "సిబ్బంది అనుమతులు",
+    "hi": "स्टाफ अनुमति क्षेत्र",
+    "ta": "பணியாளர் வரம்புகள்",
+    "kn": "ಸಿಬ್ಬಂದಿ ವ್ಯಾಪ್ತಿಗಳು"
+  },
+  "core.feedback.bookingCreated": {
+    "sourceLines": "CoreOpsPanel.tsx:239",
+    "en": "Created OPEN booking {bookingId}…",
+    "te": "OPEN బుకింగ్ {bookingId} సృష్టించబడింది…",
+    "hi": "OPEN बुकिंग {bookingId} बनाई गई…",
+    "ta": "OPEN முன்பதிவு {bookingId} உருவாக்கப்பட்டது…",
+    "kn": "OPEN ಬುಕಿಂಗ್ {bookingId} ರಚಿಸಲಾಗಿದೆ…"
+  },
+  "core.feedback.overtimeSubmitted": {
+    "sourceLines": "CoreOpsPanel.tsx:260",
+    "en": "Submitted overtime request ({extraMinutes}m).",
+    "te": "ఓవర్‌టైమ్ అభ్యర్థన సమర్పించబడింది ({extraMinutes}ని).",
+    "hi": "ओवरटाइम अनुरोध सबमिट किया गया ({extraMinutes}मि)।",
+    "ta": "கூடுதல் நேரக் கோரிக்கை சமர்ப்பிக்கப்பட்டது ({extraMinutes}நி).",
+    "kn": "ಓವರ್‌ಟೈಮ್ ವಿನಂತಿ ಸಲ್ಲಿಸಲಾಗಿದೆ ({extraMinutes}ನಿ)."
+  },
+  "core.feedback.overtimeDecided": {
+    "sourceLines": "CoreOpsPanel.tsx:278",
+    "en": "Overtime marked {status} (v{rowVersion}).",
+    "te": "ఓవర్‌టైమ్ {status} గా గుర్తించబడింది (v{rowVersion}).",
+    "hi": "ओवरटाइम {status} के रूप में चिह्नित किया गया (v{rowVersion})।",
+    "ta": "கூடுதல் நேரம் {status} எனக் குறிக்கப்பட்டது (v{rowVersion}).",
+    "kn": "ಓವರ್‌ಟೈಮ್ ಅನ್ನು {status} ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ (v{rowVersion})."
+  },
+  "core.feedback.correctionSubmitted": {
+    "sourceLines": "CoreOpsPanel.tsx:301",
+    "en": "Submitted {fieldName} correction for maker-checker review.",
+    "te": "మేకర్-చెకర్ సమీక్ష కోసం {fieldName} దిద్దుబాటు సమర్పించబడింది.",
+    "hi": "मेकर-चेकर समीक्षा के लिए {fieldName} सुधार सबमिट किया गया।",
+    "ta": "மேக்கர்-செக்கர் மதிப்பாய்வுக்காக {fieldName} திருத்தம் சமர்ப்பிக்கப்பட்டது.",
+    "kn": "ಮೇಕರ್-ಚೆಕರ್ ಪರಿಶೀಲನೆಗಾಗಿ {fieldName} ತಿದ್ದುಪಡಿ ಸಲ್ಲಿಸಲಾಗಿದೆ."
+  },
+  "core.feedback.correctionDecided": {
+    "sourceLines": "CoreOpsPanel.tsx:319",
+    "en": "Correction marked {status} (v{rowVersion}).",
+    "te": "దిద్దుబాటు {status} గా గుర్తించబడింది (v{rowVersion}).",
+    "hi": "सुधार {status} के रूप में चिह्नित किया गया (v{rowVersion})।",
+    "ta": "திருத்தம் {status} எனக் குறிக்கப்பட்டது (v{rowVersion}).",
+    "kn": "ತಿದ್ದುಪಡಿಯನ್ನು {status} ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ (v{rowVersion})."
+  },
+  "core.feedback.csvPreviewReady": {
+    "sourceLines": "CoreOpsPanel.tsx:345",
+    "en": "Preview ready: {validCount} valid masked aliases, {rejectedCount} rejected.",
+    "te": "ప్రివ్యూ సిద్ధం: {validCount} చెల్లుబాటు అయ్యే మాస్క్డ్ మారుపేర్లు, {rejectedCount} తిరస్కరించబడ్డాయి.",
+    "hi": "प्रीव्यू तैयार है: {validCount} मान्य मास्क किए गए उपनाम, {rejectedCount} अस्वीकृत।",
+    "ta": "முன்னோட்டம் தயார்: {validCount} செல்லுபடியாகும் மறைக்கப்பட்ட புனைப்பெயர்கள், {rejectedCount} நிராகரிக்கப்பட்டன.",
+    "kn": "ಪೂರ್ವವೀಕ್ಷಣೆ ಸಿದ್ಧ: {validCount} ಮಾನ್ಯ ಮಾಸ್ಕ್ ಮಾಡಿದ ಉಪನಾಮಗಳು, {rejectedCount} ತಿರಸ್ಕರಿಸಲಾಗಿದೆ."
+  },
+  "core.error.previewCsvBeforeImport": {
+    "sourceLines": "CoreOpsPanel.tsx:371",
+    "en": "Preview CSV rows before submitting import.",
+    "te": "దిగుమతిని సమర్పించే ముందు CSV వరుసలను ప్రివ్యూ చేయండి.",
+    "hi": "आयात सबमिट करने से पहले CSV पंक्तियों का प्रीव्यू देखें।",
+    "ta": "இறக்குமதியைச் சமர்ப்பிப்பதற்கு முன் CSV வரிசைகளை முன்னோட்டமிடவும்.",
+    "kn": "ಆಮದು ಸಲ್ಲಿಸುವ ಮೊದಲು CSV ಸಾಲುಗಳನ್ನು ಪೂರ್ವವೀಕ್ಷಿಸಿ."
+  },
+  "core.feedback.rosterImported": {
+    "sourceLines": "CoreOpsPanel.tsx:384",
+    "en": "Imported batch {status}: {acceptedRows} accepted, {rejectedRows} rejected.",
+    "te": "దిగుమతి అయిన బ్యాచ్ {status}: {acceptedRows} ఆమోదించబడ్డాయి, {rejectedRows} తిరస్కరించబడ్డాయి.",
+    "hi": "आयातित बैच {status}: {acceptedRows} स्वीकृत, {rejectedRows} अस्वीकृत।",
+    "ta": "இறக்குமதி செய்யப்பட்ட தொகுதி {status}: {acceptedRows} ஏற்கப்பட்டன, {rejectedRows} நிராகரிக்கப்பட்டன.",
+    "kn": "ಆಮದು ಮಾಡಿದ ಬ್ಯಾಚ್ {status}: {acceptedRows} ಸ್ವೀಕರಿಸಲಾಗಿದೆ, {rejectedRows} ತಿರಸ್ಕರಿಸಲಾಗಿದೆ."
+  },
+  "core.feedback.delegationAdded": {
+    "sourceLines": "CoreOpsPanel.tsx:406",
+    "en": "Added delegation {label} ({scope}).",
+    "te": "అధికార బదలాయింపు {label} ({scope}) జోడించబడింది.",
+    "hi": "प्रत्यायोजन {label} ({scope}) जोड़ा गया।",
+    "ta": "அதிகாரப் பகிர்வு {label} ({scope}) சேர்க்கப்பட்டது.",
+    "kn": "ಅಧಿಕಾರ ಹಂಚಿಕೆ {label} ({scope}) ಸೇರಿಸಲಾಗಿದೆ."
+  },
+  "core.feedback.delegationUpdated": {
+    "sourceLines": "CoreOpsPanel.tsx:423",
+    "en": "Updated delegation {label} (v{rowVersion}).",
+    "te": "అధికార బదలాయింపు {label} (v{rowVersion}) నవీకరించబడింది.",
+    "hi": "प्रत्यायोजन {label} (v{rowVersion}) अद्यतन किया गया।",
+    "ta": "அதிகாரப் பகிர்வு {label} (v{rowVersion}) புதுப்பிக்கப்பட்டது.",
+    "kn": "ಅಧಿಕಾರ ಹಂಚಿಕೆ {label} (v{rowVersion}) ನವೀಕರಿಸಲಾಗಿದೆ."
+  },
+  "core.feedback.scopeAdded": {
+    "sourceLines": "CoreOpsPanel.tsx:443",
+    "en": "Added scope {label} ({scope}).",
+    "te": "అనుమతి పరిధి {label} ({scope}) జోడించబడింది.",
+    "hi": "अनुमति क्षेत्र {label} ({scope}) जोड़ा गया।",
+    "ta": "வரம்பு {label} ({scope}) சேர்க்கப்பட்டது.",
+    "kn": "ವ್ಯಾಪ್ತಿ {label} ({scope}) ಸೇರಿಸಲಾಗಿದೆ."
+  },
+  "core.feedback.scopeUpdated": {
+    "sourceLines": "CoreOpsPanel.tsx:460",
+    "en": "Updated scope {label} (v{rowVersion}).",
+    "te": "అనుమతి పరిధి {label} (v{rowVersion}) నవీకరించబడింది.",
+    "hi": "अनुमति क्षेत्र {label} (v{rowVersion}) अद्यतन किया गया।",
+    "ta": "வரம்பு {label} (v{rowVersion}) புதுப்பிக்கப்பட்டது.",
+    "kn": "ವ್ಯಾಪ್ತಿ {label} (v{rowVersion}) ನವೀಕರಿಸಲಾಗಿದೆ."
+  },
+  "core.col.booking": {
+    "sourceLines": "CoreOpsPanel.tsx:466,527",
+    "en": "Booking",
+    "te": "బుకింగ్",
+    "hi": "बुकिंग",
+    "ta": "முன்பதிவு",
+    "kn": "ಬುಕಿಂಗ್"
+  },
+  "core.col.reason": {
+    "sourceLines": "CoreOpsPanel.tsx:483,530",
+    "en": "Reason",
+    "te": "కారణం",
+    "hi": "कारण",
+    "ta": "காரணம்",
+    "kn": "ಕಾರಣ"
+  },
+  "core.col.status": {
+    "sourceLines": "CoreOpsPanel.tsx:485,532,598",
+    "en": "Status",
+    "te": "స్థితి",
+    "hi": "स्थिति",
+    "ta": "நிலை",
+    "kn": "ಸ್ಥಿತಿ"
+  },
+  "core.action.approve": {
+    "sourceLines": "CoreOpsPanel.tsx:507,552",
+    "en": "Approve",
+    "te": "ఆమోదించు",
+    "hi": "स्वीकृत करें",
+    "ta": "ஒப்புதல் அளி",
+    "kn": "ಅನುಮೋದಿಸಿ"
+  },
+  "core.action.reject": {
+    "sourceLines": "CoreOpsPanel.tsx:515,559",
+    "en": "Reject",
+    "te": "తిరస్కరించు",
+    "hi": "अस्वीकार करें",
+    "ta": "நிராகரி",
+    "kn": "ತಿರಸ್ಕರಿಸಿ"
+  },
+  "core.overtime.col.extraMin": {
+    "sourceLines": "CoreOpsPanel.tsx:468",
+    "en": "Extra (m)",
+    "te": "అదనపు (ని.)",
+    "hi": "अतिरिक्त (मि.)",
+    "ta": "கூடுதல் (நி.)",
+    "kn": "ಹೆಚ್ಚುವರಿ (ನಿ.)"
+  },
+  "core.overtime.col.breakMin": {
+    "sourceLines": "CoreOpsPanel.tsx:476",
+    "en": "Break (m)",
+    "te": "విరామం (ని.)",
+    "hi": "विराम (मि.)",
+    "ta": "இடைவேளை (நி.)",
+    "kn": "ವಿರಾಮ (ನಿ.)"
+  },
+  "core.overtime.col.action": {
+    "sourceLines": "CoreOpsPanel.tsx:491",
+    "en": "Action",
+    "te": "చర్య",
+    "hi": "कार्रवाई",
+    "ta": "செயல்",
+    "kn": "ಕ್ರಮ"
+  },
+  "core.corrections.col.field": {
+    "sourceLines": "CoreOpsPanel.tsx:528",
+    "en": "Field",
+    "te": "ఫీల్డ్",
+    "hi": "फ़ील्ड",
+    "ta": "புலம்",
+    "kn": "ಕ್ಷೇತ್ರ"
+  },
+  "core.corrections.col.proposed": {
+    "sourceLines": "CoreOpsPanel.tsx:529",
+    "en": "Proposed",
+    "te": "ప్రతిపాదిత విలువ",
+    "hi": "प्रस्तावित",
+    "ta": "முன்மொழியப்பட்டது",
+    "kn": "ಪ್ರಸ್ತಾವಿತ"
+  },
+  "core.corrections.col.makerChecker": {
+    "sourceLines": "CoreOpsPanel.tsx:538",
+    "en": "Maker-Checker",
+    "te": "మేకర్-చెకర్",
+    "hi": "मेकर-चेकर",
+    "ta": "மேக்கர்-செக்கர்",
+    "kn": "ಮೇಕರ್-ಚೆಕರ್"
+  },
+  "core.roster.col.batch": {
+    "sourceLines": "CoreOpsPanel.tsx:572",
+    "en": "Batch",
+    "te": "బ్యాచ్",
+    "hi": "बैच",
+    "ta": "தொகுதி",
+    "kn": "ಬ್ಯಾಚ್"
+  },
+  "core.roster.col.total": {
+    "sourceLines": "CoreOpsPanel.tsx:574",
+    "en": "Total",
+    "te": "మొత్తం",
+    "hi": "कुल",
+    "ta": "மொத்தம்",
+    "kn": "ಒಟ್ಟು"
+  },
+  "core.roster.col.accepted": {
+    "sourceLines": "CoreOpsPanel.tsx:582",
+    "en": "Accepted",
+    "te": "ఆమోదించినవి",
+    "hi": "स्वीकृत",
+    "ta": "ஏற்கப்பட்டவை",
+    "kn": "ಸ್ವೀಕರಿಸಿದವು"
+  },
+  "core.roster.col.rejected": {
+    "sourceLines": "CoreOpsPanel.tsx:590",
+    "en": "Rejected",
+    "te": "తిరస్కరించినవి",
+    "hi": "अस्वीकृत",
+    "ta": "நிராகரிக்கப்பட்டவை",
+    "kn": "ತಿರಸ್ಕರಿಸಿದವು"
+  },
+  "core.roster.col.created": {
+    "sourceLines": "CoreOpsPanel.tsx:604",
+    "en": "Created",
+    "te": "సృష్టించిన సమయం",
+    "hi": "निर्मित",
+    "ta": "உருவாக்கப்பட்டது",
+    "kn": "ರಚಿಸಿದ ಸಮಯ"
+  },
+  "core.delegations.col.delegate": {
+    "sourceLines": "CoreOpsPanel.tsx:617",
+    "en": "Delegate",
+    "te": "ప్రతినిధి",
+    "hi": "प्रतिनिधि",
+    "ta": "பிரதிநிதி",
+    "kn": "ಪ್ರತಿನಿಧಿ"
+  },
+  "core.agencyPerms.col.staffAlias": {
+    "sourceLines": "CoreOpsPanel.tsx:647",
+    "en": "Staff Alias",
+    "te": "సిబ్బంది మారుపేరు",
+    "hi": "स्टाफ उपनाम",
+    "ta": "பணியாளர் புனைப்பெயர்",
+    "kn": "ಸಿಬ್ಬಂದಿ ಉಪನಾಮ"
+  },
+  "core.col.scope": {
+    "sourceLines": "CoreOpsPanel.tsx:618,648",
+    "en": "Scope",
+    "te": "పరిధి",
+    "hi": "अनुमति क्षेत्र",
+    "ta": "வரம்பு",
+    "kn": "ವ್ಯಾಪ್ತಿ"
+  },
+  "core.col.active": {
+    "sourceLines": "CoreOpsPanel.tsx:619,649",
+    "en": "Active",
+    "te": "సక్రియం",
+    "hi": "सक्रिय",
+    "ta": "செயலில்",
+    "kn": "ಸಕ್ರಿಯ"
+  },
+  "core.state.yes": {
+    "sourceLines": "CoreOpsPanel.tsx:619,649",
+    "en": "YES",
+    "te": "అవును",
+    "hi": "हाँ",
+    "ta": "ஆம்",
+    "kn": "ಹೌದು"
+  },
+  "core.state.no": {
+    "sourceLines": "CoreOpsPanel.tsx:619,649",
+    "en": "NO",
+    "te": "కాదు",
+    "hi": "नहीं",
+    "ta": "இல்லை",
+    "kn": "ಇಲ್ಲ"
+  },
+  "core.col.ver": {
+    "sourceLines": "CoreOpsPanel.tsx:621,651",
+    "en": "Ver",
+    "te": "వెర్షన్",
+    "hi": "संस्करण",
+    "ta": "பதிப்பு",
+    "kn": "ಆವೃತ್ತಿ"
+  },
+  "core.col.toggle": {
+    "sourceLines": "CoreOpsPanel.tsx:629,659",
+    "en": "Toggle",
+    "te": "మార్చు",
+    "hi": "बदलें",
+    "ta": "மாற்று",
+    "kn": "ಬದಲಿಸಿ"
+  },
+  "core.action.revoke": {
+    "sourceLines": "CoreOpsPanel.tsx:637,667",
+    "en": "Revoke",
+    "te": "ఉపసంహరించు",
+    "hi": "रद्द करें",
+    "ta": "ரத்து செய்",
+    "kn": "ರದ್ದುಗೊಳಿಸಿ"
+  },
+  "core.action.activate": {
+    "sourceLines": "CoreOpsPanel.tsx:637,667",
+    "en": "Activate",
+    "te": "సక్రియం చేయి",
+    "hi": "सक्रिय करें",
+    "ta": "செயல்படுத்து",
+    "kn": "ಸಕ್ರಿಯಗೊಳಿಸಿ"
+  },
+  "core.createEvent.title": {
+    "sourceLines": "CoreOpsPanel.tsx:750",
+    "en": "Create Shift Booking",
+    "te": "షిఫ్ట్ బుకింగ్ సృష్టించండి",
+    "hi": "शिफ्ट बुकिंग बनाएं",
+    "ta": "ஷிப்ட் முன்பதிவை உருவாக்கு",
+    "kn": "ಶಿಫ್ಟ್ ಬುಕಿಂಗ್ ರಚಿಸಿ"
+  },
+  "core.createEvent.subtitle": {
+    "sourceLines": "CoreOpsPanel.tsx:752",
+    "en": "Publish an open shift requirement directly to PG16. Buyer property scope is enforced server-side.",
+    "te": "ఓపెన్ షిఫ్ట్ అవసరాన్ని నేరుగా PG16లో ప్రచురించండి. కొనుగోలుదారు ఆస్తి పరిధి సర్వర్ వైపు అమలు చేయబడుతుంది.",
+    "hi": "ओपन शिफ्ट आवश्यकता को सीधे PG16 पर प्रकाशित करें। खरीदार संपत्ति क्षेत्र सर्वर-साइड पर लागू होता है।",
+    "ta": "திறந்த ஷிப்ட் தேவையை நேரடியாக PG16-இல் வெளியிடுங்கள். வாங்குநர் சொத்து வரம்பு சேவையகத் தரப்பில் செயல்படுத்தப்படும்.",
+    "kn": "ತೆರೆದ ಶಿಫ್ಟ್ ಅಗತ್ಯವನ್ನು ನೇರವಾಗಿ PG16 ಗೆ ಪ್ರಕಟಿಸಿ. ಖರೀದಿದಾರರ ಆಸ್ತಿ ವ್ಯಾಪ್ತಿಯನ್ನು ಸರ್ವರ್-ಬದಿಯಲ್ಲಿ ಜಾರಿಗೊಳಿಸಲಾಗುತ್ತದೆ."
+  },
+  "core.createEvent.section1": {
+    "sourceLines": "CoreOpsPanel.tsx:758",
+    "en": "01. Event & Crew Role",
+    "te": "01. ఈవెంట్ & సిబ్బంది పాత్ర",
+    "hi": "01. इवेंट एवं क्रू भूमिका",
+    "ta": "01. நிகழ்வு & பணியாளர் பணி",
+    "kn": "01. ಈವೆಂಟ್ ಮತ್ತು ಸಿಬ್ಬಂದಿ ಪಾತ್ರ"
+  },
+  "core.createEvent.eventTitleLabel": {
+    "sourceLines": "CoreOpsPanel.tsx:762",
+    "en": "Event Title (3–120 chars)",
+    "te": "ఈవెంట్ శీర్షిక (3–120 అక్షరాలు)",
+    "hi": "इवेंट शीर्षक (3–120 अक्षर)",
+    "ta": "நிகழ்வுத் தலைப்பு (3–120 எழுத்துகள்)",
+    "kn": "ಈವೆಂಟ್ ಶೀರ್ಷಿಕೆ (3–120 ಅಕ್ಷರಗಳು)"
+  },
+  "core.createEvent.eventTitlePlaceholder": {
+    "sourceLines": "CoreOpsPanel.tsx:769",
+    "en": "Grand Ballroom Reception",
+    "te": "గ్రాండ్ బాల్‌రూమ్ రిసెప్షన్",
+    "hi": "ग्रैंड बॉलरूम रिसेप्शन",
+    "ta": "கிராண்ட் பால்ரூம் வரவேற்பு",
+    "kn": "ಗ್ರ್ಯಾಂಡ್ ಬಾಲ್‌ರೂಮ್ ರಿಸೆಪ್ಷನ್"
+  },
+  "core.createEvent.roleCodeLabel": {
+    "sourceLines": "CoreOpsPanel.tsx:774",
+    "en": "Role Code",
+    "te": "పాత్ర కోడ్",
+    "hi": "भूमिका कोड",
+    "ta": "பணி குறியீடு",
+    "kn": "ಪಾತ್ರದ ಕೋಡ್"
+  },
+  "core.createEvent.headcountLabel": {
+    "sourceLines": "CoreOpsPanel.tsx:784",
+    "en": "Headcount (1–500)",
+    "te": "సిబ్బంది సంఖ్య (1–500)",
+    "hi": "कर्मचारी संख्या (1–500)",
+    "ta": "பணியாளர் எண்ணிக்கை (1–500)",
+    "kn": "ಸಿಬ್ಬಂದಿ ಸಂಖ್ಯೆ (1–500)"
+  },
+  "core.createEvent.headcountError": {
+    "sourceLines": "CoreOpsPanel.tsx:797",
+    "en": "Enter a whole number between 1 and 500.",
+    "te": "1 మరియు 500 మధ్య పూర్ణ సంఖ్యను నమోదు చేయండి.",
+    "hi": "1 से 500 के बीच एक पूर्ण संख्या दर्ज करें।",
+    "ta": "1 முதல் 500 வரையிலான முழு எண்ணை உள்ளிடவும்.",
+    "kn": "1 ಮತ್ತು 500 ರ ನಡುವಿನ ಪೂರ್ಣ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ."
+  },
+  "core.createEvent.section2": {
+    "sourceLines": "CoreOpsPanel.tsx:806",
+    "en": "02. Schedule & Property Scope",
+    "te": "02. షెడ్యూల్ & ఆస్తి పరిధి",
+    "hi": "02. समय-सारणी एवं संपत्ति क्षेत्र",
+    "ta": "02. அட்டவணை & சொத்து வரம்பு",
+    "kn": "02. ವೇಳಾಪಟ್ಟಿ ಮತ್ತು ಆಸ್ತಿ ವ್ಯಾಪ್ತಿ"
+  },
+  "core.createEvent.startTimeLabel": {
+    "sourceLines": "CoreOpsPanel.tsx:810",
+    "en": "Start Time (ISO)",
+    "te": "ప్రారంభ సమయం (ISO)",
+    "hi": "प्रारंभ समय (ISO)",
+    "ta": "தொடக்க நேரம் (ISO)",
+    "kn": "ಪ್ರಾರಂಭದ ಸಮಯ (ISO)"
+  },
+  "core.createEvent.endTimeLabel": {
+    "sourceLines": "CoreOpsPanel.tsx:820",
+    "en": "End Time (ISO)",
+    "te": "ముగింపు సమయం (ISO)",
+    "hi": "समाप्ति समय (ISO)",
+    "ta": "முடிவு நேரம் (ISO)",
+    "kn": "ಮುಕ್ತಾಯದ ಸಮಯ (ISO)"
+  },
+  "core.createEvent.endTimeError": {
+    "sourceLines": "CoreOpsPanel.tsx:830",
+    "en": "End time must be after start time.",
+    "te": "ముగింపు సమయం ప్రారంభ సమయం తర్వాత ఉండాలి.",
+    "hi": "समाप्ति समय प्रारंभ समय के बाद होना चाहिए।",
+    "ta": "முடிவு நேரம் தொடக்க நேரத்திற்குப் பிறகு இருக்க வேண்டும்.",
+    "kn": "ಮುಕ್ತಾಯದ ಸಮಯವು ಪ್ರಾರಂಭದ ಸಮಯದ ನಂತರ ಇರಬೇಕು."
+  },
+  "core.createEvent.propertyUuidLabel": {
+    "sourceLines": "CoreOpsPanel.tsx:835",
+    "en": "Property UUID (optional)",
+    "te": "ఆస్తి UUID (ఐచ్ఛికం)",
+    "hi": "संपत्ति UUID (वैकल्पिक)",
+    "ta": "சொத்து UUID (விருப்பமானது)",
+    "kn": "ಆಸ್ತಿ UUID (ಐಚ್ಛಿಕ)"
+  },
+  "core.createEvent.propertyUuidPlaceholder": {
+    "sourceLines": "CoreOpsPanel.tsx:839",
+    "en": "Bound buyer default",
+    "te": "అనుసంధానమైన కొనుగోలుదారు డిఫాల్ట్",
+    "hi": "संबद्ध खरीदार डिफ़ॉल्ट",
+    "ta": "பிணைக்கப்பட்ட வாங்குநர் இயல்புநிலை",
+    "kn": "ಬದ್ಧ ಖರೀದಿದಾರರ ಡೀಫಾಲ್ಟ್"
+  },
+  "core.createEvent.lastCreatedPrefix": {
+    "sourceLines": "CoreOpsPanel.tsx:848",
+    "en": "Last created:",
+    "te": "చివరిగా సృష్టించినది:",
+    "hi": "अंतिम निर्मित:",
+    "ta": "கடைசியாக உருவாக்கியது:",
+    "kn": "ಕೊನೆಯದಾಗಿ ರಚಿಸಿದ್ದು:"
+  },
+  "core.createEvent.saving": {
+    "sourceLines": "CoreOpsPanel.tsx:856",
+    "en": "Saving…",
+    "te": "సేవ్ చేస్తోంది…",
+    "hi": "सहेजा जा रहा है…",
+    "ta": "சேமிக்கிறது…",
+    "kn": "ಉಳಿಸಲಾಗುತ್ತಿದೆ…"
+  },
+  "core.createEvent.submit": {
+    "sourceLines": "CoreOpsPanel.tsx:856",
+    "en": "Create OPEN Booking",
+    "te": "OPEN బుకింగ్ సృష్టించండి",
+    "hi": "OPEN बुकिंग बनाएं",
+    "ta": "OPEN முன்பதிவை உருவாக்கு",
+    "kn": "OPEN ಬುಕಿಂಗ್ ರಚಿಸಿ"
+  },
+  "core.overtime.noteTitle": {
+    "sourceLines": "CoreOpsPanel.tsx:872",
+    "en": "Maker-Checker Control:",
+    "te": "మేకర్-చెకర్ నియంత్రణ:",
+    "hi": "मेकर-चेकर नियंत्रण:",
+    "ta": "மேக்கர்-செக்கர் கட்டுப்பாடு:",
+    "kn": "ಮೇಕರ್-ಚೆಕರ್ ನಿಯಂತ್ರಣ:"
+  },
+  "core.overtime.noteBody": {
+    "sourceLines": "CoreOpsPanel.tsx:872",
+    "en": "Requesters cannot approve their own overtime entries. Final sign-off requires an authorized Buyer or Admin reviewer.",
+    "te": "అభ్యర్థించినవారు తమ స్వంత ఓవర్‌టైమ్ నమోదులను ఆమోదించలేరు. తుది ఆమోదానికి అధికారం కలిగిన కొనుగోలుదారు లేదా నిర్వాహక సమీక్షకుడు అవసరం.",
+    "hi": "अनुरोधकर्ता अपनी स्वयं की ओवरटाइम प्रविष्टियों को स्वीकृत नहीं कर सकते। अंतिम अनुमोदन के लिए अधिकृत खरीदार या व्यवस्थापक समीक्षक आवश्यक है।",
+    "ta": "கோருபவர்கள் தங்கள் சொந்த கூடுதல் நேரப் பதிவுகளுக்கு ஒப்புதல் அளிக்க முடியாது. இறுதி ஒப்புதலுக்கு அங்கீகரிக்கப்பட்ட வாங்குநர் அல்லது நிர்வாக மதிப்பாய்வாளர் தேவை.",
+    "kn": "ವಿನಂತಿಸುವವರು ತಮ್ಮದೇ ಆದ ಓವರ್‌ಟೈಮ್ ನಮೂದುಗಳನ್ನು ಅನುಮೋದಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ. ಅಂತಿಮ ಅನುಮೋದನೆಗೆ ಅಧಿಕೃತ ಖರೀದಿದಾರರು ಅಥವಾ ನಿರ್ವಾಹಕ ಪರಿಶೀಲಕರು ಅಗತ್ಯವಿದೆ."
+  },
+  "core.overtime.form.title": {
+    "sourceLines": "CoreOpsPanel.tsx:876",
+    "en": "Request Overtime Adjustment",
+    "te": "ఓవర్‌టైమ్ సర్దుబాటు అభ్యర్థించండి",
+    "hi": "ओवरटाइम समायोजन का अनुरोध करें",
+    "ta": "கூடுதல் நேர சரிசெய்தலைக் கோரு",
+    "kn": "ಓವರ್‌ಟೈಮ್ ಹೊಂದಾಣಿಕೆ ವಿನಂತಿಸಿ"
+  },
+  "core.overtime.form.bookingUuidPlaceholder": {
+    "sourceLines": "CoreOpsPanel.tsx:882,950",
+    "en": "Booking UUID",
+    "te": "బుకింగ్ UUID",
+    "hi": "बुकिंग UUID",
+    "ta": "முன்பதிவு UUID",
+    "kn": "ಬುಕಿಂಗ್ UUID"
+  },
+  "core.overtime.form.extraMinPlaceholder": {
+    "sourceLines": "CoreOpsPanel.tsx:892",
+    "en": "Extra min (1–480)",
+    "te": "అదనపు నిమి. (1–480)",
+    "hi": "अतिरिक्त मिनट (1–480)",
+    "ta": "கூடுதல் நிமி. (1–480)",
+    "kn": "ಹೆಚ್ಚುವರಿ ನಿಮಿಷ (1–480)"
+  },
+  "core.overtime.form.breakMinPlaceholder": {
+    "sourceLines": "CoreOpsPanel.tsx:902",
+    "en": "Break min (0–120)",
+    "te": "విరామ నిమి. (0–120)",
+    "hi": "विराम मिनट (0–120)",
+    "ta": "இடைவேளை நிமி. (0–120)",
+    "kn": "ವಿರಾಮ ನಿಮಿಷ (0–120)"
+  },
+  "core.overtime.form.reasonPlaceholder": {
+    "sourceLines": "CoreOpsPanel.tsx:910,976",
+    "en": "Reason (no raw PII)",
+    "te": "కారణం (రా PII వద్దు)",
+    "hi": "कारण (कोई कच्चा PII नहीं)",
+    "ta": "காரணம் (நேரடி PII இல்லை)",
+    "kn": "ಕಾರಣ (ರಾ PII ಬೇಡ)"
+  },
+  "core.overtime.form.submit": {
+    "sourceLines": "CoreOpsPanel.tsx:919",
+    "en": "Request OT",
+    "te": "OT అభ్యర్థించండి",
+    "hi": "OT अनुरोध करें",
+    "ta": "OT கோரு",
+    "kn": "OT ವಿನಂತಿಸಿ"
+  },
+  "core.overtime.table.ariaLabel": {
+    "sourceLines": "CoreOpsPanel.tsx:924",
+    "en": "Overtime adjustments",
+    "te": "ఓవర్‌టైమ్ సర్దుబాట్లు",
+    "hi": "ओवरटाइम समायोजन",
+    "ta": "கூடுதல் நேர சரிசெய்தல்கள்",
+    "kn": "ಓವರ್‌ಟೈಮ್ ಹೊಂದಾಣಿಕೆಗಳು"
+  },
+  "core.overtime.table.empty": {
+    "sourceLines": "CoreOpsPanel.tsx:927",
+    "en": "No overtime adjustments yet.",
+    "te": "ఇంకా ఓవర్‌టైమ్ సర్దుబాట్లు లేవు.",
+    "hi": "अभी तक कोई ओवरटाइम समायोजन नहीं है।",
+    "ta": "இதுவரை கூடுதல் நேர சரிசெய்தல்கள் எதுவும் இல்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ಓವರ್‌ಟೈಮ್ ಹೊಂದಾಣಿಕೆಗಳಿಲ್ಲ."
+  },
+  "core.corrections.noteTitle": {
+    "sourceLines": "CoreOpsPanel.tsx:940",
+    "en": "Maker-Checker Review:",
+    "te": "మేకర్-చెకర్ సమీక్ష:",
+    "hi": "मेकर-चेकर समीक्षा:",
+    "ta": "மேக்கர்-செக்கர் மதிப்பாய்வு:",
+    "kn": "ಮೇಕರ್-ಚೆಕರ್ ಪರಿಶೀಲನೆ:"
+  },
+  "core.corrections.noteBody": {
+    "sourceLines": "CoreOpsPanel.tsx:940",
+    "en": "Submitted corrections create an immutable audit record. A separate authorized reviewer must approve or reject.",
+    "te": "సమర్పించిన దిద్దుబాట్లు మార్చలేని ఆడిట్ రికార్డును సృష్టిస్తాయి. వేరే అధికారం కలిగిన సమీక్షకుడు తప్పనిసరిగా ఆమోదించాలి లేదా తిరస్కరించాలి.",
+    "hi": "सबमिट किए गए सुधार एक अपरिवर्तनीय ऑडिट रिकॉर्ड बनाते हैं। किसी अलग अधिकृत समीक्षक को इसे स्वीकृत या अस्वीकार करना होगा।",
+    "ta": "சமர்ப்பிக்கப்பட்ட திருத்தங்கள் மாற்ற முடியாத தணிக்கைப் பதிவை உருவாக்கும். வேறொரு அங்கீகரிக்கப்பட்ட மதிப்பாய்வாளர் ஒப்புதல் அளிக்கவோ நிராகரிக்கவோ வேண்டும்.",
+    "kn": "ಸಲ್ಲಿಸಿದ ತಿದ್ದುಪಡಿಗಳು ಬದಲಾಯಿಸಲಾಗದ ಆಡಿಟ್ ದಾಖಲೆಯನ್ನು ರಚಿಸುತ್ತವೆ. ಪ್ರತ್ಯೇಕ ಅಧಿಕೃತ ಪರಿಶೀಲಕರು ಅನುಮೋದಿಸಬೇಕು ಅಥವಾ ತಿರಸ್ಕರಿಸಬೇಕು."
+  },
+  "core.corrections.form.title": {
+    "sourceLines": "CoreOpsPanel.tsx:944",
+    "en": "Submit Shift Correction",
+    "te": "షిఫ్ట్ దిద్దుబాటు సమర్పించండి",
+    "hi": "शिफ्ट सुधार सबमिट करें",
+    "ta": "ஷிப்ட் திருத்தத்தைச் சமர்ப்பி",
+    "kn": "ಶಿಫ್ಟ್ ತಿದ್ದುಪಡಿ ಸಲ್ಲಿಸಿ"
+  },
+  "core.corrections.field.HEADCOUNT": {
+    "sourceLines": "CoreOpsPanel.tsx:958",
+    "en": "HEADCOUNT",
+    "te": "HEADCOUNT (సిబ్బంది సంఖ్య)",
+    "hi": "HEADCOUNT (कर्मचारी संख्या)",
+    "ta": "HEADCOUNT (பணியாளர் எண்ணிக்கை)",
+    "kn": "HEADCOUNT (ಸಿಬ್ಬಂದಿ ಸಂಖ್ಯೆ)"
+  },
+  "core.corrections.field.SHIFT_TIME": {
+    "sourceLines": "CoreOpsPanel.tsx:959",
+    "en": "SHIFT_TIME",
+    "te": "SHIFT_TIME (షిఫ్ట్ సమయం)",
+    "hi": "SHIFT_TIME (शिफ्ट समय)",
+    "ta": "SHIFT_TIME (ஷிப்ட் நேரம்)",
+    "kn": "SHIFT_TIME (ಶಿಫ್ಟ್ ಸಮಯ)"
+  },
+  "core.corrections.field.ROLE_CODE": {
+    "sourceLines": "CoreOpsPanel.tsx:960",
+    "en": "ROLE_CODE",
+    "te": "ROLE_CODE (పాత్ర కోడ్)",
+    "hi": "ROLE_CODE (भूमिका कोड)",
+    "ta": "ROLE_CODE (பணி குறியீடு)",
+    "kn": "ROLE_CODE (ಪಾತ್ರ ಕೋಡ್)"
+  },
+  "core.corrections.field.TITLE": {
+    "sourceLines": "CoreOpsPanel.tsx:961",
+    "en": "TITLE",
+    "te": "TITLE (శీర్షిక)",
+    "hi": "TITLE (शीर्षक)",
+    "ta": "TITLE (தலைப்பு)",
+    "kn": "TITLE (ಶೀರ್ಷಿಕೆ)"
+  },
+  "core.corrections.form.proposedValuePlaceholder": {
+    "sourceLines": "CoreOpsPanel.tsx:968",
+    "en": "Proposed value",
+    "te": "ప్రతిపాదిత విలువ",
+    "hi": "प्रस्तावित मान",
+    "ta": "முன்மொழியப்பட்ட மதிப்பு",
+    "kn": "ಪ್ರಸ್ತಾವಿತ ಮೌಲ್ಯ"
+  },
+  "core.corrections.form.submit": {
+    "sourceLines": "CoreOpsPanel.tsx:985",
+    "en": "Submit v2",
+    "te": "v2 సమర్పించండి",
+    "hi": "v2 सबमिट करें",
+    "ta": "v2 சமர்ப்பி",
+    "kn": "v2 ಸಲ್ಲಿಸಿ"
+  },
+  "core.corrections.table.ariaLabel": {
+    "sourceLines": "CoreOpsPanel.tsx:990",
+    "en": "Booking corrections",
+    "te": "బుకింగ్ దిద్దుబాట్లు",
+    "hi": "बुकिंग सुधार",
+    "ta": "முன்பதிவுத் திருத்தங்கள்",
+    "kn": "ಬುಕಿಂಗ್ ತಿದ್ದುಪಡಿಗಳು"
+  },
+  "core.corrections.table.empty": {
+    "sourceLines": "CoreOpsPanel.tsx:993",
+    "en": "No booking corrections yet.",
+    "te": "ఇంకా బుకింగ్ దిద్దుబాట్లు లేవు.",
+    "hi": "अभी तक कोई बुकिंग सुधार नहीं है।",
+    "ta": "இதுவரை முன்பதிவுத் திருத்தங்கள் எதுவும் இல்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ಬುಕಿಂಗ್ ತಿದ್ದುಪಡಿಗಳಿಲ್ಲ."
+  },
+  "core.roster.step1": {
+    "sourceLines": "CoreOpsPanel.tsx:1003",
+    "en": "1. Download Template",
+    "te": "1. టెంప్లేట్ డౌన్‌లోడ్ చేయండి",
+    "hi": "1. टेम्पलेट डाउनलोड करें",
+    "ta": "1. வார்ப்புருவைப் பதிவிறக்கு",
+    "kn": "1. ಟೆಂಪ್ಲೇಟ್ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ"
+  },
+  "core.roster.step2": {
+    "sourceLines": "CoreOpsPanel.tsx:1012",
+    "en": "2. Validate Masked CSV",
+    "te": "2. మాస్క్డ్ CSV ధృవీకరించండి",
+    "hi": "2. मास्क किए गए CSV को मान्य करें",
+    "ta": "2. மறைக்கப்பட்ட CSV-ஐச் சரிபார்",
+    "kn": "2. ಮಾಸ್ಕ್ಡ್ CSV ಪರಿಶೀಲಿಸಿ"
+  },
+  "core.roster.step3": {
+    "sourceLines": "CoreOpsPanel.tsx:1021",
+    "en": "3. Submit Roster",
+    "te": "3. రోస్టర్ సమర్పించండి",
+    "hi": "3. रोस्टर सबमिट करें",
+    "ta": "3. ரோஸ்டரைச் சமர்ப்பி",
+    "kn": "3. ರೋಸ್ಟರ್ ಸಲ್ಲಿಸಿ"
+  },
+  "core.roster.maskedAliasNote": {
+    "sourceLines": "CoreOpsPanel.tsx:1026",
+    "en": "Masked aliases only (^[A-Z]{2,4}-[0-9A-F]{4,6}$). Raw phone/Aadhaar/PAN/names are rejected automatically.",
+    "te": "మాస్క్డ్ మారుపేర్లు మాత్రమే (^[A-Z]{2,4}-[0-9A-F]{4,6}$). అసలు ఫోన్/ఆధార్/PAN/పేర్లు స్వయంచాలకంగా తిరస్కరించబడతాయి.",
+    "hi": "केवल मास्क किए गए उपनाम (^[A-Z]{2,4}-[0-9A-F]{4,6}$)। मूल फ़ोन/आधार/PAN/नाम स्वतः अस्वीकार कर दिए जाते हैं।",
+    "ta": "மறைக்கப்பட்ட புனைப்பெயர்கள் மட்டுமே (^[A-Z]{2,4}-[0-9A-F]{4,6}$). நேரடி தொலைபேசி/ஆதார்/PAN/பெயர்கள் தானாகவே நிராகரிக்கப்படும்.",
+    "kn": "ಮಾಸ್ಕ್ ಮಾಡಿದ ಉಪನಾಮಗಳು ಮಾತ್ರ (^[A-Z]{2,4}-[0-9A-F]{4,6}$). ನೇರ ಫೋನ್/ಆಧಾರ್/PAN/ಹೆಸರುಗಳು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ತಿರಸ್ಕರಿಸಲ್ಪಡುತ್ತವೆ."
+  },
+  "core.roster.downloadTemplate": {
+    "sourceLines": "CoreOpsPanel.tsx:1029",
+    "en": "Download Formula-Safe Template",
+    "te": "ఫార్ములా-సురక్షిత టెంప్లేట్ డౌన్‌లోడ్ చేయండి",
+    "hi": "फ़ॉर्मूला-सुरक्षित टेम्पलेट डाउनलोड करें",
+    "ta": "ஃபார்முலா-பாதுகாப்பான வார்ப்புருவைப் பதிவிறக்கு",
+    "kn": "ಫಾರ್ಮುಲಾ-ಸುರಕ್ಷಿತ ಟೆಂಪ್ಲೇಟ್ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ"
+  },
+  "core.roster.previewBtn": {
+    "sourceLines": "CoreOpsPanel.tsx:1040",
+    "en": "Preview CSV Rows",
+    "te": "CSV వరుసలను ప్రివ్యూ చేయండి",
+    "hi": "CSV पंक्तियों का प्रीव्यू देखें",
+    "ta": "CSV வரிசைகளை முன்னோட்டமிடு",
+    "kn": "CSV ಸಾಲುಗಳನ್ನು ಪೂರ್ವವೀಕ್ಷಿಸಿ"
+  },
+  "core.roster.importBtn": {
+    "sourceLines": "CoreOpsPanel.tsx:1048",
+    "en": "Import Masked Batch ({count})",
+    "te": "మాస్క్డ్ బ్యాచ్‌ను దిగుమతి చేయండి ({count})",
+    "hi": "मास्क किया गया बैच आयात करें ({count})",
+    "ta": "மறைக்கப்பட்ட தொகுதியை இறக்குமதி செய் ({count})",
+    "kn": "ಮಾಸ್ಕ್ಡ್ ಬ್ಯಾಚ್ ಆಮದು ಮಾಡಿ ({count})"
+  },
+  "core.roster.table.ariaLabel": {
+    "sourceLines": "CoreOpsPanel.tsx:1053",
+    "en": "Roster import batches",
+    "te": "రోస్టర్ దిగుమతి బ్యాచ్‌లు",
+    "hi": "रोस्टर आयात बैच",
+    "ta": "ரோஸ்டர் இறக்குமதித் தொகுதிகள்",
+    "kn": "ರೋಸ್ಟರ್ ಆಮದು ಬ್ಯಾಚ್‌ಗಳು"
+  },
+  "core.roster.table.empty": {
+    "sourceLines": "CoreOpsPanel.tsx:1056",
+    "en": "No roster import batches yet.",
+    "te": "ఇంకా రోస్టర్ దిగుమతి బ్యాచ్‌లు లేవు.",
+    "hi": "अभी तक कोई रोस्टर आयात बैच नहीं है।",
+    "ta": "இதுவரை ரோஸ்டர் இறக்குமதித் தொகுதிகள் எதுவும் இல்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ರೋಸ್ಟರ್ ಆಮದು ಬ್ಯಾಚ್‌ಗಳಿಲ್ಲ."
+  },
+  "core.delegations.form.aliasPlaceholder": {
+    "sourceLines": "CoreOpsPanel.tsx:1069",
+    "en": "Masked alias (e.g. MGR-10A2)",
+    "te": "మాస్క్డ్ మారుపేరు (ఉదా. MGR-10A2)",
+    "hi": "मास्क उपनाम (जैसे MGR-10A2)",
+    "ta": "மறைக்கப்பட்ட புனைப்பெயர் (எ.கா. MGR-10A2)",
+    "kn": "ಮಾಸ್ಕ್ಡ್ ಉಪನಾಮ (ಉದಾ. MGR-10A2)"
+  },
+  "core.delegations.scope.CREATE_EVENT": {
+    "sourceLines": "CoreOpsPanel.tsx:1077",
+    "en": "CREATE_EVENT",
+    "te": "CREATE_EVENT (ఈవెంట్ సృష్టి)",
+    "hi": "CREATE_EVENT (इवेंट निर्माण)",
+    "ta": "CREATE_EVENT (நிகழ்வு உருவாக்கம்)",
+    "kn": "CREATE_EVENT (ಈವೆಂಟ್ ರಚನೆ)"
+  },
+  "core.delegations.scope.VIEW_QUOTES": {
+    "sourceLines": "CoreOpsPanel.tsx:1078",
+    "en": "VIEW_QUOTES",
+    "te": "VIEW_QUOTES (కొటేషన్ల వీక్షణ)",
+    "hi": "VIEW_QUOTES (कोटेशन देखें)",
+    "ta": "VIEW_QUOTES (மதிப்பீடுகளைப் பார்)",
+    "kn": "VIEW_QUOTES (ಕೊಟೇಷನ್ ನೋಡಿ)"
+  },
+  "core.delegations.scope.APPROVE_OVERTIME": {
+    "sourceLines": "CoreOpsPanel.tsx:1079",
+    "en": "APPROVE_OVERTIME",
+    "te": "APPROVE_OVERTIME (ఓవర్‌టైమ్ ఆమోదం)",
+    "hi": "APPROVE_OVERTIME (ओवरटाइम अनुमोदन)",
+    "ta": "APPROVE_OVERTIME (கூடுதல் நேர ஒப்புதல்)",
+    "kn": "APPROVE_OVERTIME (ಓವರ್‌ಟೈಮ್ ಅನುಮೋದನೆ)"
+  },
+  "core.delegations.scope.GATE_QR": {
+    "sourceLines": "CoreOpsPanel.tsx:1080",
+    "en": "GATE_QR",
+    "te": "GATE_QR (గేట్ QR)",
+    "hi": "GATE_QR (गेट QR)",
+    "ta": "GATE_QR (நுழைவு QR)",
+    "kn": "GATE_QR (ಗೇಟ್ QR)"
+  },
+  "core.delegations.form.submit": {
+    "sourceLines": "CoreOpsPanel.tsx:1088",
+    "en": "Add Delegation",
+    "te": "అధికార బదలాయింపు జోడించండి",
+    "hi": "प्रत्यायोजन जोड़ें",
+    "ta": "அதிகாரப் பகிர்வைச் சேர்",
+    "kn": "ಅಧಿಕಾರ ಹಂಚಿಕೆ ಸೇರಿಸಿ"
+  },
+  "core.delegations.table.ariaLabel": {
+    "sourceLines": "CoreOpsPanel.tsx:1093",
+    "en": "Buyer delegations",
+    "te": "కొనుగోలుదారు అధికార బదలాయింపులు",
+    "hi": "खरीदार प्रत्यायोजन",
+    "ta": "வாங்குநர் அதிகாரப் பகிர்வுகள்",
+    "kn": "ಖರೀದಿದಾರರ ಅಧಿಕಾರ ಹಂಚಿಕೆಗಳು"
+  },
+  "core.delegations.table.empty": {
+    "sourceLines": "CoreOpsPanel.tsx:1096",
+    "en": "No delegations configured.",
+    "te": "అధికార బదలాయింపులు ఏవీ కాన్ఫిగర్ చేయబడలేదు.",
+    "hi": "कोई प्रत्यायोजन कॉन्फ़िगर नहीं किया गया है।",
+    "ta": "அதிகாரப் பகிர்வுகள் எதுவும் அமைக்கப்படவில்லை.",
+    "kn": "ಯಾವುದೇ ಅಧಿಕಾರ ಹಂಚಿಕೆಗಳನ್ನು ಕಾನ್ಫಿಗರ್ ಮಾಡಲಾಗಿಲ್ಲ."
+  },
+  "core.agencyPerms.form.aliasPlaceholder": {
+    "sourceLines": "CoreOpsPanel.tsx:1109",
+    "en": "Masked alias (e.g. SUP-44F0)",
+    "te": "మాస్క్డ్ మారుపేరు (ఉదా. SUP-44F0)",
+    "hi": "मास्क उपनाम (जैसे SUP-44F0)",
+    "ta": "மறைக்கப்பட்ட புனைப்பெயர் (எ.கா. SUP-44F0)",
+    "kn": "ಮಾಸ್ಕ್ಡ್ ಉಪನಾಮ (ಉದಾ. SUP-44F0)"
+  },
+  "core.agencyPerms.scope.MANAGE_ROSTER": {
+    "sourceLines": "CoreOpsPanel.tsx:1117",
+    "en": "MANAGE_ROSTER",
+    "te": "MANAGE_ROSTER (రోస్టర్ నిర్వహణ)",
+    "hi": "MANAGE_ROSTER (रोस्टर प्रबंधन)",
+    "ta": "MANAGE_ROSTER (ரோஸ்டர் மேலாண்மை)",
+    "kn": "MANAGE_ROSTER (ರೋಸ್ಟರ್ ನಿರ್ವಹಣೆ)"
+  },
+  "core.agencyPerms.scope.SUBMIT_QUOTES": {
+    "sourceLines": "CoreOpsPanel.tsx:1118",
+    "en": "SUBMIT_QUOTES",
+    "te": "SUBMIT_QUOTES (కొటేషన్ల సమర్పణ)",
+    "hi": "SUBMIT_QUOTES (कोटेशन सबमिट करें)",
+    "ta": "SUBMIT_QUOTES (மதிப்பீடுகளைச் சமர்ப்பி)",
+    "kn": "SUBMIT_QUOTES (ಕೊಟೇಷನ್ ಸಲ್ಲಿಸಿ)"
+  },
+  "core.agencyPerms.scope.STANDBY_DESK": {
+    "sourceLines": "CoreOpsPanel.tsx:1119",
+    "en": "STANDBY_DESK",
+    "te": "STANDBY_DESK (స్టాండ్‌బై డెస్క్)",
+    "hi": "STANDBY_DESK (स्टैंडबाय डेस्क)",
+    "ta": "STANDBY_DESK (காத்திருப்பு மேசை)",
+    "kn": "STANDBY_DESK (ಸ್ಟ್ಯಾಂಡ್‌ಬೈ ಡೆಸ್ಕ್)"
+  },
+  "core.agencyPerms.scope.COMPLIANCE_READ": {
+    "sourceLines": "CoreOpsPanel.tsx:1120",
+    "en": "COMPLIANCE_READ",
+    "te": "COMPLIANCE_READ (నిబంధనల వీక్షణ)",
+    "hi": "COMPLIANCE_READ (अनुपालन पठन)",
+    "ta": "COMPLIANCE_READ (இணக்கப் பார்வை)",
+    "kn": "COMPLIANCE_READ (ಅನುಸರಣೆ ವೀಕ್ಷಣೆ)"
+  },
+  "core.agencyPerms.form.submit": {
+    "sourceLines": "CoreOpsPanel.tsx:1128",
+    "en": "Add Scope",
+    "te": "పరిధిని జోడించండి",
+    "hi": "अनुमति क्षेत्र जोड़ें",
+    "ta": "வரம்பைச் சேர்",
+    "kn": "ವ್ಯಾಪ್ತಿ ಸೇರಿಸಿ"
+  },
+  "core.agencyPerms.table.ariaLabel": {
+    "sourceLines": "CoreOpsPanel.tsx:1133",
+    "en": "Agency staff permissions",
+    "te": "ఏజెన్సీ సిబ్బంది అనుమతులు",
+    "hi": "एजेंसी स्टाफ अनुमतियां",
+    "ta": "முகமை பணியாளர் அனுமதிகள்",
+    "kn": "ಏಜೆನ್ಸಿ ಸಿಬ್ಬಂದಿ ಅನುಮತಿಗಳು"
+  },
+  "core.agencyPerms.table.empty": {
+    "sourceLines": "CoreOpsPanel.tsx:1136",
+    "en": "No supervisor scopes configured.",
+    "te": "పర్యవేక్షక పరిధులు ఏవీ కాన్ఫిగర్ చేయబడలేదు.",
+    "hi": "कोई पर्यवेक्षक अनुमति क्षेत्र कॉन्फ़िगर नहीं किया गया है।",
+    "ta": "மேற்பார்வையாளர் வரம்புகள் எதுவும் அமைக்கப்படவில்லை.",
+    "kn": "ಯಾವುದೇ ಮೇಲ್ವಿಚಾರಕ ವ್ಯಾಪ್ತಿಗಳನ್ನು ಕಾನ್ಫಿಗರ್ ಮಾಡಲಾಗಿಲ್ಲ."
+  }
+}
