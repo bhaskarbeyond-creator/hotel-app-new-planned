@@ -15,6 +15,14 @@
  *   [PG-05] Append-only ledgers reject UPDATE/DELETE, and the runtime role holds no such grant.
  *   [PG-06] DB-level Maker != Checker and paise domain CHECKs fire (23514).
  *   [PG-07] Idempotency ledger binds (tenant, actor, operation, key) exactly once.
+ *
+ * Hardening probes (audit findings P0-1..P0-4) live in 033y/033z and are additive:
+ *   [PG-09] 033y/033z ship intact.
+ *   [PG-10] Keyed-HMAC chain columns + request/audit/effect/linkage triggers exist.
+ *   [PG-11] A direct INSERT can no longer mint an APPROVED request.
+ *   [PG-12] A plain UPDATE can no longer forge APPROVED (no audit / frozen material / no CAS / no DELETE).
+ *   [PG-13] Audit rows require an out-of-DB HMAC; effects require an APPROVED chain row.
+ *   [PG-14] 033z webhook SSRF guard rejects internal targets at the SQL layer.
  */
 
 import test from 'node:test';
@@ -35,6 +43,7 @@ import {
   saveWaveCIdempotencyRecord,
   verifyWaveCAuditChain,
   type WaveCAuditChainEntry,
+  resolveWaveCAuditHmacKeyMaterial,
 } from './waveCCanonicalEffectsA';
 
 const DATABASE_URL = process.env.DATABASE_URL?.trim() ?? '';
@@ -133,6 +142,11 @@ function roleLabel(userId: string): string {
   return userId.slice(0, 6);
 }
 
+const PG_TEST_AUDIT_KEY = resolveWaveCAuditHmacKeyMaterial({
+  envKey: 'cd'.repeat(32),
+  nodeEnv: 'test',
+});
+
 async function submitRateCard(
   pool: QueryablePool,
   tenantId: string,
@@ -148,6 +162,7 @@ async function submitRateCard(
       requestId,
       makerUserId,
       reason: 'Seasonal rate card revision for banquet captains',
+      idempotencyKeyHash: HASH_A,
       domainValues: [
         ['property_id', PROP_A1],
         ['role_code', 'captain'],
@@ -168,6 +183,8 @@ async function submitRateCard(
       reason: 'Seasonal rate card revision for banquet captains',
       mfaGrantHash: null,
       idempotencyKeyHash: HASH_A,
+      requestSha256: 'f'.repeat(64),
+      auditKey: PG_TEST_AUDIT_KEY,
       createdAt: nowIso,
     });
   });
@@ -189,12 +206,14 @@ async function decideRateCard(
       tenantId,
       requestId,
       checkerUserId,
+      checkerRole: 'ADMIN',
       checkerPropertyId: null,
       expectedRowVersion,
       decision,
       reason: decision === 'APPROVED' ? 'Approved after revenue review' : 'Rejected after revenue review',
       idempotencyKeyHash: HASH_B,
       nowIso: new Date().toISOString(),
+      auditKey: PG_TEST_AUDIT_KEY,
     })
   );
 }
@@ -780,6 +799,312 @@ test('[WCC-A-PG-08] RLS is enforced with a missing app.tenant_id (fail-closed 42
         // ignore
       }
       client.release();
+    }
+  } finally {
+    await pool.end();
+  }
+});
+
+// ===========================================================================
+// HARDENING PROBES (033y + 033z) — audit findings P0-1..P0-4 at the database layer.
+// Each of these statements was ACCEPTED by 033w alone (that is the vulnerability); they must now
+// be rejected by the additive hardening migration while the legitimate path still commits.
+// ===========================================================================
+
+const MIGRATION_HARDENING_REL = 'db/migrations/033y_canonical_effects_a_hardening.sql';
+const MIGRATION_WEBHOOK_REL = 'db/migrations/033z_webhook_egress_guard.sql';
+
+async function hardeningApplied(pool: QueryablePool): Promise<boolean> {
+  if (!(await tableExists(pool, 'wave_c_canonical_audit_chain'))) return false;
+  const res = await pool.query<{ present: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'atithi_product_v1'
+          AND table_name = 'wave_c_canonical_audit_chain'
+          AND column_name = 'entry_hmac'
+     ) AS present`
+  );
+  return res.rows[0]?.present === true;
+}
+
+test('[WCC-A-PG-09] hardening migrations ship intact and are syntax-stable', { skip: SKIP_NO_DB }, async () => {
+  for (const rel of [MIGRATION_HARDENING_REL, MIGRATION_WEBHOOK_REL]) {
+    const fullPath = path.join(process.cwd(), rel);
+    assert.equal(fs.existsSync(fullPath), true, `Missing migration ${rel}`);
+    const sql = fs.readFileSync(fullPath, 'utf8');
+    assert.match(sql, /BEGIN;/);
+    assert.match(sql, /COMMIT;/);
+  }
+});
+
+test('[WCC-A-PG-10] 033y installs the HMAC chain columns and the request guards', { skip: SKIP_NO_DB }, async () => {
+  const pool = createPgPool({ connectionString: DATABASE_URL });
+  try {
+    if (!(await hardeningApplied(pool))) {
+      assert.ok(true, '033y not applied yet; structural probe skipped');
+      return;
+    }
+    const cols = await pool.query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'atithi_product_v1' AND table_name = 'wave_c_canonical_audit_chain'`
+    );
+    const names = cols.rows.map((row) => row.column_name);
+    for (const column of ['entry_hmac', 'hmac_key_id', 'request_sha256']) {
+      assert.ok(names.includes(column), `audit chain must expose ${column}`);
+    }
+    const triggers = await pool.query<{ tgname: string }>(
+      `SELECT t.tgname FROM pg_trigger t
+         JOIN pg_class c ON c.oid = t.tgrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'atithi_product_v1' AND NOT t.tgisinternal`
+    );
+    const triggerNames = triggers.rows.map((row) => row.tgname);
+    for (const trigger of [
+      'trg_wave_c_audit_insert_guard',
+      'trg_wave_c_effect_linkage',
+      'trg_wave_c_request_insert_guard',
+      'trg_wave_c_request_decision_guard',
+      'trg_wave_c_request_no_delete',
+    ]) {
+      assert.ok(triggerNames.includes(trigger), `missing trigger ${trigger}`);
+    }
+  } finally {
+    await pool.end();
+  }
+});
+
+test('[WCC-A-PG-11] a direct INSERT cannot mint an APPROVED request', { skip: SKIP_NO_DB }, async () => {
+  const pool = createPgPool({ connectionString: DATABASE_URL });
+  try {
+    if (!(await hardeningApplied(pool))) {
+      assert.ok(true, '033y not applied yet; insert-guard probe skipped');
+      return;
+    }
+    const tenantId = crypto.randomUUID();
+    await seedTenant(pool, tenantId, { withBooking: false });
+    const requestId = crypto.randomUUID();
+    await assert.rejects(
+      () =>
+        withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client: PoolClient) =>
+          client.query(
+            `INSERT INTO atithi_product_v1.wave_c_rate_card_requests
+               (tenant_id, id, maker_user_id, property_id, role_code, nightly_rate_paise,
+                effective_from, reason, status, decided_by_user_id, decided_at, row_version,
+                idempotency_key_hash, request_sha256)
+             VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'captain', 125000, '2027-02-01',
+                     'Forged pre-approved rate card', 'APPROVED', $5::uuid, now(), 1,
+                     $6, $7)`,
+            [tenantId, requestId, ADMIN_A1, PROP_A1, ADMIN_A2, HASH_A, HASH_B]
+          )
+        ),
+      (err: unknown) => {
+        assert.equal((err as { code?: string }).code, '23514');
+        assert.match(String((err as { message?: string }).message), /WAVE_C_REQUEST_MUST_START_SUBMITTED/);
+        return true;
+      }
+    );
+  } finally {
+    await pool.end();
+  }
+});
+
+test('[WCC-A-PG-12] a plain UPDATE cannot forge APPROVED (no audit, no MFA, frozen material)', { skip: SKIP_NO_DB }, async () => {
+  const pool = createPgPool({ connectionString: DATABASE_URL });
+  try {
+    if (!(await hardeningApplied(pool))) {
+      assert.ok(true, '033y not applied yet; decision-guard probe skipped');
+      return;
+    }
+    const tenantId = crypto.randomUUID();
+    const seeded = await seedTenant(pool, tenantId, { withBooking: false });
+    const requestId = await submitRateCard(pool, tenantId, seeded.adminMaker);
+
+    // (a) Status flip with no matching APPROVED chain row -> refused.
+    await assert.rejects(
+      () =>
+        withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client: PoolClient) =>
+          client.query(
+            `UPDATE atithi_product_v1.wave_c_rate_card_requests
+                SET status = 'APPROVED',
+                    decided_by_user_id = $2::uuid,
+                    decided_at = now(),
+                    row_version = row_version + 1
+              WHERE tenant_id = $1::uuid AND id = $3::uuid`,
+            [tenantId, seeded.adminChecker, requestId]
+          )
+        ),
+      (err: unknown) => {
+        assert.match(String((err as { message?: string }).message), /WAVE_C_(DECISION_WITHOUT_AUDIT|DECISION_WITHOUT_MFA)/);
+        return true;
+      }
+    );
+
+    // (b) Editing the maker's money column is refused before anything else.
+    await assert.rejects(
+      () =>
+        withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client: PoolClient) =>
+          client.query(
+            `UPDATE atithi_product_v1.wave_c_rate_card_requests
+                SET nightly_rate_paise = 999999
+              WHERE tenant_id = $1::uuid AND id = $2::uuid`,
+            [tenantId, requestId]
+          )
+        ),
+      (err: unknown) => {
+        assert.match(String((err as { message?: string }).message), /WAVE_C_REQUEST_MATERIAL_FROZEN/);
+        return true;
+      }
+    );
+
+    // (c) Skipping the CAS step is refused.
+    await assert.rejects(
+      () =>
+        withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client: PoolClient) =>
+          client.query(
+            `UPDATE atithi_product_v1.wave_c_rate_card_requests
+                SET status = 'APPROVED',
+                    decided_by_user_id = $2::uuid,
+                    decided_at = now()
+              WHERE tenant_id = $1::uuid AND id = $3::uuid`,
+            [tenantId, seeded.adminChecker, requestId]
+          )
+        ),
+      (err: unknown) => {
+        assert.match(String((err as { message?: string }).message), /WAVE_C_REQUEST_(CAS_REQUIRED|MATERIAL_FROZEN)/);
+        return true;
+      }
+    );
+
+    // (d) DELETE is denied outright.
+    await assert.rejects(
+      () =>
+        withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client: PoolClient) =>
+          client.query(
+            `DELETE FROM atithi_product_v1.wave_c_rate_card_requests WHERE tenant_id = $1::uuid AND id = $2::uuid`,
+            [tenantId, requestId]
+          )
+        ),
+      (err: unknown) => {
+        const code = (err as { code?: string }).code;
+        assert.ok(code === '42501' || code === 'P0001', `unexpected delete error code ${String(code)}`);
+        return true;
+      }
+    );
+  } finally {
+    await pool.end();
+  }
+});
+
+test('[WCC-A-PG-13] audit rows require an out-of-DB keyed HMAC; effects require an APPROVED entry', { skip: SKIP_NO_DB }, async () => {
+  const pool = createPgPool({ connectionString: DATABASE_URL });
+  try {
+    if (!(await hardeningApplied(pool))) {
+      assert.ok(true, '033y not applied yet; audit-guard probe skipped');
+      return;
+    }
+    const tenantId = crypto.randomUUID();
+    const seeded = await seedTenant(pool, tenantId, { withBooking: false });
+
+    // Unkeyed chain row -> refused.
+    await assert.rejects(
+      () =>
+        withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client: PoolClient) =>
+          client.query(
+            `INSERT INTO atithi_product_v1.wave_c_canonical_audit_chain
+               (tenant_id, seq, id, workflow, target_id, event, target_version, maker_user_id,
+                checker_user_id, amount_paise, reason, mfa_grant_hash, idempotency_key_hash,
+                request_sha256, prev_hash, entry_hash, created_at)
+             VALUES ($1::uuid, 1, $2::uuid, 'rate-cards', $3::uuid, 'APPROVED', 2, $4::uuid,
+                     $5::uuid, 125000, 'Forged chain row', $6, $7, $8, $9, $10, now())`,
+            [
+              tenantId,
+              crypto.randomUUID(),
+              crypto.randomUUID(),
+              seeded.adminMaker,
+              seeded.adminChecker,
+              HASH_A,
+              HASH_B,
+              'c'.repeat(64),
+              '0'.repeat(64),
+              'd'.repeat(64),
+            ]
+          )
+        ),
+      (err: unknown) => {
+        assert.equal((err as { code?: string }).code, '42501');
+        assert.match(String((err as { message?: string }).message), /WAVE_C_AUDIT_HMAC_REQUIRED/);
+        return true;
+      }
+    );
+
+    // An effect that references a non-existent APPROVED chain row -> refused.
+    await assert.rejects(
+      () =>
+        withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client: PoolClient) =>
+          client.query(
+            `INSERT INTO atithi_product_v1.wave_c_canonical_effects
+               (tenant_id, id, workflow, request_id, effect_kind, amount_paise, counterparty_user_id,
+                property_id, booking_id, target_version, audit_seq, created_at)
+             VALUES ($1::uuid, $2::uuid, 'rate-cards', $3::uuid, 'RATE_CARD_LIVE', 125000, NULL,
+                     $4::uuid, NULL, 2, 999, now())`,
+            [tenantId, crypto.randomUUID(), crypto.randomUUID(), PROP_A1]
+          )
+        ),
+      (err: unknown) => {
+        assert.equal((err as { code?: string }).code, '23514');
+        assert.match(String((err as { message?: string }).message), /WAVE_C_EFFECT_WITHOUT_APPROVED_AUDIT/);
+        return true;
+      }
+    );
+
+    // The legitimate path still commits end-to-end under the same guards.
+    const requestId = await submitRateCard(pool, tenantId, seeded.adminMaker);
+    await decideRateCard(pool, tenantId, requestId, seeded.adminChecker, 1, 'APPROVED');
+  } finally {
+    await pool.end();
+  }
+});
+
+test('[WCC-A-PG-14] 033z webhook SSRF guard rejects internal targets at the SQL layer', { skip: SKIP_NO_DB }, async () => {
+  const pool = createPgPool({ connectionString: DATABASE_URL });
+  try {
+    const present = await pool.query<{ present: boolean }>(
+      `SELECT to_regproc('atithi_product_v1.wave_c_webhook_host(text)') IS NOT NULL AS present`
+    );
+    if (present.rows[0]?.present !== true) {
+      assert.ok(true, '033z not applied yet; webhook guard probe skipped');
+      return;
+    }
+
+    const cases: Array<[string, string]> = [
+      ['http://hooks.partner.com/x', 'INVALID_SCHEME'],
+      ['https://user:pass@hooks.partner.com/x', 'INVALID_CREDENTIALS'],
+      ['https://127.0.0.1/x', 'INVALID_IP_LITERAL'],
+      ['https://[::1]/x', 'INVALID_IP_LITERAL'],
+      ['https://169.254.169.254/latest/meta-data/', 'INVALID_IP_LITERAL'],
+      ['https://localhost/x', 'INVALID_INTERNAL_HOST'],
+      ['https://metadata.google.internal/computeMetadata/v1/', 'INVALID_INTERNAL_HOST'],
+      ['https://Hooks.Partner.COM:8443/x', 'hooks.partner.com'],
+    ];
+    for (const [url, expected] of cases) {
+      const res = await pool.query<{ host: string }>(
+        `SELECT atithi_product_v1.wave_c_webhook_host($1::text) AS host`,
+        [url]
+      );
+      assert.equal(res.rows[0]?.host, expected, url);
+    }
+
+    const constraintApplied = await pool.query<{ validated: boolean }>(
+      `SELECT c.convalidated AS validated
+         FROM pg_constraint c
+         JOIN pg_class t ON t.oid = c.conrelid
+         JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = 'atithi_product_v1'
+          AND t.relname = 'webhook_endpoints'
+          AND c.conname = 'chk_wave_c_webhook_target_not_ssrf'`
+    );
+    if (constraintApplied.rows.length > 0) {
+      assert.equal(constraintApplied.rows[0]?.validated, true, 'SSRF CHECK must be VALIDATED');
     }
   } finally {
     await pool.end();

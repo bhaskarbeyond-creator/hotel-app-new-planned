@@ -54,15 +54,23 @@ import {
 import {
   WAVE_C_AUDIT_GENESIS_HASH,
   WAVE_C_EFFECTS_WORKFLOWS,
+  WAVE_C_IDEMPOTENCY_PENDING_STATUS,
   WAVE_C_MAX_AMOUNT_PAISE,
   WAVE_C_STEP_UP_ACTION,
   WAVE_C_STEP_UP_TTL_SEC,
   WAVE_C_WORKFLOW_CONFIGS,
   applyWaveCCanonicalDecisionTx,
+  canDecideWaveCWorkflow,
+  canSubmitWaveCWorkflow,
   canUseWaveCWorkflowScope,
   clearWaveCEffectsDbRoleCacheForPool,
   computeWaveCAuditEntryHash,
+  computeWaveCAuditEntryHmac,
   computeWaveCRequestFingerprint,
+  computeWaveCRequestMaterialSha256,
+  computeWaveCRequestMaterialSha256FromRow,
+  describeWaveCGuardCode,
+  mapWaveCPersistenceError,
   evaluateWaveCIdempotency,
   formatWaveCPaise,
   handleWaveCCanonicalEffectsRequest,
@@ -71,11 +79,13 @@ import {
   mapWaveCDecideFailure,
   parseWaveCPaiseString,
   requiresWaveCMfaStepUp,
+  resolveWaveCAuditHmacKeyMaterial,
   verifyWaveCAuditChain,
   type WaveCAuditChainEntry,
   type WaveCCanonicalEffectsApiContext,
 } from './waveCCanonicalEffectsA';
 
+const TEST_AUDIT_KEY = resolveWaveCAuditHmacKeyMaterial({ envKey: 'ab'.repeat(32), nodeEnv: 'test' });
 const TEST_PRODUCT_SECRET = 'wave-c-canonical-session-secret-0123456789abcdef';
 const TEST_ENGINE_SECRET = 'wave-c-canonical-engine-secret-fedcba9876543210';
 const TEST_ADMIN_MFA_ENC_KEY = 'b'.repeat(64);
@@ -190,6 +200,29 @@ function seedFakeBookings(db: FakeDb): void {
   add(TENANT_B, BOOKING_B1, PROP_B1, BUYER_B1);
 }
 
+function toChainEntries(chain: readonly Record<string, unknown>[]): WaveCAuditChainEntry[] {
+  return chain.map((row) => ({
+    tenantId: String(row.tenant_id),
+    seq: Number(row.seq),
+    workflow: row.workflow as WaveCAuditChainEntry['workflow'],
+    targetId: String(row.target_id),
+    event: row.event as WaveCAuditChainEntry['event'],
+    targetVersion: Number(row.target_version),
+    makerUserId: String(row.maker_user_id),
+    checkerUserId: row.checker_user_id === null ? null : String(row.checker_user_id),
+    amountPaise: row.amount_paise === null ? null : Number(row.amount_paise),
+    reason: String(row.reason),
+    mfaGrantHash: row.mfa_grant_hash === null ? null : String(row.mfa_grant_hash),
+    idempotencyKeyHash: String(row.idempotency_key_hash),
+    requestSha256: row.request_sha256 === null || row.request_sha256 === undefined ? null : String(row.request_sha256),
+    prevHash: String(row.prev_hash),
+    entryHash: String(row.entry_hash),
+    entryHmac: row.entry_hmac === null || row.entry_hmac === undefined ? null : String(row.entry_hmac),
+    hmacKeyId: row.hmac_key_id === null || row.hmac_key_id === undefined ? null : String(row.hmac_key_id),
+    createdAt: String(row.created_at),
+  }));
+}
+
 function userKey(tenantId: string, userId: string): string {
   return `${tenantId.toLowerCase()}:${userId.toLowerCase()}`;
 }
@@ -271,6 +304,29 @@ function runSql(db: FakeDb, sql: string, values: unknown[]): FakeResult {
     };
   }
 
+  if (/wcea:idem:reserve/.test(sql)) {
+    const key = idemKeyOf(values[0], values[1], values[2], values[3]);
+    if (db.idem.has(key)) return { rows: [], rowCount: 0 };
+    // `wcea:idem:reserve` writes a literal '{}'::jsonb body plus the 102 pending marker.
+    db.idem.set(key, {
+      fingerprint: String(values[4]),
+      responseStatus: Number(values[5]),
+      responseBody: {},
+    });
+    return { rows: [{ idempotency_key: values[3] }], rowCount: 1 };
+  }
+
+  if (/wcea:idem:finalize/.test(sql)) {
+    const key = idemKeyOf(values[0], values[1], values[2], values[3]);
+    const existing = db.idem.get(key);
+    if (!existing) return { rows: [], rowCount: 0 };
+    if (existing.fingerprint !== String(values[4])) return { rows: [], rowCount: 0 };
+    if (existing.responseStatus !== WAVE_C_IDEMPOTENCY_PENDING_STATUS) return { rows: [], rowCount: 0 };
+    existing.responseStatus = Number(values[5]);
+    existing.responseBody = JSON.parse(String(values[6])) as Record<string, unknown>;
+    return { rows: [{ idempotency_key: values[3] }], rowCount: 1 };
+  }
+
   if (/wcea:idem:save/.test(sql)) {
     const key = idemKeyOf(values[0], values[1], values[2], values[3]);
     if (db.idem.has(key)) return { rows: [], rowCount: 0 };
@@ -293,6 +349,7 @@ function runSql(db: FakeDb, sql: string, values: unknown[]): FakeResult {
           id: row.id,
           status: row.status,
           row_version: row.row_version,
+          request_sha256: row.request_sha256,
           created_at_text: row.created_at,
         },
       ],
@@ -378,6 +435,8 @@ function runSql(db: FakeDb, sql: string, values: unknown[]): FakeResult {
         {
           seq: row.seq,
           entry_hash: row.entry_hash,
+          entry_hmac: row.entry_hmac,
+          hmac_key_id: row.hmac_key_id,
           prev_hash: row.prev_hash,
           created_at_text: row.created_at,
         },
@@ -478,7 +537,13 @@ async function startHarness(options?: { db?: FakeDb; pool?: QueryablePool }): Pr
     adminMfaEncKey: TEST_ADMIN_MFA_ENC_KEY,
     enforceAdminMfaStepUp: true,
   });
-  const apiCtx: WaveCCanonicalEffectsApiContext = { pool, productApiCtx, txRole: 'app_runtime' };
+  const apiCtx: WaveCCanonicalEffectsApiContext = {
+    pool,
+    productApiCtx,
+    txRole: 'app_runtime',
+    // Explicit out-of-DB audit key so both the writer and the verifier pin the same material.
+    waveCAuditHmacKey: TEST_AUDIT_KEY.key.toString('hex'),
+  };
   const server = http.createServer(async (req, res) => {
     const handled = await handleWaveCCanonicalEffectsRequest(req, res, apiCtx);
     if (!handled) {
@@ -770,16 +835,22 @@ test('[WCC-A-PURE-01] workflow registry, scopes and the RBAC decision matrix', (
   assert.equal(canUseWaveCWorkflowScope('ADMIN', 'AGENCY'), false);
   assert.equal(canUseWaveCWorkflowScope('ADMIN', 'WORKER'), false);
   assert.equal(canUseWaveCWorkflowScope('BUYER', 'BUYER'), true);
-  assert.equal(canUseWaveCWorkflowScope('BUYER', 'ADMIN'), false);
+  // Buyer surfaces admit the ADMIN co-approver (audit P0-5); they still never admit WORKER/AGENCY.
+  assert.equal(canUseWaveCWorkflowScope('BUYER', 'ADMIN'), true);
   assert.equal(canUseWaveCWorkflowScope('BUYER', 'WORKER'), false);
+  assert.equal(canUseWaveCWorkflowScope('BUYER', 'AGENCY'), false);
 
-  // Money/rate workflows always need a step-up for the ADMIN checker; buyer workflows never do.
+  // Every canonical money/rate decision needs a step-up; buyer workflows included, because the
+  // checker is now an ADMIN (a peer buyer is refused outright).
   assert.equal(requiresWaveCMfaStepUp('rate-cards', 'ADMIN'), true);
   assert.equal(requiresWaveCMfaStepUp('credit-limits', 'ADMIN'), true);
   assert.equal(requiresWaveCMfaStepUp('payout-releases', 'ADMIN'), true);
   assert.equal(requiresWaveCMfaStepUp('waivers', 'ADMIN'), true);
+  assert.equal(requiresWaveCMfaStepUp('early-release', 'ADMIN'), true);
+  assert.equal(requiresWaveCMfaStepUp('break-rules', 'ADMIN'), true);
   assert.equal(requiresWaveCMfaStepUp('early-release', 'BUYER'), false);
   assert.equal(requiresWaveCMfaStepUp('break-rules', 'BUYER'), false);
+  assert.equal(requiresWaveCMfaStepUp('early-release', 'ADMIN', false), false);
   assert.equal(requiresWaveCMfaStepUp('rate-cards', 'ADMIN', false), false);
   assert.equal(WAVE_C_STEP_UP_TTL_SEC, 300);
   assert.equal(WAVE_C_STEP_UP_ACTION, 'WAVE_C_CANONICAL_DECIDE');
@@ -949,12 +1020,14 @@ test('[WCC-A-PURE-05] canonical decision core rejects a cross-property buyer bef
         tenantId: TENANT_A,
         requestId: RANDOM_UUID,
         checkerUserId: BUYER_A2,
+        checkerRole: 'BUYER',
         checkerPropertyId: PROP_A1,
         expectedRowVersion: 1,
         decision: 'APPROVED',
         reason: 'Releasing crew early for the banquet reset window',
         idempotencyKeyHash: 'e'.repeat(64),
         nowIso: new Date(virtualNowMs).toISOString(),
+        auditKey: TEST_AUDIT_KEY,
       }),
     (err: unknown) => {
       assert.ok(err instanceof Error);
@@ -1521,25 +1594,10 @@ test('[WCC-A-HTTP-04] admin decision: MFA gate (missing/wrong-target/expired), C
 
     const chain = harness.db.audit.get(TENANT_A) ?? [];
     assert.equal(chain.length, 2);
-    const entries: WaveCAuditChainEntry[] = chain.map((row) => ({
-      tenantId: String(row.tenant_id),
-      seq: Number(row.seq),
-      workflow: row.workflow as WaveCAuditChainEntry['workflow'],
-      targetId: String(row.target_id),
-      event: row.event as WaveCAuditChainEntry['event'],
-      targetVersion: Number(row.target_version),
-      makerUserId: String(row.maker_user_id),
-      checkerUserId: row.checker_user_id === null ? null : String(row.checker_user_id),
-      amountPaise: row.amount_paise === null ? null : Number(row.amount_paise),
-      reason: String(row.reason),
-      mfaGrantHash: row.mfa_grant_hash === null ? null : String(row.mfa_grant_hash),
-      idempotencyKeyHash: String(row.idempotency_key_hash),
-      prevHash: String(row.prev_hash),
-      entryHash: String(row.entry_hash),
-      createdAt: String(row.created_at),
-    }));
-    const verified = verifyWaveCAuditChain(entries);
+    const entries: WaveCAuditChainEntry[] = toChainEntries(chain);
+    const verified = verifyWaveCAuditChain(entries, { hmacKey: TEST_AUDIT_KEY.key });
     assert.equal(verified.ok, true, verified.reason);
+    assert.equal(verified.keyedEntries, 2, 'both entries must carry a keyed HMAC');
     assert.equal(entries[1].event, 'APPROVED');
     assert.equal(entries[1].mfaGrantHash === null, false, 'approved chain entry must record the MFA grant hash');
     assert.equal(entries[1].prevHash, entries[0].entryHash);
@@ -1692,7 +1750,8 @@ test('[WCC-A-HTTP-06] 404 IDOR for cross-tenant and cross-property decisions; sa
     assert.equal(crossProperty.status, 404);
     assert.equal(crossProperty.json.code, 'NOT_FOUND');
 
-    // Same property, different buyer -> 200 with a canonical effect
+    // Same property, different buyer -> 403 CO_APPROVAL_REQUIRED and NO effect (audit P0-5):
+    // a peer buyer of the same property may no longer rubber-stamp a colluding buyer.
     const peerDecision = await apiRequest(
       harness.baseUrl,
       `/api/v1/buyer/approvals/break-rules/${breakId}/decide`,
@@ -1702,8 +1761,35 @@ test('[WCC-A-HTTP-06] 404 IDOR for cross-tenant and cross-property decisions; sa
         body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Same property peer approval action' },
       }
     );
-    assert.equal(peerDecision.status, 200, JSON.stringify(peerDecision.json));
-    assert.equal(peerDecision.json.effectApplied, true);
+    assert.equal(peerDecision.status, 403, JSON.stringify(peerDecision.json));
+    assert.equal(peerDecision.json.code, 'CO_APPROVAL_REQUIRED');
+    assert.equal(harness.db.effects.length, 0, 'a buyer peer must never produce a canonical effect');
+
+    // ADMIN co-approval (with a step-up) is the only path to an approved buyer request.
+    const adminSession = await enrollAdminMfa(harness.mfa, TENANT_A, ADMIN_A1, adminATok);
+    const adminBody = {
+      decision: 'APPROVED',
+      expectedRowVersion: 1,
+      reason: 'Buyer break-window revision co-approved by admin',
+    };
+    const breakDecidePath = `/api/v1/buyer/approvals/break-rules/${breakId}/decide`;
+    const adminStepUp = await issueStepUp({
+      mfa: harness.mfa,
+      tenantId: TENANT_A,
+      userId: ADMIN_A1,
+      sessionDigest: adminSession,
+      pathname: breakDecidePath,
+      requestId: breakId,
+      body: adminBody,
+    });
+    const adminDecision = await apiRequest(harness.baseUrl, breakDecidePath, {
+      token: adminATok,
+      idempotencyKey: `admin-co-approve-${crypto.randomUUID()}`,
+      stepUpToken: adminStepUp,
+      body: adminBody,
+    });
+    assert.equal(adminDecision.status, 200, JSON.stringify(adminDecision.json));
+    assert.equal(adminDecision.json.effectApplied, true);
     const effect = harness.db.effects.find((row) => row.workflow === 'break-rules');
     assert.ok(effect);
     assert.equal(effect.effect_kind, 'BREAK_RULE_ACTIVATED');
@@ -1822,6 +1908,8 @@ test('[WCC-A-HTTP-08] every workflow commits an exactly-once effect and extends 
     const checkerSession = await enrollAdminMfa(harness.mfa, TENANT_A, ADMIN_A2, checkerTok);
     const buyerMakerTok = await mintToken(harness.repo, BUYER_A1, TENANT_A, 'BUYER');
     const buyerCheckerTok = await mintToken(harness.repo, BUYER_A2, TENANT_A, 'BUYER');
+    // Buyer-filed workflows are decided by an ADMIN: the peer-buyer path is a 403 now.
+    const buyerMakerSession = await enrollAdminMfa(harness.mfa, TENANT_A, ADMIN_A1, makerTok);
 
     const adminCases: Array<{ path: string; body: Record<string, unknown>; amount: string | null }> = [
       {
@@ -1894,15 +1982,34 @@ test('[WCC-A-HTTP-08] every workflow commits an exactly-once effect and extends 
     });
     assert.equal(buyerApproved.status, 201);
     const earlyId = String(buyerApproved.json.requestId);
-    const earlyDecision = await apiRequest(
-      harness.baseUrl,
-      `/api/v1/buyer/approvals/early-release/${earlyId}/decide`,
-      {
-        token: buyerCheckerTok,
-        idempotencyKey: `buyer-early-decide-${crypto.randomUUID()}`,
-        body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Approved early crew release request' },
-      }
-    );
+    const earlyDecidePath = `/api/v1/buyer/approvals/early-release/${earlyId}/decide`;
+    const earlyBody = { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Approved early crew release request' };
+
+    // A fellow BUYER is refused before any write...
+    const peerEarly = await apiRequest(harness.baseUrl, earlyDecidePath, {
+      token: buyerCheckerTok,
+      idempotencyKey: `buyer-early-peer-${crypto.randomUUID()}`,
+      body: earlyBody,
+    });
+    assert.equal(peerEarly.status, 403, JSON.stringify(peerEarly.json));
+    assert.equal(peerEarly.json.code, 'CO_APPROVAL_REQUIRED');
+
+    // ...and only an ADMIN step-up co-approval lands the effect.
+    const earlyStepUp = await issueStepUp({
+      mfa: harness.mfa,
+      tenantId: TENANT_A,
+      userId: ADMIN_A1,
+      sessionDigest: buyerMakerSession,
+      pathname: earlyDecidePath,
+      requestId: earlyId,
+      body: earlyBody,
+    });
+    const earlyDecision = await apiRequest(harness.baseUrl, earlyDecidePath, {
+      token: makerTok,
+      idempotencyKey: `buyer-early-decide-${crypto.randomUUID()}`,
+      stepUpToken: earlyStepUp,
+      body: earlyBody,
+    });
     assert.equal(earlyDecision.status, 200, JSON.stringify(earlyDecision.json));
     assert.equal(earlyDecision.json.amountPaise, null);
 
@@ -1917,16 +2024,28 @@ test('[WCC-A-HTTP-08] every workflow commits an exactly-once effect and extends 
     });
     assert.equal(buyerRejected.status, 201);
     const breakId = String(buyerRejected.json.requestId);
-    const rejected = await apiRequest(
-      harness.baseUrl,
-      `/api/v1/buyer/approvals/break-rules/${breakId}/decide`,
-      {
-        token: buyerCheckerTok,
-        idempotencyKey: `buyer-break-decide-${crypto.randomUUID()}`,
-        body: { decision: 'REJECTED', expectedRowVersion: 1, reason: 'Break window revision rejected by peer' },
-      }
-    );
-    assert.equal(rejected.status, 200);
+    const breakRejectPath = `/api/v1/buyer/approvals/break-rules/${breakId}/decide`;
+    const breakRejectBody = {
+      decision: 'REJECTED',
+      expectedRowVersion: 1,
+      reason: 'Break window revision rejected by peer',
+    };
+    const breakRejectStepUp = await issueStepUp({
+      mfa: harness.mfa,
+      tenantId: TENANT_A,
+      userId: ADMIN_A1,
+      sessionDigest: buyerMakerSession,
+      pathname: breakRejectPath,
+      requestId: breakId,
+      body: breakRejectBody,
+    });
+    const rejected = await apiRequest(harness.baseUrl, breakRejectPath, {
+      token: makerTok,
+      idempotencyKey: `buyer-break-decide-${crypto.randomUUID()}`,
+      stepUpToken: breakRejectStepUp,
+      body: breakRejectBody,
+    });
+    assert.equal(rejected.status, 200, JSON.stringify(rejected.json));
     assert.equal(rejected.json.status, 'REJECTED');
     assert.equal(rejected.json.effectApplied, false);
     assert.equal(rejected.json.effectId, null);
@@ -1949,30 +2068,16 @@ test('[WCC-A-HTTP-08] every workflow commits an exactly-once effect and extends 
     const chain = harness.db.audit.get(TENANT_A) ?? [];
     // 4 admin submits + 4 admin decisions + 2 buyer submits + 2 buyer decisions
     assert.equal(chain.length, 12);
-    const entries: WaveCAuditChainEntry[] = chain.map((row) => ({
-      tenantId: String(row.tenant_id),
-      seq: Number(row.seq),
-      workflow: row.workflow as WaveCAuditChainEntry['workflow'],
-      targetId: String(row.target_id),
-      event: row.event as WaveCAuditChainEntry['event'],
-      targetVersion: Number(row.target_version),
-      makerUserId: String(row.maker_user_id),
-      checkerUserId: row.checker_user_id === null ? null : String(row.checker_user_id),
-      amountPaise: row.amount_paise === null ? null : Number(row.amount_paise),
-      reason: String(row.reason),
-      mfaGrantHash: row.mfa_grant_hash === null ? null : String(row.mfa_grant_hash),
-      idempotencyKeyHash: String(row.idempotency_key_hash),
-      prevHash: String(row.prev_hash),
-      entryHash: String(row.entry_hash),
-      createdAt: String(row.created_at),
-    }));
-    const verification = verifyWaveCAuditChain(entries);
+    const entries: WaveCAuditChainEntry[] = toChainEntries(chain);
+    const verification = verifyWaveCAuditChain(entries, { hmacKey: TEST_AUDIT_KEY.key });
     assert.equal(verification.ok, true, verification.reason);
     assert.equal(verification.entries, 12);
+    assert.equal(verification.keyedEntries, 12, 'every chain entry must be keyed');
     assert.equal(entries.filter((entry) => entry.event === 'REJECTED').length, 1);
-    assert.equal(
-      entries.filter((entry) => entry.workflow === 'break-rules' && entry.event === 'REJECTED')[0].mfaGrantHash,
-      null
+    // Every decision (including a rejection) is now bound to a consumed step-up grant.
+    assert.match(
+      String(entries.filter((entry) => entry.workflow === 'break-rules' && entry.event === 'REJECTED')[0].mfaGrantHash),
+      /^[0-9a-f]{64}$/
     );
   } finally {
     await harness.close();
@@ -2037,5 +2142,370 @@ test('[WCC-A-HTTP-09] failed decide rolls back completely (no CAS, no audit, no 
     );
   } finally {
     await harness.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// HARDENING REGRESSION SUITE — one test per audit finding (P0-1..P0-5, P1-1).
+// Every test in this block FAILS against the pre-hardening implementation and PASSES after it.
+// ---------------------------------------------------------------------------
+
+/** Wraps a pool so `wcea:idem:finalize` always reports "not ours" (reservation lost). */
+function poolWithLostFinalize(inner: QueryablePool): QueryablePool {
+  return new Proxy(inner, {
+    get(target, prop, receiver) {
+      if (prop === 'connect') {
+        return async () => {
+          const client = await (target as unknown as { connect: () => Promise<Record<string, unknown>> }).connect();
+          return new Proxy(client, {
+            get(clientTarget, clientProp) {
+              if (clientProp === 'query') {
+                return async (text: string, values?: unknown[]) => {
+                  const result = (await (clientTarget.query as (t: string, v?: unknown[]) => Promise<unknown>)(text, values)) as {
+                    rows: unknown[];
+                    rowCount?: number | null;
+                  };
+                  if (/wcea:idem:finalize/.test(text)) return { ...result, rows: [], rowCount: 0 };
+                  return result;
+                };
+              }
+              const value = Reflect.get(clientTarget, clientProp, clientTarget);
+              return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(clientTarget) : value;
+            },
+          });
+        };
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+}
+
+test('[WCC-A-HARD-01] (P0-1) concurrent submits on one Idempotency-Key create exactly one request', async () => {
+  const harness = await startHarness();
+  try {
+    const makerTok = await mintToken(harness.repo, ADMIN_A1, TENANT_A, 'ADMIN');
+    const key = `race-${crypto.randomUUID()}`;
+    // Fired together: without reserve-first both transactions read "no key" and both insert.
+    const [first, second] = await Promise.all([
+      apiRequest(harness.baseUrl, adminRateCardPath(), { token: makerTok, idempotencyKey: key, body: validRateCardBody }),
+      apiRequest(harness.baseUrl, adminRateCardPath(), { token: makerTok, idempotencyKey: key, body: validRateCardBody }),
+    ]);
+
+    const accepted = [first, second].filter((res) => res.status === 201);
+    assert.equal(accepted.length >= 1, true, `one submit must succeed: ${first.status}/${second.status}`);
+    for (const rejected of [first, second].filter((res) => res.status !== 201)) {
+      assert.equal(rejected.status, 409, JSON.stringify(rejected.json));
+      assert.ok(
+        ['IDEMPOTENCY_IN_FLIGHT', 'IDEMPOTENCY_KEY_REUSED'].includes(String(rejected.json.code)),
+        `unexpected conflict code: ${String(rejected.json.code)}`
+      );
+    }
+    if (accepted.length === 2) {
+      assert.equal(accepted[0].json.requestId, accepted[1].json.requestId, 'replay must return the same request id');
+      assert.equal(accepted.filter((res) => res.json.idempotentReplay === true).length, 1);
+    }
+
+    // The whole point: ONE request row, ONE audit entry, no double side effect.
+    assert.equal(harness.db.requests.get('wave_c_rate_card_requests')?.size ?? 0, 1);
+    assert.equal((harness.db.audit.get(TENANT_A) ?? []).length, 1);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('[WCC-A-HARD-02] (P0-1) a reserved key reused with a different payload is a 409 and writes nothing', async () => {
+  const harness = await startHarness();
+  try {
+    const makerTok = await mintToken(harness.repo, ADMIN_A1, TENANT_A, 'ADMIN');
+    const key = `reuse-${crypto.randomUUID()}`;
+    const first = await apiRequest(harness.baseUrl, adminRateCardPath(), {
+      token: makerTok,
+      idempotencyKey: key,
+      body: validRateCardBody,
+    });
+    assert.equal(first.status, 201);
+
+    const conflicting = await apiRequest(harness.baseUrl, adminRateCardPath(), {
+      token: makerTok,
+      idempotencyKey: key,
+      body: { ...validRateCardBody, nightlyRatePaise: '999000' },
+    });
+    assert.equal(conflicting.status, 409);
+    assert.equal(conflicting.json.code, 'IDEMPOTENCY_KEY_REUSED');
+    assert.equal(harness.db.requests.get('wave_c_rate_card_requests')?.size ?? 0, 1);
+    assert.equal((harness.db.audit.get(TENANT_A) ?? []).length, 1);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('[WCC-A-HARD-03] (P0-1) a lost idempotency reservation rolls back every canonical write', async () => {
+  const db = createFakeDb();
+  const harness = await startHarness({ db, pool: poolWithLostFinalize(createFakePool(db)) });
+  try {
+    const makerTok = await mintToken(harness.repo, ADMIN_A1, TENANT_A, 'ADMIN');
+    const res = await apiRequest(harness.baseUrl, adminRateCardPath(), {
+      token: makerTok,
+      idempotencyKey: `lost-${crypto.randomUUID()}`,
+      body: validRateCardBody,
+    });
+    // The discarded-return-value bug used to report 201 here.
+    assert.equal(res.status, 409, JSON.stringify(res.json));
+    assert.equal(res.json.code, 'IDEMPOTENCY_KEY_REUSED');
+    assert.equal(harness.db.requests.get('wave_c_rate_card_requests')?.size ?? 0, 0);
+    assert.equal((harness.db.audit.get(TENANT_A) ?? []).length, 0);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('[WCC-A-HARD-04] (P0-2/P0-3) chain verification rejects a forged or unkeyed audit entry', async () => {
+  const base = {
+    tenantId: TENANT_A,
+    seq: 1,
+    workflow: 'rate-cards' as const,
+    targetId: RANDOM_UUID,
+    event: 'APPROVED' as const,
+    targetVersion: 2,
+    makerUserId: ADMIN_A1,
+    checkerUserId: ADMIN_A2,
+    amountPaise: 125000,
+    reason: 'Forged row written straight into PostgreSQL',
+    mfaGrantHash: 'f'.repeat(64),
+    idempotencyKeyHash: 'a'.repeat(64),
+    requestSha256: 'b'.repeat(64),
+    prevHash: WAVE_C_AUDIT_GENESIS_HASH,
+    createdAt: new Date(virtualNowMs).toISOString(),
+  };
+  const entryHash = computeWaveCAuditEntryHash(base);
+  const genuine = computeWaveCAuditEntryHmac({
+    key: TEST_AUDIT_KEY.key,
+    keyId: TEST_AUDIT_KEY.keyId,
+    entryHash,
+  });
+  const forgedKey = resolveWaveCAuditHmacKeyMaterial({ envKey: 'ef'.repeat(32), nodeEnv: 'test' });
+  const forged = computeWaveCAuditEntryHmac({ key: forgedKey.key, keyId: forgedKey.keyId, entryHash });
+
+  // A row that re-hashes correctly but carries an HMAC from a different key must never verify.
+  const forgedChain = [{ ...base, entryHash, entryHmac: forged, hmacKeyId: forgedKey.keyId }];
+  const forgedResult = verifyWaveCAuditChain(forgedChain, { hmacKey: TEST_AUDIT_KEY.key });
+  assert.equal(forgedResult.ok, false);
+  assert.equal(forgedResult.reason, 'HMAC_MISMATCH:1');
+
+  // A row with no keyed HMAC at all (plain INSERT by app_runtime) must never verify.
+  const unkeyed = verifyWaveCAuditChain([{ ...base, entryHash, entryHmac: null, hmacKeyId: null }], {
+    hmacKey: TEST_AUDIT_KEY.key,
+  });
+  assert.equal(unkeyed.ok, false);
+  assert.equal(unkeyed.reason, 'HMAC_MISSING:1');
+
+  // The genuine entry verifies and is counted as keyed.
+  const genuineResult = verifyWaveCAuditChain(
+    [{ ...base, entryHash, entryHmac: genuine, hmacKeyId: TEST_AUDIT_KEY.keyId }],
+    { hmacKey: TEST_AUDIT_KEY.key }
+  );
+  assert.equal(genuineResult.ok, true, genuineResult.reason);
+  assert.equal(genuineResult.keyedEntries, 1);
+
+  // Legacy (pre-033y) rows can only pass when the caller explicitly opts in.
+  assert.equal(
+    verifyWaveCAuditChain([{ ...base, entryHash, entryHmac: null, hmacKeyId: null }], {
+      hmacKey: TEST_AUDIT_KEY.key,
+      allowLegacyUnkeyed: true,
+    }).ok,
+    true
+  );
+});
+
+test('[WCC-A-HARD-05] (P0-3b) a tampered amount is caught by the request commitment before any write', async () => {
+  const harness = await startHarness();
+  try {
+    const makerTok = await mintToken(harness.repo, ADMIN_A1, TENANT_A, 'ADMIN');
+    const checkerTok = await mintToken(harness.repo, ADMIN_A2, TENANT_A, 'ADMIN');
+    const submitted = await submitRateCard(harness, makerTok);
+    assert.equal(submitted.status, 201);
+    const requestId = String(submitted.json.requestId);
+    assert.match(String(submitted.json.requestSha256), /^[0-9a-f]{64}$/);
+
+    // Simulate an operator (or a compromised runtime) editing the money column in place.
+    const row = harness.db.requests.get('wave_c_rate_card_requests')?.get(`${TENANT_A}:${requestId}`);
+    assert.ok(row);
+    row.nightly_rate_paise = 999999;
+
+    const decidePath = adminRateCardPath(requestId);
+    const decided = await apiRequest(harness.baseUrl, decidePath, {
+      token: checkerTok,
+      idempotencyKey: `tamper-${crypto.randomUUID()}`,
+      body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Approving a tampered rate card' },
+    });
+    assert.equal(decided.status, 409, JSON.stringify(decided.json));
+    assert.equal(decided.json.code, 'REQUEST_COMMITMENT_MISMATCH');
+    assert.equal(harness.db.effects.length, 0, 'no effect may be committed for a tampered request');
+    assert.equal(harness.db.requests.get('wave_c_rate_card_requests')?.get(`${TENANT_A}:${requestId}`)?.status, 'SUBMITTED');
+  } finally {
+    await harness.close();
+  }
+});
+
+test('[WCC-A-HARD-06] (P0-3b) the request commitment is stable across a database round-trip', () => {
+  const config = WAVE_C_WORKFLOW_CONFIGS['rate-cards'];
+  const submitMaterial = {
+    property_id: PROP_A1,
+    role_code: 'captain',
+    nightly_rate_paise: 125000,
+    effective_from: '2027-02-01',
+  };
+  const submitSha = computeWaveCRequestMaterialSha256({
+    workflow: 'rate-cards',
+    tenantId: TENANT_A.toUpperCase(),
+    requestId: RANDOM_UUID,
+    makerUserId: ADMIN_A1.toUpperCase(),
+    reason: 'Seasonal rate card revision for banquet captains',
+    material: submitMaterial,
+  });
+  // PostgreSQL hands back BIGINT as a string and DATE as `YYYY-MM-DD`.
+  const rowSha = computeWaveCRequestMaterialSha256FromRow(config, {
+    tenant_id: TENANT_A.toLowerCase(),
+    id: RANDOM_UUID,
+    maker_user_id: ADMIN_A1.toLowerCase(),
+    reason: 'Seasonal rate card revision for banquet captains',
+    property_id: PROP_A1,
+    role_code: 'captain',
+    nightly_rate_paise: '125000',
+    effective_from: '2027-02-01',
+  });
+  assert.equal(rowSha, submitSha);
+
+  // Any material change flips the commitment.
+  const tamperedSha = computeWaveCRequestMaterialSha256FromRow(config, {
+    tenant_id: TENANT_A.toLowerCase(),
+    id: RANDOM_UUID,
+    maker_user_id: ADMIN_A1.toLowerCase(),
+    reason: 'Seasonal rate card revision for banquet captains',
+    property_id: PROP_A1,
+    role_code: 'captain',
+    nightly_rate_paise: '125001',
+    effective_from: '2027-02-01',
+  });
+  assert.notEqual(tamperedSha, submitSha);
+});
+
+test('[WCC-A-HARD-07] (P1-1) PostgreSQL 23502 maps to 422 and guard codes stay actionable', () => {
+  const notNull = Object.assign(new Error('null value in column "nightly_rate_paise" violates not-null constraint'), {
+    code: '23502',
+    column: 'nightly_rate_paise',
+  });
+  const mapped = mapWaveCPersistenceError(notNull);
+  assert.equal(mapped.status, 422, 'a NOT NULL violation must never be a 500');
+  assert.equal(mapped.code, 'NULL_CONSTRAINT_VIOLATION');
+  assert.match(mapped.error, /nightly_rate_paise/);
+
+  const frozen = Object.assign(new Error('WAVE_C_REQUEST_MATERIAL_FROZEN'), { code: '23514' });
+  const frozenMapped = mapWaveCPersistenceError(frozen);
+  assert.equal(frozenMapped.status, 409);
+  assert.equal(frozenMapped.code, 'WAVE_C_REQUEST_MATERIAL_FROZEN');
+  assert.equal(frozenMapped.error, describeWaveCGuardCode('WAVE_C_REQUEST_MATERIAL_FROZEN'));
+
+  const selfApproval = Object.assign(new Error('WAVE_C_REQUEST_SELF_APPROVAL_FORBIDDEN'), { code: '42501' });
+  assert.equal(mapWaveCPersistenceError(selfApproval).status, 403);
+
+  const webhook = Object.assign(new Error('WEBHOOK_TARGET_INTERNAL_HOST_FORBIDDEN'), { code: '23514' });
+  assert.equal(mapWaveCPersistenceError(webhook).code, 'WEBHOOK_TARGET_INTERNAL_HOST_FORBIDDEN');
+
+  // Unknown internal failures still fail closed as a 500 with no leaked detail.
+  assert.equal(mapWaveCPersistenceError(new Error('socket hang up')).status, 500);
+});
+
+test('[WCC-A-HARD-08] (P0-5) buyer workflows need ADMIN co-approval + step-up; a peer buyer is refused', async () => {
+  const harness = await startHarness();
+  try {
+    const buyerMakerTok = await mintToken(harness.repo, BUYER_A1, TENANT_A, 'BUYER');
+    const buyerPeerTok = await mintToken(harness.repo, BUYER_A2, TENANT_A, 'BUYER');
+    const adminTok = await mintToken(harness.repo, ADMIN_A1, TENANT_A, 'ADMIN');
+    const adminSession = await enrollAdminMfa(harness.mfa, TENANT_A, ADMIN_A1, adminTok);
+
+    const submitted = await apiRequest(harness.baseUrl, '/api/v1/buyer/approvals/early-release', {
+      token: buyerMakerTok,
+      idempotencyKey: `hard-early-${crypto.randomUUID()}`,
+      body: {
+        bookingId: BOOKING_A1,
+        headcount: 6,
+        releaseAfterAt: '2027-02-01T18:30:00.000Z',
+        reason: 'Crew released early after banquet reset',
+      },
+    });
+    assert.equal(submitted.status, 201, JSON.stringify(submitted.json));
+    const requestId = String(submitted.json.requestId);
+    const decidePath = `/api/v1/buyer/approvals/early-release/${requestId}/decide`;
+    const body = { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Approved early crew release request' };
+
+    // (a) A peer BUYER of the same property — the collusion path — is refused with no writes.
+    const peer = await apiRequest(harness.baseUrl, decidePath, {
+      token: buyerPeerTok,
+      idempotencyKey: `hard-peer-${crypto.randomUUID()}`,
+      body,
+    });
+    assert.equal(peer.status, 403, JSON.stringify(peer.json));
+    assert.equal(peer.json.code, 'CO_APPROVAL_REQUIRED');
+    assert.equal(harness.db.effects.length, 0);
+    assert.equal((harness.db.audit.get(TENANT_A) ?? []).length, 1, 'only the SUBMITTED audit entry may exist');
+
+    // (b) The ADMIN checker is still bound by the 300s single-use step-up.
+    const noStepUp = await apiRequest(harness.baseUrl, decidePath, {
+      token: adminTok,
+      idempotencyKey: `hard-nomfa-${crypto.randomUUID()}`,
+      body,
+    });
+    assert.equal(noStepUp.status, 403, JSON.stringify(noStepUp.json));
+    assert.equal(noStepUp.json.code, 'MFA_STEP_UP_REQUIRED');
+    assert.equal(harness.db.effects.length, 0);
+
+    // (c) With a fresh step-up the ADMIN co-approval lands exactly one effect.
+    const stepUp = await issueStepUp({
+      mfa: harness.mfa,
+      tenantId: TENANT_A,
+      userId: ADMIN_A1,
+      sessionDigest: adminSession,
+      pathname: decidePath,
+      requestId,
+      body,
+    });
+    const approved = await apiRequest(harness.baseUrl, decidePath, {
+      token: adminTok,
+      idempotencyKey: `hard-approve-${crypto.randomUUID()}`,
+      stepUpToken: stepUp,
+      body,
+    });
+    assert.equal(approved.status, 200, JSON.stringify(approved.json));
+    assert.equal(approved.json.effectApplied, true);
+    assert.equal(harness.db.effects.length, 1);
+    assert.equal(harness.db.effects[0].workflow, 'early-release');
+  } finally {
+    await harness.close();
+  }
+});
+
+test('[WCC-A-HARD-09] (P0-5) maker/checker capability matrix for every workflow', () => {
+  for (const workflow of WAVE_C_EFFECTS_WORKFLOWS) {
+    for (const role of ['ADMIN', 'BUYER', 'WORKER', 'AGENCY'] as const) {
+      const config = WAVE_C_WORKFLOW_CONFIGS[workflow];
+      const maySubmit = canSubmitWaveCWorkflow(workflow, role);
+      const mayDecide = canDecideWaveCWorkflow(workflow, role);
+      if (role === 'WORKER' || role === 'AGENCY') {
+        assert.equal(maySubmit, false, `${workflow}/${role} must never file`);
+        assert.equal(mayDecide, false, `${workflow}/${role} must never decide`);
+        continue;
+      }
+      if (config.scope === 'ADMIN') {
+        assert.equal(maySubmit, role === 'ADMIN', `${workflow}/${role} maker cap`);
+        assert.equal(mayDecide, role === 'ADMIN', `${workflow}/${role} checker cap`);
+      } else {
+        // Buyer-filed, ADMIN-co-approved: no self- or peer-approval path exists.
+        assert.equal(maySubmit, role === 'BUYER', `${workflow}/${role} maker cap`);
+        assert.equal(mayDecide, role === 'ADMIN', `${workflow}/${role} checker cap`);
+      }
+      assert.equal(requiresWaveCMfaStepUp(workflow, role), mayDecide, `${workflow}/${role} step-up`);
+    }
   }
 });

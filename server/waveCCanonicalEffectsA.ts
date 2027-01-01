@@ -119,16 +119,24 @@ export interface WaveCSubmitFieldSpec {
 
 export interface WaveCWorkflowConfig {
   readonly workflow: WaveCEffectsWorkflow;
+  /** HTTP surface that hosts the submit route (also the MFA intent path prefix). */
   readonly scope: WaveCEffectsScope;
   readonly requestTable: string;
   readonly effectKind: string;
+  /** Roles allowed to file (make) a request on this surface. */
+  readonly submitRoles: readonly ProductRole[];
+  /**
+   * Roles allowed to decide (check) a request. Buyer-filed workflows are decided by ADMIN only:
+   * a peer BUYER of the same property can no longer rubber-stamp a colluding buyer.
+   */
+  readonly decideRoles: readonly ProductRole[];
   /** Column (if any) holding the canonical BIGINT paise amount for this workflow. */
   readonly amountColumn: string | null;
   /** Row column carrying the counterparty user (nullable). */
   readonly counterpartyColumn: string | null;
   readonly propertyColumn: string | null;
   readonly bookingColumn: string | null;
-  /** All Batch-2 admin workflows are money/rate bearing: checker must present a fresh step-up. */
+  /** Every workflow in this slice moves money/rates: the checker must present a fresh step-up. */
   readonly requireMfa: boolean;
   readonly submitFields: readonly WaveCSubmitFieldSpec[];
 }
@@ -137,6 +145,8 @@ const WAVE_C_WORKFLOW_CONFIG_LIST: readonly WaveCWorkflowConfig[] = [
   {
     workflow: 'rate-cards',
     scope: 'ADMIN',
+    submitRoles: ['ADMIN'],
+    decideRoles: ['ADMIN'],
     requestTable: 'wave_c_rate_card_requests',
     effectKind: 'RATE_CARD_LIVE',
     amountColumn: 'nightly_rate_paise',
@@ -154,6 +164,8 @@ const WAVE_C_WORKFLOW_CONFIG_LIST: readonly WaveCWorkflowConfig[] = [
   {
     workflow: 'credit-limits',
     scope: 'ADMIN',
+    submitRoles: ['ADMIN'],
+    decideRoles: ['ADMIN'],
     requestTable: 'wave_c_credit_limit_requests',
     effectKind: 'CREDIT_LIMIT_GRANTED',
     amountColumn: 'limit_paise',
@@ -170,6 +182,8 @@ const WAVE_C_WORKFLOW_CONFIG_LIST: readonly WaveCWorkflowConfig[] = [
   {
     workflow: 'payout-releases',
     scope: 'ADMIN',
+    submitRoles: ['ADMIN'],
+    decideRoles: ['ADMIN'],
     requestTable: 'wave_c_payout_release_requests',
     effectKind: 'PAYOUT_RELEASE_AUTHORIZED',
     amountColumn: 'amount_paise',
@@ -186,6 +200,8 @@ const WAVE_C_WORKFLOW_CONFIG_LIST: readonly WaveCWorkflowConfig[] = [
   {
     workflow: 'waivers',
     scope: 'ADMIN',
+    submitRoles: ['ADMIN'],
+    decideRoles: ['ADMIN'],
     requestTable: 'wave_c_waiver_requests',
     effectKind: 'WAIVER_GRANTED',
     amountColumn: 'waived_amount_paise',
@@ -202,13 +218,15 @@ const WAVE_C_WORKFLOW_CONFIG_LIST: readonly WaveCWorkflowConfig[] = [
   {
     workflow: 'early-release',
     scope: 'BUYER',
+    submitRoles: ['BUYER'],
+    decideRoles: ['ADMIN'],
     requestTable: 'wave_c_early_release_requests',
     effectKind: 'EARLY_RELEASE_GRANTED',
     amountColumn: null,
     counterpartyColumn: null,
     propertyColumn: 'property_id',
     bookingColumn: 'booking_id',
-    requireMfa: false,
+    requireMfa: true,
     submitFields: [
       { body: 'bookingId', column: 'booking_id', kind: 'uuid' },
       { body: 'headcount', column: 'headcount', kind: 'int', min: 1, max: 500 },
@@ -218,13 +236,15 @@ const WAVE_C_WORKFLOW_CONFIG_LIST: readonly WaveCWorkflowConfig[] = [
   {
     workflow: 'break-rules',
     scope: 'BUYER',
+    submitRoles: ['BUYER'],
+    decideRoles: ['ADMIN'],
     requestTable: 'wave_c_break_rule_requests',
     effectKind: 'BREAK_RULE_ACTIVATED',
     amountColumn: null,
     counterpartyColumn: null,
     propertyColumn: 'property_id',
     bookingColumn: null,
-    requireMfa: false,
+    requireMfa: true,
     submitFields: [
       { body: 'breakMinutes', column: 'break_minutes', kind: 'int', min: 5, max: 180 },
       { body: 'breakWindowMinutes', column: 'break_window_minutes', kind: 'int', min: 30, max: 720 },
@@ -263,6 +283,8 @@ const WAVE_C_SUBMIT_TABLE_COLUMNS = [
   'status',
   'reason',
   'row_version',
+  'idempotency_key_hash',
+  'request_sha256',
 ] as const;
 
 // ---------------------------------------------------------------------------
@@ -277,13 +299,34 @@ export function getWaveCWorkflowConfig(workflow: WaveCEffectsWorkflow): WaveCWor
   return WAVE_C_WORKFLOW_CONFIGS[workflow];
 }
 
-/** ADMIN scope -> ADMIN only; BUYER scope -> BUYER only. WORKER/AGENCY never decide here. */
+/**
+ * Surface access: a role may touch a workflow's HTTP surface when it can file (make) *or* decide
+ * (check) on it. Buyer surfaces are therefore reachable by `ADMIN` checkers (co-approval) and
+ * admin surfaces by `ADMIN` only. WORKER/AGENCY never participate.
+ */
 export function canUseWaveCWorkflowScope(scope: WaveCEffectsScope, role: ProductRole): boolean {
   if (role === 'WORKER') return false;
-  return scope === 'ADMIN' ? role === 'ADMIN' : role === 'BUYER';
+  if (scope === 'ADMIN') return role === 'ADMIN';
+  return role === 'BUYER' || role === 'ADMIN';
 }
 
-/** Admin (money/rate) workflows always require a <=300s single-use step-up for the checker. */
+/** Maker gate: only the roles bound to the workflow's submit surface may file a request. */
+export function canSubmitWaveCWorkflow(workflow: WaveCEffectsWorkflow, role: ProductRole): boolean {
+  if (role === 'WORKER') return false;
+  return WAVE_C_WORKFLOW_CONFIGS[workflow].submitRoles.includes(role);
+}
+
+/**
+ * Checker gate. Buyer-filed workflows (`early-release`, `break-rules`) are decided by `ADMIN`
+ * only, so two colluding buyers of the same property can never self-authorise a payout-affecting
+ * change (audit finding P0-5).
+ */
+export function canDecideWaveCWorkflow(workflow: WaveCEffectsWorkflow, role: ProductRole): boolean {
+  if (role === 'WORKER') return false;
+  return WAVE_C_WORKFLOW_CONFIGS[workflow].decideRoles.includes(role);
+}
+
+/** Every canonical money/rate decision requires a <=300s single-use step-up for the checker. */
 export function requiresWaveCMfaStepUp(
   workflow: WaveCEffectsWorkflow,
   role: ProductRole,
@@ -291,7 +334,8 @@ export function requiresWaveCMfaStepUp(
 ): boolean {
   if (!enforce) return false;
   const config = WAVE_C_WORKFLOW_CONFIGS[workflow];
-  return config.scope === 'ADMIN' && config.requireMfa && role === 'ADMIN';
+  if (!config.requireMfa) return false;
+  return config.decideRoles.includes(role);
 }
 
 export type WaveCPaiseParse =
@@ -357,42 +401,209 @@ export interface WaveCAuditEntryHashInput {
   reason: string;
   mfaGrantHash: string | null;
   idempotencyKeyHash: string;
+  /** Commitment to the immutable maker request content (null only for pre-hardening rows). */
+  requestSha256?: string | null;
   prevHash: string;
   createdAt: string;
 }
 
 /**
  * Deterministic hash-chained audit digest:
- * `sha256("atithiops:wave-c-canonical-audit:v1:" + canonicalJson([...]))`.
- * Uses a positional array so property ordering can never change the digest.
+ *   v2 (current): `sha256("atithiops:wave-c-canonical-audit:v2:" + canonicalJson([...]))`, which
+ *      additionally commits to `requestSha256` so a decision can never be decoupled from the
+ *      maker payload that authorised it.
+ *   v1 (legacy): identical minus `requestSha256` (rows written before 033y, `requestSha256` NULL).
+ * Uses positional arrays so property ordering can never change the digest.
  */
-export function computeWaveCAuditEntryHash(input: WaveCAuditEntryHashInput): string {
-  const payload = JSON.stringify([
-    'WCAUD1',
-    input.tenantId.toLowerCase(),
-    input.seq,
-    input.workflow,
-    input.targetId.toLowerCase(),
-    input.event,
-    input.targetVersion,
-    input.makerUserId.toLowerCase(),
-    input.checkerUserId === null ? null : input.checkerUserId.toLowerCase(),
-    input.amountPaise === null ? null : String(input.amountPaise),
-    input.reason,
+export function computeWaveCAuditEntryHash(input: WaveAuditHashInputAlias): string {
+  const version = input.requestSha256 === null || input.requestSha256 === undefined ? 1 : 2;
+  const tail = [
     input.mfaGrantHash,
     input.idempotencyKeyHash,
     input.prevHash,
     input.createdAt,
-  ]);
-  return crypto
+  ];
+  const payload = JSON.stringify(
+    version === 1
+      ? [
+          'WCAUD1',
+          input.tenantId.toLowerCase(),
+          input.seq,
+          input.workflow,
+          input.targetId.toLowerCase(),
+          input.event,
+          input.targetVersion,
+          input.makerUserId.toLowerCase(),
+          input.checkerUserId === null ? null : input.checkerUserId.toLowerCase(),
+          input.amountPaise === null ? null : String(input.amountPaise),
+          input.reason,
+          ...tail,
+        ]
+      : [
+          'WCAUD2',
+          input.tenantId.toLowerCase(),
+          input.seq,
+          input.workflow,
+          input.targetId.toLowerCase(),
+          input.event,
+          input.targetVersion,
+          input.makerUserId.toLowerCase(),
+          input.checkerUserId === null ? null : input.checkerUserId.toLowerCase(),
+          input.amountPaise === null ? null : String(input.amountPaise),
+          input.reason,
+          String(input.requestSha256),
+          ...tail,
+        ]
+  );
+  return sha256Hex(`atithiops:wave-c-canonical-audit:v${version}:${payload}`);
+}
+
+type WaveAuditHashInputAlias = WaveCAuditEntryHashInput;
+
+// ---------------------------------------------------------------------------
+// Keyed HMAC (held OUTSIDE PostgreSQL) — audit finding P0-3
+// ---------------------------------------------------------------------------
+
+export const WAVE_C_AUDIT_HMAC_MIN_KEY_BYTES = 32;
+const WAVE_C_AUDIT_HMAC_ENV_VAR = 'WAVE_C_AUDIT_HMAC_KEY';
+
+export interface WaveCAuditHmacKeyMaterial {
+  key: Buffer;
+  keyId: string;
+}
+
+function hmacKeyIdForKey(key: Buffer): string {
+  return `kc${crypto.createHash('sha256').update(key).digest('hex').slice(0, 8)}`;
+}
+
+/**
+ * Resolves the audit HMAC key. Production REQUIRES an explicit `WAVE_C_AUDIT_HMAC_KEY`
+ * (>=32 bytes, hex or utf8) — there is no silent fallback. Non-production derives a stable
+ * key from the product session secret so tests remain deterministic.
+ */
+export function resolveWaveCAuditHmacKeyMaterial(input: {
+  envKey?: string;
+  productSessionSecret?: string;
+  nodeEnv: string;
+}): WaveCAuditHmacKeyMaterial {
+  const rawEnv = (input.envKey ?? process.env[WAVE_C_AUDIT_HMAC_ENV_VAR] ?? '').trim();
+  if (rawEnv) {
+    const key = /^[0-9a-f]{64,}$/i.test(rawEnv) ? Buffer.from(rawEnv, 'hex') : Buffer.from(rawEnv, 'utf8');
+    if (key.length < WAVE_C_AUDIT_HMAC_MIN_KEY_BYTES) {
+      throw new Error('WAVE_C_AUDIT_HMAC_KEY_TOO_WEAK');
+    }
+    return { key, keyId: hmacKeyIdForKey(key) };
+  }
+  if (input.nodeEnv === 'production') {
+    throw new Error('WAVE_C_AUDIT_HMAC_KEY_REQUIRED');
+  }
+  const secret = (input.productSessionSecret ?? '').trim();
+  if (!secret) throw new Error('WAVE_C_AUDIT_HMAC_KEY_REQUIRED');
+  const key = crypto
     .createHash('sha256')
-    .update(`atithiops:wave-c-canonical-audit:v1:${payload}`, 'utf8')
+    .update(`atithiops:wave-c-audit-hmac:derived:v1:${secret}`, 'utf8')
+    .digest();
+  return { key, keyId: hmacKeyIdForKey(key) };
+}
+
+/** Keyed commitment over an audit entry: `HMAC-SHA256(key, "…v1:<keyId>:<entryHash>")`. */
+export function computeWaveCAuditEntryHmac(input: {
+  key: Buffer | string;
+  keyId: string;
+  entryHash: string;
+}): string {
+  const key = typeof input.key === 'string' ? Buffer.from(input.key, 'utf8') : input.key;
+  return crypto
+    .createHmac('sha256', key)
+    .update(`atithiops:wave-c-audit-hmac:v1:${input.keyId}:${input.entryHash}`, 'utf8')
     .digest('hex');
 }
 
-export interface WaveCAuditChainEntry extends Omit<WaveCAuditEntryHashInput, 'idempotencyKeyHash'> {
+// ---------------------------------------------------------------------------
+// Request content commitment (audit finding P0-3b: amount/maker tampering)
+// ---------------------------------------------------------------------------
+
+const TIMESTAMP_LIKE_REGEX = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}(:?\d{2})?)?)?$/;
+
+/** Material columns committed to by `request_sha256` (frozen by the 033y trigger). */
+export function waveCRequestMaterialColumns(config: WaveCWorkflowConfig): string[] {
+  const columns = new Set<string>(config.submitFields.map((field) => field.column));
+  if (config.amountColumn) columns.add(config.amountColumn);
+  if (config.counterpartyColumn) columns.add(config.counterpartyColumn);
+  if (config.propertyColumn) columns.add(config.propertyColumn);
+  if (config.bookingColumn) columns.add(config.bookingColumn);
+  if (config.scope === 'BUYER') columns.add('buyer_user_id');
+  return Array.from(columns).sort();
+}
+
+/** Deterministic normalisation so a submit-time value and its DB round-trip hash identically. */
+function normalizeWaveCMaterialValue(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'bigint') return value.toString();
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : String(value);
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  const str = String(value);
+  if (/^-?\d{1,20}$/.test(str)) return String(Number(str));
+  if (TIMESTAMP_LIKE_REGEX.test(str)) {
+    const ms = Date.parse(str.endsWith('Z') || /[+-]\d{2}/.test(str.slice(10)) ? str : `${str}Z`);
+    if (Number.isFinite(ms)) return new Date(ms).toISOString();
+  }
+  return str;
+}
+
+export function computeWaveCRequestMaterialSha256(input: {
+  workflow: WaveCEffectsWorkflow;
+  tenantId: string;
+  requestId: string;
+  makerUserId: string;
+  reason: string;
+  material: Record<string, unknown>;
+}): string {
+  const columns = Object.keys(input.material).sort();
+  const payload = JSON.stringify([
+    'WCREQ1',
+    input.workflow,
+    input.tenantId.toLowerCase(),
+    input.requestId.toLowerCase(),
+    input.makerUserId.toLowerCase(),
+    input.reason,
+    columns.map((column) => [column, normalizeWaveCMaterialValue(input.material[column])]),
+  ]);
+  return sha256Hex(`atithiops:wave-c-request-material:v1:${payload}`);
+}
+
+/** Recomputes the commitment straight from a persisted row (used at decide time). */
+export function computeWaveCRequestMaterialSha256FromRow(
+  config: WaveCWorkflowConfig,
+  row: Record<string, unknown>
+): string {
+  const material: Record<string, unknown> = {};
+  for (const column of waveCRequestMaterialColumns(config)) {
+    material[column] = row[column] ?? null;
+  }
+  return computeWaveCRequestMaterialSha256({
+    workflow: config.workflow,
+    tenantId: String(row.tenant_id ?? row.tenantId ?? '').toLowerCase(),
+    requestId: String(row.id ?? ''),
+    makerUserId: String(row.maker_user_id ?? ''),
+    reason: String(row.reason ?? ''),
+    material,
+  });
+}
+
+export interface WaveCAuditChainEntry extends WaveCAuditEntryHashInput {
   entryHash: string;
-  idempotencyKeyHash: string;
+  /** Commitment to the immutable maker request content (absent on legacy rows). */
+  requestSha256?: string | null;
+  /** Keyed HMAC over `entryHash`, produced outside PostgreSQL (absent on legacy rows). */
+  entryHmac?: string | null;
+  hmacKeyId?: string | null;
+}
+
+/** Idempotency keys are compared by digest only — the raw key is never persisted. */
+export function hashWaveCIdempotencyKey(rawKey: string): string {
+  return sha256Hex(`atithiops:wave-c-idempotency:v1:${rawKey}`);
 }
 
 export interface WaveCAuditChainVerification {
@@ -400,25 +611,45 @@ export interface WaveCAuditChainVerification {
   reason?: string;
   entries: number;
   headHash: string | null;
+  keyedEntries: number;
+}
+
+export interface WaveCAuditChainVerifyOptions {
+  expectedBaseSeq?: number;
+  /** When supplied, every entry MUST carry a matching keyed HMAC (forged rows fail closed). */
+  hmacKey?: Buffer | string | null;
+  /** Allow legacy pre-033y rows (no HMAC) to pass when a key is supplied. Default: false. */
+  allowLegacyUnkeyed?: boolean;
 }
 
 /**
- * Verifies contiguity (`seq` starts at the supplied base and increments by 1), `prev_hash`
- * linkage and the recomputed `entry_hash` of every entry. Pure — usable by PG16 tests and
- * by future attestation jobs.
+ * Verifies contiguity, `prev_hash` linkage, the recomputed `entry_hash` of every entry AND —
+ * when an HMAC key is supplied — the keyed `entry_hmac`. A row forged with database write access
+ * but without the out-of-DB key fails with `HMAC_MISMATCH` (audit finding P0-3).
  */
 export function verifyWaveCAuditChain(
   entries: readonly WaveCAuditChainEntry[],
-  expectedBaseSeq = 1
+  options?: number | WaveCAuditChainVerifyOptions
 ): WaveCAuditChainVerification {
+  const opts: WaveCAuditChainVerifyOptions =
+    typeof options === 'number' ? { expectedBaseSeq: options } : (options ?? {});
+  const expectedBase = opts.expectedBaseSeq ?? 1;
+  const hmacKey =
+    opts.hmacKey === null || opts.hmacKey === undefined
+      ? null
+      : typeof opts.hmacKey === 'string'
+        ? Buffer.from(opts.hmacKey, 'utf8')
+        : opts.hmacKey;
+
   let prevHash = WAVE_C_AUDIT_GENESIS_HASH;
-  let expectedSeq = expectedBaseSeq;
+  let expectedSeq = expectedBase;
+  let keyedEntries = 0;
   for (const entry of entries) {
     if (entry.seq !== expectedSeq) {
-      return { ok: false, reason: `SEQ_GAP:${entry.seq}:${expectedSeq}`, entries: entries.length, headHash: prevHash };
+      return { ok: false, reason: `SEQ_GAP:${entry.seq}:${expectedSeq}`, entries: entries.length, headHash: prevHash, keyedEntries };
     }
     if (entry.prevHash !== prevHash) {
-      return { ok: false, reason: `PREV_HASH_MISMATCH:${entry.seq}`, entries: entries.length, headHash: prevHash };
+      return { ok: false, reason: `PREV_HASH_MISMATCH:${entry.seq}`, entries: entries.length, headHash: prevHash, keyedEntries };
     }
     const recomputed = computeWaveCAuditEntryHash({
       tenantId: entry.tenantId,
@@ -433,24 +664,39 @@ export function verifyWaveCAuditChain(
       reason: entry.reason,
       mfaGrantHash: entry.mfaGrantHash,
       idempotencyKeyHash: entry.idempotencyKeyHash,
+      requestSha256: entry.requestSha256 ?? null,
       prevHash: entry.prevHash,
       createdAt: entry.createdAt,
     });
     if (recomputed !== entry.entryHash) {
-      return { ok: false, reason: `ENTRY_HASH_MISMATCH:${entry.seq}`, entries: entries.length, headHash: prevHash };
+      return { ok: false, reason: `ENTRY_HASH_MISMATCH:${entry.seq}`, entries: entries.length, headHash: prevHash, keyedEntries };
+    }
+    if (hmacKey) {
+      if (!entry.entryHmac || !entry.hmacKeyId) {
+        if (!opts.allowLegacyUnkeyed) {
+          return { ok: false, reason: `HMAC_MISSING:${entry.seq}`, entries: entries.length, headHash: prevHash, keyedEntries };
+        }
+      } else {
+        const expectedHmac = computeWaveCAuditEntryHmac({
+          key: hmacKey,
+          keyId: entry.hmacKeyId,
+          entryHash: entry.entryHash,
+        });
+        if (!crypto.timingSafeEqual(Buffer.from(expectedHmac, 'hex'), Buffer.from(entry.entryHmac, 'hex'))) {
+          return { ok: false, reason: `HMAC_MISMATCH:${entry.seq}`, entries: entries.length, headHash: prevHash, keyedEntries };
+        }
+        keyedEntries += 1;
+      }
     }
     prevHash = entry.entryHash;
     expectedSeq += 1;
   }
   if (entries.length === 0) {
-    return { ok: true, entries: 0, headHash: null };
+    return { ok: true, entries: 0, headHash: null, keyedEntries: 0 };
   }
-  return { ok: true, entries: entries.length, headHash: prevHash };
+  return { ok: true, entries: entries.length, headHash: prevHash, keyedEntries };
 }
 
-export function hashWaveCIdempotencyKey(rawKey: string): string {
-  return crypto.createHash('sha256').update(`atithiops:wave-c-idem:v1:${rawKey}`, 'utf8').digest('hex');
-}
 
 function assertConfigIdentifier(value: string): string {
   if (!CONFIG_IDENTIFIER_REGEX.test(value)) {
@@ -472,6 +718,17 @@ export interface WaveCCanonicalEffectsApiContext {
   pool: QueryablePool | null;
   productApiCtx: ProductApiContext;
   txRole?: 'app_runtime';
+  /** Out-of-DB audit HMAC key (defaults to `WAVE_C_AUDIT_HMAC_KEY`). */
+  waveCAuditHmacKey?: string;
+}
+
+/** Fails closed: production without an explicit >=32-byte key refuses to write audit rows. */
+function resolveWaveCAuditKeyForCtx(ctx: WaveCCanonicalEffectsApiContext): WaveCAuditHmacKeyMaterial {
+  return resolveWaveCAuditHmacKeyMaterial({
+    envKey: ctx.waveCAuditHmacKey,
+    productSessionSecret: ctx.productApiCtx.productSessionSecret,
+    nodeEnv: ctx.productApiCtx.nodeEnv,
+  });
 }
 
 interface WaveCPrincipal {
@@ -718,14 +975,86 @@ async function requireSafePool(
   return ctx.pool;
 }
 
+/**
+ * Exported persistence-error mapping (same contract the handlers use): a PostgreSQL `23502`
+ * NOT NULL violation is a caller-payload problem (422), never a 500, and our own 033y/033z guard
+ * messages surface as stable, actionable codes.
+ */
+export function mapWaveCPersistenceError(err: unknown): { status: number; code: string; error: string } {
+  return mapPgError(err);
+}
+
+/** Human-readable text for the guard codes raised by 033y / 033z. */
+export function describeWaveCGuardCode(code: string): string {
+  const table: Record<string, string> = {
+    WAVE_C_REQUEST_MUST_START_SUBMITTED: 'A canonical request must be created in SUBMITTED state by its maker',
+    WAVE_C_REQUEST_IDEMPOTENCY_KEY_REQUIRED: 'A canonical request must carry an idempotency key and content commitment',
+    WAVE_C_REQUEST_MATERIAL_FROZEN: 'Canonical request content is immutable; only a decision may change it',
+    WAVE_C_REQUEST_ALREADY_DECIDED: 'Canonical request has already been decided',
+    WAVE_C_REQUEST_INVALID_TRANSITION: 'Canonical request decision transition is not permitted',
+    WAVE_C_REQUEST_CAS_REQUIRED: 'Optimistic concurrency (row_version + 1) is required for a decision',
+    WAVE_C_REQUEST_CHECKER_REQUIRED: 'A decision must record its checker and timestamp',
+    WAVE_C_REQUEST_SELF_APPROVAL_FORBIDDEN: 'Maker-checker rule: requester cannot decide their own submission',
+    WAVE_C_DECISION_WITHOUT_AUDIT: 'A decision requires a matching hash-chained audit entry',
+    WAVE_C_DECISION_AUDIT_CHECKER_MISMATCH: 'Audit chain checker does not match the decision checker',
+    WAVE_C_DECISION_WITHOUT_MFA: 'A canonical decision requires a consumed MFA step-up grant',
+    WAVE_C_DECISION_GRANT_USER_MISMATCH: 'MFA step-up grant belongs to a different user',
+    WAVE_C_DECISION_GRANT_INVALID: 'MFA step-up grant is not consumed, or has expired',
+    WAVE_C_AUDIT_HMAC_REQUIRED: 'Audit entries must carry an out-of-database keyed HMAC',
+    WAVE_C_AUDIT_REQUEST_COMMITMENT_REQUIRED: 'Audit entries must commit to the maker request content',
+    WAVE_C_AUDIT_SELF_APPROVAL_FORBIDDEN: 'Maker-checker rule: audit entry cannot be self-approved',
+    WAVE_C_AUDIT_CHAIN_BROKEN: 'Audit chain linkage is broken (prev_hash mismatch)',
+    WAVE_C_EFFECT_WITHOUT_APPROVED_AUDIT: 'A canonical effect requires a matching APPROVED audit entry',
+    WEBHOOK_TARGET_SCHEME_FORBIDDEN: 'Webhook target must use https',
+    WEBHOOK_TARGET_CREDENTIALS_FORBIDDEN: 'Webhook target must not embed credentials',
+    WEBHOOK_TARGET_IP_LITERAL_FORBIDDEN: 'Webhook target must be a DNS name, never an IP literal',
+    WEBHOOK_TARGET_INTERNAL_HOST_FORBIDDEN: 'Webhook target must not address internal or metadata hosts',
+    WEBHOOK_TARGET_HOST_FORBIDDEN: 'Webhook target host is not permitted',
+    WEBHOOK_TARGET_NOT_ALLOWLISTED: 'Webhook target host is not on the tenant allowlist',
+  };
+  return table[code] ?? 'Canonical guard rejected the operation';
+}
+
 function mapPgError(err: unknown): { status: number; code: string; error: string } {
+  if (process.env.WAVE_C_DEBUG_ERRORS === '1') {
+    // Diagnostics only; never emitted in normal operation.
+    console.error('[wave-c] unmapped persistence error', err);
+  }
   const pgCode =
     typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code ?? '') : '';
   const constraint =
     typeof err === 'object' && err !== null && 'constraint' in err
       ? String((err as { constraint?: unknown }).constraint ?? '')
       : '';
+  const message =
+    typeof err === 'object' && err !== null && 'message' in err ? String((err as { message?: unknown }).message ?? '') : '';
+  // Canonical trigger/guard messages are authored by our own migrations (033y / 033z): they are
+  // safe to surface verbatim and give callers an actionable, stable code.
+  const guardCode = (/^(WAVE_C|WEBHOOK_TARGET)_[A-Z0-9_]{2,64}$/.exec(message.trim()) ?? [])[0];
+  if (guardCode) {
+    const status = pgCode === '42501' ? 403 : pgCode === '23514' ? 409 : 409;
+    return { status, code: guardCode, error: describeWaveCGuardCode(guardCode) };
+  }
+  // A NOT NULL violation is a malformed caller payload, never an internal server error.
+  if (pgCode === '23502') {
+    const column =
+      typeof err === 'object' && err !== null && 'column' in err ? String((err as { column?: unknown }).column ?? '') : '';
+    return {
+      status: 422,
+      code: 'NULL_CONSTRAINT_VIOLATION',
+      error: column
+        ? `Field ${column} is required and must not be null`
+        : 'A required field was null; check the payload for missing values',
+    };
+  }
   if (pgCode === '23505') {
+    if (/idempotency_keys/.test(constraint) || /idempotency/i.test(message)) {
+      return {
+        status: 409,
+        code: 'IDEMPOTENCY_KEY_REUSED',
+        error: 'Idempotency-Key was already used with a different request payload',
+      };
+    }
     return { status: 409, code: 'CONFLICT_DUPLICATE', error: 'Resource conflict detected; refresh and retry' };
   }
   if (pgCode === '23503') {
@@ -780,6 +1109,8 @@ export interface WaveCDecideFailure {
     | 'IDEMPOTENCY_CONFLICT'
     | 'MFA_REQUIRED'
     | 'MFA_INVALID'
+    | 'TAMPER_DETECTED'
+    | 'IDEMPOTENCY_IN_FLIGHT'
     | 'INVALID_STATE';
   detail?: string;
   code?: string;
@@ -795,7 +1126,13 @@ export interface WaveCDecisionSuccess {
   amountPaise: string | null;
   effectApplied: boolean;
   effectId: string | null;
-  audit: { seq: number; prevHash: string; entryHash: string };
+  audit: {
+    seq: number;
+    prevHash: string;
+    entryHash: string;
+    entryHmac?: string;
+    hmacKeyId?: string;
+  };
   decidedAt: string | null;
 }
 
@@ -810,11 +1147,12 @@ export interface WaveCIdempotencyReplay {
 export type WaveCDecideTxOutcome = WaveCDecideOutcome | WaveCIdempotencyReplay;
 
 function loadColumnsFor(config: WaveCWorkflowConfig): string[] {
-  const columns = new Set<string>(WAVE_C_BASE_LOAD_COLUMNS);
-  if (config.amountColumn) columns.add(config.amountColumn);
-  if (config.counterpartyColumn) columns.add(config.counterpartyColumn);
-  if (config.propertyColumn) columns.add(config.propertyColumn);
-  if (config.bookingColumn) columns.add(config.bookingColumn);
+  const columns = new Set<string>([...WAVE_C_BASE_LOAD_COLUMNS, 'tenant_id']);
+  // Every column committed to by `request_sha256` must be read back so the decide path can
+  // re-verify the maker payload against the bytes that are actually stored.
+  for (const column of waveCRequestMaterialColumns(config)) columns.add(column);
+  columns.add('request_sha256');
+  columns.add('idempotency_key_hash');
   const list = Array.from(columns).map(assertConfigIdentifier);
   list.push('created_at::text AS created_at_text');
   return list;
@@ -850,9 +1188,13 @@ export async function appendWaveCAuditEntryTx(
     reason: string;
     mfaGrantHash: string | null;
     idempotencyKeyHash: string;
+    /** Commitment to the immutable maker content; required for every new entry (033y). */
+    requestSha256: string | null;
+    /** Keyed HMAC material — the key never enters PostgreSQL (audit finding P0-3). */
+    auditKey: WaveCAuditHmacKeyMaterial;
     createdAt: string;
   }
-): Promise<{ seq: number; prevHash: string; entryHash: string; createdAt: string }> {
+): Promise<{ seq: number; prevHash: string; entryHash: string; entryHmac: string; hmacKeyId: string; createdAt: string }> {
   // Serialise the per-tenant chain with a transaction-scoped advisory lock so `seq` and
   // `prev_hash` can never fork, even under fully concurrent decisions.
   await client.query(`/* wcea:audit:lock */ SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0)) AS locked`, [
@@ -886,18 +1228,24 @@ export async function appendWaveCAuditEntryTx(
     reason: input.reason,
     mfaGrantHash: input.mfaGrantHash,
     idempotencyKeyHash: input.idempotencyKeyHash,
+    requestSha256: input.requestSha256,
     prevHash,
     createdAt: input.createdAt,
+  });
+  const entryHmac = computeWaveCAuditEntryHmac({
+    key: input.auditKey.key,
+    keyId: input.auditKey.keyId,
+    entryHash,
   });
   const inserted = await client.query(
     `/* wcea:audit:append */
      INSERT INTO atithi_product_v1.wave_c_canonical_audit_chain
        (tenant_id, seq, id, workflow, target_id, event, target_version, maker_user_id,
         checker_user_id, amount_paise, reason, mfa_grant_hash, idempotency_key_hash,
-        prev_hash, entry_hash, created_at)
+        request_sha256, prev_hash, entry_hash, entry_hmac, hmac_key_id, created_at)
      VALUES ($1::uuid, $2, $3::uuid, $4, $5::uuid, $6, $7, $8::uuid,
-             $9::uuid, $10, $11, $12, $13, $14, $15, $16::timestamptz)
-     RETURNING seq, entry_hash, prev_hash, created_at::text AS created_at_text`,
+             $9::uuid, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19::timestamptz)
+     RETURNING seq, entry_hash, entry_hmac, hmac_key_id, prev_hash, created_at::text AS created_at_text`,
     [
       input.tenantId,
       seq,
@@ -912,8 +1260,11 @@ export async function appendWaveCAuditEntryTx(
       input.reason,
       input.mfaGrantHash,
       input.idempotencyKeyHash,
+      input.requestSha256,
       prevHash,
       entryHash,
+      entryHmac,
+      input.auditKey.keyId,
       input.createdAt,
     ]
   );
@@ -922,6 +1273,8 @@ export async function appendWaveCAuditEntryTx(
     seq: Number(row.seq ?? seq),
     prevHash,
     entryHash: typeof row.entry_hash === 'string' ? row.entry_hash : entryHash,
+    entryHmac: typeof row.entry_hmac === 'string' ? row.entry_hmac : entryHmac,
+    hmacKeyId: typeof row.hmac_key_id === 'string' ? row.hmac_key_id : input.auditKey.keyId,
     createdAt: toIsoStringOrNull(row.created_at_text ?? input.createdAt) ?? input.createdAt,
   };
 }
@@ -936,12 +1289,29 @@ export async function insertWaveCRequestTx(
     reason: string;
     /** Ordered `[column, value]` pairs for the workflow-specific domain columns. */
     domainValues: ReadonlyArray<readonly [string, unknown]>;
+    /** Digest of the `Idempotency-Key`; persisted so the key can never be silently reused. */
+    idempotencyKeyHash: string;
     createdAt: string;
   }
-): Promise<Record<string, unknown>> {
+): Promise<{ row: Record<string, unknown>; requestSha256: string }> {
   const table = assertConfigIdentifier(input.config.requestTable);
+  const config = input.config;
+  // The row id is client-generated so the maker-content commitment can be computed *before* the
+  // INSERT: `request_sha256` binds tenant + request id + maker + reason + every material column.
+  const material: Record<string, unknown> = {};
+  for (const column of waveCRequestMaterialColumns(config)) material[column] = null;
+  for (const [column, value] of input.domainValues) material[column] = value;
+  const requestSha256 = computeWaveCRequestMaterialSha256({
+    workflow: config.workflow,
+    tenantId: input.tenantId,
+    requestId: input.requestId,
+    makerUserId: input.makerUserId,
+    reason: input.reason,
+    material,
+  });
+
   const columns: string[] = [...WAVE_C_SUBMIT_TABLE_COLUMNS];
-  const placeholders: string[] = ['$1::uuid', '$2::uuid', '$3::uuid', '$4', '$5', '$6'];
+  const placeholders: string[] = ['$1::uuid', '$2::uuid', '$3::uuid', '$4', '$5', '$6', '$7', '$8'];
   const values: unknown[] = [
     input.tenantId,
     input.requestId,
@@ -949,6 +1319,8 @@ export async function insertWaveCRequestTx(
     'SUBMITTED',
     input.reason,
     1,
+    input.idempotencyKeyHash,
+    requestSha256,
   ];
   for (const [column, value] of input.domainValues) {
     columns.push(assertConfigIdentifier(column));
@@ -964,10 +1336,14 @@ export async function insertWaveCRequestTx(
      INSERT INTO atithi_product_v1.${table}
        (${columns.join(', ')})
      VALUES (${placeholders.join(', ')})
-     RETURNING id, status, row_version, created_at::text AS created_at_text`,
+     RETURNING id, status, row_version, request_sha256, created_at::text AS created_at_text`,
     values
   );
-  return res.rows[0] ?? {};
+  const row = res.rows[0] ?? {};
+  return {
+    row,
+    requestSha256: typeof row.request_sha256 === 'string' ? row.request_sha256 : requestSha256,
+  };
 }
 
 export interface WaveCDecideTxInput {
@@ -975,12 +1351,15 @@ export interface WaveCDecideTxInput {
   tenantId: string;
   requestId: string;
   checkerUserId: string;
+  checkerRole: ProductRole;
   checkerPropertyId: string | null;
   expectedRowVersion: number;
   decision: WaveCDecision;
   reason: string;
   idempotencyKeyHash: string;
   nowIso: string;
+  /** Out-of-DB keyed HMAC material; the chain row is written before the CAS update. */
+  auditKey: WaveCAuditHmacKeyMaterial;
   /** Step-up consumption runs inside the same transaction, before the CAS update. */
   consumeStepUp?: () => Promise<{ ok: true; mfaGrantHash: string | null } | { ok: false; code: string; error: string; status: number }>;
 }
@@ -1003,16 +1382,48 @@ export async function applyWaveCCanonicalDecisionTx(
   if (!row) throw new WaveCRollbackSignal<WaveCDecideFailure>({ kind: 'NOT_FOUND' }, 'NOT_FOUND');
 
   // IDOR: cross-property access is deliberately indistinguishable from "does not exist".
-  if (config.scope === 'BUYER') {
+  // Only property-scoped checkers are bound to the request's property; tenant-wide ADMINs are not.
+  if (config.scope === 'BUYER' && input.checkerRole === 'BUYER') {
     const rowProperty = row.property_id ? String(row.property_id).toLowerCase() : null;
     if (!input.checkerPropertyId || rowProperty !== input.checkerPropertyId) {
       throw new WaveCRollbackSignal<WaveCDecideFailure>({ kind: 'NOT_FOUND' }, 'CROSS_PROPERTY');
     }
   }
 
+  // The stored request must still match the commitment that was taken at submit time. Any
+  // out-of-band edit of amount / maker / property / booking is caught here, before the decision
+  // writes anything (audit finding P0-3b).
+  const storedCommitment = typeof row.request_sha256 === 'string' ? row.request_sha256.toLowerCase() : null;
+  if (storedCommitment === null) {
+    throw new WaveCRollbackSignal<WaveCDecideFailure>(
+      { kind: 'TAMPER_DETECTED', detail: 'Request carries no content commitment and cannot be decided' },
+      'REQUEST_COMMITMENT_MISSING'
+    );
+  }
+  const recomputedCommitment = computeWaveCRequestMaterialSha256FromRow(config, row);
+  if (recomputedCommitment !== storedCommitment) {
+    throw new WaveCRollbackSignal<WaveCDecideFailure>(
+      { kind: 'TAMPER_DETECTED', detail: 'Stored request content no longer matches its commitment' },
+      'REQUEST_COMMITMENT_MISMATCH'
+    );
+  }
+
   const makerUserId = String(row.maker_user_id ?? '').toLowerCase();
   if (makerUserId === input.checkerUserId.toLowerCase()) {
     throw new WaveCRollbackSignal<WaveCDecideFailure>({ kind: 'SELF_APPROVAL' }, 'SELF_APPROVAL');
+  }
+  // Co-approval: buyer-filed workflows are decided by an ADMIN only. Evaluated after the
+  // maker/checker and existence checks so the response shape never leaks which one failed first
+  // (audit finding P0-5: a colluding peer buyer can no longer rubber-stamp a buyer).
+  if (!canDecideWaveCWorkflow(config.workflow, input.checkerRole)) {
+    throw new WaveCRollbackSignal<WaveCDecideFailure>(
+      {
+        kind: 'FORBIDDEN',
+        code: 'CO_APPROVAL_REQUIRED',
+        detail: `${config.workflow} requests require an ADMIN co-approval; role ${input.checkerRole} cannot decide them`,
+      },
+      'CO_APPROVAL_REQUIRED'
+    );
   }
   if (String(row.status) !== 'SUBMITTED') {
     throw new WaveCRollbackSignal<WaveCDecideFailure>({
@@ -1042,6 +1453,32 @@ export async function applyWaveCCanonicalDecisionTx(
     mfaGrantHash = stepUp.mfaGrantHash;
   }
 
+  const amountPaise =
+    config.amountColumn && row[config.amountColumn] !== null && row[config.amountColumn] !== undefined
+      ? Number(row[config.amountColumn])
+      : null;
+  const auditedVersion = input.expectedRowVersion + 1;
+
+  // Order matters: 033y's `wave_c_guard_request_decision` trigger refuses any status transition
+  // whose (workflow, target, version, event) is not already present in the HMAC chain. Writing the
+  // chain row first makes the UPDATE itself a verified, non-forgeable operation.
+  const audit = await appendWaveCAuditEntryTx(client, {
+    tenantId: input.tenantId,
+    workflow: config.workflow,
+    targetId: input.requestId,
+    event: input.decision,
+    targetVersion: auditedVersion,
+    makerUserId,
+    checkerUserId: input.checkerUserId.toLowerCase(),
+    amountPaise,
+    reason: input.reason,
+    mfaGrantHash,
+    idempotencyKeyHash: input.idempotencyKeyHash,
+    requestSha256: storedCommitment,
+    auditKey: input.auditKey,
+    createdAt: input.nowIso,
+  });
+
   const updated = await client.query(
     `/* wcea:decide:update */
      UPDATE atithi_product_v1.${table}
@@ -1068,27 +1505,12 @@ export async function applyWaveCCanonicalDecisionTx(
     throw new WaveCRollbackSignal<WaveCDecideFailure>({ kind: 'VERSION_CONFLICT' }, 'CAS_MISS');
   }
   const updatedRow = updated.rows[0] ?? {};
-
-  const amountPaise =
-    config.amountColumn && row[config.amountColumn] !== null && row[config.amountColumn] !== undefined
-      ? Number(row[config.amountColumn])
-      : null;
-  const nextVersion = Number(updatedRow.row_version ?? input.expectedRowVersion + 1);
-
-  const audit = await appendWaveCAuditEntryTx(client, {
-    tenantId: input.tenantId,
-    workflow: config.workflow,
-    targetId: input.requestId,
-    event: input.decision,
-    targetVersion: nextVersion,
-    makerUserId,
-    checkerUserId: input.checkerUserId.toLowerCase(),
-    amountPaise,
-    reason: input.reason,
-    mfaGrantHash,
-    idempotencyKeyHash: input.idempotencyKeyHash,
-    createdAt: input.nowIso,
-  });
+  const nextVersion = Number(updatedRow.row_version ?? auditedVersion);
+  if (nextVersion !== auditedVersion) {
+    // The trigger guarantees `row_version = OLD.row_version + 1`; a mismatch means the UPDATE
+    // touched a different row than the one we audited.
+    throw new WaveCRollbackSignal<WaveCDecideFailure>({ kind: 'VERSION_CONFLICT' }, 'AUDIT_VERSION_MISMATCH');
+  }
 
   let effectId: string | null = null;
   if (input.decision === 'APPROVED') {
@@ -1147,7 +1569,13 @@ export async function applyWaveCCanonicalDecisionTx(
     amountPaise: formatWaveCPaise(amountPaise),
     effectApplied: effectId !== null,
     effectId,
-    audit: { seq: audit.seq, prevHash: audit.prevHash, entryHash: audit.entryHash },
+    audit: {
+      seq: audit.seq,
+      prevHash: audit.prevHash,
+      entryHash: audit.entryHash,
+      entryHmac: audit.entryHmac,
+      hmacKeyId: audit.hmacKeyId,
+    },
     decidedAt,
   };
 }
@@ -1220,13 +1648,102 @@ export async function saveWaveCIdempotencyRecord(
   return res.rows.length > 0;
 }
 
-/** Uniform idempotency pre-check: replay (same fingerprint) vs. reuse (different fingerprint). */
+/** `102 Processing` marks a reserved-but-unfinished key inside `idempotency_keys`. */
+export const WAVE_C_IDEMPOTENCY_PENDING_STATUS = 102;
+
+/**
+ * RESERVE-FIRST idempotency (audit finding P0-1).
+ *
+ * The key rows is inserted *before* any canonical write, so PostgreSQL's primary key on
+ * `(tenant_id, actor_id, operation, idempotency_key)` — not application logic — is what serialises
+ * two concurrent requests. A concurrent duplicate blocks on the index until the winner commits,
+ * then observes `reserved: false` and replays the committed response. To read it: never `DO
+ * NOTHING` without inspecting the outcome.
+ */
+export async function reserveWaveCIdempotencyRecord(
+  client: QueryClientLike,
+  input: {
+    tenantId: string;
+    actorId: string;
+    operation: string;
+    idempotencyKey: string;
+    fingerprint: string;
+    createdAt: string;
+  }
+): Promise<{ reserved: boolean }> {
+  const res = await client.query(
+    `/* wcea:idem:reserve */
+     INSERT INTO atithi_product_v1.idempotency_keys
+       (tenant_id, actor_id, operation, idempotency_key, request_fingerprint,
+        response_status, response_body, created_at)
+     VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, '{}'::jsonb, $7::timestamptz)
+     ON CONFLICT (tenant_id, actor_id, operation, idempotency_key) DO NOTHING
+     RETURNING idempotency_key`,
+    [
+      input.tenantId,
+      input.actorId.toLowerCase(),
+      input.operation,
+      input.idempotencyKey,
+      input.fingerprint,
+      WAVE_C_IDEMPOTENCY_PENDING_STATUS,
+      input.createdAt,
+    ]
+  );
+  return { reserved: res.rows.length > 0 };
+}
+
+/**
+ * Commits the response onto the reservation. Returns `false` when the row was not ours (fingerprint
+ * mismatch or already finalised) — the caller MUST treat that as a conflict, never as success.
+ */
+export async function finalizeWaveCIdempotencyRecord(
+  client: QueryClientLike,
+  input: {
+    tenantId: string;
+    actorId: string;
+    operation: string;
+    idempotencyKey: string;
+    fingerprint: string;
+    responseStatus: number;
+    responseBody: Record<string, unknown>;
+  }
+): Promise<boolean> {
+  const res = await client.query(
+    `/* wcea:idem:finalize */
+     UPDATE atithi_product_v1.idempotency_keys
+        SET response_status = $6,
+            response_body = $7::jsonb
+      WHERE tenant_id = $1::uuid
+        AND actor_id = $2::uuid
+        AND operation = $3
+        AND idempotency_key = $4
+        AND request_fingerprint = $5
+        AND response_status = ${WAVE_C_IDEMPOTENCY_PENDING_STATUS}
+     RETURNING idempotency_key`,
+    [
+      input.tenantId,
+      input.actorId.toLowerCase(),
+      input.operation,
+      input.idempotencyKey,
+      input.fingerprint,
+      input.responseStatus,
+      JSON.stringify(input.responseBody),
+    ]
+  );
+  return res.rows.length > 0;
+}
+
+/**
+ * Uniform idempotency pre-check: replay (same fingerprint, finished), in-flight (same fingerprint,
+ * still reserved) vs. reuse (different fingerprint).
+ */
 export function evaluateWaveCIdempotency(input: {
   existing: WaveCIdempotencyRecord | null;
   fingerprint: string;
-}): { kind: 'FRESH' } | WaveCIdempotencyReplay | { kind: 'CONFLICT' } {
+}): { kind: 'FRESH' } | WaveCIdempotencyReplay | { kind: 'IN_FLIGHT' } | { kind: 'CONFLICT' } {
   if (!input.existing) return { kind: 'FRESH' };
   if (input.existing.fingerprint !== input.fingerprint) return { kind: 'CONFLICT' };
+  if (input.existing.responseStatus === WAVE_C_IDEMPOTENCY_PENDING_STATUS) return { kind: 'IN_FLIGHT' };
   return {
     kind: 'REPLAY',
     responseStatus: input.existing.responseStatus,
@@ -1582,7 +2099,11 @@ export function mapWaveCDecideFailure(
     case 'NOT_FOUND':
       return { status: 404, code: 'NOT_FOUND', error: 'Approval request not found' };
     case 'FORBIDDEN':
-      return { status: 403, code: 'FORBIDDEN', error: failure.detail ?? 'Not authorized for this approval' };
+      return {
+        status: 403,
+        code: failure.code ?? 'FORBIDDEN',
+        error: failure.detail ?? 'Not authorized for this approval',
+      };
     case 'SELF_APPROVAL':
       return {
         status: 403,
@@ -1622,6 +2143,18 @@ export function mapWaveCDecideFailure(
         code: failure.code ?? 'STEP_UP_INVALID',
         error: failure.detail ?? 'Step-up grant verification failed.',
       };
+    case 'TAMPER_DETECTED':
+      return {
+        status: 409,
+        code: 'REQUEST_COMMITMENT_MISMATCH',
+        error: failure.detail ?? 'Stored request content does not match its signed commitment',
+      };
+    case 'IDEMPOTENCY_IN_FLIGHT':
+      return {
+        status: 409,
+        code: 'IDEMPOTENCY_IN_FLIGHT',
+        error: 'A request with this Idempotency-Key is still in progress; retry shortly',
+      };
     case 'INVALID_STATE':
       return { status: 409, code: 'INVALID_STATE', error: failure.detail ?? 'Request is not in a decidable state' };
     default:
@@ -1641,6 +2174,10 @@ async function handleWaveCSubmit(
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed for canonical approval submissions');
     return;
   }
+  if (!canSubmitWaveCWorkflow(config.workflow, principal.role)) {
+    sendErr(res, 403, 'FORBIDDEN', `Role ${principal.role} is not permitted to file ${config.workflow} requests`);
+    return;
+  }
   const idem = readIdempotencyKey(req);
   if (!idem.ok) {
     sendErr(res, 400, idem.code, idem.error);
@@ -1649,6 +2186,14 @@ async function handleWaveCSubmit(
   const bodyRes = await readJsonBody(req);
   if (!bodyRes.ok) {
     sendErr(res, bodyRes.status, bodyRes.code, bodyRes.error);
+    return;
+  }
+
+  let auditKey: WaveCAuditHmacKeyMaterial;
+  try {
+    auditKey = resolveWaveCAuditKeyForCtx(ctx);
+  } catch {
+    sendErr(res, 503, 'AUDIT_HMAC_KEY_UNAVAILABLE', 'Canonical audit signing key is not configured');
     return;
   }
 
@@ -1667,21 +2212,43 @@ async function handleWaveCSubmit(
     | { kind: 'OK'; payload: Record<string, unknown>; status: number }
     | WaveCIdempotencyReplay
     | { kind: 'CONFLICT' }
+    | { kind: 'IN_FLIGHT' }
     | { kind: 'INVALID'; status: number; code: string; error: string };
 
   let outcome: SubmitOutcome;
   try {
-    outcome = await withTenantTx(pool, txOpts, async (client) => {
+    outcome = await withTenantTx(pool, txOpts, async (client): Promise<SubmitOutcome> => {
       const nowIso = new Date(ctx.productApiCtx.nowMs()).toISOString();
-      const existing = await loadWaveCIdempotencyRecord(client, {
+
+      // RESERVE FIRST. The UNIQUE (tenant_id, actor_id, operation, idempotency_key) constraint --
+      // not an application-level read-then-write -- decides who owns the key. A concurrent
+      // duplicate blocks here until the winner commits, then observes `reserved: false`, so it can
+      // never create a second request row or a second audit entry (audit finding P0-1).
+      const reservation = await reserveWaveCIdempotencyRecord(client, {
         tenantId: principal.tenantId,
         actorId: principal.userId,
         operation,
         idempotencyKey: idem.key,
+        fingerprint,
+        createdAt: nowIso,
       });
-      const idemState = evaluateWaveCIdempotency({ existing, fingerprint });
-      if (idemState.kind === 'REPLAY') return idemState;
-      if (idemState.kind === 'CONFLICT') return { kind: 'CONFLICT' };
+      if (!reservation.reserved) {
+        const existing = await loadWaveCIdempotencyRecord(client, {
+          tenantId: principal.tenantId,
+          actorId: principal.userId,
+          operation,
+          idempotencyKey: idem.key,
+        });
+        const idemState = evaluateWaveCIdempotency({ existing, fingerprint });
+        if (idemState.kind === 'REPLAY') return idemState;
+        if (idemState.kind === 'IN_FLIGHT') return { kind: 'IN_FLIGHT' };
+        if (idemState.kind === 'CONFLICT') return { kind: 'CONFLICT' };
+        // Reserved but unreadable is an integrity failure, never a success.
+        throw new WaveCRollbackSignal<WaveCDecideFailure>(
+          { kind: 'IDEMPOTENCY_CONFLICT' },
+          'IDEMPOTENCY_RESERVATION_UNREADABLE'
+        );
+      }
 
       let buyerContext: { active: boolean; buyerUserId: string; propertyId: string | null } = {
         active: true,
@@ -1720,6 +2287,7 @@ async function handleWaveCSubmit(
       }
 
       const requestId = crypto.randomUUID();
+      const idempotencyKeyHash = hashWaveCIdempotencyKey(idem.key);
       const inserted = await insertWaveCRequestTx(client, {
         config,
         tenantId: principal.tenantId,
@@ -1727,8 +2295,10 @@ async function handleWaveCSubmit(
         makerUserId: principal.userId,
         reason: parsed.value.reason,
         domainValues: parsed.value.domainValues,
+        idempotencyKeyHash,
         createdAt: nowIso,
       });
+      const insertedRow = inserted.row;
 
       const amountColumn = config.amountColumn;
       const submittedAmount =
@@ -1744,13 +2314,15 @@ async function handleWaveCSubmit(
         workflow: config.workflow,
         targetId: requestId,
         event: 'SUBMITTED',
-        targetVersion: Number(inserted.row_version ?? 1),
+        targetVersion: Number(insertedRow.row_version ?? 1),
         makerUserId: principal.userId,
         checkerUserId: null,
         amountPaise: submittedAmount,
         reason: parsed.value.reason,
         mfaGrantHash: null,
-        idempotencyKeyHash: hashWaveCIdempotencyKey(idem.key),
+        idempotencyKeyHash,
+        requestSha256: inserted.requestSha256,
+        auditKey,
         createdAt: nowIso,
       });
 
@@ -1759,15 +2331,24 @@ async function handleWaveCSubmit(
         workflow: config.workflow,
         requestId,
         status: 'SUBMITTED',
-        rowVersion: Number(inserted.row_version ?? 1),
+        rowVersion: Number(insertedRow.row_version ?? 1),
         amountPaise: formatWaveCPaise(submittedAmount),
         makerUserId: principal.userId,
-        audit: { seq: audit.seq, prevHash: audit.prevHash, entryHash: audit.entryHash },
-        createdAt: toIsoStringOrNull(inserted.created_at_text ?? nowIso) ?? nowIso,
+        requestSha256: inserted.requestSha256,
+        audit: {
+          seq: audit.seq,
+          prevHash: audit.prevHash,
+          entryHash: audit.entryHash,
+          entryHmac: audit.entryHmac,
+          hmacKeyId: audit.hmacKeyId,
+        },
+        createdAt: toIsoStringOrNull(insertedRow.created_at_text ?? nowIso) ?? nowIso,
         idempotentReplay: false,
       };
 
-      await saveWaveCIdempotencyRecord(client, {
+      // The reservation is finalised inside the same transaction. `false` means another writer owns
+      // the key (or it is already finalised) -- roll back instead of reporting success.
+      const finalised = await finalizeWaveCIdempotencyRecord(client, {
         tenantId: principal.tenantId,
         actorId: principal.userId,
         operation,
@@ -1775,11 +2356,21 @@ async function handleWaveCSubmit(
         fingerprint,
         responseStatus: 201,
         responseBody: payload,
-        createdAt: nowIso,
       });
+      if (!finalised) {
+        throw new WaveCRollbackSignal<WaveCDecideFailure>(
+          { kind: 'IDEMPOTENCY_CONFLICT' },
+          'IDEMPOTENCY_FINALIZE_LOST'
+        );
+      }
       return { kind: 'OK', payload, status: 201 };
     });
   } catch (err) {
+    if (err instanceof WaveCRollbackSignal) {
+      const mapped = mapWaveCDecideFailure(err.outcome as WaveCDecideFailure);
+      sendErr(res, mapped.status, mapped.code, mapped.error, mapped.extra);
+      return;
+    }
     const mapped = mapPgError(err);
     sendErr(res, mapped.status, mapped.code, mapped.error);
     return;
@@ -1787,6 +2378,10 @@ async function handleWaveCSubmit(
 
   if (outcome.kind === 'CONFLICT') {
     sendErr(res, 409, 'IDEMPOTENCY_KEY_REUSED', 'Idempotency-Key was already used with a different request payload');
+    return;
+  }
+  if (outcome.kind === 'IN_FLIGHT') {
+    sendErr(res, 409, 'IDEMPOTENCY_IN_FLIGHT', 'A request with this Idempotency-Key is still in progress; retry shortly');
     return;
   }
   if (outcome.kind === 'INVALID') {
@@ -1833,6 +2428,14 @@ async function handleWaveCDecide(
     return;
   }
 
+  let auditKey: WaveCAuditHmacKeyMaterial;
+  try {
+    auditKey = resolveWaveCAuditKeyForCtx(ctx);
+  } catch {
+    sendErr(res, 503, 'AUDIT_HMAC_KEY_UNAVAILABLE', 'Canonical audit signing key is not configured');
+    return;
+  }
+
   const pool = await requireSafePool(res, ctx);
   if (!pool) return;
 
@@ -1844,7 +2447,9 @@ async function handleWaveCDecide(
     body: bodyRes.value,
   });
 
-  type DecideWrapper = { kind: 'RESULT'; outcome: WaveCDecideTxOutcome } | { kind: 'INVALID'; status: number; code: string; error: string };
+  type DecideWrapper =
+    | { kind: 'RESULT'; outcome: WaveCDecideTxOutcome }
+    | { kind: 'INVALID'; status: number; code: string; error: string };
 
   let outcome: DecideWrapper;
   try {
@@ -1852,16 +2457,35 @@ async function handleWaveCDecide(
       const nowMs = ctx.productApiCtx.nowMs();
       const nowIso = new Date(nowMs).toISOString();
 
-      const existing = await loadWaveCIdempotencyRecord(client, {
+      // RESERVE FIRST: two concurrent identical decisions on the same key can never both apply an
+      // effect. The loser blocks on the unique index and then replays the winner (audit finding P0-1).
+      const reservation = await reserveWaveCIdempotencyRecord(client, {
         tenantId: principal.tenantId,
         actorId: principal.userId,
         operation,
         idempotencyKey: idem.key,
+        fingerprint,
+        createdAt: nowIso,
       });
-      const idemState = evaluateWaveCIdempotency({ existing, fingerprint });
-      if (idemState.kind === 'REPLAY') return { kind: 'RESULT', outcome: idemState };
-      if (idemState.kind === 'CONFLICT') {
-        return { kind: 'RESULT', outcome: { kind: 'IDEMPOTENCY_CONFLICT' } };
+      if (!reservation.reserved) {
+        const existing = await loadWaveCIdempotencyRecord(client, {
+          tenantId: principal.tenantId,
+          actorId: principal.userId,
+          operation,
+          idempotencyKey: idem.key,
+        });
+        const idemState = evaluateWaveCIdempotency({ existing, fingerprint });
+        if (idemState.kind === 'REPLAY') return { kind: 'RESULT', outcome: idemState };
+        if (idemState.kind === 'IN_FLIGHT') {
+          return { kind: 'RESULT', outcome: { kind: 'IDEMPOTENCY_IN_FLIGHT' } };
+        }
+        if (idemState.kind === 'CONFLICT') {
+          return { kind: 'RESULT', outcome: { kind: 'IDEMPOTENCY_CONFLICT' } };
+        }
+        throw new WaveCRollbackSignal<WaveCDecideFailure>(
+          { kind: 'IDEMPOTENCY_CONFLICT' },
+          'IDEMPOTENCY_RESERVATION_UNREADABLE'
+        );
       }
 
       let buyerContext: { active: boolean; buyerUserId: string; propertyId: string | null } = {
@@ -1880,47 +2504,49 @@ async function handleWaveCDecide(
       // `WaveCRollbackSignal`. We deliberately let it escape the transaction callback so
       // `withTenantTx` issues a ROLLBACK and no partial effect can commit.
       const result = await applyWaveCCanonicalDecisionTx(client, {
-          config,
-          tenantId: principal.tenantId,
-          requestId,
-          checkerUserId: principal.userId,
-          checkerPropertyId: buyerContext.propertyId,
-          expectedRowVersion: parsedBody.value.expectedRowVersion,
-          decision: parsedBody.value.decision,
-          reason: parsedBody.value.reason,
-          idempotencyKeyHash: hashWaveCIdempotencyKey(idem.key),
-          nowIso,
-          consumeStepUp: async () => {
-            const stepUp = await consumeWaveCStepUpIfRequired({
-              req,
-              ctx: ctx.productApiCtx,
-              principal,
-              config,
-              requestId,
-              pathname: route.pathname,
-              body: bodyRes.value,
-              txClient: client,
-              nowMs: ctx.productApiCtx.nowMs(),
-            });
+        config,
+        tenantId: principal.tenantId,
+        requestId,
+        checkerUserId: principal.userId,
+        checkerRole: principal.role,
+        checkerPropertyId: buyerContext.propertyId,
+        expectedRowVersion: parsedBody.value.expectedRowVersion,
+        decision: parsedBody.value.decision,
+        reason: parsedBody.value.reason,
+        idempotencyKeyHash: hashWaveCIdempotencyKey(idem.key),
+        nowIso,
+        auditKey,
+        consumeStepUp: async () => {
+          const stepUp = await consumeWaveCStepUpIfRequired({
+            req,
+            ctx: ctx.productApiCtx,
+            principal,
+            config,
+            requestId,
+            pathname: route.pathname,
+            body: bodyRes.value,
+            txClient: client,
+            nowMs: ctx.productApiCtx.nowMs(),
+          });
           if (!stepUp.ok) return { ok: false, code: stepUp.code, error: stepUp.error, status: stepUp.status };
           return { ok: true, mfaGrantHash: stepUp.mfaGrantHash };
         },
       });
       const payload: Record<string, unknown> = {
-          ok: true,
-          workflow: result.workflow,
-          requestId: result.requestId,
-          status: result.status,
-          rowVersion: result.rowVersion,
-          amountPaise: result.amountPaise,
-          effectApplied: result.effectApplied,
-          effectId: result.effectId,
-          checkerUserId: principal.userId,
-          audit: result.audit,
-          decidedAt: result.decidedAt,
-          idempotentReplay: false,
-        };
-      await saveWaveCIdempotencyRecord(client, {
+        ok: true,
+        workflow: result.workflow,
+        requestId: result.requestId,
+        status: result.status,
+        rowVersion: result.rowVersion,
+        amountPaise: result.amountPaise,
+        effectApplied: result.effectApplied,
+        effectId: result.effectId,
+        checkerUserId: principal.userId,
+        audit: result.audit,
+        decidedAt: result.decidedAt,
+        idempotentReplay: false,
+      };
+      const finalised = await finalizeWaveCIdempotencyRecord(client, {
         tenantId: principal.tenantId,
         actorId: principal.userId,
         operation,
@@ -1928,8 +2554,13 @@ async function handleWaveCDecide(
         fingerprint,
         responseStatus: 200,
         responseBody: payload,
-        createdAt: nowIso,
       });
+      if (!finalised) {
+        throw new WaveCRollbackSignal<WaveCDecideFailure>(
+          { kind: 'IDEMPOTENCY_CONFLICT' },
+          'IDEMPOTENCY_FINALIZE_LOST'
+        );
+      }
       return { kind: 'RESULT', outcome: result };
     });
   } catch (err) {
@@ -2001,13 +2632,11 @@ export async function handleWaveCCanonicalEffectsRequest(
       sendErr(res, 403, 'FORBIDDEN', 'Worker accounts are not permitted to access canonical approvals');
       return true;
     }
-    if (!canUseWaveCWorkflowScope(config.scope, principal.role)) {
-      sendErr(
-        res,
-        403,
-        'FORBIDDEN',
-        `Role ${principal.role} is not permitted to decide ${config.scope.toLowerCase()} canonical approvals`
-      );
+    if (
+      !canSubmitWaveCWorkflow(config.workflow, principal.role) &&
+      !canDecideWaveCWorkflow(config.workflow, principal.role)
+    ) {
+      sendErr(res, 403, 'FORBIDDEN', `Role ${principal.role} is not permitted to access ${config.workflow} approvals`);
       return true;
     }
 
