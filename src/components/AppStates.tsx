@@ -418,7 +418,7 @@ export function PrepaidExhaustedCard({
           <h3 className="font-semibold text-sm">Prepaid Balance Exhausted</h3>
           <p>
             Available balance: <strong className="ao-tabular">{availableLabel}</strong>
-            {requiredLabel ? ` · Required to confirm: ${requiredLabel}` : ''}. Top up before confirming new bookings.
+            {requiredLabel ? ` · Required to confirm: ${requiredLabel}` : ''}. Add booking balance before confirming new bookings.
           </p>
         </div>
       </div>

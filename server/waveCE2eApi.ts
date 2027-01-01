@@ -1,4 +1,9 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {IDEMPOTENT_REPLAYED_HEADER} from './v4IdempotencyReserveGuard';
+import {resolveSafeRequestId} from './v4ApiErrorEnvelope';
+import {applySecurityHeaders} from './v4SecurityHeadersGuard';
+import {buildCsvResponseHeaders} from './v4CsvSafeExporter';
+import {sanitizeLogString} from './v4LogSanitizer';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {PoolClient} from 'pg';
 import * as z from 'zod/mini';
@@ -76,6 +81,8 @@ async function pref(db:PoolClient,c:WaveCContract,actor:string){
 type Ctx={pool:QueryablePool|null|undefined;productApiCtx:ProductApiContext;publicTenantId?:string;publicScope?:(req:IncomingMessage)=>string|null};
 export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerResponse,ctx:Ctx):Promise<boolean>{
  const url=new URL(req.url??'/','http://localhost');if(!url.pathname.startsWith(PREFIX))return false;
+ res.setHeader('X-Request-Id',resolveSafeRequestId(req.headers['x-request-id']));
+ applySecurityHeaders(res,{pathname:url.pathname});
  const tail=url.pathname.slice(PREFIX.length).split('/');const id=tail.slice(0,3).join('.');const c=getWaveCContract(id);
  const method=req.method??'GET';const b3Table=inList(batch3Tables,id),b3Pref=inList(batch3Preferences,id),b3Queue=inList(batch3Queues,id),b3Release=id==='agency.settlements.holds'&&tail.length===5&&tail[4]==='release'&&method==='POST';const draftAction=id==='buyer.bookings.drafts'&&((tail.length===4&&method==='PATCH')||(tail.length===5&&tail[4]==='submit'&&method==='POST'));const packBDownloadRoute=(id==='buyer.invoices.gst-downloads'||id==='buyer.analytics.exports')&&tail.length===5&&tail[4]==='download';const download=tail.length===5&&tail[4]==='download'&&(id==='agency.settlements.exports'||packBDownloadRoute);const venueAction=(id==='buyer.venues.map'||id==='buyer.venues.zones')&&tail.length===4&&method==='PATCH';const emergencyDirectory=id==='worker.safety.emergency'&&tail.length===4&&tail[3]==='directory';const dispatch=tail.length===5&&tail[4]==='dispatch'&&(id==='agency.onboarding.kyb'||id==='agency.onboarding.bank'||id==='admin.approvals.payout-releases'||inList(batch3Dispatch,id));const decide=tail.length===5&&tail[4]==='decide'&&(id==='admin.disputes.preventive-actions'||queueIds.includes(id)||b3Queue);
  try{
@@ -99,7 +106,7 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
     if(!(await db.query(`SELECT 1 FROM ${P}city_launch_configs WHERE city_code=$1 AND launch_enabled`,[city])).rowCount)return fail(422,'CITY_NOT_CONFIGURED');
     await lock(db,'wave-c-public-app:'+ctx.publicTenantId);
     const digest=sha(canonical(input)),existing=(await db.query(`SELECT id,state,request_sha256,visitor_hash FROM ${P}wave_c_public_agency_applications WHERE idempotency_key=$1`,[key])).rows[0];
-    if(existing){if(existing.visitor_hash!==visitor||existing.request_sha256!==digest)return fail(409,'IDEMPOTENCY_CONFLICT');return {id:existing.id,status:existing.state};}
+    if(existing){if(existing.visitor_hash!==visitor||existing.request_sha256!==digest)return fail(409,'IDEMPOTENCY_CONFLICT');res.setHeader(IDEMPOTENT_REPLAYED_HEADER,'true');return {id:existing.id,status:existing.state};}
     const rate=(await db.query(`SELECT count(*)::int AS n,count(*) FILTER(WHERE visitor_hash=$1)::int AS own FROM ${P}wave_c_public_agency_applications WHERE created_at>=now()-interval '10 minutes'`,[visitor])).rows[0];if(rate.n>=20||rate.own>=3)return fail(429,'RATE_LIMITED');
     const subject=randomUUID();await db.query(`INSERT INTO ${P}wave_c_public_agency_applications(tenant_id,id,visitor_hash,idempotency_key,request_sha256,org_label,city_code,tax_ref_masked) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[ctx.publicTenantId,subject,visitor,key,digest,label,city,tax]);return {id:subject,status:'PENDING_REVIEW'};
    });send(res,200,{ok:true,data:result});return true;
@@ -146,7 +153,7 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
    const digest=sha(method+'|'+url.pathname+'|'+(req.headers['if-match']??'')+'|'+canonical(payload));
    await lock(db,'wave-c-idem:'+tenant+':'+actor+':'+key);
    const existing=(await db.query(`SELECT request_sha256,receipt FROM ${P}wave_c_idempotency WHERE actor_id=$1 AND idempotency_key=$2`,[actor,key])).rows[0];
-   if(existing){if(existing.request_sha256!==digest)return fail(409,'IDEMPOTENCY_CONFLICT');return existing.receipt;}
+   if(existing){if(existing.request_sha256!==digest)return fail(409,'IDEMPOTENCY_CONFLICT');res.setHeader(IDEMPOTENT_REPLAYED_HEADER,'true');return existing.receipt;}
    await batch3MutationGuard(db,actor,id,method,payload);
    let subject:string=randomUUID(),status='SAVED',v:number|undefined;
    if(b3Table){const result=await batch3TableWrite(db,id,actor,tenant,payload,id==='buyer.venues.multi-property'||b3Release?version(req):undefined,b3Release?uuid(tail[3]):undefined);({subject,status,v}=result);
@@ -200,10 +207,10 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
    }
    const receipt={id:subject,status,...(v!==undefined?{version:v}:{})};await db.query(`INSERT INTO ${P}wave_c_audit_log(tenant_id,seq,actor_id,operation,subject_id,payload_sha256,previous_sha256,entry_sha256) VALUES($1,1,$2,$3,$4,$5,repeat('0',64),repeat('0',64))`,[tenant,actor,id+(decide?'.decision':'.'+method.toLowerCase()),subject,digest]);await db.query(`INSERT INTO ${P}wave_c_idempotency(tenant_id,actor_id,operation,idempotency_key,request_sha256,receipt) VALUES($1,$2,$3,$4,$5,$6)`,[tenant,actor,id,key,digest,JSON.stringify(receipt)]);return receipt;
   });
-  if(typeof result==='object'&&result!==null&&'__sgpbDownload' in result){const dl=(result as {__sgpbDownload:{body:string;filename:string;contentType:string}}).__sgpbDownload;const buf=Buffer.from(dl.body,'utf8');res.writeHead(200,{'Content-Type':dl.contentType,'Content-Disposition':'attachment; filename="'+dl.filename+'"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Content-Length':String(buf.length)});res.end(buf);return true;}
+  if(typeof result==='object'&&result!==null&&'__sgpbDownload' in result){const dl=(result as {__sgpbDownload:{body:string;filename:string;contentType:string}}).__sgpbDownload;const buf=Buffer.from(dl.body,'utf8');const csvHdr=buildCsvResponseHeaders(createHash('sha256').update(buf).digest('hex'),{filename:dl.filename,byteLength:buf.length});res.writeHead(200,{'X-Content-SHA256':csvHdr['X-Content-SHA256'],'X-Checksum-SHA256':csvHdr['X-Checksum-SHA256'],'Content-Digest':csvHdr['Content-Digest'],'Content-Type':dl.contentType,'Content-Disposition':'attachment; filename="'+dl.filename+'"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Content-Length':String(buf.length)});res.end(buf);return true;}
   if(c.shell==='preference'&&typeof result==='object'&&result!==null&&'version' in result)res.setHeader('ETag','"'+result.version+'"');
   send(res,200,{ok:true,data:result});return true;
- }catch(e){if(e instanceof HttpError||e instanceof AdminMfaError||e instanceof Batch2Error)send(res,e.status,{ok:false,code:e.code,...(e instanceof Batch2Error&&e.violations?{violations:e.violations}:{})});else if(typeof e==='object'&&e&&'code' in e&&e.code==='23514'&&'constraint' in e&&e.constraint==='wave_c_booking_quota')send(res,409,{ok:false,code:'QUOTA_EXCEEDED'});else{console.error('[wave-c-bindings] operation failed',typeof e==='object'&&e&&'code' in e?String(e.code).replace(/[^A-Z0-9]/g,'').slice(0,16):'UNKNOWN');send(res,503,{ok:false,code:'DB_UNAVAILABLE'});}return true;}
+ }catch(e){if(e instanceof HttpError||e instanceof AdminMfaError||e instanceof Batch2Error)send(res,e.status,{ok:false,code:e.code,...(e instanceof Batch2Error&&e.violations?{violations:e.violations}:{})});else if(typeof e==='object'&&e&&'code' in e&&e.code==='23514'&&'constraint' in e&&e.constraint==='wave_c_booking_quota')send(res,409,{ok:false,code:'QUOTA_EXCEEDED'});else{console.error('[wave-c-bindings] operation failed',sanitizeLogString(typeof e==='object'&&e&&'code' in e?String(e.code).replace(/[^A-Z0-9]/g,'').slice(0,16):'UNKNOWN'));send(res,503,{ok:false,code:'DB_UNAVAILABLE'});}return true;}
 }
 
 // Cross-org Maker != Checker for AGENCY-filed reviews (agency.onboarding.agreements, agency.disputes.appeals).
