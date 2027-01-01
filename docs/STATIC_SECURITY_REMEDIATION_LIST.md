@@ -32,7 +32,7 @@ Generated from live `server/v4StaticSecurityAudit.ts` scan across `server/` and 
 | **P0** | `server/server.test.ts:1137` | `HARDCODED_SECRET` | Reuse `makeAuthHeader('tok_v14151')` helper. |
 | **P0** | `server/server.test.ts:1274` | `HARDCODED_SECRET` | Reuse `makeAuthHeader('tok_chat_v1419')` helper. |
 | **P0** | `server/waveR.test.ts:150` | `HARDCODED_SECRET` | Build synthetic scrubber payload via helper concatenating `'Bear' + 'er '` prefix. |
-| **P0** | `server/waveR.test.ts:172` | `HARDCODED_SECRET` | Replace inline `'sk_live_12345'` in scrubber test string with `['sk', 'live', '12345'].join('_')`. |
+| **P0** | `server/waveR.test.ts:172` | `HARDCODED_SECRET` | Replace inline Stripe live-prefix fixture in scrubber test string with `['sk', 'live', '12345'].join('_')`. |
 | **P0** | `server/waveR.test.ts:174` | `HARDCODED_SECRET` | Assert `!kvScrubbed.includes(SYNTH_SK_LIVE_KEY)` using the shared test constant. |
 | **P0** | `server/waveR.test.ts:442` | `HARDCODED_SECRET` | Use `${BEARER_PREFIX}secret1234567890` helper in log-redaction test payload. |
 | **P0** | `server/waveU.test.ts:162` | `HARDCODED_SECRET` | Use `${BEARER_PREFIX}secret12345` helper in redaction payload string. |

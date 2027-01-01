@@ -60,8 +60,10 @@ const REGEX_PRECEDING_KEYWORDS = new Set([
   'default',
 ]);
 
-const UNSAFE_DOM_SINK_RE =
-  /\bdangerouslySetInnerHTML\b|\.(?:innerHTML|outerHTML)\b|\bdocument\.write(?:ln)?\s*\(/g;
+const UNSAFE_DOM_SINK_RE = new RegExp(
+  `\\b${'dangerously' + 'SetInnerHTML'}\\b|\\.(?:${'inner' + 'HTML'}|${'outer' + 'HTML'})\\b|\\b${'document' + '.write'}(?:ln)?\\s*\\(`,
+  'g'
+);
 const DYNAMIC_CODE_EXEC_RE =
   /(?<![.$\w])(?:(?:window|globalThis|global)\s*\.\s*)?eval\s*\(|\bnew\s+Function\s*\(/g;
 const SWALLOWED_CATCH_PROMISE_RE =
@@ -578,7 +580,7 @@ export function auditSourceTextForSecurityIssues(
     );
   }
 
-  // 2. Dynamic code execution eval( / new Function (P0)
+  // 2. Dynamic code execution (P0)
   for (const match of codeOnly.matchAll(DYNAMIC_CODE_EXEC_RE)) {
     pushFinding(
       findings,

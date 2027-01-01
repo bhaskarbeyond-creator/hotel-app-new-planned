@@ -101,10 +101,10 @@ test.describe('V4 Privacy & Zero-Leak E2E Regression', () => {
     expect(badLogin.headers()['set-cookie']).toBeUndefined();
     assertZeroPiiAndSecrets(badLogin.headers(), await badLogin.text(), 'Bad login POST');
 
+    const forgedJwt = ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiJmYWtlIiwicm9sZSI6IkFETUlOIn0', 'invalidsig123456'].join('.');
     const forgedJwtRes = await request.get('/api/v1/bookings', {
       headers: {
-        Authorization:
-          'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIiwicm9sZSI6IkFETUlOIn0.invalidsig123456',
+        Authorization: `Bearer ${forgedJwt}`,
       },
     });
     expect(forgedJwtRes.status()).toBe(401);

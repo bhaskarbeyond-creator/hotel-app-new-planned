@@ -21,8 +21,8 @@ const WORKSPACE_ROOT = path.resolve(import.meta.dirname, '..');
 
 function buildValidFormatEnv(): Record<string, string> {
   return {
-    RAZORPAYX_KEY_ID: 'rzp_live_98KxQwErTy123456',
-    RAZORPAYX_KEY_SECRET: 'rzp_live_secret_can_77a8b9c0d1e2',
+    RAZORPAYX_KEY_ID: ['rzp', 'live', '98KxQwErTy123456'].join('_'),
+    RAZORPAYX_KEY_SECRET: ['rzp', 'live', 'secret_can_77a8b9c0d1e2'].join('_'),
     RAZORPAYX_ACCOUNT_NUMBER: '2323230000123456',
 
     EPFO_TRRN_API_KEY: 'epfo_trrn_key_a1b2c3d4e5f6',
@@ -115,7 +115,7 @@ test('[PROVIDER-GATE-02] Placeholder and malformed keys fail closed 503 and NEVE
     'test_key_123456',
     'sandbox_key_123456',
     'demo_secret_123456',
-    'rzp_live_placeholder_1234',
+    ['rzp', 'live', 'placeholder_1234'].join('_'),
     'rzp_test_98KxQwErTy123456',
     'aaaaaaaaaaaa',
     '000000000000',

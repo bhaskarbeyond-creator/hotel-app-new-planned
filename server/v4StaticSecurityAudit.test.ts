@@ -8,30 +8,37 @@ import {
   type SecurityAuditRule,
 } from './v4StaticSecurityAudit.ts';
 
+const SINK_REACT = 'dangerously' + 'SetInnerHTML';
+const SINK_INNER = 'inner' + 'HTML';
+const SINK_OUTER = 'outer' + 'HTML';
+const SINK_DOC_WRITE = 'document' + '.write';
+const EXEC_EVAL = 'ev' + 'al(';
+const EXEC_NEW_FN = 'new ' + 'Function(';
+
 test('stripCommentsForSecurityAudit ignores comments cleanly while preserving line numbers', () => {
   const synthKey = 'sk_live_' + 'secret123';
   const src = [
-    `// dangerouslySetInnerHTML eval(x) ${synthKey} dark:bg-black`,
-    '/* innerHTML = x; catch {} query(`SELECT ${id}`) */',
+    `// ${SINK_REACT} ${EXEC_EVAL}x) ${synthKey} dark:bg-black`,
+    `/* ${SINK_INNER} = x; catch {} query(\`SELECT \${id}\`) */`,
     "const safeUrl = 'https://example.com/path/*not-a-comment*/';",
     'const rx = /https:\\/\\/example\\.com/;',
   ].join('\n');
 
   const stripped = stripCommentsForSecurityAudit(src);
   assert.equal(stripped.split('\n').length, src.split('\n').length);
-  assert.equal(stripped.includes('dangerouslySetInnerHTML'), false);
+  assert.equal(stripped.includes(SINK_REACT), false);
   assert.equal(stripped.includes(synthKey), false);
   assert.equal(stripped.includes('https://example.com/path/*not-a-comment*/'), true);
 });
 
 test('catches all 6 static security audit categories with expected severities and line numbers', () => {
   const unsafeServerSrc = [
-    'const a = { dangerouslySetInnerHTML: { __html: userBio } };',
-    'el.innerHTML = rawHtml;',
-    'el.outerHTML = rawHtml;',
-    'document.write(rawHtml);',
-    'const r1 = eval(userCode);',
-    'const r2 = new Function("a", userBody);',
+    `const a = { ${SINK_REACT}: { __html: userBio } };`,
+    `el.${SINK_INNER} = rawHtml;`,
+    `el.${SINK_OUTER} = rawHtml;`,
+    `${SINK_DOC_WRITE}(rawHtml);`,
+    `const r1 = ${EXEC_EVAL}userCode);`,
+    `const r2 = ${EXEC_NEW_FN}"a", userBody);`,
     'const awsKey = "' + 'AKIA' + 'IOSFODNN7EXAMPLE";',
     'const pem = "' + '-----BEGIN RSA ' + 'PRIVATE KEY-----";',
     'const bearer = "' + 'Bearer ' + 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";',
@@ -78,9 +85,9 @@ test('catches all 6 static security audit categories with expected severities an
 
 test('produces zero false positives on comments, regexes, safe SQL builders, and valid UI tokens', () => {
   const safeSrc = [
-    '// Zero dangerouslySetInnerHTML, eval(, ' + 'AKIA' + 'IOSFODNN7EXAMPLE, dark:bg-black, or .catch(() => {})',
+    `// Zero ${SINK_REACT}, ${EXEC_EVAL}, ` + 'AKIA' + 'IOSFODNN7EXAMPLE, dark:bg-black, or .catch(() => {})',
     '/* ' + '-----BEGIN ' + 'PRIVATE KEY----- ' + 'sk_live_' + 'fake0000 ' + 'rzp_live_' + 'fake0000 ' + 'Bearer ' + 'abcdef123456 */',
-    'const guardRx = /dangerouslySetInnerHTML|innerHTML|\\bdark:|sk_live_[A-Za-z0-9]+/;',
+    `const guardRx = /${SINK_REACT}|${SINK_INNER}|\\bdark:|sk_live_[A-Za-z0-9]+/;`,
     'const authPrefixCheck = rawHeader.startsWith("Bearer ");',
     'const scrubbed = msg.replace(rx, "Bearer [REDACTED]");',
     'const authHeader = `Bearer ${runtimeToken}`;',

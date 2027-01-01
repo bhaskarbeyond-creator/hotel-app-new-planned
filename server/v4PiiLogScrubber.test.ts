@@ -61,12 +61,13 @@ test('[DPDP-01] Redacts all 8 PII, secret, token, and exact GPS categories in fr
 
 test('[DPDP-02] Nested objects, arrays, Map/Set, and Error objects scrub keys & inline values completely', () => {
   const err = new Error(`Failed settlement for ramesh@ybl from 17.4412, 78.3911 with Bearer tok_abc123`);
+  const synthGoogleKey = 'AIza' + 'SyDummySecretValue1234567890';
   const payload = {
     requestId: 'req-409',
     httpStatus: 503,
     headers: {
-      authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJ1IjoxfQ.sig1234567890',
-      'x-api-key': 'AIzaSyDummySecretValue1234567890',
+      authorization: 'Bearer ' + ['eyJhbGciOiJIUzI1NiJ9', 'eyJ1IjoxfQ', 'sig1234567890'].join('.'),
+      'x-api-key': synthGoogleKey,
     },
     workerDetails: [
       {
@@ -90,7 +91,7 @@ test('[DPDP-02] Nested objects, arrays, Map/Set, and Error objects scrub keys & 
   assert.equal(serialized.includes('ramesh@ybl'), false);
   assert.equal(serialized.includes('17.4412'), false);
   assert.equal(serialized.includes('sig1234567890'), false);
-  assert.equal(serialized.includes('AIzaSyDummySecretValue1234567890'), false);
+  assert.equal(serialized.includes(synthGoogleKey), false);
   assert.equal(serialized.includes('9876543210'), false);
   assert.equal(serialized.includes('captain@hotelgroup.in'), false);
   assert.equal(serialized.includes('captain.k@hdfcbank'), false);

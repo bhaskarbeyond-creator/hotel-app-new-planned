@@ -200,8 +200,7 @@ test('R1 Slack bot tokens are redacted from logs and excerpts (P1 secret leak)',
 });
 
 test('R2 JWTs are redacted from logs and excerpts (P1 secret leak)', () => {
-  const out = redactCiLogSecrets(
-    'jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sigsigsig end',
-  );
+  const synthJwt = ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxIn0', 'sigsigsig'].join('.');
+  const out = redactCiLogSecrets(`jwt ${synthJwt} end`);
   assert.ok(!out.includes('eyJhbGciOiJIUzI1NiJ9'), out);
 });

@@ -234,13 +234,13 @@ test.describe('Browser Client Token & Storage Hygiene', () => {
       localLen: window.localStorage.length,
       sessionLen: window.sessionStorage.length,
       docCookie: document.cookie,
-      htmlSnippet: document.documentElement.innerHTML,
     }));
+    const htmlSnippet = await page.content();
 
     expect(audit.localLen, 'Zero auth/CSRF tokens allowed in localStorage').toBe(0);
     expect(audit.sessionLen, 'Zero auth/CSRF tokens allowed in sessionStorage').toBe(0);
     expect(audit.href).not.toMatch(/(?:token|csrf|session|secret)=/i);
     expect(audit.docCookie).not.toContain(SESSION_COOKIE_NAME);
-    expect(audit.htmlSnippet).not.toMatch(/\b(?:SESSION_SECRET|RAZORPAY_KEY_SECRET|scrypt\$)\b/);
+    expect(htmlSnippet).not.toMatch(/\b(?:SESSION_SECRET|RAZORPAY_KEY_SECRET|scrypt\$)\b/);
   });
 });

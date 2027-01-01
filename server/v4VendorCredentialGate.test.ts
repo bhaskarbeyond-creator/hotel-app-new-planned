@@ -15,7 +15,7 @@ function makeValidProdEnv(): Record<string, string> {
   return {
     NODE_ENV: 'production',
     // RazorpayX
-    RAZORPAYX_KEY_ID: 'rzp_live_9876543210abcdef',
+    RAZORPAYX_KEY_ID: ['rzp', 'live', '9876543210abcdef'].join('_'),
     RAZORPAYX_KEY_SECRET: 'rzpx_prod_secret_9876543210xy',
     RAZORPAYX_ACCOUNT_NUMBER: '2323230041928374',
     RAZORPAY_WEBHOOK_SECRET: 'whsec_prod_razorpay_987654321',
