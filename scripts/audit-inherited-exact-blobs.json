@@ -3,7 +3,7 @@
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
   "note": "Owner-approved content-bound exact Git blob SHAs for already-merged audit/v4-isolated-slices files. Never exempts ui-kit/, package-lock.json, or metadata.json. Any future modification or deletion fails closed.",
-  "count": 719,
+  "count": 726,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
     ".github/workflows/ci.yml": "2e0175ea56589e4595239c3368d684d2e4c3d3b2",
@@ -723,6 +723,13 @@
     "server/whatsappClient.ts": "a7c2994a1b6cbcc3eb97a7d07131acd024109486",
     "server/wiringStatusClassifier.ts": "860ad680a954730e3605c1ad40f8c7e6d66bd5e8",
     "src/App.tsx": "3f7288d8c7d7918471ea227d221340464e672b5a",
-    "src/ui/LanguageSelectorPill.tsx": "ccae8b64f0ce6e9673dab1e0b10dc39ba7b3a804"
+    "src/components/waveC/WaveCDestinationRoute.tsx": "7fece4634e8e8ed23dd6c6e61e1c7297301e37a3",
+    "src/components/waveC/wavec-executive.css": "17fb78f486003077cb0ffcb81e75c31951970afe",
+    "src/domain/waveCUxPolish.test.ts": "e3fdf96cd7a4b7036581351a508c981942de9510",
+    "src/i18n/en.ts": "9c6329555c288feefd750984cbbeac317514c99f",
+    "src/i18n/hi.ts": "414c9c8861c52451337030747184126356f91e74",
+    "src/i18n/te.ts": "17fca93a0ef03293f1749cf92bc0825a7c8b7928",
+    "src/ui/LanguageSelectorPill.tsx": "ccae8b64f0ce6e9673dab1e0b10dc39ba7b3a804",
+    "src/views/ProductShellView.tsx": "9baa14ae3b3a33115fb3a4c9c74df363511ad983"
   }
 }
