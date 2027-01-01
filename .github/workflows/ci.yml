@@ -911,7 +911,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run production dist/ Playwright E2E smoke
-        run: npx playwright test e2e/v4-09-isolated-smoke.spec.ts e2e/v4FinalBatch3.spec.ts
+        run: npm run test:e2e -- e2e/v4-09-isolated-smoke.spec.ts e2e/v4FinalBatch3.spec.ts
 
       - name: Run dev-workbench (/dev) Playwright E2E & axe-core suite
         env:
