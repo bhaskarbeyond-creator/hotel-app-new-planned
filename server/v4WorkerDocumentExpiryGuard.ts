@@ -243,6 +243,71 @@ function statusPriority(status: CredentialDocStatus): number {
   }
 }
 
+type AssessedStatus = CredentialDocStatus | 'UNVERIFIED';
+
+interface AssessedDocument {
+  readonly status: AssessedStatus;
+  readonly expiryMs: number | null;
+  readonly expiryIso: string | null;
+}
+
+/**
+ * Assesses one supplied record. `verified` must be exactly true: an omitted flag
+ * used to count as verified, so an unvetted document satisfied a mandatory credential.
+ * Revocation is checked first because it is the most restrictive outcome.
+ */
+function assessDocument(
+  doc: WorkerCredentialDocumentInput,
+  credType: WorkerCredentialType,
+  asOfMs: number
+): AssessedDocument {
+  let expiryMs: number | null = null;
+  let expiryIso: string | null = null;
+  if (doc.expiresAtUtcIso !== undefined && doc.expiresAtUtcIso !== null) {
+    const p = parseStrictUtcTimestamp(doc.expiresAtUtcIso, 'INVALID_DOCUMENT_DATE', credType);
+    expiryMs = p.ms;
+    expiryIso = p.iso;
+  }
+  if (doc.revoked === true) {
+    return Object.freeze({ status: 'REVOKED', expiryMs, expiryIso });
+  }
+  if (doc.verified !== true) {
+    return Object.freeze({ status: 'UNVERIFIED', expiryMs, expiryIso });
+  }
+  let status: CredentialDocStatus = 'VALID';
+  if (expiryMs !== null) {
+    if (expiryMs <= asOfMs) {
+      status = 'EXPIRED';
+    } else if (expiryMs <= asOfMs + EXPIRING_SOON_WINDOW_MS) {
+      status = 'EXPIRING_SOON_30D';
+    }
+  }
+  return Object.freeze({ status, expiryMs, expiryIso });
+}
+
+const RESTRICTIVENESS_RANK: Readonly<Record<AssessedStatus, number>> = Object.freeze({
+  REVOKED: 5,
+  EXPIRED: 4,
+  UNVERIFIED: 3,
+  EXPIRING_SOON_30D: 2,
+  VALID: 1,
+  MISSING_REQUIRED: 3,
+});
+
+function restrictivenessRank(status: AssessedStatus): number {
+  return RESTRICTIVENESS_RANK[status];
+}
+
+/** Positive when `a` is more restrictive than `b`. Ties: earlier expiry wins; no expiry is least restrictive. */
+function compareRestrictive(a: AssessedDocument, b: AssessedDocument): number {
+  const byStatus = restrictivenessRank(a.status) - restrictivenessRank(b.status);
+  if (byStatus !== 0) return byStatus;
+  const aExp = a.expiryMs ?? Number.POSITIVE_INFINITY;
+  const bExp = b.expiryMs ?? Number.POSITIVE_INFINITY;
+  if (aExp === bExp) return 0;
+  return aExp < bExp ? 1 : -1;
+}
+
 export function evaluateWorkerCredentialEligibility(
   input: WorkerEligibilityInput
 ): WorkerEligibilityResult {
@@ -256,7 +321,14 @@ export function evaluateWorkerCredentialEligibility(
     );
   }
 
-  const requiredSet = ROLE_MANDATORY_CREDENTIALS[input.roleCategory];
+  // Own-property lookup: "constructor"/"__proto__" must hit UNKNOWN_ROLE_CATEGORY,
+  // not return an inherited function that crashed later with a TypeError.
+  const requiredSet = Object.prototype.hasOwnProperty.call(
+    ROLE_MANDATORY_CREDENTIALS,
+    input.roleCategory
+  )
+    ? ROLE_MANDATORY_CREDENTIALS[input.roleCategory]
+    : undefined;
   if (!requiredSet) {
     throw new WorkerCredentialGuardError(
       'UNKNOWN_ROLE_CATEGORY',
@@ -277,20 +349,14 @@ export function evaluateWorkerCredentialEligibility(
   );
   const age18PlusVerified = isAtLeast18YearsOld(dob, asOf.calendar);
 
-  const docByType = new Map<WorkerCredentialType, WorkerCredentialDocumentInput>();
+  const docsByType = new Map<WorkerCredentialType, WorkerCredentialDocumentInput[]>();
   for (const doc of input.documents ?? []) {
     if (!ALL_WORKER_CREDENTIAL_TYPES.includes(doc.credentialType)) {
       continue;
     }
-    const existing = docByType.get(doc.credentialType);
-    if (!existing) {
-      docByType.set(doc.credentialType, doc);
-    } else {
-      // Fail-closed: if duplicate records exist, retain any revoked record or earliest expiry.
-      if (doc.revoked && !existing.revoked) {
-        docByType.set(doc.credentialType, doc);
-      }
-    }
+    const list = docsByType.get(doc.credentialType) ?? [];
+    list.push(doc);
+    docsByType.set(doc.credentialType, list);
   }
 
   const requiredLookup = new Set<WorkerCredentialType>(requiredSet);
@@ -307,9 +373,19 @@ export function evaluateWorkerCredentialEligibility(
 
   for (const credType of ALL_WORKER_CREDENTIAL_TYPES) {
     const requiredForRole = requiredLookup.has(credType);
-    const supplied = docByType.get(credType);
+    const assessed = (docsByType.get(credType) ?? []).map((doc) =>
+      assessDocument(doc, credType, asOf.ms)
+    );
+    // Duplicates: the MOST RESTRICTIVE record governs. The previous code kept the
+    // first record seen, so a valid duplicate hid an expired or unverified one.
+    let worst: AssessedDocument | null = null;
+    for (const candidate of assessed) {
+      if (worst === null || compareRestrictive(candidate, worst) > 0) {
+        worst = candidate;
+      }
+    }
 
-    if (!supplied || supplied.verified === false) {
+    if (worst === null || worst.status === 'UNVERIFIED') {
       if (requiredForRole) {
         findings.push(
           Object.freeze({
@@ -324,30 +400,11 @@ export function evaluateWorkerCredentialEligibility(
       continue;
     }
 
-    let parsedExpiry: { ms: number; iso: string } | null = null;
-    if (supplied.expiresAtUtcIso !== undefined && supplied.expiresAtUtcIso !== null) {
-      const p = parseStrictUtcTimestamp(
-        supplied.expiresAtUtcIso,
-        'INVALID_DOCUMENT_DATE',
-        credType
-      );
-      parsedExpiry = { ms: p.ms, iso: p.iso };
-    }
-
-    let docStatus: CredentialDocStatus;
-    if (supplied.revoked === true) {
-      docStatus = 'REVOKED';
-    } else if (parsedExpiry !== null) {
-      if (parsedExpiry.ms <= asOf.ms) {
-        docStatus = 'EXPIRED';
-      } else if (parsedExpiry.ms <= asOf.ms + EXPIRING_SOON_WINDOW_MS) {
-        docStatus = 'EXPIRING_SOON_30D';
-      } else {
-        docStatus = 'VALID';
-      }
-    } else {
-      docStatus = 'VALID';
-    }
+    const docStatus: CredentialDocStatus = worst.status;
+    const parsedExpiry =
+      worst.expiryMs !== null && worst.expiryIso !== null
+        ? { ms: worst.expiryMs, iso: worst.expiryIso }
+        : null;
 
     if (
       parsedExpiry !== null &&

@@ -173,11 +173,32 @@ function assertPositiveBigInt(value: unknown, field: string): bigint {
   return value;
 }
 
+const STRICT_ISO_RE =
+  /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-]\d{2}:\d{2}))?$/;
+
+/** Echoes caller-controlled values into errors only in bounded, printable form. */
+function safeEcho(raw: unknown): string {
+  return String(raw).replace(/[\x00-\x1f\x7f]/g, '').slice(0, 32);
+}
+
 function parseIsoMs(iso: unknown, field: string): number {
   if (typeof iso !== 'string' || CONTROL_CHARS_RE.test(iso)) {
     throw new Tds194cError('MALFORMED_INPUT', `${field} must be a valid ISO-8601 date string.`);
   }
-  const ms = Date.parse(iso);
+  // Date.parse is far too lenient ("2027", "March 1 2027", and 2027-02-31 all parsed).
+  // Require the ISO shape and a real calendar date before trusting the epoch value.
+  const m = STRICT_ISO_RE.exec(iso.trim());
+  const probe = m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null;
+  if (
+    !m ||
+    !probe ||
+    probe.getUTCFullYear() !== Number(m[1]) ||
+    probe.getUTCMonth() !== Number(m[2]) - 1 ||
+    probe.getUTCDate() !== Number(m[3])
+  ) {
+    throw new Tds194cError('MALFORMED_INPUT', `${field} must be a valid ISO-8601 date string.`);
+  }
+  const ms = Date.parse(iso.trim());
   if (!Number.isFinite(ms)) {
     throw new Tds194cError('MALFORMED_INPUT', `${field} is not a parseable ISO-8601 timestamp.`);
   }
@@ -270,13 +291,13 @@ export function calculateSection194cTds(input: Tds194cCalculationInput): Tds194c
   if (!VALID_ROLES_SET.has(input.payerRole)) {
     throw new Tds194cError(
       'UNAUTHORIZED_ROLE',
-      `Invalid payerRole '${String(input.payerRole)}'; only ADMIN, BUYER, AGENCY, WORKER allowed.`,
+      `Invalid payerRole '${safeEcho(input.payerRole)}'; only ADMIN, BUYER, AGENCY, WORKER allowed.`,
     );
   }
   if (!VALID_ROLES_SET.has(input.payeeRole)) {
     throw new Tds194cError(
       'UNAUTHORIZED_ROLE',
-      `Invalid payeeRole '${String(input.payeeRole)}'; only ADMIN, BUYER, AGENCY, WORKER allowed.`,
+      `Invalid payeeRole '${safeEcho(input.payeeRole)}'; only ADMIN, BUYER, AGENCY, WORKER allowed.`,
     );
   }
   if (input.payeeRole === 'WORKER' || input.payerRole === 'WORKER') {
@@ -456,6 +477,9 @@ export function aggregateForm26QByQuarter(
   };
 
   const sorted = [...results].sort((a, b) => a.invoiceId.localeCompare(b.invoiceId));
+  // The same invoice submitted twice inflated every Form 26Q bucket. Each invoice
+  // may contribute exactly once, so a duplicate is rejected outright.
+  const seenInvoiceIds = new Set<string>();
   let totalGrossPaise = 0n;
   let totalTdsPaise = 0n;
   let totalNetPayablePaise = 0n;
@@ -468,6 +492,13 @@ export function aggregateForm26QByQuarter(
     if (res.fiscalYear !== fiscalYear) {
       continue;
     }
+    if (seenInvoiceIds.has(res.invoiceId)) {
+      throw new Tds194cError(
+        'MALFORMED_INPUT',
+        `Duplicate TDS receipt for invoice '${safeEcho(res.invoiceId)}'; each invoice may be aggregated once.`,
+      );
+    }
+    seenInvoiceIds.add(res.invoiceId);
     const q = buckets[res.quarter];
     buckets[res.quarter] = {
       quarter: res.quarter,

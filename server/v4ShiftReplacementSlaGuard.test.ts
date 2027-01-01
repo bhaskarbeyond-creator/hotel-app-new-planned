@@ -328,3 +328,48 @@ test('10. Generates deterministic SHA-256 SLA receipt hash and rejects tampered 
   assert.equal(verifyShiftSlaReceiptHash(a), true);
   assert.equal(verifyShiftSlaReceiptHash({ ...a, agencySlaCreditPaise: 0n }), false);
 });
+
+// ---------------------------------------------------------------------------
+// Audit-fix regressions: strict booleans, strict timestamps, fail-closed worker flag.
+// ---------------------------------------------------------------------------
+
+const auditSlaBase = {
+  shiftId: 'shift-audit-01',
+  idempotencyKey: 'idem-audit-01',
+  tenantId: 'tenant-audit-01',
+  actorRole: 'BUYER',
+  actorId: 'buyer-audit-01',
+  shiftStartIso: '2027-01-02T08:00:00Z',
+  noticeOrCheckinIso: '2027-01-02T06:00:00Z',
+  scheduledSeats: 4,
+  unfilledSeats: 2,
+  scheduledShiftMinutes: 480,
+  unfilledMinutesPerSeat: 480,
+  perSeatShiftPaise: 100_000n,
+  replacementArrivedOnTime: false,
+} as const;
+
+test('R1. replacementArrivedOnTime must be a real boolean (a string cannot steer billing)', () => {
+  assert.throws(
+    () => evaluateShiftReplacementSla({ ...auditSlaBase, replacementArrivedOnTime: 'false' } as never),
+    (err: unknown) => err instanceof ShiftSlaGuardError && err.code === 'MALFORMED_INPUT'
+  );
+});
+
+test('R2. Partial or impossible timestamps are rejected (shiftStartIso "2027")', () => {
+  assert.throws(
+    () => evaluateShiftReplacementSla({ ...auditSlaBase, shiftStartIso: '2027' } as never),
+    (err: unknown) => err instanceof ShiftSlaGuardError && err.code === 'MALFORMED_INPUT'
+  );
+  assert.throws(
+    () => evaluateShiftReplacementSla({ ...auditSlaBase, noticeOrCheckinIso: '2027-02-31T06:00:00Z' } as never),
+    (err: unknown) => err instanceof ShiftSlaGuardError && err.code === 'MALFORMED_INPUT'
+  );
+});
+
+test('R3. Any truthy worker-deduction flag is refused, not only the literal true', () => {
+  assert.throws(
+    () => evaluateShiftReplacementSla({ ...auditSlaBase, deductFromWorkerWages: 'true' } as never),
+    (err: unknown) => err instanceof ShiftSlaGuardError && err.code === 'WORKER_PENALTY_FORBIDDEN'
+  );
+});

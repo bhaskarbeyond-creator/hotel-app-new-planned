@@ -259,3 +259,65 @@ test('10. Deterministic SHA-256 verificationDigestSha256 matches identically acr
   assert.equal(a.verificationDigestSha256, b.verificationDigestSha256);
   assert.match(a.verificationDigestSha256, /^[0-9a-f]{64}$/);
 });
+
+// ---------------------------------------------------------------------------
+// Audit-fix regressions: duplicates resolve to the most restrictive record,
+// verification must be explicit, and role lookups are own-property only.
+// ---------------------------------------------------------------------------
+
+const auditKitchenDocs = (extra: WorkerCredentialDocumentInput[] = []): WorkerCredentialDocumentInput[] => [
+  { credentialType: 'FSSAI_FOOD_HANDLER', expiresAtUtcIso: '2030-01-01T00:00:00Z', verified: true },
+  { credentialType: 'POLICE_VERIFICATION', expiresAtUtcIso: '2030-01-01T00:00:00Z', verified: true },
+  { credentialType: 'FIRE_SAFETY', expiresAtUtcIso: '2030-01-01T00:00:00Z', verified: true },
+  { credentialType: 'AGE_18_ATTESTATION', verified: true },
+  { credentialType: 'BANK_DBT_VERIFIED', verified: true },
+  ...extra,
+];
+
+const auditWorkerBase = {
+  workerRefId: 'worker-audit-01',
+  roleCategory: 'KITCHEN_PREP' as const,
+  asOfUtcIso: '2027-01-01T00:00:00Z',
+  dobIso: '1990-01-01',
+};
+
+test('R1. A valid duplicate cannot hide an expired credential record (order-independent)', () => {
+  const expiredLater = { credentialType: 'FSSAI_FOOD_HANDLER' as const, expiresAtUtcIso: '2024-01-01T00:00:00Z', verified: true };
+  const result = evaluateWorkerCredentialEligibility({
+    ...auditWorkerBase,
+    documents: auditKitchenDocs([expiredLater]),
+  });
+  assert.equal(result.verdict, 'BLOCKED');
+  assert.ok(result.blockerCodes.includes('EXPIRED_FSSAI_FOOD_HANDLER'));
+});
+
+test('R2. An unverified duplicate cannot hide behind a verified record', () => {
+  const unverifiedLater = { credentialType: 'FSSAI_FOOD_HANDLER' as const, expiresAtUtcIso: '2030-01-01T00:00:00Z', verified: false };
+  const result = evaluateWorkerCredentialEligibility({
+    ...auditWorkerBase,
+    documents: auditKitchenDocs([unverifiedLater]),
+  });
+  assert.equal(result.verdict, 'BLOCKED');
+  assert.ok(result.blockerCodes.includes('MISSING_FSSAI_FOOD_HANDLER'));
+});
+
+test('R3. A mandatory credential with verification omitted does not count as verified', () => {
+  const documents = auditKitchenDocs().map((doc) => {
+    if (doc.credentialType !== 'FSSAI_FOOD_HANDLER') return doc;
+    const { verified: _omitted, ...rest } = doc;
+    return rest;
+  });
+  const result = evaluateWorkerCredentialEligibility({ ...auditWorkerBase, documents });
+  assert.equal(result.verdict, 'BLOCKED');
+  assert.ok(result.blockerCodes.includes('MISSING_FSSAI_FOOD_HANDLER'));
+});
+
+test('R4. Prototype-chain role categories fail with UNKNOWN_ROLE_CATEGORY, not a TypeError', () => {
+  for (const roleCategory of ['constructor', '__proto__', 'toString']) {
+    assert.throws(
+      () => evaluateWorkerCredentialEligibility({ ...auditWorkerBase, roleCategory, documents: [] } as never),
+      (err: unknown) => err instanceof WorkerCredentialGuardError && err.code === 'UNKNOWN_ROLE_CATEGORY',
+      roleCategory
+    );
+  }
+});

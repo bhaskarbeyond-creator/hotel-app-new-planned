@@ -130,8 +130,25 @@ function isValidIsoTimestamp(raw: unknown): boolean {
   if (typeof raw !== 'string') return false;
   const m = ISO_TS_RE.exec(raw);
   if (!m) return false;
+  // Date.parse silently rolls 2027-02-31 over to March; reject impossible calendar dates.
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== day
+  ) {
+    return false;
+  }
   const parsed = Date.parse(raw);
   return Number.isFinite(parsed);
+}
+
+/** Bounded, printable echo of caller-controlled text for reasons and messages. */
+function safeEcho(raw: unknown): string {
+  return String(raw).replace(/[\x00-\x1f\x7f]/g, '').slice(0, 32);
 }
 
 function buildRevocationPlan(toState: TenantLifecycleState): RevocationPlan {
@@ -219,7 +236,7 @@ export function evaluateTenantSuspensionCascade(
   }
   if (!STATE_SET.has(req.fromState) || !STATE_SET.has(req.toState)) {
     blockCodes.push('INVALID_STATE_TRANSITION');
-    reasons.push(`Unsupported lifecycle state transition "${String(req.fromState)} -> ${String(req.toState)}"`);
+    reasons.push(`Unsupported lifecycle state transition "${safeEcho(req.fromState)} -> ${safeEcho(req.toState)}"`);
   } else if (!ALLOWED_TRANSITIONS[req.fromState].includes(req.toState)) {
     blockCodes.push('INVALID_STATE_TRANSITION');
     reasons.push(`Transition ${req.fromState} -> ${req.toState} is not permitted`);
@@ -251,7 +268,7 @@ export function evaluateTenantSuspensionCascade(
   ) {
     blockCodes.push('INVALID_INPUT');
     reasons.push('Valid makerActorId and checkerActorId are required');
-  } else if (req.makerActorId === req.checkerActorId) {
+  } else if (req.makerActorId.trim().toLowerCase() === req.checkerActorId.trim().toLowerCase()) {
     blockCodes.push('SELF_APPROVAL_FORBIDDEN');
     reasons.push('Dual-control maker !== checker invariant violated');
   }
@@ -296,7 +313,7 @@ export function evaluateTenantSuspensionCascade(
     reasons.push('Reactivation to ACTIVE requires non-empty reactivationClearanceId');
   }
 
-  if (req.purgeFinancialLedgers === true) {
+  if (req.purgeFinancialLedgers !== undefined && req.purgeFinancialLedgers !== false) {
     blockCodes.push('LEGAL_HOLD_LEDGER_PRESERVATION_REQUIRED');
     reasons.push('Statutory tax, EPFO/ESIC, DBT payout, and audit ledgers are immutable and cannot be purged');
   }

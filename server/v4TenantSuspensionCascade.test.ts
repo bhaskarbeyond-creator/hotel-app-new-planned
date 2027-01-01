@@ -200,3 +200,52 @@ test('[V4-TSC-10] Emits deterministic 64-hex SHA-256 cascade receipt hash sensit
   assert.equal(resA.receiptSha256, resA2.receiptSha256);
   assert.notEqual(resA.receiptSha256, resB.receiptSha256);
 });
+
+// ---------------------------------------------------------------------------
+// Audit-fix regressions: maker-checker case variants, calendar timestamps, purge flag.
+// ---------------------------------------------------------------------------
+
+const auditSuspensionBase: TenantSuspensionRequest = {
+  tenantId: 'tenant-audit-01',
+  entityType: 'AGENCY_VENDOR',
+  fromState: 'ACTIVE',
+  toState: 'SUSPENDED',
+  makerActorId: 'admin-maker-audit',
+  makerRole: 'ADMIN',
+  checkerActorId: 'admin-checker-audit',
+  checkerRole: 'ADMIN',
+  checkerMfaVerified: true,
+  checkerMfaGrantId: 'mfa-grant-audit-01',
+  reasonCode: 'FRAUD_REVIEW',
+  executedAtIso: '2027-01-01T00:00:00Z',
+  inFlightShiftCount: 0,
+  unsettledWorkerDbtPaise: '0',
+};
+
+test('R1. Maker-checker self-approval is blocked across case variants of one actor ID', () => {
+  const result = evaluateTenantSuspensionCascade({
+    ...auditSuspensionBase,
+    makerActorId: 'Admin-Same-01',
+    checkerActorId: 'admin-same-01',
+  });
+  assert.equal(result.allowed, false);
+  assert.ok(result.blockCodes.includes('SELF_APPROVAL_FORBIDDEN'));
+});
+
+test('R2. Impossible calendar timestamps (2027-02-31) are rejected', () => {
+  const result = evaluateTenantSuspensionCascade({
+    ...auditSuspensionBase,
+    executedAtIso: '2027-02-31T00:00:00Z',
+  });
+  assert.equal(result.allowed, false);
+  assert.ok(result.blockCodes.includes('INVALID_INPUT'));
+});
+
+test('R3. Any non-false purge flag is refused, not only the literal boolean true', () => {
+  const result = evaluateTenantSuspensionCascade({
+    ...auditSuspensionBase,
+    purgeFinancialLedgers: 'yes' as unknown as boolean,
+  });
+  assert.equal(result.allowed, false);
+  assert.ok(result.blockCodes.includes('LEGAL_HOLD_LEDGER_PRESERVATION_REQUIRED'));
+});

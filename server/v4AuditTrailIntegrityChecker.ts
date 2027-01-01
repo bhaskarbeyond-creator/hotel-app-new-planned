@@ -99,7 +99,9 @@ function canonicalizeValue(value: unknown, depth = 0): unknown {
   }
   if (typeof value === 'object') {
     const record = value as Record<string, unknown>;
-    const sorted: Record<string, unknown> = {};
+    // Null-prototype target: a plain {} silently dropped a payload key named "__proto__"
+    // (assignment hit the prototype setter), so a forged field was excluded from the hash.
+    const sorted: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
     for (const key of Object.keys(record).sort()) {
       if (record[key] !== undefined) {
         sorted[key] = canonicalizeValue(record[key], depth + 1);
@@ -134,6 +136,11 @@ export function computeAuditEntryHash(
     canonicalPayload,
   ].join('|');
   return crypto.createHash('sha256').update(preimage, 'utf8').digest('hex');
+}
+
+/** Bounded, printable echo of attacker-controlled text inside anomaly messages. */
+function safeEcho(raw: unknown): string {
+  return String(raw).replace(/[\x00-\x1f\x7f]/g, '').slice(0, 64);
 }
 
 function parseStrictIsoMs(raw: unknown): number | null {
@@ -183,6 +190,11 @@ function buildAuditRecordHelper(
     IDENT_RE.test(record.actorId) &&
     typeof record.action === 'string' &&
     record.action.trim().length > 0 &&
+    // '|' is the hash-preimage delimiter; allowing it in action/actorRole let two distinct
+    // (actorRole, action) tuples produce the same entryHash preimage.
+    !record.action.includes('|') &&
+    typeof record.actorRole === 'string' &&
+    !record.actorRole.includes('|') &&
     record.payload !== null &&
     typeof record.payload === 'object' &&
     !Array.isArray(record.payload) &&
@@ -303,7 +315,7 @@ export function verifyAuditTrailIntegrity(
         seq: rec.seq,
         eventId: rec.eventId,
         code: 'FORBIDDEN_ACTOR_ROLE',
-        message: `Forbidden or invalid actorRole "${String(rec.actorRole)}" (only ADMIN|BUYER|AGENCY|WORKER permitted)`,
+        message: `Forbidden or invalid actorRole "${safeEcho(rec.actorRole)}" (only ADMIN|BUYER|AGENCY|WORKER permitted)`,
       });
     }
 
@@ -336,7 +348,7 @@ export function verifyAuditTrailIntegrity(
         seq: rec.seq,
         eventId: rec.eventId,
         code: 'MALFORMED_RECORD',
-        message: `Invalid ISO-8601 occurredAtIso "${rec.occurredAtIso}"`,
+        message: `Invalid ISO-8601 occurredAtIso "${safeEcho(rec.occurredAtIso)}"`,
       });
     } else {
       if (prevTimestampMs !== null && occurredMs + skewMs < prevTimestampMs) {

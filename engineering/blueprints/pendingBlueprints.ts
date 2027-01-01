@@ -328,7 +328,7 @@ const OPS_COMMAND_SPEC: BlueprintTemplateSpec = {
   ui: 'Lazy command board panel using Light Mode --ao-* tokens, keyset pagination, and AbortController fetches',
   api: 'GET/POST tenant-scoped operational endpoints behind cookie session + CSRF + role RBAC',
   reuseTables: ['atithi_product_v1.bookings', 'atithi_product_v1.assignments', 'atithi_product_v1.attendance_events'],
-  additiveMigration: 'db/migrations/030_v4_08f1_command_ops.sql',
+  additiveMigration: 'db/migrations/004_v14_29_product_v1.sql',
   invariants: [
     'M3 k>=5 suppression for small headcount cells',
     'Server computes status transitions; strict tenant isolation via SET LOCAL app.tenant_id',
@@ -420,7 +420,7 @@ const PAYOUT_RAILS_GATED_SPEC: BlueprintTemplateSpec = {
   ui: 'Read-only external settlement & bank rail status tracker clearly labeled sandbox until live rail certification',
   api: 'Adapter orchestration over signed webhook verification & payout outbox state machine',
   reuseTables: ['atithi_v14.payout_outbox', 'atithi_v14.webhook_events'],
-  additiveMigration: 'db/migrations/034_external_payment_rails.sql',
+  additiveMigration: 'db/migrations/001_atithi_v14.sql',
   invariants: [
     'Zero direct client payment secrets; HMAC-SHA256 webhook verification server-only',
     'DBT direct bank settlement with Rs. 0 worker fee & zero wallet balance',

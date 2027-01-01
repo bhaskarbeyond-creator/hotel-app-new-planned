@@ -208,3 +208,49 @@ test('[V4-ATIC-10] Emits deterministic reportDigestSha256 and classifies pure se
   assert.ok(gapReport.anomalies.every((a) => a.code === 'SEQUENCE_GAP'));
   assert.notEqual(gapReport.reportDigestSha256, r1.reportDigestSha256);
 });
+
+// ---------------------------------------------------------------------------
+// Audit-fix regressions: payload keys named __proto__ are hashed, and '|' cannot
+// make two distinct (actorRole, action) tuples share one hash preimage.
+// ---------------------------------------------------------------------------
+
+const auditGenesis = DEFAULT_GENESIS_ANCHOR_HASH;
+
+function auditRecord(overrides: Partial<AuditEventRecord> = {}): AuditEventRecord {
+  const base = {
+    eventId: 'evt-audit-001',
+    tenantId: 'tenant-audit-01',
+    seq: 1,
+    occurredAtIso: '2027-01-01T00:00:00Z',
+    actorId: 'actor-audit-01',
+    actorRole: 'ADMIN',
+    action: 'TENANT_SUSPEND',
+    payload: { reason: 'review' },
+    prevHash: auditGenesis,
+  };
+  const merged = { ...base, ...overrides };
+  return { ...merged, entryHash: computeAuditEntryHash(merged) };
+}
+
+test('R1. A forged "__proto__" payload key is detected (previously hashed identically)', () => {
+  const honest = auditRecord();
+  const forged = {
+    ...honest,
+    payload: JSON.parse('{"reason":"review","__proto__":{"adminOverride":true}}') as Record<string, unknown>,
+  };
+  assert.notEqual(
+    computeAuditEntryHash({ ...honest, payload: forged.payload }),
+    honest.entryHash,
+    'a __proto__ key must change the canonical hash'
+  );
+  const report = verifyAuditTrailIntegrity([forged]);
+  assert.equal(report.integrityStatus, 'TAMPERED');
+  assert.ok(report.anomalies.some((a) => a.code === 'HASH_MISMATCH'));
+});
+
+test('R2. Pipe characters in action/actorRole are malformed, closing the preimage ambiguity', () => {
+  const piped = auditRecord({ action: 'X|Y' });
+  const report = verifyAuditTrailIntegrity([piped]);
+  assert.notEqual(report.integrityStatus, 'INTACT');
+  assert.ok(report.anomalies.some((a) => a.code === 'MALFORMED_RECORD'));
+});

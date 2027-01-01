@@ -72,6 +72,17 @@ export const INDIA_GST_JURISDICTIONS: Readonly<Record<string, TaxJurisdiction>> 
 };
 
 const MOD36_CHARSET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+/**
+ * Own-property jurisdiction lookup. A bare `INDIA_GST_JURISDICTIONS[code]` returned
+ * Object.prototype members for codes such as "constructor" or "__proto__", producing
+ * a bogus jurisdiction (undefined canonicalCode and intraTaxMode) and a wrong tax split.
+ */
+function lookupJurisdiction(code: string): TaxJurisdiction | undefined {
+  return Object.prototype.hasOwnProperty.call(INDIA_GST_JURISDICTIONS, code)
+    ? INDIA_GST_JURISDICTIONS[code]
+    : undefined;
+}
 const GSTIN_SYNTAX_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const LUT_REF_RE = /^[A-Za-z0-9/_-]{6,48}$/;
 const CONTROL_CHARS_RE = /[\r\n\0\x00-\x1f\x7f]/;
@@ -191,7 +202,7 @@ export function validateGstinOrThrow(rawGstin: string, label: string): {
   }
 
   const stateCode = normalized.slice(0, 2);
-  if (!INDIA_GST_JURISDICTIONS[stateCode]) {
+  if (!lookupJurisdiction(stateCode)) {
     throw new TaxZoneResolverError(
       'UNKNOWN_STATE_CODE',
       `${label} GSTIN (${masked}) embeds unknown GST state code.`,
@@ -214,9 +225,10 @@ export function resolveJurisdictionOrThrow(stateCode: string, label: string): Ta
     throw new TaxZoneResolverError('UNKNOWN_STATE_CODE', `${label} state code is malformed.`);
   }
   const key = stateCode.trim();
-  const found = INDIA_GST_JURISDICTIONS[key];
+  const found = lookupJurisdiction(key);
   if (!found) {
-    throw new TaxZoneResolverError('UNKNOWN_STATE_CODE', `Unknown GST state/UT code '${key}' for ${label}.`);
+    const shown = key.slice(0, 16);
+    throw new TaxZoneResolverError('UNKNOWN_STATE_CODE', `Unknown GST state/UT code '${shown}' for ${label}.`);
   }
   return found;
 }
@@ -251,7 +263,7 @@ export function resolveMultiCityTaxZone(input: TaxZoneResolutionInput): TaxZoneR
   const placeOfSupplyState = resolveJurisdictionOrThrow(input.placeOfSupplyStateCode, 'placeOfSupplyStateCode');
   const supplierGstinInfo = validateGstinOrThrow(input.supplierGstin, 'Supplier');
 
-  if (INDIA_GST_JURISDICTIONS[supplierGstinInfo.stateCode].canonicalCode !== supplierState.canonicalCode) {
+  if (lookupJurisdiction(supplierGstinInfo.stateCode)!.canonicalCode !== supplierState.canonicalCode) {
     throw new TaxZoneResolverError(
       'SUPPLIER_STATE_MISMATCH',
       `Supplier GSTIN (${supplierGstinInfo.masked}) state prefix does not match declared supplierStateCode.`,
@@ -262,7 +274,7 @@ export function resolveMultiCityTaxZone(input: TaxZoneResolutionInput): TaxZoneR
   if (input.recipientGstin !== undefined && input.recipientGstin !== null && input.recipientGstin.trim() !== '') {
     const recipientInfo = validateGstinOrThrow(input.recipientGstin, 'Recipient');
     maskedRecipientGstin = recipientInfo.masked;
-    if (INDIA_GST_JURISDICTIONS[recipientInfo.stateCode].canonicalCode !== placeOfSupplyState.canonicalCode) {
+    if (lookupJurisdiction(recipientInfo.stateCode)!.canonicalCode !== placeOfSupplyState.canonicalCode) {
       throw new TaxZoneResolverError(
         'RECIPIENT_STATE_MISMATCH',
         `Recipient GSTIN (${recipientInfo.masked}) state prefix does not match placeOfSupplyStateCode.`,

@@ -308,3 +308,37 @@ test('10. Produces order-invariant deterministic digests and rejects tampered ca
     (err: unknown) => err instanceof Tds194cError && err.code === 'MALFORMED_INPUT',
   );
 });
+
+// ---------------------------------------------------------------------------
+// Audit-fix regressions: strict dates and no double-counting in Form 26Q.
+// ---------------------------------------------------------------------------
+
+const auditTdsBase = {
+  invoiceId: 'inv-audit-001',
+  tenantId: 'ten-audit-01',
+  payerRole: 'BUYER',
+  payeeRole: 'AGENCY',
+  contractorEntityType: 'COMPANY_FIRM_LLP_SOCIETY',
+  invoiceDateIso: '2027-01-10T00:00:00Z',
+  invoiceGrossPaise: 5_000_000n,
+  priorFyPaidPaise: 0n,
+  payeePan: 'ABCDE1234F',
+} as const;
+
+test('R1. Form 26Q aggregation rejects a duplicate receipt instead of double-counting TDS', () => {
+  const receipt = calculateSection194cTds({ ...auditTdsBase } as never);
+  assert.throws(
+    () => aggregateForm26QByQuarter('FY2026-27', [receipt, receipt]),
+    (err: unknown) => err instanceof Tds194cError && err.code === 'MALFORMED_INPUT'
+  );
+});
+
+test('R2. Lenient date strings are rejected for invoiceDateIso', () => {
+  for (const invoiceDateIso of ['2027', 'March 1 2027', '2027-02-31T00:00:00Z', '2027-01-10 10:00']) {
+    assert.throws(
+      () => calculateSection194cTds({ ...auditTdsBase, invoiceDateIso } as never),
+      (err: unknown) => err instanceof Tds194cError && err.code === 'MALFORMED_INPUT',
+      invoiceDateIso
+    );
+  }
+});

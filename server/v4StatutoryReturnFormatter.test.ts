@@ -9,9 +9,9 @@ import {
   formatGstr1B2bRows,
 } from './v4StatutoryReturnFormatter';
 
-const SUPPLIER_AP_GSTIN = '37AABCA1234B1Z5';
-const RECIPIENT_AP_GSTIN = '37AAACH7409R1Z2';
-const RECIPIENT_MH_GSTIN = '27AAACH7409R1Z2';
+const SUPPLIER_AP_GSTIN = '37AABCA1234B1ZG';
+const RECIPIENT_AP_GSTIN = '37AAACH7409R1Z0';
+const RECIPIENT_MH_GSTIN = '27AAACH7409R1Z1';
 
 test('1. GSTR-1 B2B formats intra-state CGST+SGST and reconciles BigInt paise exactly', () => {
   const res = formatGstr1B2bRows([
@@ -433,5 +433,66 @@ test('10. Deterministic SHA-256 checksums, zero-float enforcement, and Rs. 0 wor
       ]),
     (err: unknown) =>
       err instanceof StatutoryFormatError && err.code === 'WORKER_FEE_FORBIDDEN'
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Audit-fix regressions: calendar dates and GSTIN check digits are verified.
+// ---------------------------------------------------------------------------
+
+const AUDIT_SUPPLIER = '27AAPFU0939F1ZV'; // official mod-36 check digit verified
+const AUDIT_RECIPIENT = '27AAACH7409R1Z1';
+
+function auditInvoice(overrides: Record<string, unknown> = {}) {
+  return {
+    supplierGstin: AUDIT_SUPPLIER,
+    recipientGstin: AUDIT_RECIPIENT,
+    invoiceNumber: 'INV-0001',
+    invoiceDate: '2027-01-31',
+    placeOfSupplyStateCode: '27',
+    totalPaise: 10_000n,
+    lines: [
+      {
+        hsnSac: '9985',
+        taxableValuePaise: 10_000n,
+        cgstPaise: 0n,
+        sgstPaise: 0n,
+        igstPaise: 0n,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+test('R1. GSTR-1 rejects impossible calendar invoice dates (2027-02-31, 2027-13-01)', () => {
+  for (const invoiceDate of ['2027-02-31', '2027-13-01', '2027-00-10']) {
+    assert.throws(
+      () => formatGstr1B2bRows([auditInvoice({ invoiceDate }) as never]),
+      (err: unknown) => err instanceof StatutoryFormatError && err.field === 'invoices[0].invoiceDate',
+      invoiceDate
+    );
+  }
+});
+
+test('R2. GSTR-1 rejects a GSTIN whose mod-36 check digit is wrong', () => {
+  assert.throws(
+    () => formatGstr1B2bRows([auditInvoice({ supplierGstin: '27AAPFU0939F1ZZ' }) as never]),
+    (err: unknown) => err instanceof StatutoryFormatError && err.code === 'INVALID_GSTIN'
+  );
+});
+
+test('R3. ESIC lastWorkingDay rejects impossible calendar dates', () => {
+  const row = {
+    ipNumber: '1234567890',
+    ipName: 'Worker One',
+    daysWorked: 26n,
+    totalMonthlyWagesPaise: 2_000_000n,
+    ...computeExpectedEsicContributionsPaise(2_000_000n),
+    reasonCode: 0n,
+    lastWorkingDay: '2027-02-30',
+  };
+  assert.throws(
+    () => formatEsicMonthlyCsv([row as never]),
+    (err: unknown) => err instanceof StatutoryFormatError && err.code === 'MISSING_REQUIRED_FIELD'
   );
 });
