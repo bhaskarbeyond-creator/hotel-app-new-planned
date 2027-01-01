@@ -12,14 +12,29 @@ import {
 } from '../scripts/run-e2e-contract-suite.mjs';
 
 const EXPECTED_V4_SPECS = [
+  'e2e/v4-09-isolated-smoke.spec.ts',
+  'e2e/v4-19cat-accessibility-compat.spec.ts',
+  'e2e/v4-market-ready-19cat.spec.ts',
+  'e2e/v4AdminSurfaceContract.spec.ts',
+  'e2e/v4AgencyWorkerSurfaceContract.spec.ts',
+  'e2e/v4BuyerSurfaceContract.spec.ts',
+  'e2e/v4CoreRenderBudgets.spec.ts',
   'e2e/v4ErrorHandlingAndOfflineState.spec.ts',
+  'e2e/v4FinalBatch1.spec.ts',
+  'e2e/v4FinalBatch2.spec.ts',
+  'e2e/v4FinalBatch3.spec.ts',
   'e2e/v4FiveLocaleParity.spec.ts',
   'e2e/v4InjectionAndPathTraversal.spec.ts',
   'e2e/v4JourneyAgencyComplianceDispatch.spec.ts',
   'e2e/v4JourneyBuyerShiftLifecycle.spec.ts',
   'e2e/v4JourneyWorkerScanAndZeroFee.spec.ts',
   'e2e/v4MobileViewportTouchTargets.spec.ts',
+  'e2e/v4PanIndiaComplianceAndZeroFee.spec.ts',
+  'e2e/v4PendingAuthFailClosed.spec.ts',
+  'e2e/v4PendingPublicCatalog.spec.ts',
   'e2e/v4PiiZeroLeakE2e.spec.ts',
+  'e2e/v4SessionAndCsrfFlow.spec.ts',
+  'e2e/v4WaveCRbacAndSecurityHeaders.spec.ts',
   'e2e/v4Wcag21AaLightMode.spec.ts',
 ] as const;
 

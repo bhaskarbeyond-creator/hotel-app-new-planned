@@ -7,6 +7,7 @@ import {
   PROTECTED_FILES,
   runPrePushGateCheck,
   sha256FileHex,
+  SYSTEM_ROLE_DENIAL_SITES,
 } from './v4PrePushGateCheck';
 
 function createTempRepo(): string {
@@ -72,6 +73,7 @@ test('1. Passes cleanly on a valid Light-Mode workspace with intact protected-fi
   assert.deepEqual(report.findingsCount, {
     darkModeClasses: 0,
     systemRoleLiterals: 0,
+    systemRoleDenialSites: 0,
     consoleSecretLeaks: 0,
   });
 });
@@ -179,33 +181,18 @@ test('6. Rejects corrupted scripts/ui-rollout-baseline.json and non-existent wor
 });
 
 test('7. Audits real workspace repository state honestly without masking absent lockfile or legacy auth SYSTEM roles', () => {
-  // Run against real repo root without synthetic overrides on src/ Light Mode or console secret leaks
-  const repoReport = runPrePushGateCheck(process.cwd(), {
-    allowMissingPackageLock: true,
-    allowedLegacySystemRoleFiles: [
-      'server/auth.ts',
-      'server/index.ts',
-      'server/pgRepositories.ts',
-    ],
-  });
+  // Real repo, NO escape hatches: package-lock.json is tracked, and no legacy SYSTEM allowlist is needed any more.
+  // The only SYSTEM literals are the documented denial/rejection sites (see SYSTEM_ROLE_DENIAL_SITES).
+  const repoReport = runPrePushGateCheck(process.cwd());
 
   assert.equal(repoReport.ok, true, JSON.stringify(repoReport.violations));
   assert.equal(repoReport.findingsCount.darkModeClasses, 0);
   assert.equal(repoReport.findingsCount.systemRoleLiterals, 0);
   assert.equal(repoReport.findingsCount.consoleSecretLeaks, 0);
-
-  // Confirm strict mode honestly surfaces missing package-lock.json & frozen legacy 'SYSTEM' roles
-  const strictRepo = runPrePushGateCheck(process.cwd());
-  assert.equal(strictRepo.ok, false);
+  assert.equal(repoReport.findingsCount.systemRoleDenialSites, SYSTEM_ROLE_DENIAL_SITES.reduce((n, s) => n + s.count, 0));
   assert.ok(
-    strictRepo.violations.some(
-      (v) => v.code === 'PROTECTED_FILE_MISSING' && v.file === 'package-lock.json',
-    ),
-  );
-  assert.ok(
-    strictRepo.violations.some(
-      (v) => v.code === 'FORBIDDEN_SYSTEM_ROLE_LITERAL' && v.file?.startsWith('server/'),
-    ),
+    repoReport.protectedFiles.some((f) => f.path === 'package-lock.json' && f.exists),
+    'package-lock.json must be present in the real repo',
   );
 });
 
@@ -221,4 +208,24 @@ test('8. Verifies live ui-rollout-baseline.json stays under Light-Mode and <= 15
   assert.equal(baseline.touchTargetViolations, 0);
   assert.ok(baseline.bundle.entryJsGzBytes <= 150 * 1024);
   assert.ok(baseline.bundle.initialCssGzBytes <= 32 * 1024);
+});
+
+test('9. SYSTEM scanner: a /* inside a string cannot hide later grants; exemptions are exact, not by shape', (t) => {
+  const tmp = createTempRepo();
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const hashes = seedCleanWorkspace(tmp);
+  const token = 'SYS' + 'TEM';
+  // A string containing '/*' must not open a block comment that blanks the grant below it.
+  writeRel(tmp, 'server/hiddenGrant.ts', [
+    "export const clientPath = 'src/domain/*Client.ts';",
+    `export const ROLES = ['${token}', 'ADMIN'];`,
+  ].join('\n') + '\n');
+  // A new line that LOOKS like a denial but is not an exact listed site must still fail.
+  writeRel(tmp, 'server/lookalike.ts', `if (role === '${token}' || !ok) { throw new Error('x'); }\n`);
+
+  const report = runPrePushGateCheck(tmp, { expectedSha256ByPath: hashes, allowMissingPackageLock: true });
+  assert.equal(report.ok, false);
+  assert.ok(report.violations.some((v) => v.code === 'FORBIDDEN_SYSTEM_ROLE_LITERAL' && v.file === 'server/hiddenGrant.ts' && v.line === 2));
+  assert.ok(report.violations.some((v) => v.code === 'FORBIDDEN_SYSTEM_ROLE_LITERAL' && v.file === 'server/lookalike.ts' && v.line === 1));
+  assert.equal(report.findingsCount.systemRoleDenialSites, 0);
 });
