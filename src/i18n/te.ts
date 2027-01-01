@@ -99,7 +99,7 @@ export const te: I18nDictionary = {
   'state.session-expiry-with-draft.title': 'సెషన్ ముగిసింది — డ్రాఫ్ట్ భద్రంగా ఉంది',
   'state.session-expiry-with-draft.cta': 'సైన్ ఇన్ చేసి కొనసాగించు',
   'state.prepaid-exhausted-mid-flow.title': 'ప్రీపెయిడ్ బ్యాలెన్స్ అయిపోయింది',
-  'state.prepaid-exhausted-mid-flow.cta': 'వాలెట్ టాప్-అప్',
+  'state.prepaid-exhausted-mid-flow.cta': 'బుకింగ్ బ్యాలెన్స్ జోడించు',
   'state.document-expired-block.title': 'అవసరమైన డాక్యుమెంట్ గడువు ముగిసింది',
   'state.document-expired-block.cta': 'కొత్త డాక్యుమెంట్ అప్‌లోడ్ చేయి',
   'state.success-toast.title': 'సేవ్ చేసి నిర్ధారించబడింది',

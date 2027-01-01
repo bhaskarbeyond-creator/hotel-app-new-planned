@@ -99,7 +99,7 @@ export const hi: I18nDictionary = {
   'state.session-expiry-with-draft.title': 'सेशन समाप्त — ड्राफ्ट सुरक्षित है',
   'state.session-expiry-with-draft.cta': 'साइन इन करें और जारी रखें',
   'state.prepaid-exhausted-mid-flow.title': 'प्रीपेड बैलेंस समाप्त',
-  'state.prepaid-exhausted-mid-flow.cta': 'वॉलेट रिचार्ज करें',
+  'state.prepaid-exhausted-mid-flow.cta': 'बुकिंग बैलेंस जोड़ें',
   'state.document-expired-block.title': 'आवश्यक दस्तावेज़ की अवधि समाप्त',
   'state.document-expired-block.cta': 'नया दस्तावेज़ अपलोड करें',
   'state.success-toast.title': 'सहेजा और पुष्टि हो गई',
