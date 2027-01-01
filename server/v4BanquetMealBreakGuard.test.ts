@@ -225,3 +225,36 @@ test('10. Compliance SHA-256 receipt is deterministic across runs and changes wh
   assert.equal(r1.complianceReceiptSha256, r2.complianceReceiptSha256);
   assert.notEqual(r1.complianceReceiptSha256, r3.complianceReceiptSha256);
 });
+
+// ---- Audit wave 2 regression tests (R-numbered) ----
+const r2BanquetBase: any = {
+  stateCode: 'MH',
+  dobIso: '1990-01-01',
+  shiftStartUtcIso: '2027-01-01T08:00:00Z',
+  shiftEndUtcIso: '2027-01-01T16:00:00Z',
+  breaks: [],
+};
+
+test('R1. Delimiter characters in workerRefId or stateCode are rejected so receipts cannot collide', () => {
+  assert.throws(
+    () => evaluateBanquetMealBreakCompliance({ ...r2BanquetBase, workerRefId: 'W1|MH', stateCode: 'X' }),
+    (e: unknown) => e instanceof BanquetMealBreakGuardError && e.code === 'INVALID_WORKER_REF_ID',
+  );
+  assert.throws(
+    () => evaluateBanquetMealBreakCompliance({ ...r2BanquetBase, workerRefId: 'W1', stateCode: 'MH|X' }),
+    (e: unknown) => e instanceof BanquetMealBreakGuardError && e.code === 'INVALID_STATE_CODE',
+  );
+});
+
+test('R2. Out-of-range clock times such as T24:00:00Z are rejected, not rolled over', () => {
+  assert.throws(
+    () => evaluateBanquetMealBreakCompliance({ ...r2BanquetBase, workerRefId: 'W1', shiftStartUtcIso: '2027-01-01T24:00:00Z', shiftEndUtcIso: '2027-01-02T08:00:00Z' }),
+    (e: unknown) => e instanceof BanquetMealBreakGuardError && e.code === 'INVALID_SHIFT_TIMESTAMP',
+  );
+});
+
+test('R3. Distinct honest inputs still produce distinct receipts', () => {
+  const a = evaluateBanquetMealBreakCompliance({ ...r2BanquetBase, workerRefId: 'W1', stateCode: 'MH' });
+  const b = evaluateBanquetMealBreakCompliance({ ...r2BanquetBase, workerRefId: 'W1', stateCode: 'KA' });
+  assert.notEqual(a.complianceReceiptSha256, b.complianceReceiptSha256);
+});

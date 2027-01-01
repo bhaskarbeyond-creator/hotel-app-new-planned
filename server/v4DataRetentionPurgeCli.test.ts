@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -246,4 +247,70 @@ test('10. Produces order-invariant deterministic SHA-256 plan digest and detects
   assert.equal(planA.planDigestSha256, planB.planDigestSha256);
   assert.equal(verifyRetentionPlanDigest(planA), true);
   assert.equal(verifyRetentionPlanDigest({ ...planA, totalEligibleRows: '1' }), false);
+});
+
+// ---- Audit wave 2 regression tests (R-numbered) ----
+function r2SealRetentionPlanBody(body: Record<string, unknown>): string {
+  const canon = (v: unknown): unknown => {
+    if (v === null || typeof v !== 'object') return v;
+    if (Array.isArray(v)) return v.map((item) => canon(item));
+    const o = v as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(o).sort()) {
+      if (o[k] !== undefined) out[k] = canon(o[k]);
+    }
+    return out;
+  };
+  return crypto
+    .createHash('sha256')
+    .update('ATITHIOPS_V4_RETENTION_PURGE_PLAN_V1', 'utf8')
+    .update('\0', 'utf8')
+    .update(JSON.stringify(canon(body)), 'utf8')
+    .digest('hex');
+}
+
+test('R1. Impossible or partial calendar dates are rejected, not rolled over (2027-02-31 must not become 2027-03-03)', () => {
+  const isMalformed = (e: unknown) => e instanceof DataRetentionCliError && e.code === 'MALFORMED_INPUT';
+  assert.throws(() => createRetentionPurgePlan(['--as-of', '2027-02-31T00:00:00Z'], []), isMalformed);
+  assert.throws(() => createRetentionPurgePlan(['--as-of', '2027'], []), isMalformed);
+  assert.throws(
+    () =>
+      createRetentionPurgePlan(['--as-of', '2027-01-01T00:00:00Z'], [
+        {
+          tableName: 'audit_chain_rows',
+          partitionKey: '2026q1',
+          category: 'AUDIT_CHAIN',
+          expiresAtIso: '2027-02-31T00:00:00Z',
+          rowCount: '10',
+          hasLegalHold: false,
+        },
+      ]),
+    isMalformed,
+  );
+});
+
+test('R2. A re-sealed plan whose apply gate contradicts its own blockers does not verify', () => {
+  const plan = createRetentionPurgePlan(['--as-of', '2027-01-01T00:00:00Z'], [
+    {
+      tableName: 'audit_chain_rows',
+      partitionKey: '2026q1',
+      category: 'AUDIT_CHAIN',
+      expiresAtIso: '2026-03-31T00:00:00Z',
+      rowCount: '10',
+      hasLegalHold: true,
+    },
+  ]);
+  assert.equal(verifyRetentionPlanDigest(plan), true, 'honest plan must verify');
+  const body: any = { ...plan };
+  delete body.planDigestSha256;
+  const forged: any = { ...body, applyGateApproved: true, applyBlockers: [] };
+  forged.planDigestSha256 = r2SealRetentionPlanBody(forged);
+  assert.equal(verifyRetentionPlanDigest(forged), false, 'forged apply approval with legal hold must not verify');
+});
+
+test('R3. Rejected role input is not echoed into error messages (PAN-shaped input stays out)', () => {
+  assert.throws(
+    () => createRetentionPurgePlan(['--actor-role', 'ABCDE1234F'], []),
+    (e: unknown) => e instanceof DataRetentionCliError && !e.message.includes('ABCDE1234F'),
+  );
 });

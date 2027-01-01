@@ -281,3 +281,52 @@ test('[V4-WHK-10] Scrubs signing secrets, Bearer headers, signatures, and creden
   assert.equal(redacted.includes('abc123def'), false);
   assert.match(redacted, /\[REDACTED/);
 });
+
+// ---- Audit wave 2 regression tests (R-numbered) ----
+function r2FreshClaimedEntry() {
+  return claimOutboxForDelivery(
+    createOutboxEntry({
+      deliveryId: 'dlv-r2-0001',
+      tenantId: 'tenant-r2-01',
+      subscriberRole: 'BUYER',
+      destinationUrl: 'https://hooks.example.com/in',
+      eventType: 'booking.created',
+      payloadJson: '{}',
+      nowMs: 1000,
+    }),
+    1000,
+  );
+}
+
+test('R1. Trailing-dot FQDN forms of localhost and internal hosts are blocked', () => {
+  for (const url of ['https://localhost./hook', 'https://api.localhost./x', 'https://metadata.google.internal./x']) {
+    assert.equal(validateWebhookDestinationUrl(url).ok, false, url);
+  }
+});
+
+test('R2. NAT64-embedded IPv4 (64:ff9b::/96) targeting loopback or metadata is blocked', () => {
+  for (const url of ['https://[64:ff9b::7f00:1]/h', 'https://[64:ff9b::a9fe:a9fe]/h']) {
+    assert.equal(validateWebhookDestinationUrl(url).ok, false, url);
+  }
+});
+
+test('R3. A success outcome with a non-2xx HTTP status is rejected instead of recorded as DELIVERED', () => {
+  assert.throws(
+    () => recordDeliveryAttemptOutcome(r2FreshClaimedEntry(), { nowMs: 2000, succeeded: true, httpStatus: 500 }),
+    (e: unknown) => e instanceof WebhookDeliveryGuardError && e.code === 'INVALID_INPUT',
+  );
+});
+
+test('R4. A success with no HTTP status records null, not a fabricated 200', () => {
+  const { entry } = recordDeliveryAttemptOutcome(r2FreshClaimedEntry(), { nowMs: 2000, succeeded: true });
+  assert.equal(entry.status, 'DELIVERED');
+  assert.equal(entry.lastHttpStatus, null);
+});
+
+test('R5. Prototype-chain status values fail as INVALID_STATE_TRANSITION, not a TypeError', () => {
+  const bogus = { ...r2FreshClaimedEntry(), status: 'constructor' as any };
+  assert.throws(
+    () => claimOutboxForDelivery(bogus, 1000),
+    (e: unknown) => e instanceof WebhookDeliveryGuardError && e.code === 'INVALID_STATE_TRANSITION',
+  );
+});

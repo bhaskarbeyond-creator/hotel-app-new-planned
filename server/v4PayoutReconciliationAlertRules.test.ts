@@ -270,3 +270,42 @@ test('10. Produces deterministic order-invariant SHA-256 alert dedupe fingerprin
     rB.alerts.map((a) => a.fingerprintSha256),
   );
 });
+
+// ---- Audit wave 2 regression tests (R-numbered) ----
+function r2Payout(overrides: Partial<PayoutLedgerRecord> = {}): PayoutLedgerRecord {
+  return {
+    payoutId: 'pay-r2-0001',
+    tenantId: 'tenant-r2-01',
+    payeeRole: 'BUYER',
+    status: 'SETTLED',
+    initiatedAtUtcIso: '2027-01-01T00:00:00Z',
+    expectedNetPaise: 1000n,
+    workerFeeOrDeductionPaise: 0n,
+    bounceRetryCount: 0,
+    utrReference: 'UTRR2UTR1',
+    ...overrides,
+  };
+}
+
+test('R1. A duplicate payoutId is rejected instead of silently overwriting the earlier record', () => {
+  assert.throws(
+    () =>
+      evaluatePayoutReconciliationAlerts({
+        asOfUtcIso: '2027-01-02T00:00:00Z',
+        payouts: [r2Payout({ expectedNetPaise: 1000n }), r2Payout({ expectedNetPaise: 5000n })],
+        webhooks: [],
+      }),
+    (e: unknown) => e instanceof PayoutAlertGuardError && e.code === 'MALFORMED_INPUT',
+  );
+});
+
+test('R2. Rejected role and status values are not echoed into error messages (PAN-shaped input stays out)', () => {
+  assert.throws(
+    () => evaluatePayoutReconciliationAlerts({ asOfUtcIso: '2027-01-02T00:00:00Z', payouts: [r2Payout({ payeeRole: 'ABCDE1234F' as any })], webhooks: [] }),
+    (e: unknown) => e instanceof PayoutAlertGuardError && !e.message.includes('ABCDE1234F'),
+  );
+  assert.throws(
+    () => evaluatePayoutReconciliationAlerts({ asOfUtcIso: '2027-01-02T00:00:00Z', payouts: [r2Payout({ status: 'ABCDE1234F' as any })], webhooks: [] }),
+    (e: unknown) => e instanceof PayoutAlertGuardError && !e.message.includes('ABCDE1234F'),
+  );
+});

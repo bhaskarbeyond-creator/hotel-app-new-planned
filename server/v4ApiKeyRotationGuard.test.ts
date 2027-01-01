@@ -410,3 +410,73 @@ test('[V4-AKR-10] Produces deterministic SHA-256 audit receipt regardless of inp
   assert.equal(a.receiptHashSha256, b.receiptHashSha256);
   assert.notEqual(a.receiptHashSha256, c.receiptHashSha256);
 });
+
+// ---- Audit wave 2 regression tests (R-numbered) ----
+const R2_RAW_KEY = `ak_r2_${'Q'.repeat(30)}`;
+const R2_NEW_KEY = `ak_r2_${'W'.repeat(30)}`;
+
+function r2Governance(overrides: Record<string, unknown> = {}) {
+  return {
+    makerId: 'admin-maker-r2',
+    makerRole: 'ADMIN',
+    checkerId: 'admin-checker-r2',
+    checkerRole: 'ADMIN',
+    checkerMfaVerified: true,
+    checkerMfaVerifiedAtUtc: '2027-01-01T09:55:00Z',
+    ...overrides,
+  };
+}
+
+function r2IssueArgs(overrides: Record<string, unknown> = {}) {
+  return {
+    keyId: 'key-r2-0001',
+    tenantId: 'tenant-r2-01',
+    ownerRole: 'AGENCY',
+    rawKey: R2_RAW_KEY,
+    scopes: ['webhooks:deliver'],
+    nowUtc: '2027-01-01T10:00:00Z',
+    expiresAtUtc: '2027-06-01T10:00:00Z',
+    governance: r2Governance(),
+    ...overrides,
+  } as any;
+}
+
+test('R1. Issuance without a checker MFA timestamp is rejected (step-up must be provably fresh)', () => {
+  const gov: any = r2Governance();
+  delete gov.checkerMfaVerifiedAtUtc;
+  assert.throws(
+    () => issueApiKeyRecord(r2IssueArgs({ governance: gov })),
+    (e: unknown) => e instanceof ApiKeyRotationGuardError && e.code === 'MFA_STEP_UP_REQUIRED',
+  );
+});
+
+test('R2. Case-variant maker and checker IDs are treated as the same actor (four-eyes)', () => {
+  assert.throws(
+    () => issueApiKeyRecord(r2IssueArgs({ governance: r2Governance({ makerId: 'Admin-Maker-R2', checkerId: 'admin-maker-r2' }) })),
+    (e: unknown) => e instanceof ApiKeyRotationGuardError && e.code === 'MAKER_CHECKER_VIOLATION',
+  );
+});
+
+test('R3. Rotation cannot widen scopes beyond the current key scopes', () => {
+  const { record } = issueApiKeyRecord(r2IssueArgs());
+  assert.throws(
+    () =>
+      rotateApiKeyPair(record, {
+        newKeyId: 'key-r2-0002',
+        newRawKey: R2_NEW_KEY,
+        scopes: ['webhooks:deliver', 'payouts:read'],
+        nowUtc: '2027-02-01T10:00:00Z',
+        graceHours: 24,
+        newExpiresAtUtc: '2027-08-01T10:00:00Z',
+        governance: r2Governance({ checkerMfaVerifiedAtUtc: '2027-02-01T09:50:00Z' }),
+      }),
+    (e: unknown) => e instanceof ApiKeyRotationGuardError && e.code === 'INVALID_SCOPE',
+  );
+});
+
+test('R4. A rejected owner role is not echoed into the error (PAN-shaped input stays out)', () => {
+  assert.throws(
+    () => issueApiKeyRecord(r2IssueArgs({ ownerRole: 'ABCDE1234F' })),
+    (e: unknown) => e instanceof ApiKeyRotationGuardError && !e.message.includes('ABCDE1234F'),
+  );
+});

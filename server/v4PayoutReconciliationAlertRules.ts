@@ -292,11 +292,11 @@ export function evaluatePayoutReconciliationAlerts(
     if (!VALID_ROLES_SET.has(p.payeeRole)) {
       throw new PayoutAlertGuardError(
         'UNAUTHORIZED_ROLE',
-        `Unsupported payeeRole '${String(p.payeeRole)}'; only ADMIN, BUYER, AGENCY, WORKER allowed.`,
+        'Unsupported payeeRole; only ADMIN, BUYER, AGENCY, WORKER allowed.',
       );
     }
     if (!VALID_PAYOUT_STATUS_SET.has(p.status)) {
-      throw new PayoutAlertGuardError('MALFORMED_INPUT', `Unsupported payout status '${String(p.status)}'.`);
+      throw new PayoutAlertGuardError('MALFORMED_INPUT', 'Unsupported payout status.');
     }
 
     const initiated = parseStrictUtcIsoMs(p.initiatedAtUtcIso, `payout(${payoutId}).initiatedAtUtcIso`);
@@ -318,6 +318,11 @@ export function evaluatePayoutReconciliationAlerts(
       throw new PayoutAlertGuardError('MALFORMED_INPUT', 'maxBounceRetries must be >= 1.');
     }
 
+    // A duplicate payoutId would silently overwrite the earlier record, so webhooks could be
+    // reconciled against the wrong ledger row. Fail closed instead.
+    if (payoutById.has(payoutId)) {
+      throw new PayoutAlertGuardError('MALFORMED_INPUT', 'Duplicate payoutId in payout ledger.');
+    }
     payoutById.set(payoutId, p);
 
     const utrClean =
@@ -402,7 +407,7 @@ export function evaluatePayoutReconciliationAlerts(
     const webhookEventId = assertSafeNonEmptyId(wh.webhookEventId, 'webhook.webhookEventId');
     const payoutId = assertSafeNonEmptyId(wh.payoutId, 'webhook.payoutId');
     if (!VALID_WEBHOOK_STATUS_SET.has(wh.eventStatus)) {
-      throw new PayoutAlertGuardError('MALFORMED_INPUT', `Invalid webhook status '${String(wh.eventStatus)}'.`);
+      throw new PayoutAlertGuardError('MALFORMED_INPUT', 'Invalid webhook status.');
     }
     parseStrictUtcIsoMs(wh.receivedAtUtcIso, `webhook(${webhookEventId}).receivedAtUtcIso`);
 
