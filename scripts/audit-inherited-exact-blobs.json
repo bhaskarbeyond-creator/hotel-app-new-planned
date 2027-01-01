@@ -3,10 +3,10 @@
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
   "note": "Owner-approved content-bound exact Git blob SHAs for already-merged audit/v4-isolated-slices files. Never exempts ui-kit/, package-lock.json, or metadata.json. Any future modification or deletion fails closed.",
-  "count": 729,
+  "count": 732,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
-    ".github/workflows/ci.yml": "6a75da8a7e8c1c5e8e903706572319c567ab8503",
+    ".github/workflows/ci.yml": "7a4012361d8f55c7802ad4e9ca2b634f764f3e41",
     "db/migration-slices/035_v4_09a_finance_gst_tally.sql": "3d31cad566a14feb1d41904e05de1586fda2d6ef",
     "db/migration-slices/035c_v4_09a_closing_guards.sql": "1342d909fef3d58c481eb495e42a30df517da0ff",
     "db/migration-slices/036_v4_09b_reports_exports.sql": "c8de4f19bdd0d484d03c94593de68814fc9ec71f",
@@ -123,6 +123,7 @@
     "docs/STANDBY_REPLACEMENT_SLA.md": "8c90b5dc43ffffc436ea21b7476a1b9fb88435f9",
     "docs/STATIC_SECURITY_AND_PII_GAP_REVIEW.md": "0690d8ce23d0f228a2c3d120e09a32109f89654f",
     "docs/STATIC_SECURITY_REMEDIATION_LIST.md": "f6fc6172cfba5c089068ae4deb3ec89fe4bed6b0",
+    "docs/STATIC_SECURITY_WAVE2_TEST_MATRIX.md": "ff25f301297db295e578ec136d20ec8535d39267",
     "docs/STATUTORY_RETURN_FORMATS.md": "7ca6bf77ab20d1293a2d3e052a539073ee56c5d0",
     "docs/TA_KN_MANIFEST_TRANSLATION_PLAN.md": "98bf3c3875559c524602163b07ebc795fcdd09bb",
     "docs/TDS_194C_COMPLIANCE_NOTES.md": "d1cc9141857d1cafe3d155fdef0a22aa8715cc12",
@@ -733,6 +734,8 @@
     "src/i18n/hi.ts": "414c9c8861c52451337030747184126356f91e74",
     "src/i18n/te.ts": "17fca93a0ef03293f1749cf92bc0825a7c8b7928",
     "src/ui/LanguageSelectorPill.tsx": "ccae8b64f0ce6e9673dab1e0b10dc39ba7b3a804",
+    "src/views/ExecutiveView.tsx": "57861f832be9e5246bde46503796af6a708ac916",
+    "src/views/LandingPage.tsx": "42a9f400a46f0c7436e95ba88aafb7321e4beb24",
     "src/views/ProductShellView.tsx": "e383f3b38f0021130bb020e310ac6eeb79d65fca"
   }
 }

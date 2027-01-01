@@ -139,7 +139,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             ['/pricing', 'Pricing', 'ధరలు', 'मूल्य'],
             ['/wave-c/public', 'Policy page previews', 'విధాన పేజీ ముసాయిదాలు', 'नीति पृष्ठ पूर्वावलोकन'],
           ] as const).map(([href, en, te, hi]) => (
-            <a key={href} href={href} onClick={handleLink(href)} className="ao-focus inline-flex min-h-11 items-center text-sm font-medium text-[var(--ao-petrol)] underline">{lang === 'te' ? te : lang === 'hi' ? hi : en}</a>
+            <a key={href} href={href} onClick={handleLink(href)} className="ao-focus inline-flex min-h-11 min-w-11 justify-center items-center text-sm font-medium text-[var(--ao-petrol)] underline">{lang === 'te' ? te : lang === 'hi' ? hi : en}</a>
           ))}
         </nav>
 

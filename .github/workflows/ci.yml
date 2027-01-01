@@ -922,6 +922,7 @@ jobs:
           e2e/stress.spec.ts
           e2e/mobile.spec.ts
           e2e/v4-19cat-accessibility-compat.spec.ts
+          e2e/v4Wcag21AaLightMode.spec.ts
           e2e/v4FinalBatch1.spec.ts
           e2e/v4FinalBatch2.spec.ts
 
@@ -934,7 +935,6 @@ jobs:
         run: |
           echo "=== Deferred Playwright specs NOT run in frontend-only e2e job ==="
           echo "PG16 (*.pg16.spec.ts): run in postgres16 job (gm25, verify-core15, waveC, waveCE2e)."
-          echo "Pending /buyer <main> landmark in ProductShellView.tsx (after Arena 3 finishes): v4Wcag21AaLightMode."
           echo "Pending internal dist-vs-dev test split: v4-market-ready-19cat."
           echo "Pending ta/kn main-shell i18n wire: v4FiveLocaleParity."
           echo "Pending live API server (127.0.0.1:4000 not started in e2e job): remaining038, v4PendingAuthFailClosed, v4PendingPublicCatalog, v4PiiZeroLeakE2e, v4InjectionAndPathTraversal, v4WaveCRbacAndSecurityHeaders, v4CoreRenderBudgets, v4ErrorHandlingAndOfflineState, v4MobileViewportTouchTargets, v4PanIndiaComplianceAndZeroFee, v4SessionAndCsrfFlow, v4AdminSurfaceContract, v4AgencyWorkerSurfaceContract, v4BuyerSurfaceContract, v4JourneyAgencyComplianceDispatch, v4JourneyBuyerShiftLifecycle, v4JourneyWorkerScanAndZeroFee."
