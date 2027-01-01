@@ -381,6 +381,36 @@ const LEGACY_TAB_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
  * Known destination-level backend routes (for `INTEGRATION_PENDING` or `V4-08H.1` backend-ready entries).
  */
 const DESTINATION_ID_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  // Verified in docs/INTEGRATION_PENDING_ROUTE_AUDIT.md: GET /api/v1/standby-callouts/offers/mine
+  // (standbyCalloutsApi.ts:1100, WORKER-only 403 for other roles; mounted in server/index.ts).
+  'worker.schedule.offers': {
+    handlerFile: 'server/standbyCalloutsApi.ts',
+    mountToken: '/api/v1/standby-callouts/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/standby-callouts/offers/mine',
+    allowedRoles: ['WORKER'],
+    deniedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+  },
+  // Verified in docs/INTEGRATION_PENDING_ROUTE_AUDIT.md: GET /api/v1/approvals/queue
+  // (unifiedApprovalsApi.ts:728; WORKER 403 at :718; kind filter covers BOOKING_CORRECTION,
+  // WORKER_SWAP, SHIFT_QUOTE for the buyer pending-review destination).
+  'buyer.approvals.pending-reports': {
+    handlerFile: 'server/unifiedApprovalsApi.ts',
+    mountToken: '/api/v1/approvals/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/approvals/queue',
+    allowedRoles: ['BUYER', 'ADMIN', 'AGENCY'],
+    deniedRoles: ['WORKER'],
+  },
+  // PARTIAL: same queue. Covers TENANT_FEATURE_FLAG and DISPUTE_RESOLUTION; has no report or OT kind.
+  'admin.approvals.inbox': {
+    handlerFile: 'server/unifiedApprovalsApi.ts',
+    mountToken: '/api/v1/approvals/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/approvals/queue',
+    allowedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    deniedRoles: ['WORKER'],
+  },
   'worker.safety.report': {
     handlerFile: 'server/safetySosApi.ts',
     mountToken: '/api/v1/safety/',
