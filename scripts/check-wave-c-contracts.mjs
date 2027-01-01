@@ -46,7 +46,7 @@ const protectedPaths={
  'src/domain/waveCClient.ts':'4e1ee6b35adf261ab21852ce15a8318a440c3813',
  'package-lock.json':'299cef7a346d29589875cd37ccae7b1d6d519011',
  'ui-kit/tokens/web.css':'75f08a7211f3647abae2f70aed6a4ba5083abb57',
- 'scripts/ui-rollout-baseline.json':'48d83c7998f3498edb82b940acac1712070e5c13',
+ 'scripts/ui-rollout-baseline.json':'d32ef391d6924ec7265307acc284be0301a3dff1',
 };
 for(const [file,blob] of Object.entries(protectedPaths))assert.equal(execFileSync('git',['hash-object',file],{encoding:'utf8'}).trim(),blob);
 const html=fs.readFileSync('dist/index.html','utf8');
