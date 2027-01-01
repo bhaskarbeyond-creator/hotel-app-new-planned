@@ -201,6 +201,8 @@ export function redactCiLogSecrets(raw: string): string {
     .replace(/\b(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{12,}/g, '[REDACTED_GH_TOKEN]')
     .replace(/\bgithub_pat_[A-Za-z0-9_]{12,}/g, '[REDACTED_GH_TOKEN]')
     .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[REDACTED_AWS_KEY]')
+    .replace(/\bxox[baprs]-[A-Za-z0-9-]{10,}/g, '[REDACTED_SLACK_TOKEN]')
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[REDACTED_JWT]')
     .replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, ' ')
     .trim();
 }

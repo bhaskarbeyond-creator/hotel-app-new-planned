@@ -185,3 +185,23 @@ test('[V4-CIT-10] Falls back fail-closed to UNKNOWN on unrecognized failure and 
   });
   assert.notEqual(unknownFail.triageDigestSha256, different.triageDigestSha256);
 });
+
+// ── R-tests: AI Studio audit (dd17e4a) ──
+import { redactCiLogSecrets } from './v4RemoteCiTriageRules';
+
+test('R1 Slack bot tokens are redacted from logs and excerpts (P1 secret leak)', () => {
+  const out = redactCiLogSecrets('token xoxb-1234567890-abcdefghijkl end');
+  assert.ok(!out.includes('xoxb-1234567890'), out);
+  const rep = classifyRemoteCiFailure({
+    jobName: 'verify',
+    rawLog: 'npm ERR! code E401 Unauthorized xoxb-1234567890-abcdefghijkl',
+  });
+  assert.ok(!JSON.stringify(rep).includes('xoxb-1234567890'));
+});
+
+test('R2 JWTs are redacted from logs and excerpts (P1 secret leak)', () => {
+  const out = redactCiLogSecrets(
+    'jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sigsigsig end',
+  );
+  assert.ok(!out.includes('eyJhbGciOiJIUzI1NiJ9'), out);
+});

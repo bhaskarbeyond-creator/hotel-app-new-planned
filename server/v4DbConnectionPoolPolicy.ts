@@ -173,6 +173,14 @@ export function isAllowedTenantGuc(gucName: string): boolean {
 /**
  * Validates PG16 connection pool & PgBouncer configuration fail-closed.
  */
+// Config values can be attacker- or operator-supplied strings, including DSN-shaped text with a
+// password. Only short, plain identifier-like values are echoed; anything else is redacted.
+function safeEchoToken(value: unknown): string {
+  return typeof value === 'string' && /^[A-Za-z0-9_.-]{1,32}$/.test(value)
+    ? value
+    : '[REDACTED_INVALID_VALUE]';
+}
+
 export function validateDbPoolPolicy(config: PoolConfigInput): PoolConfigValidationResult {
   const violations: PolicyViolation[] = [];
   const pushViolation = (
@@ -187,13 +195,13 @@ export function validateDbPoolPolicy(config: PoolConfigInput): PoolConfigValidat
   const hasValidEnv = typeof config.env === 'string' && Object.hasOwn(ALLOWED_ENVS, config.env);
   const envValue = hasValidEnv ? ALLOWED_ENVS[config.env] : null;
   if (!envValue) {
-    pushViolation('INVALID_ENV', 'CRITICAL', 'env', `Unsupported runtime environment "${String(config.env)}"`);
+    pushViolation('INVALID_ENV', 'CRITICAL', 'env', `Unsupported runtime environment "${safeEchoToken(config.env)}"`);
   }
 
   const hasValidSsl = typeof config.sslMode === 'string' && Object.hasOwn(ALLOWED_SSL_MODES, config.sslMode);
   const sslValue = hasValidSsl ? ALLOWED_SSL_MODES[config.sslMode] : null;
   if (!sslValue) {
-    pushViolation('INVALID_SSL_MODE', 'CRITICAL', 'sslMode', `Invalid PostgreSQL sslMode "${String(config.sslMode)}"`);
+    pushViolation('INVALID_SSL_MODE', 'CRITICAL', 'sslMode', `Invalid PostgreSQL sslMode "${safeEchoToken(config.sslMode)}"`);
   } else if (envValue === 'production' && !STRICT_PROD_SSL_MODES.has(sslValue)) {
     pushViolation(
       'WEAK_PRODUCTION_TLS',
@@ -351,7 +359,7 @@ export function scanSqlForPoolingBleed(rawSql: string): SqlBleedScanResult {
           code: 'UNKNOWN_TENANT_GUC',
           severity: 'HIGH',
           field: 'sql',
-          message: `Unrecognized tenant GUC "${gucName}"`,
+          message: 'Unrecognized tenant GUC name for SET statement',
         })
       );
     }
@@ -380,7 +388,7 @@ export function scanSqlForPoolingBleed(rawSql: string): SqlBleedScanResult {
           code: 'UNKNOWN_TENANT_GUC',
           severity: 'HIGH',
           field: 'sql',
-          message: `Unrecognized tenant GUC "${gucName}" in set_config()`,
+          message: 'Unrecognized tenant GUC name for set_config()',
         })
       );
     }

@@ -144,7 +144,7 @@ const PII_PATTERNS: ReadonlyArray<{ code: string; regex: RegExp }> = [
   },
   {
     code: 'LEAK_PII_PHONE',
-    regex: /(?:\+91[\s-]?|(?<!\d)0)?[6-9]\d{9}\b/,
+    regex: /(?:\+91[\s-]?|(?<!\d)0)?[6-9](?:[\s-]?\d){9}(?!\d)/,
   },
   {
     code: 'LEAK_PII_PAN',

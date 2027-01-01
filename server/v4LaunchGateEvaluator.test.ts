@@ -273,3 +273,31 @@ describe('v4LaunchGateEvaluator', () => {
     assert.equal(verifyLaunchGateCertificate(input, tamperedDigest), false);
   });
 });
+
+// ── R-tests: AI Studio audit (dd17e4a) ──
+describe('v4LaunchGateEvaluator R-tests (audit dd17e4a)', () => {
+  it('R1 case-variant maker id cannot act as a checker (P0 dual-control bypass)', () => {
+    const base = buildAllGreenInput();
+    const [a, b] = base.approvals;
+    const res = evaluateProductionLaunchGate(
+      buildAllGreenInput({
+        makerId: 'usr-maker-1001',
+        approvals: [{ ...a, actorId: 'USR-MAKER-1001' }, b],
+      }),
+    );
+    assert.equal(res.decision, 'NO_GO');
+    assert.ok(res.blockers.some((x) => x.code === 'SELF_APPROVAL_FORBIDDEN'));
+  });
+
+  it('R2 case-variant duplicate checker counts once (P0 single person as two checkers)', () => {
+    const base = buildAllGreenInput();
+    const [a] = base.approvals;
+    const res = evaluateProductionLaunchGate(
+      buildAllGreenInput({
+        approvals: [a, { ...a, actorId: a.actorId.toUpperCase() }],
+      }),
+    );
+    assert.equal(res.decision, 'NO_GO');
+    assert.ok(res.blockers.some((x) => x.code === 'INSUFFICIENT_DUAL_CONTROL_APPROVALS'));
+  });
+});

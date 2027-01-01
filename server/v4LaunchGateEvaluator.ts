@@ -140,6 +140,12 @@ function isNonNegativeIntZero(val: unknown): boolean {
   return typeof val === 'number' && Number.isInteger(val) && val === 0;
 }
 
+// Case-folded identity key for maker/checker comparisons. Identity is case-insensitive
+// here, so `USR-1` and `usr-1` are the same person for dual-control purposes.
+function canonicalActorKey(actorId: string): string {
+  return actorId.trim().toLowerCase();
+}
+
 function validateNonEmptyString(val: unknown): string | null {
   if (typeof val !== 'string') {
     return null;
@@ -389,7 +395,7 @@ export function evaluateProductionLaunchGate(
       continue;
     }
 
-    if (makerId !== null && actorId === makerId) {
+    if (makerId !== null && canonicalActorKey(actorId) === canonicalActorKey(makerId)) {
       blockers.push({
         code: 'SELF_APPROVAL_FORBIDDEN',
         category: 'GOVERNANCE',
@@ -399,7 +405,7 @@ export function evaluateProductionLaunchGate(
       continue;
     }
 
-    if (seenCheckers.has(actorId)) {
+    if (seenCheckers.has(canonicalActorKey(actorId))) {
       blockers.push({
         code: 'DUPLICATE_CHECKER_FORBIDDEN',
         category: 'GOVERNANCE',
@@ -442,7 +448,7 @@ export function evaluateProductionLaunchGate(
       continue;
     }
 
-    seenCheckers.add(actorId);
+    seenCheckers.add(canonicalActorKey(actorId));
     verifiedApprovals.push({
       actorIdMasked: maskTail4(actorId),
       role: 'ADMIN',

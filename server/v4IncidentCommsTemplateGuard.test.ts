@@ -246,3 +246,13 @@ describe('v4IncidentCommsTemplateGuard', () => {
     assert.notEqual(evalA1.receiptSha256, evalB.receiptSha256);
   });
 });
+
+// ── R-tests: AI Studio audit (dd17e4a) ──
+describe('v4IncidentCommsTemplateGuard R-tests (audit dd17e4a)', () => {
+  it('R1 spaced Indian phone number in a public message is flagged as PII (P1)', () => {
+    const res = evaluateIncidentCommsDraft(
+      buildValidSev1Draft({ publicMessage: 'Call +91 98765 43210 for updates.' }),
+    );
+    assert.ok(res.violations.some((v) => v.code === 'LEAK_PII_PHONE'), JSON.stringify(res.violations));
+  });
+});

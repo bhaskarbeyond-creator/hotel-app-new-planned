@@ -113,9 +113,115 @@ const targets:Record<string,string>={
  'buyer.approvals.break-rules':`SELECT b.status AS prior,b.row_version AS version,b.property_id AS property FROM ${P}bookings b JOIN ${P}users u ON u.tenant_id=b.tenant_id AND u.id=$2 AND u.property_id=b.property_id WHERE b.id=$1 AND b.status IN ('ALLOCATED','IN_PROGRESS')`,
  'buyer.approvals.headcount-edits':`SELECT b.headcount::text AS prior,b.row_version AS version,b.property_id AS property FROM ${P}bookings b JOIN ${P}users u ON u.tenant_id=b.tenant_id AND u.id=$2 AND u.property_id=b.property_id WHERE b.id=$1 AND b.status='OPEN'`,
 };
-export async function queueRead(db:PoolClient,id:string,actor:string){
- const q=await db.query(`SELECT p.id,coalesce(d.version,1) AS version,p.maker_id=$1 AS "makerIsCurrentUser",p.reason AS description,coalesce(d.decision,'PENDING') AS status,p.target_id AS "disputeRef",d.reason,p.prior_value AS "priorValue",p.requested_value AS "requestedValue",p.amount_paise::text AS amount_paise FROM ${P}wave_c_review_proposals p LEFT JOIN ${P}wave_c_review_decisions d ON (d.tenant_id,d.proposal_id)=(p.tenant_id,p.id) WHERE p.destination_id=$2 AND (p.surface='ADMIN' OR p.property_id=(SELECT property_id FROM ${P}users WHERE id=$1)) ORDER BY p.created_at DESC,p.id DESC LIMIT 100`,[actor,id]);return q.rows;
+// Approval-queue reads. Two modes, so existing callers keep their shape:
+//  - Legacy (neither `limit` nor `cursor` supplied): a bare array, capped at 100 rows, exactly as before.
+//  - Paged (`limit` and/or `cursor` supplied): `{ items, hasMore, nextCursor }` in a deterministic
+//    keyset order (created_at DESC, id DESC). `nextCursor` is null on the last page, so no actionable
+//    record is silently dropped.
+const QUEUE_PAGE_DEFAULT = 25;
+const QUEUE_PAGE_MAX = 100;
+const QUEUE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// Exact-precision Postgres timestamptz text, kept internal so keyset ties are never skipped.
+const QUEUE_PG_TS_TEXT_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:?\d{2})?$/;
+
+export interface QueueReadPageParams {
+  readonly limit?: string | null;
+  readonly cursor?: string | null;
 }
+export interface QueueReadPage {
+  readonly items: Record<string, unknown>[];
+  readonly hasMore: boolean;
+  readonly nextCursor: string | null;
+}
+
+export function encodeQueueCursor(pgTimestampText: string, proposalId: string): string {
+  return Buffer.from(JSON.stringify({ t: pgTimestampText, i: proposalId }), 'utf8').toString('base64url');
+}
+
+export function decodeQueueCursor(raw: string): { t: string; i: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+  } catch {
+    return fail(422, 'INVALID_CURSOR');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fail(422, 'INVALID_CURSOR');
+  const keys = Object.keys(parsed);
+  const c = parsed as Record<string, unknown>;
+  if (keys.length !== 2 || typeof c.t !== 'string' || typeof c.i !== 'string') return fail(422, 'INVALID_CURSOR');
+  if (!QUEUE_PG_TS_TEXT_RE.test(c.t) || !QUEUE_UUID_RE.test(c.i)) return fail(422, 'INVALID_CURSOR');
+  // Reject impossible calendar dates (for example 2027-02-31) before they reach SQL.
+  const [y, mo, d] = c.t.slice(0, 10).split('-').map(Number);
+  const probe = new Date(Date.UTC(y, mo - 1, d));
+  if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) {
+    return fail(422, 'INVALID_CURSOR');
+  }
+  return { t: c.t, i: c.i };
+}
+
+function parseQueuePageSize(raw: string | null | undefined): number {
+  if (raw === null || raw === undefined) return QUEUE_PAGE_DEFAULT;
+  if (!/^[1-9]\d{0,2}$/.test(raw)) return fail(422, 'INVALID_LIMIT');
+  const n = Number(raw);
+  if (n < 1 || n > QUEUE_PAGE_MAX) return fail(422, 'INVALID_LIMIT');
+  return n;
+}
+
+// Static SQL for the approval queue. Only the proven-constant schema prefix is interpolated.
+// Cursor and page-size values are always bound parameters ($3/$4 and the LIMIT parameter).
+const QUEUE_SELECT_SQL = `SELECT p.id,coalesce(d.version,1) AS version,p.maker_id=$1 AS "makerIsCurrentUser",p.reason AS description,coalesce(d.decision,'PENDING') AS status,p.target_id AS "disputeRef",d.reason,p.prior_value AS "priorValue",p.requested_value AS "requestedValue",p.amount_paise::text AS amount_paise,p.created_at::text AS "_cat",to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "proposedAt",to_char(d.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "decidedAt",d.intent_digest AS "intentDigest",to_char(g.issued_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "mfaIssuedAt",to_char(g.expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "mfaExpiresAt",to_char(g.consumed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "mfaConsumedAt" FROM ${P}wave_c_review_proposals p LEFT JOIN ${P}wave_c_review_decisions d ON (d.tenant_id,d.proposal_id)=(p.tenant_id,p.id) LEFT JOIN ${P}admin_step_up_grants g ON (g.tenant_id,g.token_digest)=(d.tenant_id,d.grant_hash) WHERE p.destination_id=$2 AND (p.surface='ADMIN' OR p.property_id=(SELECT property_id FROM ${P}users WHERE id=$1))`;
+const QUEUE_ORDER_SQL = ' ORDER BY p.created_at DESC,p.id DESC';
+const QUEUE_CURSOR_SQL = ' AND (p.created_at,p.id)<($3::timestamptz,$4::uuid)';
+const QUEUE_LEGACY_LIMIT_SQL = ' LIMIT 100';
+const QUEUE_LIMIT_NO_CURSOR_SQL = ' LIMIT $3';
+const QUEUE_LIMIT_WITH_CURSOR_SQL = ' LIMIT $5';
+
+export async function queueRead(
+  db: PoolClient,
+  id: string,
+  actor: string,
+  page?: QueueReadPageParams
+): Promise<Record<string, unknown>[] | QueueReadPage> {
+  // Evidence columns come from the backend row only. `intentDigest` is the decision's SHA-256 intent
+  // digest. MFA timestamps come from the step-up grant whose token digest equals the decision's
+  // grant_hash (both are hashOpaqueToken(token)). They are null for pending rows or when no grant
+  // matches. No token, token digest, or grant hash is ever returned.
+  const strip = (rows: Record<string, unknown>[]) => rows.map(({ _cat: _ignored, ...row }) => row);
+  const paged = page !== undefined && (page.limit != null || page.cursor != null);
+
+  if (!paged) {
+    const q = await db.query(QUEUE_SELECT_SQL + QUEUE_ORDER_SQL + QUEUE_LEGACY_LIMIT_SQL, [actor, id]);
+    return strip(q.rows as Record<string, unknown>[]);
+  }
+
+  const pageSize = parseQueuePageSize(page.limit);
+  if (page.cursor != null) {
+    const c = decodeQueueCursor(page.cursor);
+    const q = await db.query(
+      QUEUE_SELECT_SQL + QUEUE_CURSOR_SQL + QUEUE_ORDER_SQL + QUEUE_LIMIT_WITH_CURSOR_SQL,
+      [actor, id, c.t, c.i, pageSize + 1]
+    );
+    return finishQueuePage(q.rows as Record<string, unknown>[], pageSize, strip);
+  }
+  const q = await db.query(
+    QUEUE_SELECT_SQL + QUEUE_ORDER_SQL + QUEUE_LIMIT_NO_CURSOR_SQL,
+    [actor, id, pageSize + 1]
+  );
+  return finishQueuePage(q.rows as Record<string, unknown>[], pageSize, strip);
+}
+
+function finishQueuePage(
+  rows: Record<string, unknown>[],
+  pageSize: number,
+  strip: (rows: Record<string, unknown>[]) => Record<string, unknown>[]
+): QueueReadPage {
+  const hasMore = rows.length > pageSize;
+  const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+  const last = pageRows[pageRows.length - 1];
+  const nextCursor = hasMore && last ? encodeQueueCursor(String(last._cat), String(last.id)) : null;
+  return { items: strip(pageRows), hasMore, nextCursor };
+}
+
 type ReviewResult={subject:string;status:string;v:number};
 export async function queueCreate(db:PoolClient,c:WaveCContract,actor:string,tenant:string,payload:Record<string,unknown>,safe:(v:unknown)=>string):Promise<ReviewResult>{
  const spec=BATCH2_QUEUE_FIELDS[c.id];if(!spec||Object.keys(payload).sort().join(',')!=='reason,targetRef,value')return fail(422,'INVALID_FIELDS');

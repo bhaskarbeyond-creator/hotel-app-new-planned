@@ -139,6 +139,20 @@ function hasTextOrAccessibleChild(innerHtml: string): boolean {
   return strippedTags.length > 0;
 }
 
+// Returns true only when `max-w-full` is a token of the same className string as the match.
+// A max-w-full on some other element within 80 characters must not suppress the overflow.
+function hasEnclosingMaxWFull(source: string, index: number): boolean {
+  const attr = 'className=';
+  const attrAt = source.lastIndexOf(attr, index);
+  if (attrAt < 0) return false;
+  const quote = source[attrAt + attr.length];
+  if (quote !== '"' && quote !== "'" && quote !== '`') return false;
+  const close = source.indexOf(quote, attrAt + attr.length + 1);
+  if (close < index) return false;
+  const classes = source.slice(attrAt + attr.length + 1, close);
+  return /(^|\s)max-w-full(\s|$)/.test(classes);
+}
+
 export function lintAdminBuyerPolish(input: PolishLintInput): PolishLintReport {
   const findings: PolishFinding[] = [];
   const surfaceId =
@@ -257,7 +271,7 @@ export function lintAdminBuyerPolish(input: PolishLintInput): PolishLintReport {
       const windowStart = Math.max(0, match.index - 80);
       const windowEnd = Math.min(cleanSource.length, match.index + 80);
       const context = cleanSource.slice(windowStart, windowEnd);
-      if (!/\bmax-w-full\b/.test(context)) {
+      if (!hasEnclosingMaxWFull(cleanSource, match.index)) {
         findings.push({
           code: 'WIDE_FIXED_WIDTH_OVERFLOW',
           severity: 'ERROR',

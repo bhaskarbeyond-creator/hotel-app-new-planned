@@ -127,7 +127,7 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
     if(id==='worker.appeals.sla'){const q=await db.query(`SELECT id,status,created_at AS "createdAt",updated_at AS "updatedAt" FROM ${P}worker_appeals WHERE worker_user_id=$1 ORDER BY created_at DESC LIMIT 25`,[actor]);return q.rows.map(normalize);}
     if(c.shell==='intake'){const q=await db.query(`SELECT receipt FROM ${P}wave_c_idempotency WHERE actor_id=$1 AND operation=$2 ORDER BY created_at DESC LIMIT 25`,[actor,id]);return q.rows.map(r=>r.receipt);}
     if(c.shell==='preference')return (batch2Preferences as readonly string[]).includes(id)?batch2PrefRead(db,c,actor):pref(db,c,actor);
-    if(c.shell==='queue'&&queueIds.includes(id))return queueRead(db,id,actor);
+    if(c.shell==='queue'&&queueIds.includes(id))return queueRead(db,id,actor,{limit:url.searchParams.get('limit'),cursor:url.searchParams.get('cursor')});
     if(c.shell==='queue'){const q=await db.query(`SELECT p.id,CASE WHEN d.plan_id IS NULL THEN 1 ELSE d.version END AS version,p.maker_id=$1 AS "makerIsCurrentUser",p.description,coalesce(d.decision,'PENDING') AS status,p.dispute_id AS "disputeRef",d.reason FROM ${P}wave_c_prevention_plans p LEFT JOIN ${P}wave_c_prevention_decisions d ON (d.tenant_id,d.plan_id)=(p.tenant_id,p.id) ORDER BY p.created_at DESC,p.id DESC LIMIT 100`,[actor]);return q.rows;}
     if(c.shell==='metric'){
       const batch2Metric=await readBatch2Metric(db,id,actor);if(batch2Metric)return batch2Metric;
