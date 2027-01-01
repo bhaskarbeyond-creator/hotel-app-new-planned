@@ -655,6 +655,81 @@ export function validateVenueGeometry(
       continue;
     }
 
+    // Validate inner rings (holes) — P1 fix: previously silently ignored
+    for (let ringIdx = 1; ringIdx < poly.coordinates.length; ringIdx += 1) {
+      const innerRing = poly.coordinates[ringIdx]!;
+      if (!Array.isArray(innerRing) || innerRing.length === 0) {
+        violations.push({
+          code: 'INVALID_POLYGON_STRUCTURE',
+          zoneId: label,
+          field: `polygon.coordinates[${ringIdx}]`,
+          message: 'Inner polygon ring must be a non-empty array of [lng, lat] tuples.',
+        });
+        continue;
+      }
+      let innerCoordsOk = true;
+      for (let vIdx = 0; vIdx < innerRing.length; vIdx += 1) {
+        const coord = innerRing[vIdx];
+        if (
+          !Array.isArray(coord) ||
+          coord.length !== 2 ||
+          typeof coord[0] !== 'number' ||
+          typeof coord[1] !== 'number' ||
+          !Number.isFinite(coord[0]) ||
+          !Number.isFinite(coord[1])
+        ) {
+          violations.push({
+            code: 'INVALID_COORDINATE',
+            zoneId: label,
+            field: `polygon.coordinates[${ringIdx}][${vIdx}]`,
+            message: 'Every inner ring coordinate must be a finite [lng, lat] pair.',
+          });
+          innerCoordsOk = false;
+          break;
+        }
+        const [lng, lat] = coord;
+        if (
+          activeBounds.enforceBounds &&
+          (lat < activeBounds.minLat ||
+            lat > activeBounds.maxLat ||
+            lng < activeBounds.minLng ||
+            lng > activeBounds.maxLng)
+        ) {
+          violations.push({
+            code: 'COORDINATE_OUT_OF_BOUNDS',
+            zoneId: label,
+            field: `polygon.coordinates[${ringIdx}][${vIdx}]`,
+            message: `Inner ring coordinate [${lng}, ${lat}] lies outside allowed bounds.`,
+          });
+          innerCoordsOk = false;
+          break;
+        }
+      }
+      if (!innerCoordsOk) {
+        continue;
+      }
+      if (innerRing.length < 4) {
+        violations.push({
+          code: 'INSUFFICIENT_VERTICES',
+          zoneId: label,
+          field: `polygon.coordinates[${ringIdx}]`,
+          message: 'Inner polygon ring requires at least 4 coordinates (>= 3 distinct vertices).',
+        });
+        continue;
+      }
+      const innerFirst = innerRing[0];
+      const innerLast = innerRing[innerRing.length - 1];
+      if (!pointsEqual(innerFirst, innerLast)) {
+        violations.push({
+          code: 'UNCLOSED_POLYGON_RING',
+          zoneId: label,
+          field: `polygon.coordinates[${ringIdx}]`,
+          message: 'Inner polygon ring must be closed (first coordinate must equal last).',
+        });
+        continue;
+      }
+    }
+
     // Check self-intersection among non-adjacent edges
     let selfIntersects = false;
     const n = openRing.length;

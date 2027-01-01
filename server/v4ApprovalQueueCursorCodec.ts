@@ -89,6 +89,21 @@ function assertValidHmacSecret(secret: unknown): string {
       `Runtime HMAC secret must be a string of at least ${MIN_HMAC_SECRET_CHARS} characters.`
     );
   }
+  // P2 fix: enforce minimum entropy — reject trivially weak secrets (all same char, sequential, etc.)
+  const uniqueChars = new Set(secret);
+  if (uniqueChars.size < 4) {
+    throw new CursorCodecError(
+      'INVALID_HMAC_SECRET',
+      `Runtime HMAC secret must contain at least 4 distinct characters.`
+    );
+  }
+  // Reject common weak patterns: all same char, all digits, all alphanumeric-only sequence
+  if (/^[0-9]+$/.test(secret) || /^[a-z]+$/.test(secret) || /^[A-Z]+$/.test(secret)) {
+    throw new CursorCodecError(
+      'INVALID_HMAC_SECRET',
+      `Runtime HMAC secret must not be composed of a single character class.`
+    );
+  }
   return secret;
 }
 
@@ -205,7 +220,15 @@ export function computeQueueFilterDigest(
       64
     );
     const rawVal = obj[key];
-    if (rawVal === undefined || rawVal === null) {
+    // P2 fix: null/undefined values are included in the digest as explicit
+    // sentinels so that {status:null} and {} produce DIFFERENT digests,
+    // preventing cross-filter cursor replay.
+    if (rawVal === undefined) {
+      sortedEntries.push(`${cleanKey}=<undefined>`);
+      continue;
+    }
+    if (rawVal === null) {
+      sortedEntries.push(`${cleanKey}=<null>`);
       continue;
     }
     const cleanVal = assertCleanToken(

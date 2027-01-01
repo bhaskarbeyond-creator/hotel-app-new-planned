@@ -114,7 +114,8 @@ export function isValidStrictUtcIso(raw: string): boolean {
     check.getUTCDate() === day &&
     check.getUTCHours() === hour &&
     check.getUTCMinutes() === minute &&
-    check.getUTCSeconds() === second
+    check.getUTCSeconds() === second &&
+    check.getUTCMilliseconds() === ms
   );
 }
 
@@ -128,17 +129,15 @@ export function maskActorIdentifierForBadge(rawActorId: string, roleLabel: Allow
   }
   const digestTag = crypto.createHash('sha256').update(trimmed.toLowerCase(), 'utf8').digest('hex').slice(0, 6);
 
-  // Email address -> hash-tagged badge without domain or local-part leak
+  // P1 fix: Email address -> fully hash-tagged badge (no local-part char leak)
   if (trimmed.includes('@')) {
-    const local = trimmed.slice(0, trimmed.indexOf('@'));
-    const lead = local.slice(0, 1).replace(/[^A-Za-z0-9]/g, '') || 'u';
-    return `${roleLabel}:${lead}***#${digestTag}`;
+    return `${roleLabel}:***#${digestTag}`;
   }
 
-  // Phone-like / dense numeric identifier (>= 6 digits) -> last 2 digits + digest tag
+  // P1 fix: Phone-like / dense numeric identifier (>= 6 digits) -> fully masked + digest tag
   const digitsOnly = trimmed.replace(/\D/g, '');
   if (digitsOnly.length >= 6) {
-    return `${roleLabel}:***${digitsOnly.slice(-2)}#${digestTag}`;
+    return `${roleLabel}:***#${digestTag}`;
   }
 
   // Short opaque ID -> keep at most 3 leading safe chars + masked suffix + digest tag
@@ -175,7 +174,8 @@ export function presentDecisionReceipt(row: BackendApprovalRowInput): PresentRec
     typeof row.tenantId !== 'string' ||
     !IDENT_RE.test(row.tenantId.trim()) ||
     typeof row.actionType !== 'string' ||
-    row.actionType.trim().length < 2
+    row.actionType.trim().length < 2 ||
+    /[|\u0000-\u001F\u007F]/.test(row.actionType.trim())
   ) {
     return { ok: false, code: 'INVALID_INPUT', reason: 'Missing or malformed receiptId, tenantId, or actionType' };
   }
@@ -264,6 +264,7 @@ export function presentDecisionReceipt(row: BackendApprovalRowInput): PresentRec
     checkerRole,
     String(makerCheckerDistinct),
     decisionSha256,
+    String(digestVerified),
     decidedAtUtcIso,
     mfaStepUpExpiresAtUtcIso ?? 'NULL_MFA',
   ].join('|');

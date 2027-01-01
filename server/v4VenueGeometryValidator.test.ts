@@ -335,4 +335,178 @@ describe('v4VenueGeometryValidator', () => {
     assert.equal(r1.summarySha256, r2.summarySha256);
     assert.notEqual(r1.summarySha256, r3.summarySha256);
   });
+
+  it('R-01. Rejects polygon with invalid inner ring (hole) coordinates', () => {
+    const base = buildValidVenueInput();
+    const res = validateVenueGeometry({
+      ...base,
+      zones: [
+        {
+          ...base.zones[0]!,
+          polygon: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [72.833, 18.921],
+                [72.834, 18.921],
+                [72.834, 18.922],
+                [72.833, 18.922],
+                [72.833, 18.921],
+              ],
+              [
+                [72.8335, 18.9215],
+                [72.8336, 'bad' as unknown as number],
+                [72.8337, 18.9217],
+                [72.8335, 18.9215],
+              ],
+            ],
+          },
+        },
+      ],
+    });
+    assert.equal(res.valid, false);
+    assert.ok(
+      res.violations.some((v) => v.code === 'INVALID_COORDINATE' && v.field.includes('coordinates[1]')),
+    );
+  });
+
+  it('R-02. Rejects polygon with unclosed inner ring (hole)', () => {
+    const base = buildValidVenueInput();
+    const res = validateVenueGeometry({
+      ...base,
+      zones: [
+        {
+          ...base.zones[0]!,
+          polygon: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [72.833, 18.921],
+                [72.834, 18.921],
+                [72.834, 18.922],
+                [72.833, 18.922],
+                [72.833, 18.921],
+              ],
+              [
+                [72.8335, 18.9215],
+                [72.8336, 18.9216],
+                [72.8337, 18.9217],
+                [72.8338, 18.9218],
+              ],
+            ],
+          },
+        },
+      ],
+    });
+    assert.equal(res.valid, false);
+    assert.ok(
+      res.violations.some(
+        (v) => v.code === 'UNCLOSED_POLYGON_RING' && v.field.includes('coordinates[1]'),
+      ),
+    );
+  });
+
+  it('R-03. Rejects polygon with inner ring coordinate out of bounds', () => {
+    const base = buildValidVenueInput();
+    const res = validateVenueGeometry({
+      ...base,
+      zones: [
+        {
+          ...base.zones[0]!,
+          polygon: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [72.833, 18.921],
+                [72.834, 18.921],
+                [72.834, 18.922],
+                [72.833, 18.922],
+                [72.833, 18.921],
+              ],
+              [
+                [0, 0],
+                [0.1, 0],
+                [0.1, 0.1],
+                [0, 0],
+              ],
+            ],
+          },
+        },
+      ],
+    });
+    assert.equal(res.valid, false);
+    assert.ok(
+      res.violations.some(
+        (v) => v.code === 'COORDINATE_OUT_OF_BOUNDS' && v.field.includes('coordinates[1]'),
+      ),
+    );
+  });
+
+  it('R-04. Rejects polygon with insufficient inner ring vertices', () => {
+    const base = buildValidVenueInput();
+    const res = validateVenueGeometry({
+      ...base,
+      zones: [
+        {
+          ...base.zones[0]!,
+          polygon: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [72.833, 18.921],
+                [72.834, 18.921],
+                [72.834, 18.922],
+                [72.833, 18.922],
+                [72.833, 18.921],
+              ],
+              [
+                [72.8335, 18.9215],
+                [72.8336, 18.9216],
+                [72.8335, 18.9215],
+              ],
+            ],
+          },
+        },
+      ],
+    });
+    assert.equal(res.valid, false);
+    assert.ok(
+      res.violations.some(
+        (v) => v.code === 'INSUFFICIENT_VERTICES' && v.field.includes('coordinates[1]'),
+      ),
+    );
+  });
+
+  it('R-05. Accepts valid polygon with well-formed inner ring (hole)', () => {
+    const base = buildValidVenueInput();
+    const res = validateVenueGeometry({
+      ...base,
+      zones: [
+        {
+          ...base.zones[0]!,
+          polygon: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [72.833, 18.921],
+                [72.834, 18.921],
+                [72.834, 18.922],
+                [72.833, 18.922],
+                [72.833, 18.921],
+              ],
+              [
+                [72.8333, 18.9212],
+                [72.8334, 18.9212],
+                [72.8334, 18.9213],
+                [72.8333, 18.9213],
+                [72.8333, 18.9212],
+              ],
+            ],
+          },
+        },
+      ],
+    });
+    assert.equal(res.valid, true);
+    assert.equal(res.violations.length, 0);
+  });
 });

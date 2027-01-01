@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { presentDecisionReceipt } from './v4DecisionReceiptPresenter';
+import { isValidStrictUtcIso, presentDecisionReceipt } from './v4DecisionReceiptPresenter';
 
 const MODULE_PATH = path.resolve(import.meta.dirname, 'v4DecisionReceiptPresenter.ts');
 
@@ -120,8 +120,9 @@ test('[V4-DRP-06] Masks actor emails and phone numbers so zero raw PII leaks int
     assert.equal(serialized.includes(rawEmail), false);
     assert.equal(serialized.includes('tajhyd.example.in'), false);
     assert.equal(serialized.includes('9876543210'), false);
-    assert.match(res.receipt.makerBadge, /^ADMIN:k\*\*\*#[0-9a-f]{6}$/);
-    assert.match(res.receipt.checkerBadge, /^ADMIN:\*\*\*10#[0-9a-f]{6}$/);
+    // P1 fix: email badge no longer leaks first char of local part; phone badge no longer leaks last 2 digits
+    assert.match(res.receipt.makerBadge, /^ADMIN:\*\*\*#[0-9a-f]{6}$/);
+    assert.match(res.receipt.checkerBadge, /^ADMIN:\*\*\*#[0-9a-f]{6}$/);
   }
 });
 
@@ -172,5 +173,159 @@ test('[V4-DRP-10] Emits deterministic presenterEnvelopeSha256 across repeated pr
     assert.match(a.receipt.presenterEnvelopeSha256, /^[0-9a-f]{64}$/);
     assert.equal(a.receipt.presenterEnvelopeSha256, b.receipt.presenterEnvelopeSha256);
     assert.notEqual(a.receipt.presenterEnvelopeSha256, c.receipt.presenterEnvelopeSha256);
+  }
+});
+
+test('R-01. Email badge must NOT leak first character of local part', () => {
+  const result = presentDecisionReceipt({
+    receiptId: 'RCPT-001',
+    tenantId: 'TENANT-001',
+    actionType: 'payout.release',
+    outcome: 'APPROVED',
+    makerId: 'john.doe@example.com',
+    makerRole: 'ADMIN',
+    checkerId: 'jane.smith@corp.com',
+    checkerRole: 'BUYER',
+    decisionSha256: 'a'.repeat(64),
+    decidedAtUtcIso: '2027-01-01T10:00:00Z',
+    mfaStepUpExpiresAtUtcIso: '2027-01-01T10:05:00Z',
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.match(result.receipt.makerBadge, /^ADMIN:\*\*\*#[0-9a-f]{6}$/);
+    assert.match(result.receipt.checkerBadge, /^BUYER:\*\*\*#[0-9a-f]{6}$/);
+  }
+});
+
+test('R-02. Phone/PAN/Aadhaar badge must NOT leak last 2 digits', () => {
+  const result = presentDecisionReceipt({
+    receiptId: 'RCPT-002',
+    tenantId: 'TENANT-002',
+    actionType: 'payout.release',
+    outcome: 'APPROVED',
+    makerId: '9876543210',
+    makerRole: 'ADMIN',
+    checkerId: '1234567890123456',
+    checkerRole: 'BUYER',
+    decisionSha256: 'b'.repeat(64),
+    decidedAtUtcIso: '2027-01-01T10:00:00Z',
+    mfaStepUpExpiresAtUtcIso: '2027-01-01T10:05:00Z',
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.match(result.receipt.makerBadge, /^ADMIN:\*\*\*#[0-9a-f]{6}$/);
+    assert.match(result.receipt.checkerBadge, /^BUYER:\*\*\*#[0-9a-f]{6}$/);
+  }
+});
+
+test('R-03. isValidStrictUtcIso rejects invalid calendar dates', () => {
+  assert.equal(isValidStrictUtcIso('2027-02-30T10:00:00.000Z'), false);
+  assert.equal(isValidStrictUtcIso('2027-01-01T10:00:00.500Z'), true);
+});
+
+test('R-04. actionType with pipe delimiter is rejected (envelope hash integrity)', () => {
+  const result = presentDecisionReceipt({
+    receiptId: 'RCPT-004',
+    tenantId: 'TENANT-004',
+    actionType: 'payout|release',
+    outcome: 'APPROVED',
+    makerId: 'maker-001',
+    makerRole: 'ADMIN',
+    checkerId: 'checker-001',
+    checkerRole: 'BUYER',
+    decisionSha256: 'c'.repeat(64),
+    decidedAtUtcIso: '2027-01-01T10:00:00Z',
+    mfaStepUpExpiresAtUtcIso: '2027-01-01T10:05:00Z',
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.code, 'INVALID_INPUT');
+  }
+});
+
+test('R-05. digestVerified is included in envelope hash (changes hash when flipped)', () => {
+  const base = {
+    receiptId: 'RCPT-005',
+    tenantId: 'TENANT-005',
+    actionType: 'payout.release',
+    outcome: 'APPROVED',
+    makerId: 'maker-005',
+    makerRole: 'ADMIN',
+    checkerId: 'checker-005',
+    checkerRole: 'BUYER',
+    decidedAtUtcIso: '2027-01-01T10:00:00Z',
+    mfaStepUpExpiresAtUtcIso: '2027-01-01T10:05:00Z',
+  };
+  const withHash = presentDecisionReceipt({ ...base, decisionSha256: 'd'.repeat(64) });
+  const withoutHash = presentDecisionReceipt({ ...base, decisionSha256: null });
+  assert.equal(withHash.ok, true);
+  assert.equal(withoutHash.ok, true);
+  if (withHash.ok && withoutHash.ok) {
+    assert.equal(withHash.receipt.digestVerified, true);
+    assert.equal(withoutHash.receipt.digestVerified, false);
+    assert.notEqual(
+      withHash.receipt.presenterEnvelopeSha256,
+      withoutHash.receipt.presenterEnvelopeSha256,
+    );
+  }
+});
+
+test('R-06. makerCheckerDistinct normalizes case and whitespace', () => {
+  const result = presentDecisionReceipt({
+    receiptId: 'RCPT-006',
+    tenantId: 'TENANT-006',
+    actionType: 'payout.release',
+    outcome: 'APPROVED',
+    makerId: '  UserA  ',
+    makerRole: 'ADMIN',
+    checkerId: 'usera',
+    checkerRole: 'BUYER',
+    decisionSha256: 'e'.repeat(64),
+    decidedAtUtcIso: '2027-01-01T10:00:00Z',
+    mfaStepUpExpiresAtUtcIso: '2027-01-01T10:05:00Z',
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.receipt.makerCheckerDistinct, false);
+  }
+});
+
+test('R-07. AGENCY/WORKER checker MFA expiry is forced to null', () => {
+  const result = presentDecisionReceipt({
+    receiptId: 'RCPT-007',
+    tenantId: 'TENANT-007',
+    actionType: 'payout.release',
+    outcome: 'APPROVED',
+    makerId: 'maker-007',
+    makerRole: 'ADMIN',
+    checkerId: 'checker-007',
+    checkerRole: 'AGENCY',
+    decisionSha256: 'f'.repeat(64),
+    decidedAtUtcIso: '2027-01-01T10:00:00Z',
+    mfaStepUpExpiresAtUtcIso: '2027-01-01T10:05:00Z',
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.receipt.mfaStepUpExpiresAtUtcIso, null);
+  }
+});
+
+test('R-08. WORKER checker MFA expiry is forced to null even when provided', () => {
+  const result = presentDecisionReceipt({
+    receiptId: 'RCPT-008',
+    tenantId: 'TENANT-008',
+    actionType: 'payout.release',
+    outcome: 'APPROVED',
+    makerId: 'maker-008',
+    makerRole: 'ADMIN',
+    checkerId: 'checker-008',
+    checkerRole: 'WORKER',
+    decisionSha256: 'a'.repeat(64),
+    decidedAtUtcIso: '2027-01-01T10:00:00Z',
+    mfaStepUpExpiresAtUtcIso: '2027-01-01T10:05:00Z',
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.receipt.mfaStepUpExpiresAtUtcIso, null);
   }
 });
