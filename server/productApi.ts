@@ -2966,6 +2966,16 @@ function sendJson(
   res.end(payload);
 }
 
+/**
+ * RFC 9110 §15.5.6 single point of truth for method-not-allowed responses in this router.
+ * The `Allow` header is mandatory-by-convention on a 405 and is derived from the same
+ * `LEGACY_ROUTE_METHODS` table that answers the request, so it can never drift from the methods
+ * the router actually accepts. The body keeps the established `{ error, allow }` envelope.
+ */
+export function sendMethodNotAllowed(res: ServerResponse, allow: readonly string[]): void {
+  sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED', allow: [...allow] }, { Allow: formatMethodAllowList(allow) });
+}
+
 function readJsonObject(req: IncomingMessage): Promise<
   | { ok: true; value: Record<string, unknown> }
   | { ok: false; status: number; error: string }
@@ -3318,12 +3328,34 @@ function ensureRole(claims: ProductSessionClaims, allowed: readonly ProductRole[
 // Main 15-Route Handler
 // ---------------------------------------------------------------------------
 
-// Methods accepted by the legacy core routes. These mirror the handler regexes and method checks in
-// handleProductApiRequest. A method outside this list on one of these paths returns a real 405 with an accurate
-// Allow header. It is reached only after authenticateProductRequest (401, and 403 Origin/CSRF on state-changing
-// methods) has run, so those guards are not bypassed. Unknown paths keep the 404 fallback.
+// Methods accepted by the legacy core routes. This table mirrors — path family for path family — every handler
+// regex and method check inside handleProductApiRequest, so that no handled route can fall through to the
+// generic 404 with a wrong method. RFC 9110 §15.5.6 requires the target resource to advertise the set of methods
+// it supports on a 405, and §9.3.1 makes Allow a plain comma-separated list in canonical upper-case spelling.
+// The check is reached only after authenticateProductRequest (401, and 403 Origin/CSRF on state-changing methods)
+// has run, so auth, MFA step-up and CSRF can never be bypassed by a 405. Unknown paths keep the 404 fallback and
+// HEAD keeps its existing 404 behaviour (server/productLegacyMethodNotAllowed.test.ts pins both).
 const LEGACY_ROUTE_METHODS: ReadonlyArray<{ readonly pattern: RegExp; readonly allow: readonly string[] }> = [
+  // ── Session lifecycle ─────────────────────────────────────────────────────
+  { pattern: /^\/api\/v1\/auth\/login$/, allow: ['POST'] },
   { pattern: /^\/api\/v1\/auth\/logout$/, allow: ['POST'] },
+  { pattern: /^\/api\/v1\/auth\/session$/, allow: ['GET'] },
+  // ── Admin MFA enrolment, verification and step-up grants ──────────────────
+  { pattern: /^\/api\/v1\/auth\/mfa\/status$/, allow: ['GET'] },
+  { pattern: /^\/api\/v1\/auth\/mfa\/enroll\/start$/, allow: ['POST'] },
+  { pattern: /^\/api\/v1\/auth\/mfa\/enroll\/confirm$/, allow: ['POST'] },
+  { pattern: /^\/api\/v1\/auth\/mfa\/verify$/, allow: ['POST'] },
+  { pattern: /^\/api\/v1\/auth\/mfa\/recover$/, allow: ['POST'] },
+  { pattern: /^\/api\/v1\/auth\/mfa\/step-up$/, allow: ['POST'] },
+  // ── Durable cookie-session inventory and revocation ───────────────────────
+  { pattern: /^\/api\/v1\/auth\/sessions$/, allow: ['GET'] },
+  { pattern: /^\/api\/v1\/auth\/sessions\/revoke-others$/, allow: ['POST'] },
+  { pattern: /^\/api\/v1\/auth\/sessions\/[^/]+\/revoke$/, allow: ['POST'] },
+  // ── ADMIN user directory mutations ────────────────────────────────────────
+  { pattern: /^\/api\/v1\/admin\/users$/, allow: ['GET'] },
+  { pattern: /^\/api\/v1\/admin\/users\/[^/]+\/status$/, allow: ['POST'] },
+  { pattern: /^\/api\/v1\/admin\/users\/[^/]+\/role$/, allow: ['POST'] },
+  // ── Core booking / assignment / report / dispute resources ────────────────
   { pattern: /^\/api\/v1\/me$/, allow: ['GET'] },
   { pattern: /^\/api\/v1\/bookings$/, allow: ['GET', 'POST'] },
   { pattern: /^\/api\/v1\/bookings\/[^/]+$/, allow: ['GET', 'PATCH'] },
@@ -3336,6 +3368,12 @@ const LEGACY_ROUTE_METHODS: ReadonlyArray<{ readonly pattern: RegExp; readonly a
   { pattern: /^\/api\/v1\/bookings\/[^/]+\/disputes$/, allow: ['POST'] },
   { pattern: /^\/api\/v1\/disputes\/[^/]+$/, allow: ['PATCH'] },
 ];
+
+// RFC 9110 §9.3.1: Allow is a comma-separated list. One canonical serialiser keeps every 405 in this router
+// byte-identical in shape (`GET, PATCH`), and is reused by the server-level guard in server/index.ts.
+export function formatMethodAllowList(allow: readonly string[]): string {
+  return allow.join(', ');
+}
 
 export function legacyRouteAllowedMethods(pathname: string): readonly string[] | null {
   const route = LEGACY_ROUTE_METHODS.find((r) => r.pattern.test(pathname));
@@ -4737,10 +4775,10 @@ export async function handleProductApiRequest(
       return true;
     }
 
-    // Wrong method on a known legacy route: real 405 with Allow. HEAD keeps the existing 404 behavior (no new 405).
+    // Wrong method on a known legacy route: real 405 with an RFC 9110 Allow header. HEAD keeps the existing 404 behavior (no new 405).
     const allowedHere = legacyRouteAllowedMethods(pathname);
     if (allowedHere && method !== 'HEAD' && !allowedHere.includes(method)) {
-      sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED', allow: [...allowedHere] }, { Allow: allowedHere.join(', ') });
+      sendMethodNotAllowed(res, allowedHere);
       return true;
     }
 
