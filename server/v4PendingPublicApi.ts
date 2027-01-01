@@ -409,7 +409,20 @@ export function handlePendingPublicRequest(
   req: IncomingMessage,
   res: ServerResponse
 ): boolean {
-  const urlObj = new URL(req.url ?? '/', 'http://localhost');
+  let urlObj: URL;
+  try {
+    urlObj = new URL(req.url ?? '/', 'http://localhost');
+  } catch {
+    // Fail closed: a malformed request URL must never throw an unhandled
+    // exception from an unauthenticated public endpoint.
+    sendJson(
+      res,
+      400,
+      { ok: false, code: 'BAD_REQUEST', error: 'Malformed request URL' },
+      'no-store'
+    );
+    return true;
+  }
   const pathname = urlObj.pathname;
 
   const isIndex = pathname === CATALOG_INDEX_PATH || pathname === `${CATALOG_INDEX_PATH}/`;
