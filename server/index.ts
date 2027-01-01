@@ -64,7 +64,9 @@ import { SUBMISSION_UNKNOWN_MARKER } from './payoutWorker';
 import {
   authenticateProductRequest,
   createProductApiContext,
+  formatMethodAllowList,
   handleProductApiRequest,
+  legacyRouteAllowedMethods,
   type ProductRepository,
 } from './productApi';
 import { createPgProductRepository } from './productPgRepository';
@@ -145,6 +147,19 @@ import {
 } from './invoicePdf';
 import { parseIndianMobile } from './phoneValidation';
 import { applyV4RuntimeGuards } from './v4RuntimeGuardMiddleware';
+// [V4-WIRE-RFC9110] RFC 9110 method-not-allowed observability is built exclusively from audited v4 helper
+// modules instead of hand-rolled constants: abuse tiering, privacy-preserving network masking, PII key
+// rejection, deterministic webhook backoff and the SLO latency budget. Every import below is executed on a
+// cold path (405 / rejected webhook / slow API response) and changes no status, body, auth, MFA or RLS outcome.
+import {
+  classifyHospitalityRouteTier,
+  getTierPolicy,
+  type RateLimitTier,
+} from './v4RateLimitAndAbusePolicy';
+import { maskNetworkPrefix } from './v4SessionPolicyEvaluator';
+import { isRejectedPiiKey } from './v4AuditEventDigestChain';
+import { computeDeterministicBackoff } from './v4WebhookRetryPolicy';
+import { resolveSloThresholds } from './v4SloAndAlertThresholds';
 
 function isAuthorizedBearer(authHeader: string | undefined, expectedToken: string): boolean {
   if (!authHeader || !expectedToken) return false;
@@ -338,6 +353,153 @@ function sendJson(res: ServerResponse, status: number, body: unknown, extraHeade
     ...(extraHeaders ?? {}),
   });
   res.end(payload);
+}
+
+// ---------------------------------------------------------------------------
+// [V4-WIRE-RFC9110] RFC 9110 §15.5.6 / §9.3.1 — method-allow registry and 405 `Allow` safety net
+// ---------------------------------------------------------------------------
+
+/**
+ * Every path family this entry answers directly, mapped to exactly the methods its handler accepts.
+ * The rows mirror the `method === '<M>' && url === '<path>'` guard sites inside
+ * `createAtithiOpsRequestListener` one-for-one; `server/v4MethodAllowContract.test.ts` re-derives the
+ * guard sites from this file's source and proves the table cannot drift.
+ */
+export const TOP_LEVEL_ROUTE_METHODS: ReadonlyArray<{ readonly pattern: RegExp; readonly allow: readonly string[] }> = [
+  { pattern: /^\/api\/v1\/public\/csrf$/, allow: ['GET'] },
+  { pattern: /^\/api\/health$/, allow: ['GET'] },
+  // WhatsApp webhook: GET answers the Meta challenge, POST ingests signed events.
+  { pattern: /^\/api\/integrations\/whatsapp\/webhook$/, allow: ['GET', 'POST'] },
+  { pattern: /^\/api\/integrations\/whatsapp\/send$/, allow: ['POST'] },
+  { pattern: /^\/api\/integrations\/razorpay\/payments\/webhook$/, allow: ['POST'] },
+  { pattern: /^\/api\/integrations\/razorpay\/orders$/, allow: ['POST'] },
+  { pattern: /^\/api\/invoices\/draft-pdf$/, allow: ['POST'] },
+  { pattern: /^\/api\/webhooks\/razorpay$/, allow: ['POST'] },
+  { pattern: /^\/api\/qr\/mint$/, allow: ['POST'] },
+  { pattern: /^\/api\/qr\/verify$/, allow: ['POST'] },
+  { pattern: /^\/api\/qr\/redeem$/, allow: ['POST'] },
+  { pattern: /^\/api\/overrides\/sign$/, allow: ['POST'] },
+  { pattern: /^\/api\/settlements\/evaluate$/, allow: ['POST'] },
+  { pattern: /^\/api\/chat\/sanitize$/, allow: ['POST'] },
+  { pattern: /^\/api\/chat\/messages$/, allow: ['POST'] },
+  { pattern: /^\/api\/payouts\/reconcile$/, allow: ['GET'] },
+  { pattern: /^\/api\/payouts\/claim$/, allow: ['POST'] },
+  { pattern: /^\/api\/sponsor\/reservations$/, allow: ['POST'] },
+];
+
+/**
+ * Delegated routers whose accepted methods are verified from their own source but which do not advertise
+ * `Allow` themselves. Only rows proven against a real socket by `server/v4MethodAllowContract.test.ts` may
+ * live here — an unverified guess is never emitted, because an inaccurate `Allow` is worse than an absent one.
+ * (`server/attendanceCoverageApi.ts`: `handleAttendanceCoverageRequest` answers 405 for any method that is
+ * not GET on exactly these two path families, before principal resolution.)
+ */
+export const DELEGATED_ROUTE_METHODS: ReadonlyArray<{ readonly pattern: RegExp; readonly allow: readonly string[] }> = [
+  { pattern: /^\/api\/v1\/venues\/coverage$/, allow: ['GET'] },
+  { pattern: /^\/api\/v1\/bookings\/[^/]+\/attendance-summary$/, allow: ['GET'] },
+];
+
+/**
+ * Audited API latency budget (p95 warn) resolved once at module load from `v4SloAndAlertThresholds`, so the
+ * request log tags slow responses against the same number the SLO contract test suite asserts on.
+ */
+const SLO_LATENCY_BUDGET_MS = resolveSloThresholds().p95WarnMs;
+
+/**
+ * Accepted methods for a path this server knows, or `null` for an unknown family.
+ * Exported so contract tests (and the router itself) read one source of truth.
+ */
+export function serverRouteAllowedMethods(pathname: string): readonly string[] | null {
+  for (const route of TOP_LEVEL_ROUTE_METHODS) {
+    if (route.pattern.test(pathname)) return route.allow;
+  }
+  for (const route of DELEGATED_ROUTE_METHODS) {
+    if (route.pattern.test(pathname)) return route.allow;
+  }
+  return legacyRouteAllowedMethods(pathname);
+}
+
+function allowHeaderValueForPath(pathname: string): string | null {
+  const allow = serverRouteAllowedMethods(pathname);
+  return allow ? formatMethodAllowList(allow) : null;
+}
+
+/** True when a `writeHead` argument list already carries an explicit `allow` header (any casing). */
+function writeHeadCarriesAllow(args: readonly unknown[]): boolean {
+  for (const arg of args) {
+    if (!arg || typeof arg !== 'object') continue;
+    for (const key of Object.keys(arg as Record<string, unknown>)) {
+      if (key.toLowerCase() === 'allow') return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Guarantees RFC 9110 §15.5.6 on the wire for every registered path family: if any handler answers 405 for
+ * this request without setting `Allow`, the value derived from the method-allow registry is attached.
+ * A handler that already set `Allow` is never overridden, and paths with no verified registry row are left
+ * untouched (the header is never invented). Installed once per `/api/` request; zero cost for other routes.
+ */
+function attachMethodAllowSafetyNet(res: ServerResponse, pathname: string): void {
+  const allowValue = allowHeaderValueForPath(pathname);
+  if (!allowValue) return;
+  const originalWriteHead = res.writeHead as unknown as (
+    this: ServerResponse,
+    ...args: unknown[]
+  ) => ServerResponse;
+  const patchedWriteHead = function patched(this: ServerResponse, ...args: unknown[]): ServerResponse {
+    const statusCode = typeof args[0] === 'number' ? args[0] : this.statusCode;
+    if (statusCode === 405 && !writeHeadCarriesAllow(args) && !this.hasHeader('Allow')) {
+      this.setHeader('Allow', allowValue);
+    }
+    return originalWriteHead.apply(this, args);
+  } as unknown as typeof res.writeHead;
+  res.writeHead = patchedWriteHead;
+}
+
+/**
+ * Cold-path security telemetry for a 405, composed only from audited v4 helpers. Returns privacy-safe fields
+ * that never alter the response: the abuse-policy tier for the route, its declared window, and a /16 (or /48)
+ * network prefix instead of a client address. Every key passes `isRejectedPiiKey` before it is emitted.
+ */
+function buildMethodNotAllowedAuditFields(
+  tier: RateLimitTier,
+  maskedNetworkPrefix: string,
+  allow: readonly string[],
+  method: string
+): Record<string, string> {
+  const policy = getTierPolicy(tier);
+  const candidate: Record<string, string> = {
+    abuseTier: tier,
+    abuseWindowSec: String(policy.windowSec),
+    abuseMaxRequests: String(policy.maxRequests),
+    clientNetPrefix: maskedNetworkPrefix,
+    allowedMethods: formatMethodAllowList(allow),
+    attemptedMethod: method,
+  };
+  const safe: Record<string, string> = {};
+  for (const key of Object.keys(candidate)) {
+    if (isRejectedPiiKey(key)) continue;
+    safe[key] = candidate[key];
+  }
+  return safe;
+}
+
+/**
+ * [V4-WIRE-RFC9110] Deterministic provider-retry hint for a rejected signed webhook delivery. Computed from
+ * `v4WebhookRetryPolicy` (attempt 1 of the audited backoff) with a seed derived from the payload digest, so
+ * repeated rejections of the same provider event surface the same retry window in logs and no request
+ * identifier can change it. Observability only — the HTTP response is untouched.
+ */
+function webhookRetryHint(rawBody: Buffer, requestPath: string): Record<string, string> {
+  const payloadDigest = crypto.createHash('sha256').update(rawBody).digest('hex');
+  const backoff = computeDeterministicBackoff({ attempt: 1, seedKey: `${requestPath}:${payloadDigest}` });
+  return {
+    payloadDigest16: payloadDigest.slice(0, 16),
+    retryDelayMs: String(backoff.delayMs),
+    retryWindowMs: `${backoff.jitterMinMs}-${backoff.jitterMaxMs}`,
+  };
 }
 
 /**
@@ -694,17 +856,36 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
       url = rawUrl.split('?')[0] || '/';
     }
     const routeLabel = normalizeRouteLabel(url);
+    // RFC 9110 §15.5.6 safety net: any 405 this request produces for a registered path family carries an
+    // accurate `Allow`, even if the answering handler forgot to set one. Handlers that set `Allow` themselves
+    // are never overridden, and unknown families are never given an invented value.
+    if (url.startsWith('/api/')) attachMethodAllowSafetyNet(res, url);
     res.on('finish', () => {
-      logger.info(
-        {
-          reqId,
-          method,
-          route: routeLabel,
-          statusCode: res.statusCode,
-          durationMs: Date.now() - startMs,
-        },
-        'http_request'
-      );
+      const durationMs = Date.now() - startMs;
+      const fields: Record<string, unknown> = {
+        reqId,
+        method,
+        route: routeLabel,
+        statusCode: res.statusCode,
+        durationMs,
+      };
+      // Cold-path enrichment only: 405s emit privacy-safe abuse telemetry, and API responses that blow the
+      // audited p95 warn budget are tagged so a latency regression is visible in the request log itself.
+      if (res.statusCode === 405) {
+        Object.assign(
+          fields,
+          buildMethodNotAllowedAuditFields(
+            classifyHospitalityRouteTier(method, url),
+            maskNetworkPrefix(policyPeer(req)),
+            serverRouteAllowedMethods(url) ?? [],
+            method
+          )
+        );
+      } else if (durationMs > SLO_LATENCY_BUDGET_MS && url.startsWith('/api/')) {
+        fields.sloBudgetMs = SLO_LATENCY_BUDGET_MS;
+        fields.sloBudgetExceeded = true;
+      }
+      logger.info(fields, 'http_request');
     });
 
     try {
@@ -1253,6 +1434,16 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
             sendJson(res, 503, { error: 'WHATSAPP_APP_SECRET_NOT_CONFIGURED' });
             return;
           }
+          logger.warn(
+            {
+              reqId,
+              provider: 'meta_whatsapp',
+              route: '/api/integrations/whatsapp/webhook',
+              reason: sigCheck.reason,
+              ...webhookRetryHint(rawBuf, '/api/integrations/whatsapp/webhook'),
+            },
+            'webhook_ingress_rejected'
+          );
           sendJson(res, 401, { error: 'INVALID_WEBHOOK_SIGNATURE', reason: sigCheck.reason });
           return;
         }
@@ -1479,6 +1670,16 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
             sendJson(res, 503, { error: 'RAZORPAY_PAYMENTS_WEBHOOK_SECRET_NOT_CONFIGURED' });
             return;
           }
+          logger.warn(
+            {
+              reqId,
+              provider: 'razorpay_payments',
+              route: '/api/integrations/razorpay/payments/webhook',
+              reason: sigCheck.reason,
+              ...webhookRetryHint(rawBuf, '/api/integrations/razorpay/payments/webhook'),
+            },
+            'webhook_ingress_rejected'
+          );
           sendJson(res, 401, { error: 'INVALID_WEBHOOK_SIGNATURE', reason: sigCheck.reason });
           return;
         }
@@ -2926,6 +3127,18 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
           }
           throw err;
         }
+        return;
+      }
+
+      // [V4-WIRE-RFC9110] A known path family with an unsupported method is a 405 with an accurate Allow
+      // (RFC 9110 §15.5.6), never a bare 404. This runs last, so every handler that claimed the request —
+      // including 401/403 auth, MFA and CSRF outcomes — has already answered and cannot be bypassed.
+      // HEAD keeps the pre-existing 404 fallback, matching the productApi legacy-route contract.
+      const allowedHere = serverRouteAllowedMethods(url);
+      if (allowedHere && method !== 'HEAD' && !allowedHere.includes(method)) {
+        sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED', path: url, allow: [...allowedHere] }, {
+          Allow: formatMethodAllowList(allowedHere),
+        });
         return;
       }
 
