@@ -50,13 +50,48 @@ function relPosix(rootDir, absPath) {
   return path.relative(rootDir, absPath).replaceAll(path.sep, '/');
 }
 
-function evalTsExports(filePath) {
+function resolveRelativeModule(fromFile, spec) {
+  const base = path.resolve(path.dirname(fromFile), spec);
+  const candidates = [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts'), path.join(base, 'index.tsx')];
+  for (const c of candidates) {
+    if (fs.existsSync(c) && fs.statSync(c).isFile()) return c;
+  }
+  return null;
+}
+
+// Evaluates a TS module in a vm sandbox. Relative named value imports are resolved
+// recursively and bound into the sandbox (type-only imports are skipped). Unresolvable
+// relative imports or missing exports throw, so they are reported rather than hidden.
+function evalTsExports(filePath, cache = new Map()) {
+  const key = path.resolve(filePath);
+  if (cache.has(key)) return cache.get(key);
   const raw = fs.readFileSync(filePath, 'utf8');
   let js = stripTypeScriptTypes(raw, { mode: 'strip' });
 
+  const bindings = {};
+  const importRe = /^\s*import\s+(type\s+)?\{([^}]*)\}\s+from\s+['"](\.[^'"]+)['"]\s*;?/gm;
+  let im;
+  while ((im = importRe.exec(js)) !== null) {
+    if (im[1]) continue;
+    const target = resolveRelativeModule(filePath, im[3]);
+    if (!target) {
+      throw new Error(`UNRESOLVED_IMPORT: ${im[3]} from ${path.basename(filePath)}`);
+    }
+    const modExports = evalTsExports(target, cache);
+    for (const raw of im[2].split(',')) {
+      const part = raw.trim();
+      if (!part || /^type\s/.test(part)) continue;
+      const [importedName, localName = importedName] = part.split(/\s+as\s+/).map((x) => x.trim());
+      if (!(importedName in modExports)) {
+        throw new Error(`MISSING_EXPORT: ${importedName} in ${im[3]} (imported by ${path.basename(filePath)})`);
+      }
+      bindings[localName] = modExports[importedName];
+    }
+  }
+
   js = js
-    .replace(/^\s*import\s+[\s\S]*?\s+from\s+['"][^'"]+['"]\s*;?/gm, '')
-    .replace(/^\s*import\s+['"][^'"]+['"]\s*;?/gm, '')
+    .replace(/^\s*import\s+[\s\S]*?\s+from\s+['\"][^'\"]+['\"]\s*;?/gm, '')
+    .replace(/^\s*import\s+['\"][^'\"]+['\"]\s*;?/gm, '')
     .replace(/^\s*export\s+(?:const|let|var)\s+([A-Za-z0-9_$]+)\s*=/gm, 'const $1 = exports.$1 =')
     .replace(
       /^\s*export\s+function\s+([A-Za-z0-9_$]+)\s*\(/gm,
@@ -66,7 +101,9 @@ function evalTsExports(filePath) {
     .replace(/^\s*export\s+\{[^}]*\}\s*;?/gm, '');
 
   const exports = {};
+  cache.set(key, exports);
   const context = vm.createContext({
+    ...bindings,
     exports,
     Map,
     Set,
@@ -680,14 +717,32 @@ export function evaluateNotAvailablePromotionReadiness({
     surfaceTotals[dest.surface] = (surfaceTotals[dest.surface] ?? 0) + 1;
   }
 
-  const reconciliationOk =
-    allDestinations.length === wiredDests.length + notAvailableDests.length &&
-    sliceRecon.manifestTotal === allDestinations.length &&
-    sliceRecon.coveredUniqueCount + sliceRecon.uncoveredCount === sliceRecon.manifestTotal &&
-    sliceRecon.duplicateCollisions.length === 0 &&
-    sliceRecon.unknownIds.length === 0 &&
-    evidenceAudit.failures.length === 0 &&
-    fakeWiredViolations.length === 0;
+  // Every manifest destination must fall into exactly one known delivery-status bucket.
+  // (Previously only WIRED + NOT_AVAILABLE were counted, which silently dropped the
+  // INTEGRATION_PENDING and STATIC_LOCAL destinations from the accounting.)
+  const KNOWN_DELIVERY_STATUSES = ['WIRED', 'NOT_AVAILABLE', 'INTEGRATION_PENDING', 'STATIC_LOCAL'];
+  const unknownStatusDests = allDestinations.filter(
+    (d) => !KNOWN_DELIVERY_STATUSES.includes(d.deliveryStatus)
+  );
+  const accountedCount = KNOWN_DELIVERY_STATUSES.reduce(
+    (sum, status) => sum + allDestinations.filter((d) => d.deliveryStatus === status).length,
+    0
+  );
+  const reconciliationClauses = {
+    statusAccountingCovers288: allDestinations.length === accountedCount,
+    noUnknownDeliveryStatus: unknownStatusDests.length === 0,
+    sliceManifestTotalMatches: sliceRecon.manifestTotal === allDestinations.length,
+    sliceCoverageSumsToTotal:
+      sliceRecon.coveredUniqueCount + sliceRecon.uncoveredCount === sliceRecon.manifestTotal,
+    noDuplicateSliceCollisions: sliceRecon.duplicateCollisions.length === 0,
+    noUnknownSliceIds: sliceRecon.unknownIds.length === 0,
+    noEvidenceFailures: evidenceAudit.failures.length === 0,
+    noFakeWired: fakeWiredViolations.length === 0,
+  };
+  const failedReconciliationClauses = Object.entries(reconciliationClauses)
+    .filter(([, passed]) => !passed)
+    .map(([name]) => name);
+  const reconciliationOk = failedReconciliationClauses.length === 0;
 
   return {
     schemaVersion: '1.0.0',
@@ -706,6 +761,13 @@ export function evaluateNotAvailablePromotionReadiness({
     },
     reconciliation288: {
       ok: reconciliationOk,
+      failedClauses: failedReconciliationClauses,
+      statusCounts: Object.fromEntries(
+        KNOWN_DELIVERY_STATUSES.map((status) => [
+          status,
+          allDestinations.filter((d) => d.deliveryStatus === status).length,
+        ])
+      ),
       manifestTotal: sliceRecon.manifestTotal,
       coveredUniqueCount: sliceRecon.coveredUniqueCount,
       uncoveredCount: sliceRecon.uncoveredCount,

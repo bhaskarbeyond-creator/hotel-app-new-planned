@@ -737,6 +737,18 @@ function buildLineSnippet(sourceLines: string[], lineNumber: number): string {
  * (`${P}table_name`, `${SLA_COLUMNS}`) from dynamic variables, property accesses,
  * function calls, template nesting, untrusted ternary branches, and non-const bindings.
  */
+/**
+ * Names proven to be same-file, literal, uppercase `const` bindings (no reassignment,
+ * shadowing, or duplicate declarations). Used by the static security audit as the only
+ * allowlist for ALL_CAPS SQL interpolations.
+ */
+export function collectProvenStaticConstantNames(source: string): ReadonlySet<string> {
+  if (typeof source !== 'string') {
+    throw new TypeError('INVALID_SOURCE_STRING');
+  }
+  return new Set(collectSafeStaticConstants(source).keys());
+}
+
 export function auditSqlTemplates(
   source: string,
   filePath: string = '<memory>'

@@ -20,6 +20,7 @@
  */
 
 import crypto from 'node:crypto';
+import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   MAX_QR_TOKEN_LENGTH,
@@ -54,6 +55,24 @@ import {
 
 const STRICT_UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// Zod boundary schemas (static audit MISSING_ZOD_SCHEMA). Error codes are unchanged.
+const adminUsersRoleSchema = z.enum(['ALL', 'ADMIN', 'BUYER', 'AGENCY', 'WORKER']);
+const adminUsersActiveSchema = z.enum(['all', 'true', 'false']);
+const bookingsListQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).optional(),
+});
+const bookingCreatePayloadSchema = z
+  .object({
+    title: z.string().min(3).max(120),
+    roleCode: z.string().min(1).max(40),
+    headcount: z.number().int().min(1).max(500),
+    startsAt: z.string().min(1),
+    endsAt: z.string().min(1),
+    propertyId: z.string().regex(STRICT_UUID_REGEX),
+  })
+  .refine((v) => Date.parse(v.endsAt) > Date.parse(v.startsAt), { message: 'END_BEFORE_START' });
+const clockActionSchema = z.enum(['CHECK_IN', 'CHECK_OUT']);
+const clockTokenSchema = z.string().min(1).max(MAX_QR_TOKEN_LENGTH);
 const MAX_BODY_BYTES = 1024 * 1024;
 const MIN_SECRET_LEN = 32;
 const SESSION_TTL_SEC = 8 * 60 * 60; // max 8h lifetime
@@ -3936,13 +3955,12 @@ export async function handleProductApiRequest(
     if (method === 'GET' && pathname === '/api/v1/admin/users') {
       ensureRole(claims, ['ADMIN']);
       const rawRole = params.get('role')?.trim().toUpperCase() ?? 'ALL';
-      const validRoles = new Set(['ALL', 'ADMIN', 'BUYER', 'AGENCY', 'WORKER']);
-      if (!validRoles.has(rawRole)) {
+      if (!adminUsersRoleSchema.safeParse(rawRole).success) {
         sendJson(res, 400, { error: 'INVALID_ROLE' });
         return true;
       }
       const rawActive = params.get('active')?.trim().toLowerCase() ?? 'all';
-      if (rawActive !== 'all' && rawActive !== 'true' && rawActive !== 'false') {
+      if (!adminUsersActiveSchema.safeParse(rawActive).success) {
         sendJson(res, 400, { error: 'INVALID_ACTIVE_FILTER' });
         return true;
       }
@@ -4133,8 +4151,9 @@ export async function handleProductApiRequest(
     // Helper: read tenant roster (non-route helper kept minimal)
     if (method === 'GET' && pathname === '/api/v1/bookings') {
       // 4. GET /api/v1/bookings (object-level scoped for BUYER, AGENCY, and WORKER; cursor paginated)
-      const rawLimit = Number(params.get('limit') ?? '20');
-      const limit = Number.isSafeInteger(rawLimit) && rawLimit >= 1 ? Math.min(rawLimit, 50) : 20;
+      const listQuery = bookingsListQuerySchema.safeParse({ limit: params.get('limit') ?? undefined });
+      const rawLimit = listQuery.success && listQuery.data.limit !== undefined ? listQuery.data.limit : 20;
+      const limit = Math.min(rawLimit, 50);
       const cursor = params.get('cursor')?.trim() || undefined;
       const page = await ctx.repository.listBookings(claims.tenantId, claims, { cursor, limit });
       const workers =
@@ -4192,20 +4211,15 @@ export async function handleProductApiRequest(
         claims.role === 'BUYER'
           ? (profile.propertyId as string)
           : (suppliedPropertyId ?? profile.propertyId ?? DEV_PROPERTY_A);
-      if (
-        title.length < 3 ||
-        title.length > 120 ||
-        !roleCode ||
-        roleCode.length > 40 ||
-        typeof headcount !== 'number' ||
-        !Number.isSafeInteger(headcount) ||
-        headcount < 1 ||
-        headcount > 500 ||
-        !startsAt ||
-        !endsAt ||
-        Date.parse(endsAt) <= Date.parse(startsAt) ||
-        !STRICT_UUID_REGEX.test(rawPropertyId)
-      ) {
+      const payloadParsed = bookingCreatePayloadSchema.safeParse({
+        title,
+        roleCode,
+        headcount,
+        startsAt,
+        endsAt,
+        propertyId: rawPropertyId,
+      });
+      if (!payloadParsed.success || !startsAt || !endsAt || typeof headcount !== 'number') {
         throw new ProductApiError(400, 'INVALID_BOOKING_PAYLOAD');
       }
 
@@ -4506,15 +4520,20 @@ export async function handleProductApiRequest(
 
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
-      const token = typeof bodyRes.value.token === 'string' ? bodyRes.value.token.trim() : '';
-      const actionRaw =
-        typeof bodyRes.value.action === 'string' ? bodyRes.value.action.trim().toUpperCase() : 'CHECK_IN';
-      if (actionRaw !== 'CHECK_IN' && actionRaw !== 'CHECK_OUT') {
+      const clockAction = clockActionSchema.safeParse(
+        typeof bodyRes.value.action === 'string' ? bodyRes.value.action.trim().toUpperCase() : 'CHECK_IN'
+      );
+      if (!clockAction.success) {
         throw new ProductApiError(400, 'INVALID_CLOCK_ACTION');
       }
-      if (!token || token.length > MAX_QR_TOKEN_LENGTH) {
+      const actionRaw = clockAction.data;
+      const clockToken = clockTokenSchema.safeParse(
+        typeof bodyRes.value.token === 'string' ? bodyRes.value.token.trim() : ''
+      );
+      if (!clockToken.success) {
         throw new ProductApiError(400, 'INVALID_QR_TOKEN');
       }
+      const token = clockToken.data;
 
       const assignment = await ctx.repository.getAssignment(claims.tenantId, assignmentId.toLowerCase());
       if (!assignment) throw new ProductApiError(404, 'NOT_FOUND');
