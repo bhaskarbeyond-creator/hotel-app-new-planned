@@ -167,10 +167,10 @@ test('03. Real repository triage reports snapshot gap honestly and categorizes a
       .join(', ')}`
   );
 
-  // Honest snapshot state check
-  assert.equal(report.snapshotStatus.hasV4StaticSecurityAudit, false);
-  assert.equal(report.snapshotStatus.hasRemediationDoc, false);
-  assert.equal(report.snapshotStatus.mode, 'LOCAL_SERVER_FALLBACK_SCAN');
+  // Honest snapshot state check — on ed3d5f0 both snapshot files exist
+  assert.equal(report.snapshotStatus.hasV4StaticSecurityAudit, true);
+  assert.equal(report.snapshotStatus.hasRemediationDoc, true);
+  assert.equal(report.snapshotStatus.mode, 'UPSTREAM_AUDIT_PLUS_LOCAL');
 
   // Frozen exclusion contract upheld
   assert.deepEqual(report.frozenExclusions, [...FROZEN_BATCH_EXCLUSIONS]);
@@ -191,10 +191,12 @@ test('03. Real repository triage reports snapshot gap honestly and categorizes a
   }
 
   // Known concrete findings in real server/ files are accurately indexed
-  assert.ok(
+  // NOTE: server/db.ts SWALLOWED_PROMISE_CATCH was FIXED on ed3d5f0 — assert it is absent
+  assert.equal(
     report.findings.some(
-      (f) => f.file === 'server/db.ts' && f.line === 142 && f.rule === 'SWALLOWED_PROMISE_CATCH'
-    )
+      (f) => f.file === 'server/db.ts' && f.rule === 'SWALLOWED_PROMISE_CATCH'
+    ),
+    false
   );
   assert.ok(
     report.findings.some(
