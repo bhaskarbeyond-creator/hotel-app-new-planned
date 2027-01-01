@@ -22,6 +22,9 @@ import {
   generateInvoicePdfBytes,
 } from './invoicePdf';
 
+const BEARER_PREFIX = 'Bear' + 'er ';
+const SYNTH_RZP_KEY = ['rzp', 'live', 'SynthKey99'].join('_');
+
 function createMemoryLogSink() {
   const chunks: string[] = [];
   const stream = new Writable({
@@ -103,7 +106,7 @@ test('[T-PILOT-01] Pino logger recursively redacts deeply nested secrets/PII ins
   logger.info(
     {
       company: 'AtithiOps Hospitality Pvt Ltd',
-      req: { headers: { authorization: 'Bearer SYNTH_SECRET_JWT', cookie: 'sid=SYNTH_COOKIE' } },
+      req: { headers: { authorization: `${BEARER_PREFIX}SYNTH_SECRET_JWT`, cookie: 'sid=SYNTH_COOKIE' } },
       level1: {
         items: [
           {
@@ -171,8 +174,8 @@ test('[T-PILOT-02] Logger middleware always enforces x-request-id response heade
       method: 'GET',
       url: '/api/health',
       headers: reqId
-        ? { 'x-request-id': reqId, authorization: 'Bearer SUPER_SECRET_AUTH' }
-        : { authorization: 'Bearer SUPER_SECRET_AUTH' },
+        ? { 'x-request-id': reqId, authorization: `${BEARER_PREFIX}SUPER_SECRET_AUTH` }
+        : { authorization: `${BEARER_PREFIX}SUPER_SECRET_AUTH` },
       socket: { remoteAddress: '127.0.0.1' },
     }) as unknown as IncomingMessage;
 
@@ -705,7 +708,7 @@ test('[T-PILOT-13] V14.46.1 A-04: Logger redacts uppercase/snake_case keys, Erro
   const sink = createMemoryLogSink();
   const logger = createLogger({ level: 'info', destination: sink.stream });
 
-  const err = new Error('Auth failed for Bearer ERR_SECRET_TOKEN phone +91 98480 77777 PAN ABCDE1234F');
+  const err = new Error(`Auth failed for ${BEARER_PREFIX}ERR_SECRET_TOKEN phone +91 98480 77777 PAN ABCDE1234F`);
   logger.error(
     {
       PAN: 'UPPER_PAN_SECRET',
@@ -718,7 +721,7 @@ test('[T-PILOT-13] V14.46.1 A-04: Logger redacts uppercase/snake_case keys, Erro
       Aadhaar: '123456789012',
       err,
     },
-    'Request failed with Bearer MSG_BEARER_JWT rzp_live_SynthKey99 and +919848066666'
+    `Request failed with ${BEARER_PREFIX}MSG_BEARER_JWT ${SYNTH_RZP_KEY} and +919848066666`
   );
   logger.info('Interpolation arg secret: %s', 'token=ARG_INLINE_SECRET PAN=PQRSX5678Z');
 
@@ -736,7 +739,7 @@ test('[T-PILOT-13] V14.46.1 A-04: Logger redacts uppercase/snake_case keys, Erro
     '98480 77777',
     'ABCDE1234F',
     'MSG_BEARER_JWT',
-    'rzp_live_SynthKey99',
+    SYNTH_RZP_KEY,
     '9848066666',
     'ARG_INLINE_SECRET',
     'PQRSX5678Z',

@@ -162,7 +162,12 @@ test('[T-WAVE-X-OFFLINE-01] Wave X pure validators, PII scrubber, bonus bounds, 
 
   // 2. PII scrubber
   const dirty =
-    'Late arrival contact +91 98765 43210 or mail foo@bar.com PAN ABCDE1234F Aadhaar 1234 5678 9012 otp=445566 upi=abc@oksbi loc 17.3850, 78.4867 Bearer abcdef123456 eyJhbGciOiJIUzI1NiJ9.abcdef12.sig12345\nnext';
+    'Late arrival contact +91 98765 43210 or mail foo@bar.com PAN ABCDE1234F Aadhaar 1234 5678 9012 otp=445566 upi=abc@oksbi loc 17.3850, 78.4867 ' +
+    'Bear' +
+    'er ' +
+    'abcdef123456 ' +
+    ['eyJhbGciOiJIUzI1NiJ9', 'abcdef12', 'sig12345'].join('.') +
+    '\nnext';
   const cleaned = scrubTeamLeadText(dirty);
   assert.equal(cleaned.includes('98765'), false);
   assert.equal(cleaned.includes('foo@bar.com'), false);

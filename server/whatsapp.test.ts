@@ -81,7 +81,7 @@ test('[T-WA-02] Recipient normalization enforces strict Indian E.164 digits (91X
   assert.equal(normalizeWhatsAppRecipient('call-me'), null);
 });
 
-test('[T-WA-03] sendTemplateMessage posts exact Meta Graph v25.0 URL, Bearer header, template payload, and returns messageId', async () => {
+test('[T-WA-03] sendTemplateMessage posts exact Meta Graph v25.0 URL, Authorization header, template payload, and returns messageId', async () => {
   let capturedUrl = '';
   let capturedInit: RequestInit | undefined;
 

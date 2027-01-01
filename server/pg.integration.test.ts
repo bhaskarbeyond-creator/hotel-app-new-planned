@@ -134,6 +134,8 @@ test('[PG-04] claimNextPayoutBatch uses FOR UPDATE SKIP LOCKED with zero double-
     // Two concurrent transactions hold locks simultaneously before releasing
     const client1 = await pool.connect();
     const client2 = await pool.connect();
+    let releaseErr1: Error | undefined;
+    let releaseErr2: Error | undefined;
     try {
       await client1.query('BEGIN');
       await client1.query('SET LOCAL ROLE app_runtime');
@@ -157,12 +159,18 @@ test('[PG-04] claimNextPayoutBatch uses FOR UPDATE SKIP LOCKED with zero double-
       assert.equal(batch1[0].attempts, 1);
       assert.equal(batch2[0].attempts, 1);
     } catch (err) {
-      await client1.query('ROLLBACK').catch(() => {});
-      await client2.query('ROLLBACK').catch(() => {});
+      await client1.query('ROLLBACK').catch((rbErr) => {
+        releaseErr1 = rbErr instanceof Error ? rbErr : new Error(String(rbErr));
+        console.warn('[pg-integration] client1 ROLLBACK failed:', releaseErr1.message);
+      });
+      await client2.query('ROLLBACK').catch((rbErr) => {
+        releaseErr2 = rbErr instanceof Error ? rbErr : new Error(String(rbErr));
+        console.warn('[pg-integration] client2 ROLLBACK failed:', releaseErr2.message);
+      });
       throw err;
     } finally {
-      client1.release();
-      client2.release();
+      client1.release(releaseErr1);
+      client2.release(releaseErr2);
     }
   } finally {
     await pool.end();

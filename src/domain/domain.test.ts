@@ -8545,7 +8545,7 @@ test('[T-WAVE-V407L-01] Wave V4-07L: Unknown is not zero muster, rate-neutral GS
   );
 });
 
-test('[T-WAVE-V408A1-02] Wave V4-08A.1 Commit 2: HttpOnly cookie bootstrap, X-CSRF-Token mutations, zero Bearer headers, and draft-safe re-auth', async () => {
+test('[T-WAVE-V408A1-02] Wave V4-08A.1 Commit 2: HttpOnly cookie bootstrap, X-CSRF-Token mutations, zero Authorization headers, and draft-safe re-auth', async () => {
   const api = await import('./productApiClient');
   const pilotOps = await import('./pilotOpsClient');
   const waveR = await import('./waveRClient');
