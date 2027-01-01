@@ -341,6 +341,8 @@ function runStaticGates() {
     'server/waveCE2eApi.ts',
     'server/waveCBatch2Api.ts',
     'server/waveCBatch3Api.ts',
+    'server/v4ModuleWiringStatus.test.ts', // [V4-WIRE-T14] wiring regression guards (owner-approved).
+    'docs/V4_MODULE_WIRING_STATUS.md', // [V4-WIRE-T14] regenerated from the live classifier (owner-approved).
     'src/navigation/waveC/batch3Contracts.ts',
     'db/migrations/033n_wave_c_batch2_tables.sql',
     'db/migrations/033o_wave_c_batch3_tables.sql',
