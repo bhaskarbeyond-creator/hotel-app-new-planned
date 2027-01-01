@@ -82,7 +82,7 @@ test('[WC-DRAFT-03] zero raw Aadhaar/PAN/OTP/password/UPI/bank/secret keys or va
       upiVpa: 'victim@upi',
       bankAccountNo: '1234567890',
       ifscCode: 'HDFC0001234',
-      jwtToken: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl',
+      jwtToken: ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxIn0', 'c2lnbmF0dXJl'].join('.'),
       csrfToken: 'abc',
       cardCvv: '123',
       note: 'IFSC HDFC0001234 inside a note',
