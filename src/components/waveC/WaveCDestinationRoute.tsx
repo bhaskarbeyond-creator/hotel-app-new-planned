@@ -54,9 +54,9 @@ export default function WaveCDestinationRoute({navKey,surface,onBack,onNavigate,
     if(!draftPrincipal||!contract)return;
     waveCLocaleDrafts.clearDraft({tenantId:draftPrincipal.tenantId,userId:draftPrincipal.userId,role:draftPrincipal.role,routeId:id,formId:contract.shell});
   },[draftPrincipal,id,contract]);
-  if (!dictionary) return <div role="status" aria-live="polite" className="wavec-root wavec-surface">{failed ? ({en:'Language content unavailable. Return and try again.',te:'భాషా కంటెంట్ అందుబాటులో లేదు. తిరిగి ప్రయత్నించండి.',hi:'भाषा सामग्री उपलब्ध नहीं है। वापस जाकर पुनः प्रयास करें।',ta:'மொழி உள்ளடக்கம் கிடைக்கவில்லை. திரும்பிச் சென்று மீண்டும் முயலவும்.',kn:'ಭಾಷೆಯ ವಿಷಯ ಲಭ್ಯವಿಲ್ಲ. ಹಿಂದಿರುಗಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'}[locale]) : '…'}{failed&&<button type="button" className="ao-focus border rounded px-2" onClick={onBack}>{names[locale]} · ←</button>}</div>;
+  if (!dictionary) return <div role="status" aria-live="polite" aria-busy={!failed||undefined} lang={locale} className="wavec-root wavec-surface">{failed ? ({en:'Language content unavailable. Return and try again.',te:'భాషా కంటెంట్ అందుబాటులో లేదు. తిరిగి ప్రయత్నించండి.',hi:'भाषा सामग्री उपलब्ध नहीं है। वापस जाकर पुनः प्रयास करें।',ta:'மொழி உள்ளடக்கம் கிடைக்கவில்லை. திரும்பிச் சென்று மீண்டும் முயலவும்.',kn:'ಭಾಷೆಯ ವಿಷಯ ಲಭ್ಯವಿಲ್ಲ. ಹಿಂದಿರುಗಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'}[locale]) : '…'}{failed&&<button type="button" className="ao-focus min-h-11 min-w-11 border rounded px-3" onClick={onBack}>{names[locale]} · ←</button>}</div>;
   const t=(key:string)=>{const entry=dictionary['ui.'+key];if(!entry)throw new Error('Missing Wave C translation');return entry.title;};
-  if ((!contract || contract.surface!==surface) && !(id==='public'&&surface==='PUBLIC'&&onNavigate)) return <p role="status" className="wavec-root wavec-surface">{t('unavailable')}</p>;
+  if ((!contract || contract.surface!==surface) && !(id==='public'&&surface==='PUBLIC'&&onNavigate)) return <p role="status" lang={locale} className="wavec-root wavec-surface">{t('unavailable')}</p>;
   const copy=dictionary[id];
   const props=contract?{contract,t,locale}:null;
   const draftExtras=draftCapable?{draftBridge,draftRestore,onDraftCommitted:clearDraft}:{};

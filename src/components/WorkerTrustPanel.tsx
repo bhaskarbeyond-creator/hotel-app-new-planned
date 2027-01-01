@@ -379,14 +379,14 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
               role="tab"
               aria-selected={activeTab === id}
               onClick={() => switchTab(id)}
-              className={`ao-focus min-h-11 inline-flex items-center justify-center gap-1.5 px-3 rounded-[var(--ao-radius-md)] border text-xs font-medium transition-colors ${
+              className={`ao-focus min-h-[48px] min-w-[48px] inline-flex items-center justify-center gap-1.5 px-3 rounded-[var(--ao-radius-md)] border text-xs font-medium transition-colors ${
                 activeTab === id
                   ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
                   : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{label}</span>
+              <span className="whitespace-normal break-words leading-snug">{label}</span>
             </button>
           ))}
         </div>
