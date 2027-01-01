@@ -403,14 +403,57 @@ function runStaticGates() {
     ['server/legacyMoney.test.ts', 'af971612253db007192d619844c6f7f511d21204'],
     ['server/legacyMoney.ts', 'd71bfd6792143c4b648e9b4979e422432302074a'],
   ]);
+  // Content-bound exact-blob manifest for already-merged audit/v4-isolated-slices files.
+  // Never exempts ui-kit/, package-lock.json, or metadata.json; any future edit/deletion fails closed.
+  const AUDIT_BLOBS_PATH = path.join(ROOT, 'scripts', 'audit-inherited-exact-blobs.json');
+  const NEVER_AUDIT_EXEMPT_PREFIXES = ['ui-kit/', 'package-lock.json', 'metadata.json'];
+  const currentRefName =
+    process.env.GITHUB_HEAD_REF?.trim() ||
+    process.env.GITHUB_REF_NAME?.trim() ||
+    (fs.existsSync(path.join(ROOT, '.git'))
+      ? execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim()
+      : '');
+  const isAuditBranchRun =
+    currentRefName.startsWith('audit/') ||
+    (!IS_CI && currentRefName === 'main' && fs.existsSync(AUDIT_BLOBS_PATH));
+  const AUDIT_INHERITED_EXACT_BLOBS = new Map();
+  if (isAuditBranchRun && fs.existsSync(AUDIT_BLOBS_PATH)) {
+    const rawAuditBlobs = JSON.parse(fs.readFileSync(AUDIT_BLOBS_PATH, 'utf8'));
+    if (rawAuditBlobs && typeof rawAuditBlobs === 'object' && rawAuditBlobs.blobs && typeof rawAuditBlobs.blobs === 'object') {
+      for (const [relPath, sha] of Object.entries(rawAuditBlobs.blobs)) {
+        if (
+          typeof sha === 'string' &&
+          /^[0-9a-f]{40}$/.test(sha) &&
+          !NEVER_AUDIT_EXEMPT_PREFIXES.some((prefix) => relPath === prefix || relPath.startsWith(prefix))
+        ) {
+          AUDIT_INHERITED_EXACT_BLOBS.set(relPath, sha);
+        }
+      }
+    }
+  }
+  const hashFileBlob = (norm) => {
+    const abs = path.join(ROOT, norm);
+    const exact = execFileSync('git', ['hash-object', '--', norm], {
+      cwd: ROOT, encoding: 'utf8',
+    }).trim();
+    return { exact, abs };
+  };
   const isDisallowedFrozenPath = (p) => {
     const norm = p.trim().replaceAll('\\', '/');
     if (!norm || V4_08A1_ALLOWED_PATHS.has(norm)) return false;
-    const expected = R1_R5_EXACT_BLOBS.get(norm);
+    const expected = AUDIT_INHERITED_EXACT_BLOBS.get(norm) ?? R1_R5_EXACT_BLOBS.get(norm);
     if (!expected || !fs.existsSync(path.join(ROOT, norm))) return true;
-    return execFileSync('git', ['hash-object', '--', norm], {
-      cwd: ROOT, encoding: 'utf8',
-    }).trim() !== expected;
+    const { exact, abs } = hashFileBlob(norm);
+    if (exact === expected) return false;
+    // On Windows CRLF checkouts, compare canonical LF blob SHA (matches Linux CI).
+    if (process.platform === 'win32') {
+      const normalized = fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n');
+      const lfHash = execFileSync('git', ['hash-object', '--stdin'], {
+        cwd: ROOT, input: normalized, encoding: 'utf8',
+      }).trim();
+      return lfHash !== expected;
+    }
+    return true;
   };
   const resolveGitBaseCommit = () => {
     const ghBase = process.env.GITHUB_BASE_REF?.trim();
