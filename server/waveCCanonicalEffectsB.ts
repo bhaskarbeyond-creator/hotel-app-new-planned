@@ -227,9 +227,16 @@ async function loadDecision(
   if (row.checker_id !== actorId) fail(403, 'CHECKER_REQUIRED');
   if (row.maker_id === actorId) fail(403, 'SELF_APPROVAL_FORBIDDEN');
   if (!grantHash || !HEX64_REGEX.test(grantHash) || row.grant_hash !== grantHash) fail(403, 'MFA_GRANT_REQUIRED');
-  if (row.intent_digest !== undefined && row.intent_digest !== null) {
-    if (!intentDigest || !HEX64_REGEX.test(intentDigest) || row.intent_digest !== intentDigest) fail(403, 'MFA_INTENT_MISMATCH');
-  }
+  // Intent binding is mandatory for every review-based canonical effect (fail closed).
+  if (!intentDigest || !HEX64_REGEX.test(intentDigest) || row.intent_digest !== intentDigest) fail(403, 'MFA_INTENT_MISMATCH');
+  // The step-up grant must have been consumed by THIS checker, for THIS intent, within the 5-minute window.
+  const fresh = await one<{ ok: number }>(db,
+    `SELECT 1 AS ok FROM ${P}admin_step_up_grants g
+      WHERE g.tenant_id=$1 AND g.token_digest=$2 AND g.user_id=$3 AND g.intent_digest=$4
+        AND g.consumed_at IS NOT NULL AND g.consumed_at >= clock_timestamp() - interval '5 minutes'
+        AND g.consumed_at <= clock_timestamp() + interval '1 second'`,
+    [tenantId, grantHash, actorId, intentDigest]);
+  if (!fresh) fail(403, 'MFA_STEP_UP_STALE');
   if (requestedValue !== undefined && row.requested_value !== requestedValue) fail(422, 'REQUESTED_VALUE_MISMATCH');
   return row;
 }
@@ -251,13 +258,13 @@ async function applyFinanceMonthClose(
   const src = await one<{
     period_month: string; fy_code: string; reconciliation_sha256: string; actor_id: string;
   }>(db,
-    `SELECT e.period_month, e.fy_code, e.reconciliation_sha256, e.actor_id
+    `SELECT e.period_month, e.fy_code, e.reconciliation_sha256, e.actor_user_id AS actor_id
        FROM ${P}finance_period_events e
        JOIN ${P}wave_c_review_proposals p ON (p.tenant_id,p.target_id)=(e.tenant_id,e.id)
       WHERE e.tenant_id=$1 AND e.id=$2 AND e.to_state='RECONCILED' AND p.id=$3
         AND NOT EXISTS(SELECT 1 FROM ${P}finance_period_events n
                         WHERE n.tenant_id=e.tenant_id AND n.period_month=e.period_month
-                          AND (n.created_at,n.id)>(e.created_at,e.id))`,
+                          AND n.from_state=e.to_state)`,
     [tenantId, decision.target_id, decision.decision_id]);
   if (!src || version !== 1) fail(404, 'NOT_FOUND');
   if (src.actor_id === actorId) fail(403, 'SELF_APPROVAL_FORBIDDEN');
@@ -430,57 +437,70 @@ function sourceStatus(src: unknown): 404 | 409 {
   return src ? 409 : 404;
 }
 
-async function applySettlementHold(
-  db: PoolClient, tenantId: string, actorId: string, decisionId: string,
-  version: number, decision: CanonicalEffectsBDecision, reason: string,
-  idempotencyKey: string
-): Promise<AppliedEffect> {
-  const hold = await one<{
-    agency_id: string; invoice_id: string; version: number; amount_paise: string; state: string;
-  }>(
-    db,
-    `SELECT agency_id, invoice_id, version, amount_paise::text, state
-       FROM ${P}wave_c_agency_hold_versions
-      WHERE tenant_id=$1 AND id=$2 ORDER BY version DESC LIMIT 1`,
-    [tenantId, decisionId]);
-  if (!hold) fail(404, 'NOT_FOUND');
-  if (!(await agencyScope(db, tenantId, actorId, hold.agency_id))) fail(403, 'FORBIDDEN');
-  if (hold.version !== version) fail(409, 'STALE_VERSION');
-  const invoice = await one<{ total_paise: string; org_user_id: string }>(
-    db,
-    `SELECT total_paise::text, org_user_id FROM ${P}gst_invoices
-      WHERE tenant_id=$1 AND id=$2 AND org_user_id=$3`,
-    [tenantId, hold.invoice_id, hold.agency_id]);
-  if (!invoice) fail(404, 'NOT_FOUND');
-  const amount = paise(hold.amount_paise);
-  const total = paise(invoice.total_paise);
-  if (BigInt(amount) <= 0n || BigInt(amount) > BigInt(total)) fail(422, 'AMOUNT_MISMATCH');
-  if (decision !== 'APPROVED') fail(422, 'INVALID_DECISION');
-  const holdState = hold.state === 'HOLD_REQUESTED' ? 'HELD' : hold.state === 'RELEASE_REQUESTED' ? 'RELEASED' : fail(409, 'INVALID_HOLD_STATE');
-  const available = (BigInt(total) - (holdState === 'HELD' ? BigInt(amount) : 0n)).toString();
-  const digest = sha(`hold|${tenantId}|${decisionId}|${hold.version}|${holdState}|${amount}|${total}|${available}`);
-  const effectId = randomUUID();
-  const inserted = await db.query(
-    `INSERT INTO ${P}wave_c_ceb_settlement_holds
-       (tenant_id,id,hold_id,source_version,agency_id,invoice_id,hold_state,amount_paise,
-        invoice_total_paise,available_paise,idempotency_key,actor_id,reason)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-    [tenantId, effectId, decisionId, hold.version, hold.agency_id, hold.invoice_id, holdState,
-      amount, total, available, idempotencyKey, actorId, reason]);
-  if (inserted.rowCount !== 1) fail(409, 'HOLD_EFFECT_EXISTS');
-  return {
-    effectCode: holdState === 'HELD' ? 'SETTLEMENT_HELD' : 'SETTLEMENT_RELEASED',
-    targetId: hold.invoice_id, digest, effectId,
-    amounts: { amountPaise: amount, invoiceTotalPaise: total, availablePaise: available },
-  };
-}
-
 /**
  * Applies one canonical effect atomically within `db`'s active transaction.
  * Caller is responsible for BEGIN/COMMIT (withTenantTx) and for consuming the MFA step-up grant
  * before calling when decision='APPROVED'.
  */
+/**
+ * Maps PostgreSQL SQLSTATEs to the HTTP contract so no raw DB error leaks and no constraint
+ * violation is reported as a 500:
+ *   23502 not_null_violation      -> 422 REQUIRED_FIELD_MISSING
+ *   23514 check_violation         -> 422 INVARIANT_VIOLATION
+ *   22003 / 22P02 numeric / text  -> 422 INVALID_VALUE
+ *   23503 foreign_key_violation   -> 404 REFERENCE_NOT_FOUND
+ *   23505 unique_violation        -> 409 DUPLICATE_EFFECT (replay/race loser; tx rolls back)
+ *   P0001 append-only raise       -> 409 APPEND_ONLY_VIOLATION
+ *   28000 authority trigger       -> 403 FORBIDDEN (journal authority mismatch)
+ *   42501 insufficient_privilege  -> 503 DB_PRIVILEGE_DENIED (infrastructure grant gap, not a user error)
+ */
+export function mapCanonicalEffectBDbError(err: unknown): CanonicalEffectsBError | null {
+  if (err instanceof CanonicalEffectsBError) return err;
+  const code = (err as { code?: unknown } | null)?.code;
+  if (typeof code !== 'string') return null;
+  switch (code) {
+    case '23502': return new CanonicalEffectsBError(422, 'REQUIRED_FIELD_MISSING');
+    case '23514': return new CanonicalEffectsBError(422, 'INVARIANT_VIOLATION');
+    case '22003':
+    case '22P02': return new CanonicalEffectsBError(422, 'INVALID_VALUE');
+    case '23503': return new CanonicalEffectsBError(404, 'REFERENCE_NOT_FOUND');
+    case '23505': return new CanonicalEffectsBError(409, 'DUPLICATE_EFFECT');
+    case 'P0001': return new CanonicalEffectsBError(409, 'APPEND_ONLY_VIOLATION');
+    case '28000': return new CanonicalEffectsBError(403, 'FORBIDDEN');
+    case '42501': return new CanonicalEffectsBError(503, 'DB_PRIVILEGE_DENIED');
+    default: return null;
+  }
+}
+
 export async function applyCanonicalEffectB(
+  db: PoolClient,
+  req: CanonicalEffectBRequest
+): Promise<CanonicalEffectBReceipt> {
+  try {
+    return await applyCanonicalEffectBInner(db, req);
+  } catch (err) {
+    const mapped = mapCanonicalEffectBDbError(err);
+    if (mapped) throw mapped;
+    throw err;
+  }
+}
+
+/** SHA-256 hash-chain link for the append-only effect journal (tamper evidence per tenant). */
+export function computeCanonicalEffectBJournalHash(input: {
+  tenantId: string; chainSeq: number; prevHash: string; workflowId: string; decision: string;
+  decisionId: string; targetId: string; actorId: string; effectId: string; effectCode: string;
+  effectDigestSha256: string; idempotencyKey: string; grantHash: string | null;
+}): string {
+  return sha([
+    'ceb-journal-v1', input.tenantId, String(input.chainSeq), input.prevHash, input.workflowId,
+    input.decision, input.decisionId, input.targetId, input.actorId, input.effectId,
+    input.effectCode, input.effectDigestSha256, input.idempotencyKey, input.grantHash ?? '',
+  ].join('|'));
+}
+
+const CHAIN_GENESIS = '0'.repeat(64);
+
+async function applyCanonicalEffectBInner(
   db: PoolClient,
   req: CanonicalEffectBRequest
 ): Promise<CanonicalEffectBReceipt> {
@@ -525,6 +545,13 @@ export async function applyCanonicalEffectB(
       effectId: prior.effect_id, effectDigestSha256: prior.effect_digest_sha256, replay: true,
     };
   }
+  // An Idempotency-Key is globally unique per tenant: reusing it for another decision is a conflict.
+  const keyOwner = await one<{ decision_id: string }>(db,
+    `SELECT decision_id FROM ${P}wave_c_ceb_effect_journal WHERE tenant_id=$1 AND idempotency_key=$2`,
+    [tenantId, idempotencyKey]);
+  if (keyOwner) fail(409, 'IDEMPOTENCY_CONFLICT');
+  // Holds have no checker-bound decision source in the schema yet: refuse (fail closed) before any write.
+  if (workflowId === 'agency.settlements.holds') fail(403, 'HOLD_CHECKER_BINDING_REQUIRED');
 
   let applied: AppliedEffect;
   if (decision === 'REJECTED') {
@@ -534,13 +561,9 @@ export async function applyCanonicalEffectB(
       digest: sha(`rejected|${tenantId}|${workflowId}|${decisionId}|${reason}`),
       effectId: randomUUID(),
     };
-    if (workflowId !== 'agency.settlements.holds') {
-      const d = await loadDecision(db, workflowId, tenantId, actorId, decisionId, grantHash, intentDigest, req.requestedValue);
-      if (d.decision !== 'REJECTED') fail(422, 'DECISION_MISMATCH');
-      applied.targetId = d.target_id;
-    }
-  } else if (workflowId === 'agency.settlements.holds') {
-    applied = await applySettlementHold(db, tenantId, actorId, decisionId, expectedVersion, decision, reason, idempotencyKey);
+    const d = await loadDecision(db, workflowId, tenantId, actorId, decisionId, grantHash, intentDigest, req.requestedValue);
+    if (d.decision !== 'REJECTED') fail(422, 'DECISION_MISMATCH');
+    applied.targetId = d.target_id;
   } else {
     const d = await loadDecision(db, workflowId, tenantId, actorId, decisionId, grantHash, intentDigest, req.requestedValue);
     if (d.decision !== 'APPROVED') fail(422, 'DECISION_MISMATCH');
@@ -562,13 +585,27 @@ export async function applyCanonicalEffectB(
   const journalDigest = req.requestedValue === undefined
     ? sha(`journal|${workflowId}|${decision}|${applied.digest}`)
     : sha(`journal|${workflowId}|${decision}|${applied.digest}|${req.requestedValue}`);
+  // Hash-chain append: serialize per tenant, link to the current head, refuse forks via UNIQUE(prev_hash).
+  await lock(db, `wave-c-ceb-chain:${tenantId}`);
+  const head = await one<{ chain_seq: string; entry_hash: string }>(db,
+    `SELECT chain_seq::text AS chain_seq, entry_hash FROM ${P}wave_c_ceb_effect_journal
+      WHERE tenant_id=$1 ORDER BY chain_seq DESC LIMIT 1`,
+    [tenantId]);
+  const chainSeq = head ? Number(head.chain_seq) + 1 : 1;
+  const prevHash = head ? head.entry_hash : CHAIN_GENESIS;
+  const grantForJournal = req.grantHash ? req.grantHash.toLowerCase() : null;
+  const entryHash = computeCanonicalEffectBJournalHash({
+    tenantId, chainSeq, prevHash, workflowId, decision, decisionId, targetId: applied.targetId,
+    actorId, effectId: applied.effectId, effectCode: applied.effectCode, effectDigestSha256: journalDigest,
+    idempotencyKey, grantHash: grantForJournal,
+  });
   await db.query(
     `INSERT INTO ${P}wave_c_ceb_effect_journal
-       (tenant_id,id,workflow_id,decision_id,target_id,actor_id,effect_id,effect_code,
-        effect_digest_sha256,idempotency_key)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-    [tenantId, randomUUID(), workflowId, decisionId, applied.targetId, actorId, applied.effectId,
-      applied.effectCode, journalDigest, idempotencyKey]);
+       (tenant_id,id,workflow_id,decision,decision_id,target_id,actor_id,effect_id,effect_code,
+        effect_digest_sha256,idempotency_key,grant_hash,chain_seq,prev_hash,entry_hash)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+    [tenantId, randomUUID(), workflowId, decision, decisionId, applied.targetId, actorId, applied.effectId,
+      applied.effectCode, journalDigest, idempotencyKey, grantForJournal, chainSeq, prevHash, entryHash]);
   return {
     workflowId, decisionId, targetId: applied.targetId,
     status: decision === 'REJECTED' ? 'REJECTED' : 'APPLIED',

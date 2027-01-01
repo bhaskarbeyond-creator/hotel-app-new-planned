@@ -40,10 +40,24 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.wave_c_ceb_effect_journal (
   effect_code           TEXT NOT NULL CHECK (effect_code ~ '^[A-Z][A-Z0-9_]{2,47}$'),
   effect_digest_sha256  TEXT NOT NULL CHECK (effect_digest_sha256 ~ '^[0-9a-f]{64}$'),
   idempotency_key       TEXT NOT NULL CHECK (char_length(btrim(idempotency_key)) BETWEEN 4 AND 128),
+  -- Checker verdict recorded by the journal; authority is re-verified against the decision tables by
+  -- wave_c_ceb_journal_authority (BEFORE INSERT). A forged APPROVED cannot reach this table.
+  decision              TEXT NOT NULL CHECK (decision IN ('APPROVED', 'REJECTED')),
+  -- Single-use MFA step-up binding: one consumed grant can authorize at most one canonical effect.
+  grant_hash            TEXT CHECK (grant_hash IS NULL OR grant_hash ~ '^[0-9a-f]{64}$'),
+  -- Tamper-evident per-tenant SHA-256 hash chain (genesis prev_hash = 64 zeros).
+  chain_seq             BIGINT NOT NULL CHECK (chain_seq >= 1),
+  prev_hash             TEXT NOT NULL CHECK (prev_hash ~ '^[0-9a-f]{64}$'),
+  entry_hash            TEXT NOT NULL CHECK (entry_hash ~ '^[0-9a-f]{64}$'),
   created_at            TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, workflow_id, decision_id),
   UNIQUE (tenant_id, idempotency_key),
+  UNIQUE (tenant_id, grant_hash),
+  UNIQUE (tenant_id, chain_seq),
+  UNIQUE (tenant_id, prev_hash),
+  UNIQUE (tenant_id, entry_hash),
+  CHECK ((chain_seq = 1 AND prev_hash = repeat('0', 64)) OR chain_seq > 1),
   FOREIGN KEY (tenant_id, actor_id) REFERENCES atithi_product_v1.users (tenant_id, id)
 );
 CREATE INDEX IF NOT EXISTS idx_ceb_effect_journal_actor
@@ -270,6 +284,51 @@ CREATE INDEX IF NOT EXISTS idx_ceb_settlement_agency_fk
   ON atithi_product_v1.wave_c_ceb_settlement_holds (tenant_id, agency_id);
 CREATE INDEX IF NOT EXISTS idx_ceb_settlement_actor_fk
   ON atithi_product_v1.wave_c_ceb_settlement_holds (tenant_id, actor_id);
+
+-- ── Journal authority: a canonical effect exists only if a checker-bound decision authorizes it ──
+-- Defense in depth below the application: even a buggy or forged caller cannot journal an APPROVED or
+-- REJECTED verdict that the decision tables do not back (same checker, same verdict, maker != checker).
+-- Holds have no checker-bound decision source yet, so they are always refused here (fail closed).
+CREATE OR REPLACE FUNCTION atithi_product_v1.wave_c_ceb_journal_authority() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_product_v1, pg_temp AS $$
+DECLARE
+  v_ok BOOLEAN := false;
+BEGIN
+  IF NEW.workflow_id = 'agency.settlements.holds' THEN
+    RAISE EXCEPTION 'WAVE_C_CEB_HOLD_CHECKER_BINDING_REQUIRED' USING ERRCODE = '28000';
+  ELSIF NEW.workflow_id IN ('admin.finance.month-close', 'admin.disputes.arbitration', 'admin.compliance.certifications') THEN
+    SELECT EXISTS (
+      SELECT 1 FROM atithi_product_v1.wave_c_review_proposals p
+        JOIN atithi_product_v1.wave_c_review_decisions d ON (d.tenant_id, d.proposal_id) = (p.tenant_id, p.id)
+       WHERE p.tenant_id = NEW.tenant_id AND p.id = NEW.decision_id AND p.destination_id = NEW.workflow_id
+         AND d.version = 2 AND d.checker_id = NEW.actor_id AND d.decision = NEW.decision
+         AND p.maker_id <> NEW.actor_id
+    ) INTO v_ok;
+  ELSIF NEW.workflow_id = 'admin.disputes.preventive-actions' THEN
+    SELECT EXISTS (
+      SELECT 1 FROM atithi_product_v1.wave_c_prevention_plans p
+        JOIN atithi_product_v1.wave_c_prevention_decisions d ON (d.tenant_id, d.plan_id) = (p.tenant_id, p.id)
+       WHERE p.tenant_id = NEW.tenant_id AND p.id = NEW.decision_id
+         AND d.version = 2 AND d.checker_id = NEW.actor_id AND d.decision = NEW.decision
+         AND p.maker_id <> NEW.actor_id
+    ) INTO v_ok;
+  ELSIF NEW.workflow_id = 'agency.onboarding.agreements' THEN
+    SELECT EXISTS (
+      SELECT 1 FROM atithi_product_v1.wave_c_agency_reviews p
+        JOIN atithi_product_v1.wave_c_agency_review_decisions d ON (d.tenant_id, d.proposal_id) = (p.tenant_id, p.id)
+       WHERE p.tenant_id = NEW.tenant_id AND p.id = NEW.decision_id AND p.review_kind = 'AGREEMENT'
+         AND d.version = 2 AND d.checker_id = NEW.actor_id AND d.decision = NEW.decision
+         AND p.maker_id <> NEW.actor_id
+    ) INTO v_ok;
+  END IF;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'WAVE_C_CEB_AUTHORITY_MISMATCH' USING ERRCODE = '28000';
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS wave_c_ceb_journal_authority ON atithi_product_v1.wave_c_ceb_effect_journal;
+CREATE TRIGGER wave_c_ceb_journal_authority BEFORE INSERT ON atithi_product_v1.wave_c_ceb_effect_journal
+  FOR EACH ROW EXECUTE FUNCTION atithi_product_v1.wave_c_ceb_journal_authority();
 
 -- ── RLS, append-only triggers, least-privilege grants ───────────────────────
 DO $$

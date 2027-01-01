@@ -63,17 +63,18 @@ async function seed(owner: Pool): Promise<FixtureWithGrants> {
   };
   const pw = 'scrypt$pg16$ceb';
   const grantRow = async (c: { query: (s: string, v?: unknown[]) => Promise<unknown> }, userId: string, tag: string) => {
-    const grantHash = sha(`grant:${tag}`);
-    const intentDigest = sha(`intent:${tag}`);
+    const scoped = `${f.tenantA}:${tag}`;
+    const grantHash = sha(`grant:${scoped}`);
+    const intentDigest = sha(`intent:${scoped}`);
     await c.query(
       `INSERT INTO ${P}cookie_sessions(session_digest,tenant_id,user_id,role,idle_expires_at,absolute_expires_at)
-       VALUES($1,$2,$3,$4,now()+interval '1 hour',now()+interval '2 hours') ON CONFLICT DO NOTHING`,
-      [sha(`session:${tag}`), f.tenantA, userId, userId === f.agencyPeer ? 'AGENCY' : 'ADMIN']
+       VALUES($1,$2,$3,$4,now()+interval '10 minutes',now()+interval '2 hours') ON CONFLICT DO NOTHING`,
+      [sha(`session:${scoped}`), f.tenantA, userId, userId === f.agencyPeer ? 'AGENCY' : 'ADMIN']
     );
     await c.query(
       `INSERT INTO ${P}admin_step_up_grants(tenant_id,token_digest,session_digest,user_id,intent_digest,issued_at,expires_at,consumed_at)
        VALUES($1,$2,$3,$4,$5,now(),now()+interval '4 minutes',now())`,
-      [f.tenantA, grantHash, sha(`session:${tag}`), userId, intentDigest]
+      [f.tenantA, grantHash, sha(`session:${scoped}`), userId, intentDigest]
     );
     return { grantHash, intentDigest };
   };
@@ -173,7 +174,7 @@ async function seed(owner: Pool): Promise<FixtureWithGrants> {
     await c.query(
       `INSERT INTO ${P}wave_c_invite_acceptances(tenant_id,id,invitation_id,visitor_hash,idempotency_key,request_sha256)
        VALUES($1,$2,$3,$4,$5,$6)`,
-      [f.tenantA, uuid(), inviteId, H('5'), idem(), H('6')]
+      [f.tenantA, uuid(), inviteId, H('5'), idem(), H('4')]
     );
     // Agency agreement review (maker = owner, checker = peer) with real step-up grant.
     await c.query(
@@ -218,7 +219,7 @@ async function seed(owner: Pool): Promise<FixtureWithGrants> {
   const grants = await withTenantTx(owner, { tenantId: f.tenantA }, async c => {
     const pick = async (tag: string) => {
       const r = await c.query(`SELECT token_digest, intent_digest FROM ${P}admin_step_up_grants WHERE tenant_id=$1 AND token_digest=$2`,
-        [f.tenantA, sha(`grant:${tag}`)]);
+        [f.tenantA, sha(`grant:${f.tenantA}:${tag}`)]);
       return { grantHash: r.rows[0].token_digest as string, intentDigest: r.rows[0].intent_digest as string };
     };
     return {
@@ -302,18 +303,18 @@ test('[CEB-PG16-02] Live: all 6 workflows execute atomic canonical mutations, ex
   } finally {
     await owner.end();
   }
-  const key = idem();
-  const adminReq = (workflowId: CanonicalEffectBRequest['workflowId'], decisionId: string, g: { grantHash: string; intentDigest: string }, requestedValue?: string): CanonicalEffectBRequest => ({
+  const closeKey = idem();
+  const adminReq = (workflowId: CanonicalEffectBRequest['workflowId'], decisionId: string, g: { grantHash: string; intentDigest: string }, requestedValue?: string, key: string = idem()): CanonicalEffectBRequest => ({
     tenantId: f.tenantA, actorId: f.adminChecker, actorRole: 'ADMIN', workflowId,
     decisionId, expectedVersion: 1, decision: 'APPROVED', reason: 'Independent canonical approval',
     idempotencyKey: key, grantHash: g.grantHash, intentDigest: g.intentDigest, requestedValue,
   });
 
   // 1. month-close seals exact BIGINT paise ledger.
-  const close = await inTenant(f.tenantA, db => applyCanonicalEffectB(db, adminReq('admin.finance.month-close', f.proposals.monthClose, f.grants.g1, 'SIGN_OFF_RECONCILIATION')));
+  const close = await inTenant(f.tenantA, db => applyCanonicalEffectB(db, adminReq('admin.finance.month-close', f.proposals.monthClose, f.grants.g1, 'SIGN_OFF_RECONCILIATION', closeKey)));
   assert.equal(close.status, 'APPLIED');
   assert.equal(close.amounts?.amountPaise, '11800000');
-  const replayClose = await inTenant(f.tenantA, db => applyCanonicalEffectB(db, adminReq('admin.finance.month-close', f.proposals.monthClose, f.grants.g1, 'SIGN_OFF_RECONCILIATION')));
+  const replayClose = await inTenant(f.tenantA, db => applyCanonicalEffectB(db, adminReq('admin.finance.month-close', f.proposals.monthClose, f.grants.g1, 'SIGN_OFF_RECONCILIATION', closeKey)));
   assert.equal(replayClose.status, 'REPLAY');
 
   // 2. arbitration CAS-updates dispute_cases and splits 55/45 in exact paise.
@@ -335,21 +336,17 @@ test('[CEB-PG16-02] Live: all 6 workflows execute atomic canonical mutations, ex
   const agreement = await inTenant(f.tenantA, db => applyCanonicalEffectB(db, {
     tenantId: f.tenantA, actorId: f.agencyPeer, actorRole: 'AGENCY', workflowId: 'agency.onboarding.agreements',
     decisionId: f.agreementReview, expectedVersion: 1, decision: 'APPROVED',
-    reason: 'Independent agreement approval', idempotencyKey: key,
+    reason: 'Independent agreement approval', idempotencyKey: idem(),
     grantHash: f.grants.g5.grantHash, intentDigest: f.grants.g5.intentDigest, requestedValue: AGREEMENT_DIGEST,
   }));
   assert.equal(agreement.effectCode, 'AGREEMENT_COUNTERSIGNED');
 
-  // 6. settlement hold writes canonical HELD ledger with exact BIGINT paise.
-  const hold = await inTenant(f.tenantA, db => applyCanonicalEffectB(db, {
+  // 6. settlement holds fail closed: the schema has no checker-bound hold decision source yet.
+  await rejects(() => inTenant(f.tenantA, db => applyCanonicalEffectB(db, {
     tenantId: f.tenantA, actorId: f.agencyOwner, actorRole: 'AGENCY', workflowId: 'agency.settlements.holds',
     decisionId: f.holdA, expectedVersion: 1, decision: 'APPROVED',
     reason: 'Canonical settlement hold applied', idempotencyKey: idem(),
-  }));
-  assert.equal(hold.effectCode, 'SETTLEMENT_HELD');
-  assert.equal(hold.amounts?.amountPaise, '5000000');
-  assert.equal(hold.amounts?.invoiceTotalPaise, '11800000');
-  assert.equal(hold.amounts?.availablePaise, '6800000');
+  })), 403, 'HOLD_CHECKER_BINDING_REQUIRED');
 
   // Direct authoritative PG16 state assertions.
   const ownerVerify = createPgPool({ connectionString: OWNER_URL });
@@ -362,13 +359,12 @@ test('[CEB-PG16-02] Live: all 6 workflows execute atomic canonical mutations, ex
       assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${P}dispute_events WHERE dispute_id=$1 AND event_type='CLOSED'`, [f.disputeArbitration])).rows[0].n, 1);
       assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${P}wave_c_ceb_preventive_executions WHERE plan_id=$1`, [f.preventionPlan])).rows[0].n, 1);
       assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${P}wave_c_dispute_evidence WHERE dispute_id=$1`, [f.disputePreventive])).rows[0].n, 1);
-      assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${P}governance_evidence_events WHERE event_kind='HEALTH_SNAPSHOT'`)).rows[0].n, 1);
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${P}governance_evidence_events WHERE tenant_id=$1 AND event_kind='HEALTH_SNAPSHOT'`, [f.tenantA])).rows[0].n, 1);
       const profile = (await c.query(`SELECT status, row_version FROM ${P}onboarding_profiles WHERE id=$1`, [f.profileA])).rows[0];
       assert.equal(profile.status, 'VERIFIED');
       assert.equal(profile.row_version, 2);
-      const holdRow = (await c.query(`SELECT hold_state, amount_paise::text AS a, available_paise::text AS v FROM ${P}wave_c_ceb_settlement_holds WHERE hold_id=$1`, [f.holdA])).rows[0];
-      assert.deepEqual(holdRow, { hold_state: 'HELD', a: '5000000', v: '6800000' });
-      assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${P}wave_c_ceb_effect_journal`)).rows[0].n, 6);
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${P}wave_c_ceb_settlement_holds WHERE hold_id=$1`, [f.holdA])).rows[0].n, 0);
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${P}wave_c_ceb_effect_journal WHERE tenant_id=$1`, [f.tenantA])).rows[0].n, 5);
     });
   } finally {
     await ownerVerify.end();
@@ -397,16 +393,16 @@ test('[CEB-PG16-03] Live: 401/403/404/409/422 probes and append-only effect guar
   const owner2 = createPgPool({ connectionString: OWNER_URL });
   try {
     await withTenantTx(owner2, { tenantId: f.tenantA }, async c =>
-      c.query(`UPDATE ${P}users SET active=false WHERE tenant_id=$1 AND id=$2`, [f.tenantA, f.adminChecker]));
+      c.query(`SELECT set_config('app.actor_user_id', $1, true)`, [f.adminMaker]).then(() => c.query(`UPDATE ${P}users SET active=false WHERE tenant_id=$1 AND id=$2`, [f.tenantA, f.adminChecker])));
     await rejects(() => runReq(base), 401, 'ACTOR_UNAUTHENTICATED');
     await withTenantTx(owner2, { tenantId: f.tenantA }, async c =>
-      c.query(`UPDATE ${P}users SET active=true WHERE tenant_id=$1 AND id=$2`, [f.tenantA, f.adminChecker]));
+      c.query(`SELECT set_config('app.actor_user_id', $1, true)`, [f.adminMaker]).then(() => c.query(`UPDATE ${P}users SET active=true WHERE tenant_id=$1 AND id=$2`, [f.tenantA, f.adminChecker])));
   } finally {
     await owner2.end();
   }
   // 403: wrong role claim, wrong DB role, wrong checker, self approval, missing MFA grant.
   await rejects(() => runReq({ ...base, actorRole: 'AGENCY' }), 403, 'FORBIDDEN');
-  await rejects(() => runReq({ ...base, actorId: f.adminB, tenantId: f.tenantB }), 403, 'CHECKER_REQUIRED');
+  await rejects(() => runReq({ ...base, actorId: f.adminB, tenantId: f.tenantB }), 404, 'NOT_FOUND');
   await rejects(() => runReq({ ...base, actorId: f.adminMaker }), 403, 'CHECKER_REQUIRED');
   await rejects(() => runReq({ ...base, grantHash: undefined }), 403, 'MFA_GRANT_REQUIRED');
   await rejects(() => runReq({ ...base, intentDigest: H('e') }), 403, 'MFA_INTENT_MISMATCH');
@@ -417,16 +413,14 @@ test('[CEB-PG16-03] Live: 401/403/404/409/422 probes and append-only effect guar
   await rejects(() => runReq({ ...base, reason: 'secret token 1234567890' }), 422, 'INVALID_REASON');
   await rejects(() => runReq({ ...base, expectedVersion: 2 }), 422, 'INVALID_VERSION');
   await rejects(() => runReq({ ...base, idempotencyKey: 'invalid' }), 422, 'IDEMPOTENCY_KEY_REQUIRED');
-  // 409: stale CAS on hold + replay conflict with a different idempotency key.
+  // Holds: refused (403) regardless of idempotency key, version or grant until a checker-bound source exists.
   const holdReq: CanonicalEffectBRequest = {
     ...base, workflowId: 'agency.settlements.holds', actorRole: 'AGENCY', actorId: f.agencyOwner,
     decisionId: f.holdA, expectedVersion: 1, decision: 'APPROVED', reason: 'Canonical hold applied',
     grantHash: undefined, intentDigest: undefined, requestedValue: undefined,
   };
-  const appliedHold = await runReq(holdReq);
-  assert.equal(appliedHold.effectCode, 'SETTLEMENT_HELD');
-  await rejects(() => runReq({ ...holdReq, idempotencyKey: idem() }), 409, 'IDEMPOTENCY_CONFLICT');
-  await rejects(() => runReq({ ...holdReq, expectedVersion: 2, idempotencyKey: idem() }), 409, 'STALE_VERSION');
+  await rejects(() => runReq(holdReq), 403, 'HOLD_CHECKER_BINDING_REQUIRED');
+  await rejects(() => runReq({ ...holdReq, expectedVersion: 2, idempotencyKey: idem() }), 403, 'HOLD_CHECKER_BINDING_REQUIRED');
 
   // Append-only effect journal refuses UPDATE/DELETE even for app_runtime.
   const app = createPgPool({ connectionString: APP_URL });
@@ -434,7 +428,7 @@ test('[CEB-PG16-03] Live: 401/403/404/409/422 probes and append-only effect guar
     await assert.rejects(
       withTenantTx(app, { tenantId: f.tenantA, role: 'app_runtime' }, c =>
         c.query(`UPDATE ${P}wave_c_ceb_effect_journal SET effect_code='TAMPERED'`)),
-      /append-only|P0001|42501|23514/i);
+      (e: unknown) => ['P0001', '42501'].includes((e as { code?: string }).code ?? ''));
   } finally {
     await app.end();
   }

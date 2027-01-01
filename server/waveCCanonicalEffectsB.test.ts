@@ -49,6 +49,8 @@ class FakeTx {
   teamMembers = new Map<string, Row>();
   invitations: Row[] = [];
   journal: Row[] = [];
+  /** When true, the step-up grant freshness probe finds no consumed grant inside the 5-minute window. */
+  stepUpStale = false;
   effects = new Map<string, Row[]>();
 
   async query(sql: string, values: unknown[] = []): Promise<Result> {
@@ -58,6 +60,7 @@ class FakeTx {
 
     if (s.includes('pg_roles WHERE rolname = current_user')) return result([this.role]);
     if (s.includes('SELECT pg_advisory_xact_lock')) return result();
+    if (s.includes('FROM atithi_product_v1.admin_step_up_grants g')) return this.stepUpStale ? result([], 0) : result([{ ok: 1 }], 1);
     if (s.includes('FROM atithi_product_v1.users WHERE tenant_id=$1 AND id=$2')) {
       return result(this.users.get(String(values[1])) ? [this.users.get(String(values[1]))!] : []);
     }
@@ -269,6 +272,9 @@ test('[CEB-02] Auth/role/grant probes: 401 unauthenticated/inactive, 403 wrong r
   await rejects(() => applyCanonicalEffectB(asClient(tx), { ...req, grantHash: undefined }), 403, 'MFA_GRANT_REQUIRED');
   await rejects(() => applyCanonicalEffectB(asClient(tx), { ...req, intentDigest: 'f'.repeat(64) }), 403, 'MFA_INTENT_MISMATCH');
   await rejects(() => applyCanonicalEffectB(asClient(tx), { ...req, requestedValue: 'UPHOLD' }), 422, 'REQUESTED_VALUE_MISMATCH');
+  tx.stepUpStale = true;
+  await rejects(() => applyCanonicalEffectB(asClient(tx), req), 403, 'MFA_STEP_UP_STALE');
+  tx.stepUpStale = false;
 
   tx.role = { role: 'postgres', rolsuper: true, rolbypassrls: true };
   await rejects(() => applyCanonicalEffectB(asClient(tx), req), 503, 'DB_ROLE_UNSAFE');
@@ -405,15 +411,10 @@ test('[CEB-07] agency.onboarding.agreements CAS-updates profile VERIFIED; agency
     ...baseRequest(f, 'agency.settlements.holds', holdId),
     actorId: f.agency, actorRole: 'AGENCY', expectedVersion: 1,
   };
-  const held = await applyCanonicalEffectB(asClient(tx), holdReq);
-  assert.equal(held.effectCode, 'SETTLEMENT_HELD');
-  assert.equal(held.amounts?.amountPaise, amount);
-  assert.equal(held.amounts?.invoiceTotalPaise, total);
-  assert.equal(held.amounts?.availablePaise, (BigInt(total) - BigInt(amount)).toString());
-  assert.equal(tx.effects.get('wave_c_ceb_settlement_holds')?.length, 1);
-  const replayHold = await applyCanonicalEffectB(asClient(tx), holdReq);
-  assert.equal(replayHold.status, 'REPLAY');
-  await rejects(() => applyCanonicalEffectB(asClient(tx), { ...holdReq, idempotencyKey: idem() }), 409, 'IDEMPOTENCY_CONFLICT');
+  // Holds have no checker-bound decision source yet: fail closed, with zero writes.
+  await rejects(() => applyCanonicalEffectB(asClient(tx), holdReq), 403, 'HOLD_CHECKER_BINDING_REQUIRED');
+  assert.equal(tx.effects.get('wave_c_ceb_settlement_holds')?.length ?? 0, 0);
+  assert.equal(tx.journal.length, 1, 'only the agreement effect is journaled');
 });
 
 test('[CEB-08] REJECTED decision journals only terminal receipt without canonical business mutation', async () => {

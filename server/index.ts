@@ -112,6 +112,7 @@ import { createGm25Runtime, type Gm25BootstrapPoolLike } from './gm25/gm25Bootst
 import { validateSameOriginRequest } from './cookieSession';
 import { handleRemainingOps038Route } from './remainingOps038Api';
 import { handleStubGapPackARequest } from './stubGapPackAApi';
+import { handleWaveCCanonicalEffectsRequest } from './waveCCanonicalEffectsA';
 import { handleWaveXWithV1Alias } from './v4HubWaveXAlias';
 import { createLogger } from './logger';
 import {
@@ -1097,6 +1098,17 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
       if (
         url.startsWith('/api/v1/final-ops/worker/') &&
         (await handleV4FinalWorkerOpsRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        (url.startsWith('/api/v1/admin/approvals/') || url.startsWith('/api/v1/buyer/approvals/')) &&
+        (await handleWaveCCanonicalEffectsRequest(req, res, {
           pool: activePgPool,
           productApiCtx,
           txRole: 'app_runtime',

@@ -94,13 +94,20 @@ interface SeededTenant {
   bookingId: string | null;
 }
 
+const seededIdentities = new Map<string, { maker: string; checker: string }>();
+
 async function seedTenant(
   pool: QueryablePool,
   tenantId: string,
   options: { withBooking: boolean }
 ): Promise<SeededTenant> {
-  const adminMaker = tenantId === TENANT_A ? ADMIN_A1 : crypto.randomUUID();
-  const adminChecker = tenantId === TENANT_A ? ADMIN_A2 : crypto.randomUUID();
+  // Stable identities per tenant: re-seeding the same tenant must not mint a second user with the same email.
+  const identities = seededIdentities.get(tenantId) ?? {
+    maker: tenantId === TENANT_A ? ADMIN_A1 : crypto.randomUUID(),
+    checker: tenantId === TENANT_A ? ADMIN_A2 : crypto.randomUUID(),
+  };
+  seededIdentities.set(tenantId, identities);
+  const { maker: adminMaker, checker: adminChecker } = identities;
   const bookingId = tenantId === TENANT_A ? BOOKING_A1 : null;
   await withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client: PoolClient) => {
     for (const [userId, email] of [
