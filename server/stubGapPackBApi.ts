@@ -24,6 +24,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { PoolClient } from 'pg';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
 import { Batch2Error } from './waveCBatch2Api';
+import { validateVenueGeometry, type GeoJsonPolygon, type ZoneCapacitySpec } from './v4VenueGeometryValidator';
 import {
   authenticateProductRequest,
   getOrInitAdminMfaService,
@@ -132,7 +133,7 @@ export const CHECK_IN_RULES = ['QR_ONLY', 'QR_AND_MANUAL', 'MANUAL_ONLY', 'DISAB
 export const VENUE_ZONE_FIELDS = [
   'venueLabel', 'zoneCode', 'radiusMeters', 'capacity', 'checkInRule',
   'checkInOpenBeforeMinutes', 'checkInCloseAfterMinutes',
-  'gateLabel', 'gateLatitude', 'gateLongitude', 'active',
+  'gateLabel', 'gateLatitude', 'gateLongitude', 'active', 'geometry',
 ] as const;
 export interface VenueZoneInput {
   venueLabel?: string; zoneCode?: string; radiusMeters?: number; capacity?: number;
@@ -140,11 +141,65 @@ export interface VenueZoneInput {
   gateLabel?: string | null; gateLatitude?: number | null; gateLongitude?: number | null; active?: boolean;
 }
 const RAW_GPS_KEY = /(^|[^a-z])(gps|latitude|longitude|lat|lng|lon)([^a-z]|$)|worker/i;
+// Venue geometry is validated with v4VenueGeometryValidator before any write. The schema has no
+// geometry column (venue_geofence_configs stores a gate point and radius only), so a VALID polygon
+// cannot be persisted yet. Such writes are refused with 501 instead of being silently dropped, and
+// no polygon is ever fabricated or inferred from capacity or check-in fields.
+export const VENUE_GEOMETRY_PERSISTENCE_AVAILABLE = false;
+const GEOMETRY_KEYS = ['floorId', 'zoneType', 'capacity', 'polygon'] as const;
+
+export function assertVenueZoneGeometry(input: {
+  geometry: unknown;
+  venueId: string;
+  zoneCode: string;
+  zoneName: string;
+  isActive: boolean;
+  geofenceRadiusMeters: number;
+}): void {
+  if (input.geometry === undefined) return; // legacy non-geometry write: unchanged behaviour
+  const g = input.geometry;
+  if (g === null || typeof g !== 'object' || Array.isArray(g)) fail(422, 'INVALID_GEOMETRY');
+  const obj = g as Record<string, unknown>;
+  if (Object.keys(obj).some((k) => !(GEOMETRY_KEYS as readonly string[]).includes(k))) fail(422, 'INVALID_GEOMETRY');
+  if (GEOMETRY_KEYS.some((k) => !Object.hasOwn(obj, k))) fail(422, 'INVALID_GEOMETRY');
+  if (typeof obj.floorId !== 'string' || typeof obj.zoneType !== 'string') fail(422, 'INVALID_GEOMETRY');
+  const cap = obj.capacity as Record<string, unknown> | null;
+  if (cap === null || typeof cap !== 'object' || Array.isArray(cap)) fail(422, 'INVALID_GEOMETRY');
+  if (obj.polygon === null || typeof obj.polygon !== 'object' || Array.isArray(obj.polygon)) fail(422, 'INVALID_GEOMETRY');
+
+  const result = validateVenueGeometry({
+    venueId: input.venueId,
+    floorId: obj.floorId,
+    updatedAtUtc: new Date().toISOString(),
+    actorRole: 'BUYER',
+    zones: [
+      {
+        zoneId: input.zoneCode,
+        zoneName: input.zoneName,
+        zoneType: obj.zoneType,
+        isActive: input.isActive,
+        capacity: cap as unknown as ZoneCapacitySpec,
+        geofenceRadiusMeters: input.geofenceRadiusMeters,
+        polygon: obj.polygon as unknown as GeoJsonPolygon,
+      },
+    ],
+  });
+  if (!result.valid) {
+    throw new Batch2Error(
+      422,
+      'GEOMETRY_INVALID',
+      result.violations.map((v) => ({ code: v.code, field: v.field, zoneId: v.zoneId, message: v.message }))
+    );
+  }
+  if (!VENUE_GEOMETRY_PERSISTENCE_AVAILABLE) fail(501, 'GEOMETRY_STORAGE_UNAVAILABLE');
+}
+
 export function validateVenueZonePayload(p: Record<string, unknown>, mode: 'create' | 'patch'): VenueZoneInput {
   if (Object.keys(p).some((k) => RAW_GPS_KEY.test(k) && !(VENUE_ZONE_FIELDS as readonly string[]).includes(k))) {
     fail(422, 'RAW_GPS_FORBIDDEN');
   }
   exactKeys(p, [...VENUE_ZONE_FIELDS], mode === 'create' ? ['venueLabel', 'zoneCode', 'radiusMeters', 'capacity', 'checkInRule'] : []);
+  // `geometry` is validated separately by assertVenueZoneGeometry and is never stored as a column here.
   if (mode === 'patch' && Object.keys(p).length === 0) fail(422, 'INVALID_FIELDS');
   const out: VenueZoneInput = {};
   if (Object.hasOwn(p, 'venueLabel')) {
@@ -276,6 +331,7 @@ function mapVenueRow(r: Record<string, unknown>) {
 export async function createVenueZone(db: PoolClient, actor: string, tenant: string, payload: Record<string, unknown>) {
   const v = validateVenueZonePayload(payload, 'create');
   const property = await buyerProperty(db, actor);
+  assertVenueZoneGeometry({ geometry: payload.geometry, venueId: property, zoneCode: v.zoneCode as string, zoneName: v.venueLabel as string, isActive: v.active ?? true, geofenceRadiusMeters: v.radiusMeters as number });
   const id = randomUUID();
   try {
     const row = await one(db, `INSERT INTO ${P}venue_geofence_configs
@@ -304,6 +360,7 @@ export async function updateVenueZone(db: PoolClient, actor: string, tenant: str
   const current = await one(db, `SELECT * FROM ${P}venue_geofence_configs WHERE tenant_id=$1 AND id=$2 AND buyer_user_id=$3 FOR UPDATE`,
     [tenant, zoneId, actor]);
   if (!current) fail(404, 'NOT_FOUND');
+  assertVenueZoneGeometry({ geometry: payload.geometry, venueId: current.property_id as string, zoneCode: (v.zoneCode ?? current.zone_code) as string, zoneName: (v.venueLabel ?? current.venue_label) as string, isActive: (v.active ?? current.active) as boolean, geofenceRadiusMeters: (v.radiusMeters ?? current.radius_meters) as number });
   const mergedLat = Object.hasOwn(v, 'gateLatitude') ? v.gateLatitude : (current.gate_latitude === null ? null : Number(current.gate_latitude));
   const mergedLng = Object.hasOwn(v, 'gateLongitude') ? v.gateLongitude : (current.gate_longitude === null ? null : Number(current.gate_longitude));
   if ((mergedLat === null) !== (mergedLng === null) || (mergedLat === 0 && mergedLng === 0)) fail(422, 'INVALID_COORDINATES');

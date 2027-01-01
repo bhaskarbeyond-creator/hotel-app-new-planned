@@ -6,7 +6,8 @@ import {paiseSchema} from '../src/navigation/waveC/contracts';
 import {BATCH2_QUEUE_FIELDS,BATCH2_TABLE_INPUTS} from '../src/navigation/waveC/batch2Contracts';
 
 const P='atithi_product_v1.';
-export class Batch2Error extends Error {constructor(readonly status:number,readonly code:string){super(code);}}
+export interface Batch2Violation {readonly code:string;readonly field:string;readonly zoneId:string;readonly message:string;}
+export class Batch2Error extends Error {constructor(readonly status:number,readonly code:string,readonly violations?:readonly Batch2Violation[]){super(code);}}
 const fail=(status:number,code:string):never=>{throw new Batch2Error(status,code);};
 const table=(name:string,status:string,scope:string,updated='created_at',extra='')=>`SELECT id AS cursor_id,id AS "recordRef",${status} AS status,${updated} AS "updatedAt"${extra} FROM ${P}${name} WHERE ${scope}`;
 const adminScopeSql='$1::uuid IS NOT NULL';
