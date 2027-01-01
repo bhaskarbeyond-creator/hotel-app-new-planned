@@ -9676,10 +9676,12 @@ test('[T-WAVE-V408E3-UI-01] Wave V4-08E.3 (2/2): StandbyReplacementsPanel Zod va
   });
   assert.equal(validQuoteCheck.ok, true);
 
-  // 5. en/te/hi dictionaries & trust invariant copy
+  // 5. en/te/hi dictionaries & trust invariant copy (₹ canonical since the pan-India currency fix)
   for (const lang of ['en', 'te', 'hi'] as const) {
     assert.ok(panelMod.STANDBY_REPLACEMENT_COPY[lang].title.length > 0);
-    assert.ok(panelMod.STANDBY_REPLACEMENT_COPY[lang].trustBadge.includes('Rs. 0'));
+    assert.ok(panelMod.STANDBY_REPLACEMENT_COPY[lang].trustBadge.includes('₹0'));
+    assert.ok(panelMod.STANDBY_REPLACEMENT_COPY[lang].trustBadge.includes('No worker wallet'));
+    assert.ok(panelMod.STANDBY_REPLACEMENT_COPY[lang].trustBadge.includes('Direct bank DBT'));
   }
 
   // 6. Static Light Mode / Security / Accessibility audit on StandbyReplacementsPanel.tsx
@@ -9710,7 +9712,7 @@ test('[T-WAVE-V408E3-UI-01] Wave V4-08E.3 (2/2): StandbyReplacementsPanel Zod va
     'role="status"',
     'aria-live="polite"',
     'role="alert"',
-    'Rs. 0 worker fee forever · No worker wallet · Direct bank DBT',
+    '₹0 worker fee forever · No worker wallet · Direct bank DBT',
   ]) {
     assert.ok(src.includes(requiredToken), `StandbyReplacementsPanel missing required feature: ${requiredToken}`);
   }
@@ -9939,7 +9941,8 @@ test('[T-WAVE-V408E4B-01] Wave V4-08E.4b: All 7 ChatGPT P1 fixes + Telugu digit 
   assert.ok(summary.shiftTimingLabel.endsWith('IST'));
   assert.ok(summary.venueLabel.includes('Taj Jubilee Hall'));
   assert.ok(summary.venueLabel.includes('ZONE_NORTH'));
-  assert.ok(summary.compensationLabel.includes('Rs. 0'));
+  assert.ok(summary.compensationLabel.includes('₹0'));
+  assert.ok(summary.compensationLabel.includes('No worker wallet'));
 });
 
 test('[T-WAVE-V408E4-01] Wave V4-08E.4: M3 null committedHeadcount schema parity, BuyerMusterPanel <5 display, and ProductShellView memoized session revocation', async () => {

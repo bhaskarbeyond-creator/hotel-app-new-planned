@@ -7,7 +7,7 @@
  *   - Uses `AbortController`, `credentials: 'include'`, `buildCookieRequestHeaders` (`X-CSRF-Token`),
  *     and mandatory `Idempotency-Key` header on quote submissions.
  *   - Honest loading, empty, stale, and error states (`role="status"` / `aria-live="polite"` / `role="alert"`).
- *   - Non-negotiable invariant: Rs. 0 worker fee forever · No worker wallet · Direct bank DBT.
+ *   - Non-negotiable invariant: ₹0 worker fee forever · No worker wallet · Direct bank DBT.
  *   - Enforces Maker != Checker before worker consent/reject and exposes all 8 live API endpoints.
  */
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -728,8 +728,8 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
   en: {
     title: 'Standby Pool, Atomic Swaps & Quotes',
     subtitle: 'Two-party replacement workflow with strict lock order, QR invalidation, and idempotent shift quotes.',
-    trustBadge: 'Rs. 0 worker fee forever · No worker wallet · Direct bank DBT',
-    trustSubtitle: 'Direct Bank Transfer (DBT) architectural commitment — original seat preserved with Rs. 0 worker fee (pilot sandbox; live bank payout rails disabled).',
+    trustBadge: '₹0 worker fee forever · No worker wallet · Direct bank DBT',
+    trustSubtitle: 'Direct Bank Transfer (DBT) architectural commitment — original seat preserved with ₹0 worker fee (pilot sandbox; live bank payout rails disabled).',
     statusInitial: 'Awaiting sync',
     statusLoading: 'Loading…',
     statusLive: 'Live',
@@ -798,12 +798,12 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     quoteReplayNotice: 'Idempotent replay confirmed (200 OK) — duplicate quote prevented.',
     quoteCreatedNotice: 'Shift quote submitted (201 Created).',
     readOnlyRoleNotice: 'Read-only visibility for your role. Swap proposals and quote submissions are restricted to Agency and Admin.',
-    workerFeeTag: 'Rs. 0 worker fee',
+    workerFeeTag: '₹0 worker fee',
   },
   te: {
     title: 'స్టాండ్‌బై పూల్, అటామిక్ మార్పులు & కోట్‌లు',
     subtitle: 'రెండు-పక్షాల అనుమతితో కూడిన సిబ్బంది మార్పు మరియు ఇడెంపోటెంట్ షిఫ్ట్ కోట్‌లు.',
-    trustBadge: 'Rs. 0 worker fee forever · No worker wallet · Direct bank DBT',
+    trustBadge: '₹0 worker fee forever · No worker wallet · Direct bank DBT',
     trustSubtitle: 'నేరుగా బ్యాంక్ DBT ఆర్కిటెక్చర్ నిబద్ధత — అసలు సీటు మరియు రూ. 0 కార్మికుల రుసుము సంరక్షించబడతాయి (పైలట్ శాండ్‌బాక్స్; లైవ్ బ్యాంక్ చెల్లింపు రైళ్లు నిలిపివేయబడ్డాయి).',
     statusInitial: 'సింక్ కోసం వేచి ఉంది',
     statusLoading: 'లోడ్ అవుతోంది…',
@@ -873,12 +873,12 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     quoteReplayNotice: 'ఇడెంపోటెంట్ రీప్లే నిర్ధారించబడింది (200 OK).',
     quoteCreatedNotice: 'షిఫ్ట్ కోట్ సమర్పించబడింది (201 Created).',
     readOnlyRoleNotice: 'మీ పాత్రకు చదవడానికి మాత్రమే అనుమతి ఉంది.',
-    workerFeeTag: 'Rs. 0 worker fee',
+    workerFeeTag: '₹0 worker fee',
   },
   hi: {
     title: 'स्टैंडबाय पूल, एटॉमिक बदलाव और कोट',
     subtitle: 'दो-तरफा सहमति वाला प्रतिस्थापन प्रवाह, QR निष्क्रियता और सुरक्षित शिफ्ट कोट।',
-    trustBadge: 'Rs. 0 worker fee forever · No worker wallet · Direct bank DBT',
+    trustBadge: '₹0 worker fee forever · No worker wallet · Direct bank DBT',
     trustSubtitle: 'सीधा बैंक DBT आर्किटेक्चर संकल्प — मूल सीट और ₹0 कामगार शुल्क सुरक्षित (पायलट सैंडबॉक्स; लाइव बैंक भुगतान रेल निष्क्रिय)।',
     statusInitial: 'सिंक की प्रतीक्षा',
     statusLoading: 'लोड हो रहा है…',
@@ -948,7 +948,7 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     quoteReplayNotice: 'इडेम्पोटेंट रीप्ले पुष्टि (200 OK) — दोहरा कोट रोका गया।',
     quoteCreatedNotice: 'शिफ्ट कोट दर्ज किया गया (201 Created)।',
     readOnlyRoleNotice: 'आपकी भूमिका के लिए केवल पढ़ने की अनुमति है।',
-    workerFeeTag: 'Rs. 0 worker fee',
+    workerFeeTag: '₹0 worker fee',
   },
 };
 
@@ -1038,7 +1038,7 @@ export function formatSwapInspectorSummary(
     roleAndShiftLabel: `${rolePrefix} — ${titleText}${seatPart}`,
     shiftTimingLabel,
     venueLabel: `${venueMain}${zonePart}`,
-    compensationLabel: `Rs. ${swap.workerFeePaise} worker fee forever · No worker wallet · Direct bank DBT`,
+    compensationLabel: `₹${swap.workerFeePaise} worker fee forever · No worker wallet · Direct bank DBT`,
     expiresLabel: `${formatIsoTime(swap.expiresAt, lang)} IST`,
   };
 }

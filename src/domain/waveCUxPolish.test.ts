@@ -21,6 +21,33 @@ const shellSources = [
   'ContentPolicyPageShell.tsx', 'SecureIntakeFormShell.tsx', 'PreferenceControlShell.tsx',
   'WaveCDestinationRoute.tsx', 'wavec-executive.css',
 ];
+const HERE_ROOT = join(HERE, '..', '..');
+
+test('[WC-UX-08] route error/empty/loading states: correct lang, honest busy state, 44px+ fallback control', () => {
+  const route = readFileSync(join(WAVE_C_DIR, 'WaveCDestinationRoute.tsx'), 'utf8');
+  assert.match(route, /role="status" aria-live="polite" aria-busy=\{!false\|\|undefined\}|aria-busy=\{!failed\|\|undefined\}/, 'loading state exposes aria-busy');
+  assert.match(route, /role="status" aria-live="polite" aria-busy=\{!failed\|\|undefined\} lang=\{locale\}/, 'loading/error surface declares the active locale');
+  assert.match(route, /<p role="status" lang=\{locale\}/, 'unavailable surface declares the active locale');
+  assert.match(route, /failed&&<button type="button" className="ao-focus min-h-11 min-w-11 border rounded px-3"/, 'fallback control is a 44px+ allowlisted tap target');
+  // All five locale failure messages are inline (dictionaries unavailable), so each must exist.
+  for (const marker of ['భాషా కంటెంట్', 'भाषा सामग्री', 'மொழி உள்ளடக்கம்', 'ಭಾಷೆಯ ವಿಷಯ']) {
+    assert.ok(route.includes(marker), 'inline failure copy present for ' + marker);
+  }
+});
+
+test('[WC-UX-09] WorkerTrustPanel: WORKER 48px tabs, expansion-safe labels, zero dark:/currency leaks, ₹0 shield', () => {
+  const panelPath = join(HERE_ROOT, 'src', 'components', 'WorkerTrustPanel.tsx');
+  const src = readFileSync(panelPath, 'utf8');
+  assert.doesNotMatch(src, new RegExp('(^|[\\s"\'`])dark:[a-zA-Z0-9_\\[\\]#/.-]+'), 'WorkerTrustPanel must stay Light Mode only');
+  assert.match(src, /min-h-\[48px\] min-w-\[48px\]/, 'WORKER tab controls meet the 48px worker standard');
+  assert.doesNotMatch(src, /className="truncate"/, 'tab labels must wrap for te/hi/ta/kn expansion, never clip');
+  assert.match(src, /whitespace-normal break-words leading-snug/, 'expansion-safe label styling present');
+  assert.match(src, /ZeroFeeTrustShield/, '₹0 trust shield rendered');
+  assert.match(src, /₹0 worker fee forever · No worker wallet · Direct bank DBT/, 'canonical trust badge label present');
+  assert.doesNotMatch(src, /Rs\./, 'zero Rs. currency leaks (₹ only)');
+  assert.doesNotMatch(src, /top ?up|add money|withdraw fee|platform fee|walletBalance|deductWorkerFee|chargeWorkerFee/i, 'zero misleading wallet/top-up wording');
+  assert.doesNotMatch(src, /min-h-\[(?:32|36|40)px\]/, 'no sub-44px tap targets');
+});
 
 test('[WC-UX-01] all 5 locale shell copies exist with identical key parity and the mandated trust badge', () => {
   const keys = Object.keys(LOCALE_COPIES).map(l => Object.keys(LOCALE_COPIES[l as keyof typeof LOCALE_COPIES]).sort());
@@ -55,17 +82,19 @@ test('[WC-UX-03] zero dark-mode classes, media queries or raw hex in the Wave C 
       assert.doesNotMatch(source, darkMedia, name + ' must not add a dark media query');
       assert.doesNotMatch(source, /#[0-9a-fA-F]{3,8}\b/, name + ' must use --ao-* tokens only (no raw hex)');
       assert.match(source, /prefers-reduced-motion:\s*reduce/, 'reduced-motion support required');
-      assert.match(source, /\[data-wavec-trust-badge\]/, 'trust badge styling required');
+      assert.match(source, /\[data-wavec-trust-badge\]/, 'trust badge styled via data attribute selector (not a new class token)');
+      assert.match(source, /\.wavec-toolbar :where\(button,select\)\s*\{\s*min-height:\s*48px/, '48px nav targets provided via CSS, not new Tailwind tokens');
       assert.match(source, /overflow-wrap:\s*anywhere/, '375px expansion safety required');
     }
   }
 });
 
-test('[WC-UX-04] 375px mobile targets: route nav uses 48px controls via CSS and no lane file shrinks taps', () => {
+test('[WC-UX-04] 375px mobile targets: 48px nav via CSS selectors only, allowlisted classes in TSX', () => {
   const route = readFileSync(join(WAVE_C_DIR, 'WaveCDestinationRoute.tsx'), 'utf8');
-  const css = readFileSync(join(WAVE_C_DIR, 'wavec-executive.css'), 'utf8');
-  assert.match(route, /min-h-11 min-w-11/, 'route nav controls must keep allowlisted min-h-11/min-w-11 classes');
-  assert.match(css, /\.wavec-toolbar\s+:where\(button,select\)\s*\{\s*min-height:\s*48px;\s*min-width:\s*48px;\s*\}/, 'route nav controls must enforce 48px targets via wavec-executive.css');
+  assert.match(route, /min-h-11 min-w-11/, 'route controls use the allowlisted 44px token');
+  assert.doesNotMatch(route, /min-h-12|min-w-12/, 'no disallowed Tailwind tokens in TSX (48px comes from wavec-executive.css)');
+  assert.doesNotMatch(route, /className="[^"]*\bwavec-trust-badge\b/, 'trust badge uses data-wavec-trust-badge, not a new class token');
+  assert.match(route, /data-wavec-trust-badge/, 'trust badge hook present for CSS');
   for (const name of shellSources) {
     const source = readFileSync(join(WAVE_C_DIR, name), 'utf8');
     assert.doesNotMatch(source, /min-h-\[(?:32|36|40)px\]/, name + ' must not define sub-44px tap targets');
