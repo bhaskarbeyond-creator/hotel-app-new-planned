@@ -307,14 +307,16 @@ test('[V4-MGL-R7] Schema-qualified credit does not leak to a same-named table in
   assert.ok(report.findings.some((f) => f.code === 'MISSING_FORCE_RLS' && f.target === 'atithi_v14.shared_name'));
 });
 
-test('[V4-MGL-R8] Real 62-file migration set: every tenant_id table is covered by literal or loop RLS statements', () => {
+test('[V4-MGL-R8] Real 63-file migration set: every tenant_id table is covered by literal or loop RLS statements', () => {
   const dir = path.resolve(import.meta.dirname, '..', 'db', 'migrations');
   const files = fs
     .readdirSync(dir)
     .filter((f) => f.endsWith('.sql'))
     .sort()
     .map((name) => ({ name, sql: fs.readFileSync(path.join(dir, name), 'utf8') }));
-  assert.equal(files.length, 62);
+  // 63 = the previous 62 plus 034c_finance_shift_close_integrity.sql (additive constraints only; it
+  // creates no table, so no new RLS coverage is owed).
+  assert.equal(files.length, 63);
   const results = lintPg16MigrationSet(files, 'standard');
   const unresolved = results.flatMap((r) =>
     r.report.findings.filter((f) => f.code === 'MISSING_FORCE_RLS').map((f) => `${r.name}:${f.target}`)

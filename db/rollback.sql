@@ -4,6 +4,17 @@ BEGIN;
 -- Dropped child-first: view reads attempts, attempts references events, events references tenants.
 -- Re-created idempotently (CREATE ... IF NOT EXISTS / OR REPLACE) by the re-migration that follows.
 DROP VIEW IF EXISTS atithi_product_v1.provider_webhook_latest_status;
+-- 034c: shift-close referential integrity. `atithi_product_v1` tables are intentionally kept by this
+-- rollback (only triggers/policies/functions and the atithi_v14 schema are dropped), so the constraint and
+-- index 034c adds must be removed EXPLICITLY — otherwise a "rolled back" database would still carry the
+-- money-visible FK and the clean-remigration step would not prove 034c re-applies. Child-first: the FK is
+-- dropped before the UNIQUE it targets. `DROP CONSTRAINT IF EXISTS` / `DROP INDEX IF EXISTS` only —
+-- zero CASCADE, so no dependent object outside 034c is ever touched.
+ALTER TABLE IF EXISTS atithi_product_v1.worker_payout_trackers
+  DROP CONSTRAINT IF EXISTS fk_worker_payout_trackers_shift_close;
+ALTER TABLE IF EXISTS atithi_product_v1.finance_shift_closes
+  DROP CONSTRAINT IF EXISTS uq_finance_shift_closes_tenant_id;
+DROP INDEX IF EXISTS atithi_product_v1.idx_worker_payout_trackers_tenant_shift_close;
 -- atithi_product_v1 triggers: explicit drops (schema is rolled back via its tables)
 -- public-schema triggers (created unqualified in 001/033i/033k; public now in rollback scope)
 DROP TRIGGER IF EXISTS trg_gm25_event_ledger_chain_immutable ON public.gm25_event_ledger_chain;

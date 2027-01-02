@@ -206,7 +206,9 @@ test('[MIG-GUARD-08] Real workspace db/migrations/*.sql and db/rollback.sql pass
 
   assert.equal(report.ok, true, `Unexpected migration/rollback issues: ${JSON.stringify(report.issues)}`);
   // 62 = prior 61 + 034b_venue_zone_geometry.sql (turn 7, additive geometry column).
-  assert.equal(report.stats.migrationCount, 62);
+  // 63 = prior 62 + 034c_finance_shift_close_integrity.sql (shift-close tenant-scoped UNIQUE + payout FK).
+  // Exact equality is the point: any further migration must be declared here.
+  assert.equal(report.stats.migrationCount, 63);
   assert.equal(report.stats.enableRlsStatements, report.stats.forceRlsStatements);
   assert.ok(report.stats.rollbackDropTriggers > 0);
   assert.ok(report.stats.rollbackDropTables > 0);
