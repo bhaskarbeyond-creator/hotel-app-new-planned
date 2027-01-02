@@ -78,6 +78,16 @@ export const HUB_OVERLAP_WINNER_RULES = Object.freeze([
   { id: 'buyer.agencies.restrictions', preferredOwners: ['038_'], group: '038_' },
   { id: 'worker.appeals.rights', preferredOwners: ['038_'], group: '038_' },
   { id: 'worker.trust.conduct', preferredOwners: ['038_'], group: '038_' },
+
+  // Batch 6 (PG16-proven scan & compliance, 6 rows). Owner of record is the batch slice that declares the panel
+  // binding: buyer compliance -> 037_batch1, worker scan -> 037_batch3. The generic Base contender (every WIRED
+  // manifest row) loses, exactly as Batches 1-3 exclude their cohort from Base.
+  { id: 'buyer.compliance.records', preferredOwners: ['037_batch1'], group: 'Batch6/037_' },
+  { id: 'buyer.compliance.muster-archive', preferredOwners: ['037_batch1'], group: 'Batch6/037_' },
+  { id: 'worker.scan.offline-queue', preferredOwners: ['037_batch3'], group: 'Batch6/037_' },
+  { id: 'worker.scan.receipts', preferredOwners: ['037_batch3'], group: 'Batch6/037_' },
+  { id: 'worker.scan.history', preferredOwners: ['037_batch3'], group: 'Batch6/037_' },
+  { id: 'worker.scan.fallback', preferredOwners: ['037_batch3'], group: 'Batch6/037_' },
 ]);
 
 // Owner ruling: the dedicated PG reporting slice owns the scorecard aggregate, not the general partner panel.

@@ -73,7 +73,7 @@ export type PendingDestinationId =
   | 'admin.access.audit-stream'
   | 'admin.access.mfa-policy'
   | 'admin.access.ip-rules'
-  // BUYER (15 pending)
+  // BUYER (13 pending)
   | 'buyer.invoices.fy-schedule'
   | 'buyer.invoices.gst-downloads'
   | 'buyer.invoices.purchase-orders'
@@ -84,9 +84,7 @@ export type PendingDestinationId =
   | 'buyer.disputes.outcomes'
   | 'buyer.disputes.appeals'
   | 'buyer.disputes.patterns'
-  | 'buyer.compliance.records'
   | 'buyer.compliance.safety'
-  | 'buyer.compliance.muster-archive'
   | 'buyer.settings.integrations'
   | 'buyer.settings.sessions'
   // AGENCY (13 pending)
@@ -103,16 +101,12 @@ export type PendingDestinationId =
   | 'agency.reliability.variance'
   | 'agency.reliability.actions'
   | 'agency.settings.sessions'
-  // WORKER (36 pending)
+  // WORKER (32 pending)
   | 'worker.shift.reporting'
   | 'worker.shift.captain'
   | 'worker.shift.checklist'
   | 'worker.shift.break-timer'
   | 'worker.shift.summary'
-  | 'worker.scan.offline-queue'
-  | 'worker.scan.receipts'
-  | 'worker.scan.fallback'
-  | 'worker.scan.history'
   | 'worker.scan.tips'
   | 'worker.earnings.statements'
   | 'worker.earnings.overtime'
@@ -603,7 +597,7 @@ export const PENDING_BLUEPRINTS = {
   'admin.access.mfa-policy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.mfa-policy'),
   'admin.access.ip-rules': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.ip-rules'),
 
-  // ── BUYER (15 pending) ──
+  // ── BUYER (13 pending) ──
 
 
 
@@ -624,9 +618,7 @@ export const PENDING_BLUEPRINTS = {
 
 
 
-  'buyer.compliance.records': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'buyer.compliance.records'),
   'buyer.compliance.safety': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.compliance.safety'),
-  'buyer.compliance.muster-archive': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'buyer.compliance.muster-archive'),
 
   'buyer.settings.integrations': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.integrations'),
   'buyer.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.sessions'),
@@ -656,17 +648,13 @@ export const PENDING_BLUEPRINTS = {
 
   'agency.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'agency.settings.sessions'),
 
-  // ── WORKER (36 pending) ──
+  // ── WORKER (32 pending) ──
   'worker.shift.reporting': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.reporting'),
   'worker.shift.captain': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.captain'),
   'worker.shift.checklist': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.checklist'),
   'worker.shift.break-timer': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.shift.break-timer'),
   'worker.shift.summary': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.shift.summary'),
 
-  'worker.scan.offline-queue': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.scan.offline-queue'),
-  'worker.scan.receipts': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.scan.receipts'),
-  'worker.scan.fallback': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.scan.fallback'),
-  'worker.scan.history': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.scan.history'),
   'worker.scan.tips': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.scan.tips'),
 
   'worker.earnings.statements': bp(COMMERCIAL_FINANCE_SPEC, 'worker.earnings.statements'),

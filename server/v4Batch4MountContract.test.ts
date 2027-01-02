@@ -33,8 +33,8 @@ const SPEC_REL = 'e2e/v4Batch4WiredMount.spec.ts';
 const FIXTURE_REL = 'e2e/fixtures/v4ShellNav.ts';
 const ROLE_ORDER: readonly AppSurface[] = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'PUBLIC'];
 const EXPECTED_BY_ROLE: Record<string, number> = { ADMIN: 4, BUYER: 0, AGENCY: 2, WORKER: 0 };
-const BATCH_COUNTS = { BATCH1_MOUNTS: 32, BATCH2_MOUNTS: 14, BATCH3_MOUNTS: 35, BATCH4_MOUNTS: 6, BATCH5_MOUNTS: 11 } as const;
-const PROMOTED_TOTAL = 98;
+const BATCH_COUNTS = { BATCH1_MOUNTS: 32, BATCH2_MOUNTS: 14, BATCH3_MOUNTS: 35, BATCH4_MOUNTS: 6, BATCH5_MOUNTS: 11, BATCH6_MOUNTS: 6 } as const;
+const PROMOTED_TOTAL = 104;
 
 const view = fs.readFileSync(path.join(ROOT, VIEW_REL), 'utf8');
 
@@ -63,11 +63,12 @@ function parseMounts(name: string): MountEntry[] {
 }
 
 const B4 = parseMounts('BATCH4_MOUNTS');
+const B6 = parseMounts('BATCH6_MOUNTS');
 const B5 = parseMounts('BATCH5_MOUNTS');
 const B3 = parseMounts('BATCH3_MOUNTS');
 const B2 = parseMounts('BATCH2_MOUNTS');
 const B1 = parseMounts('BATCH1_MOUNTS');
-const IDS = { BATCH5_MOUNTS: new Set(B5.map((m) => m.id)), BATCH4_MOUNTS: new Set(B4.map((m) => m.id)), BATCH3_MOUNTS: new Set(B3.map((m) => m.id)), BATCH2_MOUNTS: new Set(B2.map((m) => m.id)), BATCH1_MOUNTS: new Set(B1.map((m) => m.id)) };
+const IDS = { BATCH6_MOUNTS: new Set(B6.map((m) => m.id)), BATCH5_MOUNTS: new Set(B5.map((m) => m.id)), BATCH4_MOUNTS: new Set(B4.map((m) => m.id)), BATCH3_MOUNTS: new Set(B3.map((m) => m.id)), BATCH2_MOUNTS: new Set(B2.map((m) => m.id)), BATCH1_MOUNTS: new Set(B1.map((m) => m.id)) };
 const ALL_MOUNTED = new Set<string>(Object.values(IDS).flatMap((set) => [...set]));
 
 type Row = { id: string; surface: AppSurface; label: string; legacyTabId?: string; deliveryStatus: string; capabilityStatus: string; verificationStatus: string };
@@ -82,6 +83,7 @@ const ROW_BY_ID = new Map(ROWS.map((r) => [r.id, r]));
 const PROMOTED = ROWS.filter((r) => r.legacyTabId === r.id);
 
 function mountFor(id: string): MountEntry | undefined {
+  if (IDS.BATCH6_MOUNTS.has(id)) return B6.find((m) => m.id === id);
   if (IDS.BATCH5_MOUNTS.has(id)) return B5.find((m) => m.id === id);
   if (IDS.BATCH4_MOUNTS.has(id)) return B4.find((m) => m.id === id);
   if (IDS.BATCH3_MOUNTS.has(id)) return B3.find((m) => m.id === id);
@@ -141,7 +143,7 @@ test('[V4-B4M-02] all four maps partition the 87 promoted rows exactly', () => {
   assert.deepEqual(PROMOTED.map((r) => r.id).sort(), [...ALL_MOUNTED].sort(), 'no dead rail button, no unreachable mount');
   assert.deepEqual(
     B4.map((m) => m.id).sort(),
-    PROMOTED.filter((r) => !B1.some((m) => m.id === r.id) && !B2.some((m) => m.id === r.id) && !B3.some((m) => m.id === r.id) && !IDS.BATCH5_MOUNTS.has(r.id)).map((r) => r.id).sort(),
+    PROMOTED.filter((r) => !B1.some((m) => m.id === r.id) && !B2.some((m) => m.id === r.id) && !B3.some((m) => m.id === r.id) && !IDS.BATCH5_MOUNTS.has(r.id) && !IDS.BATCH6_MOUNTS.has(r.id)).map((r) => r.id).sort(),
     'Batch 4 must be exactly the promoted rows no other batch owns'
   );
   for (const [name, expected] of Object.entries(BATCH_COUNTS)) {
@@ -161,8 +163,8 @@ test('[V4-B4M-03] every Batch 4 row is WIRED + API_READY + UNVERIFIED, and the c
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288);
-  assert.equal(census.get('WIRED'), 170, 'Batches 1-5 put WIRED at 170/288 = 59.03%');
-  assert.equal(census.get('INTEGRATION_PENDING'), 27, 'INTEGRATION_PENDING must be 27');
+  assert.equal(census.get('WIRED'), 176, 'Batches 1-6 put WIRED at 176/288 = 61.11%');
+  assert.equal(census.get('INTEGRATION_PENDING'), 21, 'INTEGRATION_PENDING must be 21');
   assert.equal(census.get('NOT_AVAILABLE'), 65, 'NOT_AVAILABLE must be 65');
   assert.equal(census.get('STATIC_LOCAL'), 26, 'STATIC_LOCAL untouched');
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0');
@@ -280,8 +282,8 @@ test('[V4-B4M-08] the Batch 4 render wrapper and rail wiring exist', () => {
   assert.match(view, /\{batch4Mount && batch4Mount\.role === user\.role && \(/, 'render must re-check the mount role');
   assert.match(
     view,
-    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems\];/,
-    'Batch 4 must join the rail after Batches 1-3 (and before Batch 5)'
+    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems\];/,
+    'Batch 4 must join the rail after Batches 1-3 (and before Batches 5-6)'
   );
   const wrapper = /<div data-testid="batch4-live-destination" data-destination-id=\{effectiveNavId\}([^>]*)>/.exec(view);
   assert.ok(wrapper, 'the Batch 4 wrapper must publish batch4-live-destination + data-destination-id');
