@@ -71,6 +71,11 @@ import {
 } from './waveDApi';
 import { applyKAnonymityBucket, K_ANONYMITY_MIN_K, type SupplyDensityBand } from './waveSApi';
 import { setMethodAllowHeader } from './v4MethodAllowHeader';
+import {
+  SOS_MIN_K_ANONYMITY,
+  suppressSosIncidentBands,
+  type SosIncidentBandInputRow,
+} from './v4SafetySosContract';
 
 const SAFETY_PREFIX = '/api/v1/safety/';
 const MAX_BODY_BYTES = 32 * 1024;
@@ -132,42 +137,30 @@ export function applyComplementarySuppressionGroup(
   rawCounts: readonly number[],
   minK = K_ANONYMITY_MIN_K
 ): SuppressedCohortCell[] {
-  const cells: SuppressedCohortCell[] = rawCounts.map((raw) => {
-    const safeRaw = Number.isFinite(raw) && raw >= 0 ? Math.trunc(raw) : 0;
-    return {
-      count: safeRaw >= minK ? safeRaw : null,
-      band: applyKAnonymityBucket(safeRaw, minK),
-    };
+  // The v4 contract fixes k at SOS_MIN_K_ANONYMITY (5). Both call sites pass K_ANONYMITY_MIN_K (5).
+  // Any other k would silently diverge from the contract, so it fails closed instead.
+  if (minK !== SOS_MIN_K_ANONYMITY) {
+    throw new Error('SOS_SUPPRESSION_K_MUST_MATCH_CONTRACT');
+  }
+  // Same input sanitation as the previous in-file implementation: non-finite or negative -> 0, truncate.
+  const sanitized = rawCounts.map((raw) => (Number.isFinite(raw) && raw >= 0 ? Math.trunc(raw) : 0));
+  // Band decision and complementary suppression are delegated to the v4 contract. The output is
+  // mapped back to the existing cell vocabulary (`<5` for primary, `UNKNOWN` for complementary),
+  // and raw counts are kept only for visible cells. Equivalence is pinned in safetySosApi.test.ts.
+  const rows: SosIncidentBandInputRow[] = sanitized.map((count, i) => ({ id: String(i), count }));
+  const decided = suppressSosIncidentBands(rows);
+  return decided.map((row, i): SuppressedCohortCell => {
+    if (!row.suppressed) {
+      return {
+        count: sanitized[i],
+        band: { band: row.band as SupplyDensityBand, suppressed: false },
+      };
+    }
+    if (row.suppressionReason === 'COMPLEMENTARY') {
+      return { count: null, band: { band: 'UNKNOWN', suppressed: true } };
+    }
+    return { count: null, band: { band: '<5', suppressed: true } };
   });
-
-  const suppressedIndices: number[] = [];
-  const visibleIndices: number[] = [];
-  for (let i = 0; i < cells.length; i += 1) {
-    if (cells[i].count === null) {
-      suppressedIndices.push(i);
-    } else {
-      visibleIndices.push(i);
-    }
-  }
-
-  if (suppressedIndices.length === 1 && visibleIndices.length >= 1) {
-    let victimIdx = visibleIndices[0];
-    let minVal = cells[victimIdx].count!;
-    for (let i = 1; i < visibleIndices.length; i += 1) {
-      const idx = visibleIndices[i];
-      const val = cells[idx].count!;
-      if (val < minVal) {
-        minVal = val;
-        victimIdx = idx;
-      }
-    }
-    cells[victimIdx] = {
-      count: null,
-      band: { band: 'UNKNOWN', suppressed: true },
-    };
-  }
-
-  return cells;
 }
 
 export function validateSafeSafetyText(
