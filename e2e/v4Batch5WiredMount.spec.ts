@@ -263,15 +263,23 @@ test.describe('Batch 5 shell mounts in a real browser (desktop rail + mobile Mor
     await installSession(page, 'ADMIN');
     await page.goto('/admin', { waitUntil: 'domcontentloaded' });
     await expectNavSurface(page, 'ADMIN');
-    const texts = new Map<string, string>();
+    // Distinctness cannot be read off `innerText`: the panel renders all five section tabs at once and, against
+    // the empty envelope, identical data, so the two destinations legitimately produce byte-identical text. The
+    // state that IS destination-specific is the selected section, so this measures `aria-selected` — the proof
+    // this spec's header already promises — instead of text that is identical by construction.
+    const selectedText = new Map<string, string>();
     for (const id of ['admin.reports.fill-rate', 'admin.reports.board-pack']) {
       await selectOwn(page, 'ADMIN', id);
-      texts.set(id, (await region(page).innerText()).replace(/\s+/g, ' ').trim());
+      await expectSelectedTab(page, id);
+      const tab = region(page).locator('[role="tab"][aria-selected="true"]');
+      selectedText.set(id, ((await tab.textContent()) ?? '').replace(/\s+/g, ' ').trim());
+      const text = (await region(page).innerText()).replace(/\s+/g, ' ').trim();
+      expect(text.length, `${id} rendered an empty region`).toBeGreaterThan(12);
     }
-    const [fillRate, boardPack] = [texts.get('admin.reports.fill-rate')!, texts.get('admin.reports.board-pack')!];
-    expect(fillRate.length).toBeGreaterThan(12);
-    expect(boardPack.length).toBeGreaterThan(12);
-    expect(fillRate === boardPack, 'two destinations on one panel must not render identical state').toBe(false);
+    expect(
+      selectedText.get('admin.reports.fill-rate'),
+      'two destinations on one panel must not select the same section'
+    ).not.toBe(selectedText.get('admin.reports.board-pack'));
   });
 
   test('B5-07 desktop 1280: no horizontal overflow and >=44px targets on every Batch 5 destination', async ({ page }) => {

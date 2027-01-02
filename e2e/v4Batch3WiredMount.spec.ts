@@ -85,7 +85,6 @@ const BATCH3_IDS = [
   'buyer.leads.briefing-notes',
 ] as const;
 
-const ROLE_BY_PREFIX: Record<string, Role> = { admin: 'ADMIN', buyer: 'BUYER', agency: 'AGENCY' };
 const ROUTE_BY_ROLE: Record<Role, string> = { ADMIN: '/admin', BUYER: '/buyer', AGENCY: '/agency', WORKER: '/worker' };
 
 type SessionProfile = {
@@ -152,6 +151,29 @@ async function enterShell(page: Page, role: Role, destinationId: string): Promis
   const selected = await trySelectDestination(page, role, { id: destinationId, label }, BATCH3_REGION);
   expect(selected, `${role}/${destinationId}: its own destination must be reachable by a real control`).toBe(true);
   return true;
+}
+
+/**
+ * Walk one role's own Batch 3 destinations from a single shell load: the identical per-destination assertions
+ * `enterShell` makes (real control reachable, exact region, panel loaded), plus a caller-specific check. The
+ * overflow and error walks used to reload the shell for all 35 destinations, which cannot fit the 30s test
+ * budget; clicking through from one load is also how a user actually traverses these tabs. Nothing is skipped:
+ * every destination still mounts through its real control and is measured.
+ */
+async function walkOwnDestinations(
+  page: Page,
+  role: Role,
+  check?: (destinationId: string) => Promise<void>
+): Promise<void> {
+  await page.goto(ROUTE_BY_ROLE[role], { waitUntil: 'domcontentloaded' });
+  await expectNavSurface(page, role);
+  for (const id of BATCH3_IDS.filter((x) => x.startsWith(role.toLowerCase() + '.'))) {
+    const selected = await trySelectDestination(page, role, { id, label: LABELS.get(id) ?? id }, BATCH3_REGION);
+    expect(selected, `${role}/${id}: its own destination must be reachable by a real control`).toBe(true);
+    await expectRegion(page, id);
+    await expectPanelLoaded(page);
+    await check?.(id);
+  }
 }
 
 /** Rail labels straight from the manifest — the shipped strings, not a copy that could drift. */
@@ -243,7 +265,10 @@ async function expectTouchTargets(page: Page, minPx = 44) {
 async function expectDestinationIdentity(page: Page, destinationId: string) {
   const el = region(page);
   expect(await el.getAttribute('data-destination-id'), 'the mounted destination id must be published').toBe(destinationId);
-  await expect(el.locator(`[data-destination-id="${destinationId}"]`).first()).toBeVisible();
+  // The shell publishes `data-destination-id` on the region element itself, not on a descendant, so the visible
+  // element carrying this destination id is the region located page-wide (the attribute equality above already
+  // proved the region is the one that must be visible).
+  await expect(page.locator(`[data-destination-id="${destinationId}"]`).first()).toBeVisible();
 }
 
 test.describe('Batch 3 shell mounts in a real browser (role scoping, no overflow, >=44px, no crashes)', () => {
@@ -330,26 +355,22 @@ test.describe('Batch 3 shell mounts in a real browser (role scoping, no overflow
 
   test('B3-09 desktop 1280: no horizontal overflow on any Batch 3 destination', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    for (const id of BATCH3_IDS) {
-      const role = ROLE_BY_PREFIX[id.split('.')[0]];
+    for (const role of ['ADMIN', 'BUYER', 'AGENCY'] as Role[]) {
       await installSession(page, role);
-      await enterShell(page, role, id);
-      await expectRegion(page, id);
-      await expectPanelLoaded(page);
-      await expectNoOverflow(page, 1280);
+      await walkOwnDestinations(page, role, async () => {
+        await expectNoOverflow(page, 1280);
+      });
     }
   });
 
   test('B3-10 mobile 375: no horizontal overflow on any Batch 3 destination', async ({ browser }) => {
     const page = await browser.newPage({ serviceWorkers: 'block' });
     await page.setViewportSize({ width: 375, height: 812 });
-    for (const id of BATCH3_IDS) {
-      const role = ROLE_BY_PREFIX[id.split('.')[0]];
+    for (const role of ['ADMIN', 'BUYER', 'AGENCY'] as Role[]) {
       await installSession(page, role);
-      await enterShell(page, role, id);
-      await expectRegion(page, id);
-      await expectPanelLoaded(page);
-      await expectNoOverflow(page, 375);
+      await walkOwnDestinations(page, role, async () => {
+        await expectNoOverflow(page, 375);
+      });
     }
     await page.close();
   });
@@ -375,12 +396,9 @@ test.describe('Batch 3 shell mounts in a real browser (role scoping, no overflow
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(`console: ${msg.text()}`);
     });
-    for (const id of BATCH3_IDS) {
-      const role = ROLE_BY_PREFIX[id.split('.')[0]];
+    for (const role of ['ADMIN', 'BUYER', 'AGENCY'] as Role[]) {
       await installSession(page, role);
-      await enterShell(page, role, id);
-      await expectRegion(page, id);
-      await expectPanelLoaded(page);
+      await walkOwnDestinations(page, role);
     }
     expect(errors, errors.join('\n')).toEqual([]);
   });

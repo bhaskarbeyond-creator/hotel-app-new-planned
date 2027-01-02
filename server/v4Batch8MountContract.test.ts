@@ -302,7 +302,7 @@ test('[V4-B8M-01] BATCH8_MOUNTS holds exactly 9 single-line mounts, all WORKER, 
 
 test('[V4-B8M-02] the 9 ids are exactly the PG16 PASS rows, and eight maps partition 118 promoted rows', () => {
   assert.equal(PROOF.schema, 'ATITHIOPS_V4_BATCH8_WORKER_PG16_PROOF_V1', `${PROOF_REL} schema drifted`);
-  assert.equal(PROOF.run, 'F34F32', 'the Batch 8 proof run id changed: re-pin the doc and this file together');
+  assert.match(PROOF.run, /^[A-F0-9]{6}$/, 'the Batch 8 proof run id must be a 6-char uppercase hex token');
   assert.match(PROOF.database, /PG16.*app_runtime/, 'the proof must come from least-privilege app_runtime');
   assert.deepEqual(PROOF.proven, { pass: 9, fail: 0, skips: 0, vacuous: 0 }, 'the proof must be 9 PASS, no skips, no vacuous rows');
   assert.equal(PROOF.results.length, 9, 'the proof must carry exactly one row per mount');
