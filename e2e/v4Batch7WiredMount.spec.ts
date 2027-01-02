@@ -114,8 +114,14 @@ async function fulfill(route: Route, status: number, body: unknown) {
   await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 }
 
-async function installSession(page: Page, role: Role): Promise<{ calls: string[] }> {
+/**
+ * `calls` is the pathname log the API-slice assertions use; `urls` additionally carries the query string, which
+ * is what makes a panel's per-destination state observable: `V4BuyerReportsPanel`/`V4AgencyReportsPanel` fetch
+ * `?reportKey=<destinationId>`, so the request is a stronger oracle than rendered text (see B7-06/B7-07).
+ */
+async function installSession(page: Page, role: Role): Promise<{ calls: string[]; urls: string[] }> {
   const calls: string[] = [];
+  const urls: string[] = [];
   await page.addInitScript(() => {
     try {
       window.localStorage.clear();
@@ -135,9 +141,10 @@ async function installSession(page: Page, role: Role): Promise<{ calls: string[]
       return;
     }
     calls.push(pathname);
+    urls.push(`${pathname}${new URL(route.request().url()).search}`);
     await fulfill(route, 200, GENERIC_PAYLOAD);
   });
-  return { calls };
+  return { calls, urls };
 }
 
 async function loadManifestRows(): Promise<Map<string, string>> {
@@ -162,11 +169,19 @@ const row = (id: string) => ({ id, label: LABELS.get(id) ?? id });
 const idsFor = (role: Role) => BATCH7_IDS.filter((id) => ROLE_BY_PREFIX[id.split('.')[0]] === role).map((id) => id);
 const region = (page: Page) => page.locator(BATCH7_REGION).first();
 
+/**
+ * The panel's tab `data-testid` for a destination: `TAB_TESTID_BY_PANEL` is keyed by destination-id prefix and
+ * its VALUES are the testid prefixes the panels render (`buyer-report-tab-`, `shift-ops-tab-`, ...), so the
+ * concatenation must use the mapped value. Using the key instead asked for `buyer.buyer.disputes.patterns`.
+ * `B7-13` pins exactly this value semantics, and the panels render `buyer-report-tab-${tab.id}` /
+ * `agency-report-tab-${tab.id}` (tab.id is the full destination id) and `shift-ops-tab-${sec}` /
+ * `schedule-ops-tab-${sec}` (sec is the short section token) — hence `SECTION_BY_ID` holding both vocabularies.
+ */
 function tabTestId(id: string): string {
   const prefix = Object.keys(TAB_TESTID_BY_PANEL)
     .sort((a, b) => b.length - a.length)
     .find((p) => id.startsWith(p));
-  return `${prefix ?? ''}${SECTION_BY_ID[id] ?? id}`;
+  return `${prefix ? TAB_TESTID_BY_PANEL[prefix] : ''}${SECTION_BY_ID[id] ?? id}`;
 }
 
 async function expectRegion(page: Page, destinationId: string) {
@@ -231,10 +246,11 @@ async function expectTouchTargets(page: Page, minPx = 44) {
   expect(small, `buttons below ${minPx}px tall inside batch7: ${small.join(', ')}`).toEqual([]);
 }
 
-async function openShell(page: Page, role: Role): Promise<void> {
-  await installSession(page, role);
+async function openShell(page: Page, role: Role): Promise<{ calls: string[]; urls: string[] }> {
+  const api = await installSession(page, role);
   await page.goto(ROUTE_BY_ROLE[role], { waitUntil: 'domcontentloaded' });
   await expectNavSurface(page, role);
+  return api;
 }
 
 async function selectOwn(page: Page, role: Role, id: string): Promise<void> {
@@ -350,7 +366,7 @@ test.describe('Batch 7 shell mounts in a real browser (3 roles, drawer + the 9-d
    */
   test('B7-06 the panel Batch 5 already mounts is reached with a different section in a different region', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await openShell(page, 'BUYER');
+    const api = await openShell(page, 'BUYER');
     await selectOwn(page, 'BUYER', 'buyer.disputes.patterns');
     const disputesText = (await region(page).innerText()).replace(/\s+/g, ' ').trim();
     await expect(page.locator(BATCH5_REGION)).toHaveCount(0);
@@ -367,21 +383,51 @@ test.describe('Batch 7 shell mounts in a real browser (3 roles, drawer + the 9-d
     await expect(page.locator(BATCH7_REGION)).toHaveCount(0);
     const spendText = (await page.locator(BATCH5_REGION).first().innerText()).replace(/\s+/g, ' ').trim();
     expect(spendText.length).toBeGreaterThan(12);
-    expect(spendText === disputesText, 'the two sections must not render identical state').toBe(false);
+    expect(disputesText.length).toBeGreaterThan(12);
+    // Both regions are proven distinct above (different testid, different `data-destination-id`). The remaining
+    // "different section" claim is measured, not inferred from text: each mount makes the shared panel read its
+    // own reportKey. Comparing `innerText` here could not fail for the right reason — the panel keeps its
+    // toolbar/table chrome identical across sections, so the two renders are byte-identical by construction
+    // under the empty envelope (the same finding `B5-06` records for `V4AdminReportsPanel`).
+    for (const id of ['buyer.disputes.patterns', 'buyer.analytics.spend']) {
+      await expect
+        .poll(() => api.urls.filter((u) => u.includes(`reportKey=${encodeURIComponent(id)}`)).length, {
+          message: `${id}: the shared panel must read its own reportKey`,
+          timeout: 10_000,
+        })
+        .toBeGreaterThan(0);
+    }
   });
 
+  /**
+   * The destination-specific state of a shared reports panel is the selected section and the section the panel
+   * READS (`/api/v1/reports-exports/analytics?reportKey=<destinationId>`), and both are measured here. Whole-region
+   * `innerText` cannot carry this claim: the panel keeps its toolbar/table chrome identical across sections and
+   * renders only the active one, so against the empty list envelope the two destinations are byte-identical by
+   * construction — the same finding `B5-06` records for `V4AdminReportsPanel`.
+   */
   test('B7-07 the 2 agency destinations sharing one panel are distinct states', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await openShell(page, 'AGENCY');
-    const texts = new Map<string, string>();
+    const api = await openShell(page, 'AGENCY');
+    const selectedTabs = new Map<string, string>();
     for (const id of idsFor('AGENCY')) {
       await selectOwn(page, 'AGENCY', id);
-      texts.set(id, (await region(page).innerText()).replace(/\s+/g, ' ').trim());
+      const text = (await region(page).innerText()).replace(/\s+/g, ' ').trim();
+      expect(text.length, `${id} rendered an empty region`).toBeGreaterThan(12);
+      const selected = region(page).locator('[role="tab"][aria-selected="true"]');
+      await expect(selected, `${id}: exactly one tab must be selected`).toHaveCount(1);
+      selectedTabs.set(id, (await selected.getAttribute('data-testid')) ?? '');
+      await expect
+        .poll(() => api.urls.filter((u) => u.includes(`reportKey=${encodeURIComponent(id)}`)).length, {
+          message: `${id}: the shared panel must read its own reportKey`,
+          timeout: 10_000,
+        })
+        .toBeGreaterThan(0);
     }
-    const values = [...texts.values()];
+    const values = [...selectedTabs.values()];
     expect(values.length).toBe(2);
-    expect(values.every((v) => v.length > 12)).toBe(true);
-    expect(new Set(values).size, 'metrics and variance must not render identical state').toBe(2);
+    expect(values.every((v) => v.length > 0), 'each destination must select a section tab').toBe(true);
+    expect(new Set(values).size, 'metrics and variance must not select the same section').toBe(2);
   });
 
   test('B7-08 the 2 WORKER destinations use 2 different panels', async ({ page }) => {
@@ -449,11 +495,19 @@ test.describe('Batch 7 shell mounts in a real browser (3 roles, drawer + the 9-d
       await page.goto(ROUTE_BY_ROLE[role], { waitUntil: 'domcontentloaded' });
       await expectNavSurface(page, role);
       await selectOwn(page, role, id);
-      expect(calls.length, `${id} mounted but issued no intercepted API call`).toBeGreaterThan(0);
-      expect(
-        calls.some((c) => c.startsWith(prefix)),
-        `${id} must reach ${prefix}, saw: ${calls.join(', ')}`
-      ).toBe(true);
+      // Polled, not read synchronously — same effect-vs-mount race `B10-02` records. Predicate unchanged.
+      await expect
+        .poll(() => calls.length, {
+          message: `${id} mounted but issued no intercepted API call`,
+          timeout: 10_000,
+        })
+        .toBeGreaterThan(0);
+      await expect
+        .poll(() => calls.filter((c) => c.startsWith(prefix)).length, {
+          message: `${id} must reach ${prefix}`,
+          timeout: 10_000,
+        })
+        .toBeGreaterThan(0);
     }
   });
 
@@ -474,12 +528,36 @@ test.describe('Batch 7 shell mounts in a real browser (3 roles, drawer + the 9-d
     expect(tabTestId('agency.reliability.variance')).toBe('agency-report-tab-agency.reliability.variance');
   });
 
+  /**
+   * Sections of the panels Batch 7 shares that are not Batch 7 destinations — but they are not one case.
+   * `worker.shift.reporting` is not a destination anywhere, so no surface may offer it. `worker.shift.captain`,
+   * `worker.schedule.availability` and `worker.schedule.past` WERE promoted (Batch 8 / Batch 10) and therefore
+   * do have a WORKER control: asserting "no affordance" for them would assert the app is missing features it
+   * ships, and the assertion would be about the wrong thing. The Batch 7 claim is unchanged either way — those
+   * sections mount their own batch region with their own destination id, never a Batch 7 one.
+   */
   test('B7-14 unmounted sections of the shared panels never produce a Batch 7 region', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openShell(page, 'WORKER');
-    for (const bogus of ['worker.shift.reporting', 'worker.shift.captain', 'worker.schedule.availability', 'worker.schedule.past']) {
-      await expectNoAffordance(page, 'WORKER', row(bogus));
-      await expect(page.locator(BATCH7_REGION)).toHaveCount(0, { timeout: 3_000 });
+    await expectNoAffordance(page, 'WORKER', row('worker.shift.reporting'));
+    await expect(page.locator(BATCH7_REGION), 'a non-destination section must not mount Batch 7').toHaveCount(0, {
+      timeout: 3_000,
+    });
+
+    for (const id of ['worker.shift.captain', 'worker.schedule.availability', 'worker.schedule.past']) {
+      const tab = page
+        .locator('nav[aria-label="Live workspace navigation"]')
+        .getByRole('button', { name: row(id).label, exact: true });
+      await expect(tab, `WORKER/${id}: promoted by a later batch, so its rail control must exist`).toBeVisible();
+      await tab.click();
+      const mounted = page.locator('[data-testid$="-live-destination"]').first();
+      await expect(mounted, `${id}: reaching it must mount a live destination region`).toBeVisible();
+      await expect(mounted).toHaveAttribute('data-destination-id', id);
+      expect(
+        await mounted.getAttribute('data-testid'),
+        `${id}: must mount in its own batch region, not Batch 7's`
+      ).not.toBe('batch7-live-destination');
+      await expect(page.locator(BATCH7_REGION), `${id}: never a Batch 7 region`).toHaveCount(0);
     }
   });
 });

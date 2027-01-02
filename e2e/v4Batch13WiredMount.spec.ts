@@ -111,12 +111,31 @@ async function expectPanelLoaded(page: Page) {
   expect(text).not.toContain('failed to load view');
 }
 
+/**
+ * Which tab the shared panel has selected. `V4ExtWorkerRightsPanel` renders `TAB_LABELS[lang][panelTab]`
+ * (src/components/V4ExtWorkerRightsPanel.tsx:26-48 for the copy, :201 for the render) and publishes no per-tab
+ * `data-testid`, so the panel-internal token in `TAB_BY_ID` never reaches the DOM — comparing the selected tab's
+ * text with `conduct` / `rights` could never match. What IS comparable is the shipped copy: for `en`,
+ * `TAB_LABELS.conduct` = 'Rights & Conduct' and `TAB_LABELS.rights` = 'Fairness Policy', i.e. the manifest labels
+ * of the two destinations (src/navigation/manifest.ts:791, :824). Asserting against `LABELS` therefore pins the
+ * selected tab from the same shipped source of truth the rail is asserted against, never a hand-copied string.
+ */
 async function expectSelectedState(page: Page, destinationId: string) {
-  const tab = TAB_BY_ID[destinationId];
   const selected = region(page).locator('[role="tab"][aria-selected="true"]');
   await expect(selected, `${destinationId}: exactly one tab must be selected`).toHaveCount(1);
-  const text = ((await selected.innerText()) ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-  expect(text, `${destinationId}: the selected tab must be the ${tab} tab`).toContain(tab);
+  const label = LABELS.get(destinationId);
+  expect(label, `${destinationId}: manifest label missing`).toBeTruthy();
+  await expect(
+    selected,
+    `${destinationId}: the selected tab must be its own panel tab (TAB_BY_ID -> ${TAB_BY_ID[destinationId]})`
+  ).toHaveText(label!);
+  // The other Batch 13 destination owns a different tab of the same panel: it must be rendered and unselected.
+  const other = BATCH13_IDS.find((id) => id !== destinationId);
+  if (other) {
+    const otherTab = region(page).getByRole('tab', { name: LABELS.get(other)!, exact: true });
+    await expect(otherTab, `${destinationId}: ${other}'s tab must still render`).toHaveCount(1);
+    await expect(otherTab).toHaveAttribute('aria-selected', 'false');
+  }
 }
 
 async function expectNoOverflow(page: Page, width: number) {
@@ -145,14 +164,36 @@ test.describe('Batch 13 shell mounts in a real browser (2 WORKER rights rows, on
     for (const id of BATCH13_IDS) await selectOwn(page, 'WORKER', id);
   });
 
+  /**
+   * The test's own words are the claim: the two destinations SELECT different tabs. `selectOwn` has already pinned
+   * each one's selected tab against its manifest label, so what is compared here is that selected tab, plus the
+   * unbroken-render check. Whole-region `innerText` could not carry this claim: the panel filters its record list
+   * client-side (`V4ExtWorkerRightsPanel.tsx:161`), so against the empty list envelope the two tabs render
+   * byte-identical chrome — a comparison that can never fail for the right reason (the same finding `B5-06`
+   * records for `V4AdminReportsPanel`).
+   */
   test('B13-02 desktop 1280: the two destinations select different tabs of the same panel', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openShell(page, 'WORKER');
-    await selectOwn(page, 'WORKER', 'worker.trust.conduct');
-    const conductText = (await region(page).innerText()).replace(/\s+/g, ' ').trim();
-    await selectOwn(page, 'WORKER', 'worker.appeals.rights');
-    const rightsText = (await region(page).innerText()).replace(/\s+/g, ' ').trim();
-    expect(rightsText === conductText, 'conduct and rights must not render identical tab state').toBe(false);
+    const selectedTabs = new Map<string, string>();
+    for (const id of BATCH13_IDS) {
+      await selectOwn(page, 'WORKER', id);
+      const selected = region(page).locator('[role="tab"][aria-selected="true"]');
+      await expect(selected, `${id}: exactly one tab must be selected`).toHaveCount(1);
+      selectedTabs.set(id, ((await selected.textContent()) ?? '').replace(/\s+/g, ' ').trim());
+      const text = (await region(page).innerText()).replace(/\s+/g, ' ').trim();
+      expect(text.length, `${id}: the region must render content, not an empty shell`).toBeGreaterThan(12);
+    }
+    expect(selectedTabs.get('worker.trust.conduct'), 'conduct must select its own tab').toBe(
+      LABELS.get('worker.trust.conduct')
+    );
+    expect(selectedTabs.get('worker.appeals.rights'), 'rights must select its own tab').toBe(
+      LABELS.get('worker.appeals.rights')
+    );
+    expect(
+      selectedTabs.get('worker.appeals.rights') === selectedTabs.get('worker.trust.conduct'),
+      'conduct and rights must not select identical tab state'
+    ).toBe(false);
   });
 
   test('B13-03 mobile 375: WORKER reaches both destinations through the inline sheet', async ({ page }) => {

@@ -3,7 +3,7 @@
     "baseCommit":  "5e29188d7360c474ee6d28c586437440b611f923",
     "auditBranch":  "audit/v4-isolated-slices",
     "note":  "Exact git blob SHAs refreshed after Batch 11 (admin.approvals.inbox, admin.approvals.history, worker.schedule.offers -\u003e WIRED 197/288 = 68.40%, NA 46, IP 19, VERIFIED=0). Also refreshes earlier-batch drift in frozen files. Batch 6-13 mount contracts added; Batch 1/2 PG16 proof markers made letter-encoded (deterministic vs the digit-stripping PII scanner). UI/UX polish refresh: StandbyReplacementsPanel reference-id pickers (human-readable selectors first, no prepopulated refs) + MobileBottomDock label wrap (no truncation at 375px) + the 5-locale feature dictionaries for the new picker copy. Only these edited files were re-hashed.",
-    "count":  1021,
+    "count":  1026,
     "blobs":  {
                   ".env.example":  "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
                   ".github/workflows/ci.yml":  "5847a87ff3f45b0dbebe24d6fb7c50965c3aa25e",
@@ -1025,6 +1025,11 @@
                   "docs/AGENCY_GST_TDS_194C_RECONCILIATION_GUIDE.md":  "c04eac44bace485d263be92b6535074bfe2a9dfb",
                   "docs/WORKER_SAFETY_SOS_AND_GRIEVANCE_SOP.md":  "2d93048327230f5440bbecafc20fef0c61ebf2c7",
                   "docs/BATCH14_API_AND_SCHEMA_READINESS_CHECKLIST.md":  "9c0f6a699cb100d3c0c001b114d5a88649ad3ec2",
-                  "docs/LAYERED_INTEGRATION_VERIFICATION_MATRIX.md":  "df84fc4f4c22e00aadb1be3622b3b871fdf7f423"
+                  "docs/LAYERED_INTEGRATION_VERIFICATION_MATRIX.md":  "df84fc4f4c22e00aadb1be3622b3b871fdf7f423",
+                  "e2e/v4Batch6WiredMount.spec.ts":  "bdc1f09dd1707f2b944a685ba597436d996c41eb",
+                  "e2e/v4Batch7WiredMount.spec.ts":  "0fd8a0e1eb179295038a07cb56040c1c63965baf",
+                  "e2e/v4Batch9WiredMount.spec.ts":  "d8b83acdb962b9b06505d2d184eddb9c28fed56e",
+                  "e2e/v4Batch10WiredMount.spec.ts":  "88641b2a0f1dcb9a17fb662ceab76dcebfdb6ba2",
+                  "e2e/v4Batch13WiredMount.spec.ts":  "704b86916e59b3cdc8bf9d8a2eb357cd34a59b48"
               }
 }
