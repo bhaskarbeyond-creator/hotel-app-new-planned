@@ -743,9 +743,9 @@ const WORKER_MODULES: readonly NavModule[] = [
     destinations: [
       wired('WORKER', 'worker-shift', 1, 'worker.shift.current', 'My Shift', 'Assigned shift hero with honest offline sync status and thumb-zone Running Late/SOS drawers.', 'my-shift', { shortLabel: 'My Shift', mobilePrimary: true }),
       planned('WORKER', 'worker-shift', 2, 'worker.shift.reporting', 'Reporting Guide', 'Gate location, timing, and uniform checklist.'),
-      planned('WORKER', 'worker-shift', 3, 'worker.shift.captain', 'Team Lead Contact', 'Masked shift captain escalation instructions.'),
-      planned('WORKER', 'worker-shift', 4, 'worker.shift.checklist', 'Shift Checklist', 'Pre-shift safety and arrival confirmation steps.'),
-      planned('WORKER', 'worker-shift', 5, 'worker.shift.break-timer', 'Break Log', 'Simple shift start, break, and finish timestamps.'),
+      wired('WORKER', 'worker-shift', 3, 'worker.shift.captain', 'Team Lead Contact', 'Masked shift captain escalation instructions.', 'worker.shift.captain'),
+      wired('WORKER', 'worker-shift', 4, 'worker.shift.checklist', 'Shift Checklist', 'Pre-shift safety and arrival confirmation steps.', 'worker.shift.checklist'),
+      wired('WORKER', 'worker-shift', 5, 'worker.shift.break-timer', 'Break Log', 'Simple shift start, break, and finish timestamps.', 'worker.shift.break-timer'),
       wired('WORKER', 'worker-shift', 6, 'worker.shift.summary', 'Shift Summary', 'Post-shift verified attendance confirmation.', 'worker.shift.summary'),
     ],
   },
@@ -787,7 +787,7 @@ const WORKER_MODULES: readonly NavModule[] = [
     order: 4,
     destinations: [
       wired('WORKER', 'worker-trust', 1, 'worker.trust.overview', 'Trust & KYC', 'Verification readiness, consent status, and work profile.', 'trust-kyc', { shortLabel: 'Trust & KYC', mobilePrimary: true }),
-      planned('WORKER', 'worker-trust', 2, 'worker.trust.badges', 'Verified Badges', 'Role skill tags and completed shift milestones.'),
+      wired('WORKER', 'worker-trust', 2, 'worker.trust.badges', 'Verified Badges', 'Role skill tags and completed shift milestones.', 'worker.trust.badges'),
       planned('WORKER', 'worker-trust', 3, 'worker.trust.conduct', 'Rights & Conduct', 'Worker protections, fair pay, and safe-work rules.'),
       wired('WORKER', 'worker-trust', 4, 'worker.trust.consent', 'Privacy Consent', 'View, grant, or withdraw DPDP consent and submit privacy requests.', 'dpdp-privacy', { shortLabel: 'Privacy' }),
       planned('WORKER', 'worker-trust', 5, 'worker.trust.documents', 'Verification Status', 'Masked pass/fail verification status with zero raw IDs.'),
@@ -803,10 +803,10 @@ const WORKER_MODULES: readonly NavModule[] = [
     destinations: [
       planned('WORKER', 'worker-schedule', 1, 'worker.schedule.offers', 'Shift Offers', 'Accept or decline incoming hospitality shift invitations.'),
       wired('WORKER', 'worker-schedule', 2, 'worker.schedule.upcoming', 'Upcoming Shifts', 'Accepted events sorted chronologically.', 'schedule-calendar', { shortLabel: 'Schedule' }),
-      planned('WORKER', 'worker-schedule', 3, 'worker.schedule.availability', 'My Availability', 'Set preferred days, shift windows, and zones.'),
+      wired('WORKER', 'worker-schedule', 3, 'worker.schedule.availability', 'My Availability', 'Set preferred days, shift windows, and zones.', 'worker.schedule.availability'),
       planned('WORKER', 'worker-schedule', 4, 'worker.schedule.past', 'Past Shifts', 'Completed assignments and verified hours.'),
       wired('WORKER', 'worker-schedule', 5, 'worker.schedule.reminders', 'Arrival Reminders', 'Manage pre-shift reporting reminders.', 'worker.schedule.reminders'),
-      planned('WORKER', 'worker-schedule', 6, 'worker.schedule.cancellation', 'Cancellation Notice', 'Transparent notice rules if plans change.'),
+      wired('WORKER', 'worker-schedule', 6, 'worker.schedule.cancellation', 'Cancellation Notice', 'Transparent notice rules if plans change.', 'worker.schedule.cancellation'),
     ],
   },
   {
@@ -846,9 +846,9 @@ const WORKER_MODULES: readonly NavModule[] = [
     group: 'Trust',
     order: 8,
     destinations: [
-      planned('WORKER', 'worker-account', 1, 'worker.account.language', 'Language Choice', 'Switch between English and supported Indian languages.'),
-      planned('WORKER', 'worker-account', 2, 'worker.account.profile', 'Work Profile', 'Display name, preferred roles, and operating city.'),
-      planned('WORKER', 'worker-account', 3, 'worker.account.notifications', 'Alert Settings', 'Control shift offer and payout notification preferences.'),
+      wired('WORKER', 'worker-account', 1, 'worker.account.language', 'Language Choice', 'Switch between English and supported Indian languages.', 'worker.account.language'),
+      wired('WORKER', 'worker-account', 2, 'worker.account.profile', 'Work Profile', 'Display name, preferred roles, and operating city.', 'worker.account.profile'),
+      wired('WORKER', 'worker-account', 3, 'worker.account.notifications', 'Alert Settings', 'Control shift offer and payout notification preferences.', 'worker.account.notifications'),
       planned('WORKER', 'worker-account', 4, 'worker.account.data-copy', 'My Data Summary', 'Request a readable summary of stored work records.'),
       planned('WORKER', 'worker-account', 5, 'worker.account.devices', 'Signed-In Devices', 'View and sign out active mobile sessions.'),
       planned('WORKER', 'worker-account', 6, 'worker.account.help', 'FAQ & Help', 'Answers to common check-in, QR, and shift questions.'),

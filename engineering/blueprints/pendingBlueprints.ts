@@ -100,32 +100,23 @@ export type PendingDestinationId =
   | 'agency.settings.sessions'
   // WORKER (30 pending)
   | 'worker.shift.reporting'
-  | 'worker.shift.captain'
-  | 'worker.shift.checklist'
-  | 'worker.shift.break-timer'
   | 'worker.scan.tips'
   | 'worker.earnings.statements'
   | 'worker.earnings.overtime'
   | 'worker.earnings.zero-fee'
   | 'worker.earnings.status'
   | 'worker.earnings.history'
-  | 'worker.trust.badges'
   | 'worker.trust.conduct'
   | 'worker.trust.documents'
   | 'worker.trust.support'
   | 'worker.schedule.offers'
-  | 'worker.schedule.availability'
   | 'worker.schedule.past'
-  | 'worker.schedule.cancellation'
   | 'worker.appeals.rights'
   | 'worker.safety.emergency'
   | 'worker.safety.guidelines'
   | 'worker.safety.respect'
   | 'worker.safety.check-in'
   | 'worker.safety.training'
-  | 'worker.account.language'
-  | 'worker.account.profile'
-  | 'worker.account.notifications'
   | 'worker.account.data-copy'
   | 'worker.account.devices'
   | 'worker.account.help'
@@ -642,9 +633,6 @@ export const PENDING_BLUEPRINTS = {
 
   // ── WORKER (30 pending) ──
   'worker.shift.reporting': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.reporting'),
-  'worker.shift.captain': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.captain'),
-  'worker.shift.checklist': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.checklist'),
-  'worker.shift.break-timer': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.shift.break-timer'),
 
   'worker.scan.tips': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.scan.tips'),
 
@@ -654,15 +642,12 @@ export const PENDING_BLUEPRINTS = {
   'worker.earnings.status': bp(PAYOUT_RAILS_GATED_SPEC, 'worker.earnings.status'),
   'worker.earnings.history': bp(COMMERCIAL_FINANCE_SPEC, 'worker.earnings.history'),
 
-  'worker.trust.badges': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.trust.badges'),
   'worker.trust.conduct': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.trust.conduct'),
   'worker.trust.documents': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'worker.trust.documents'),
   'worker.trust.support': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.trust.support'),
 
   'worker.schedule.offers': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.offers'),
-  'worker.schedule.availability': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.availability'),
   'worker.schedule.past': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.past'),
-  'worker.schedule.cancellation': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.cancellation'),
 
   'worker.appeals.rights': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.rights'),
 
@@ -672,9 +657,6 @@ export const PENDING_BLUEPRINTS = {
   'worker.safety.check-in': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.safety.check-in'),
   'worker.safety.training': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.safety.training'),
 
-  'worker.account.language': bp(VENUES_SETTINGS_TENANTS_SPEC, 'worker.account.language'),
-  'worker.account.profile': bp(VENUES_SETTINGS_TENANTS_SPEC, 'worker.account.profile'),
-  'worker.account.notifications': bp(VENUES_SETTINGS_TENANTS_SPEC, 'worker.account.notifications'),
   'worker.account.data-copy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'worker.account.data-copy'),
   'worker.account.devices': bp(VENUES_SETTINGS_TENANTS_SPEC, 'worker.account.devices'),
   'worker.account.help': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.account.help'),
