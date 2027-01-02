@@ -671,6 +671,7 @@ jobs:
             server/waveCCanonicalEffectsBApi.pg16.test.ts \
             server/symmetricSessionRevocation.pg16.test.ts \
             server/v4PendingAgencyApi.pg16.test.ts \
+            server/publicIntakePg16.test.ts \
             server/packB3Hardening.test.ts \
             server/v4ShiftCloseIntegrity.pg16.test.ts; do
             if [ ! -f "$suite" ]; then

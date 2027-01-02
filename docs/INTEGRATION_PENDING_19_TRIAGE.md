@@ -1,0 +1,140 @@
+# `INTEGRATION_PENDING` — Exact 19-Row Triage (brutal split)
+
+Branch: `arena/51ced354-hotel-app-new-planned`, rebased onto `origin/audit/v4-isolated-slices` @ `998bb7b`.
+Method: every row was **measured** against the live manifest (`npx tsx` enumeration of
+`NAVIGATION_MODULES_BY_SURFACE`), the panel registry, the `server/index.ts` dispatch chain, and the
+`*.pg16.test.ts` corpus. No row was classified by reading its label.
+
+## 0. The label is structural, not measured — this is the root cause
+
+`src/navigation/manifest.ts:176` (inside `planned()`):
+
+```ts
+deliveryStatus: resolveGm25Entry(id) ? 'INTEGRATION_PENDING'
+              : WAVE_C_STATIC_IDS.has(id) ? 'STATIC_LOCAL' : 'NOT_AVAILABLE',
+```
+
+`resolveGm25Entry` reads `src/navigation/gm25Catalog.ts` (35 ids). So a row reports
+`INTEGRATION_PENDING` **iff it is a GM25 catalog id declared through `planned()`** — the status is a
+by-product of *how the row was written*, carrying no information about routes, panels, or vendors.
+
+Measured at `998bb7b` (288 destinations): `WIRED 202 · INTEGRATION_PENDING 19 · NOT_AVAILABLE 43 ·
+STATIC_LOCAL 24 · VERIFIED 0`. Of the 35 GM25 catalog ids, **16 are declared `wired()` and 19 are
+declared `planned()`** — the 19 are exactly this cohort. `server/v4ExternalMockContracts.test.ts`
+test `T0-01` now fails the build if that set drifts by even one id.
+
+## 1. What actually exists for all 19 (measured)
+
+| Layer | Evidence | Result |
+|---|---|---|
+| Lazy panel per destination | `src/navigation/gm25Registry.ts` (`GM25_PANELS`, one dynamic import each) | 19 / 19 present |
+| Mounted HTTP route | `server/v4PendingBuyerApi.ts`, `server/v4PendingWorkerApi.ts`, `server/v4PendingAgencyApi.ts`, `server/v4PendingPublicApi.ts`, `server/gm25/gm25PublicIntakeRoutes.ts` (dispatched from `server/index.ts:111-114`, `:925`) | 19 / 19 mounted |
+| Real PG16 read model | `server/v4PendingAgencyApi.pg16.test.ts` (8 routes), `server/v4PendingBuyerWorker.pg16.test.ts` (14 routes) | 9 / 9 operational rows covered |
+| Offline route-reachability matrix | `server/v4IntegrationPendingMatrix.test.ts` → `integrationPendingGaps: []`, `wiredRouteGaps: []` | green |
+| Chromium mount specs | `e2e/v4PendingAuthFailClosed.spec.ts`, `e2e/v4PendingPublicCatalog.spec.ts` | present |
+
+**Conclusion: nothing in this cohort is "unwired".** The rows are un-*promoted*: `capabilityStatus`
+is `PLANNED_BACKEND` (stale), `verificationStatus` is `UNVERIFIED` (correct), and the label is derived
+structurally. Promoting any row to `WIRED`/`VERIFIED` would require a manifest edit + evidence refs,
+which is the CI-governed step (`server/v4ManifestPromotionDryRun.ts`), not this one.
+
+## 2. Brutal split
+
+### (a) VENDOR-BLOCKED — 7 rows. Cannot be closed locally; each needs a live external account.
+
+| Destination | Local today (proven) | Live-only blocker | Vendor rail |
+|---|---|---|---|
+| `buyer.invoices.payment-status` | `GET /api/v1/pending/buyer/invoices/payment-status` over `atithi_product_v1.gst_invoices` (PG16-proven, tenant-scoped) | the *bank/PSP* answer to "has the money moved" | Razorpay / RazorpayX |
+| `agency.settlements.summary` | `GET /api/v1/pending/agency/settlements/summary` (PG16-proven) | real settlement batch + bank statements, UTR timing | RazorpayX fund account |
+| `worker.earnings.status` | `GET /api/v1/pending/worker/earnings/status` over `worker_payout_trackers` (PG16-proven) | live DBT confirmation + canonical UTR from the bank | RazorpayX DBT |
+| `agency.vault.pf-esic` | `GET /api/v1/pending/agency/vault/pf-esic` (PG16-proven doc vault) | accepted ECR / TRRN from EPFO, ESIC challan acceptance | EPFO / ESIC portals |
+| `agency.vault.licences` | `GET /api/v1/pending/agency/vault/licences` (PG16-proven) | state labour-compliance portal validation (or a signed human attestation) | State portals / CA |
+| `agency.vault.insurance` | `GET /api/v1/pending/agency/vault/insurance` (PG16-proven) | insurer policy authenticity + cover confirmation | Insurer / broker API |
+| `admin.compliance.vendor-docs` | `GET /api/v1/pending/admin/compliance/vendor-docs` (PG16-proven) | upstream validity of every agency statutory doc | EPFO/ESIC/state portals/insurer |
+
+These 7 stay `INTEGRATION_PENDING`. Their layer-2 (mock/contract) verification is now in
+`server/v4ExternalMockContracts.test.ts`; layers 3-4 (staged live probe + CA/DPO sign-off) are
+impossible without accounts this repo does not have — `.env.example` ships every vendor key empty and
+`T0-02` asserts no non-mock credential exists in the test process.
+
+### (b) CODE-BLOCKED — 12 rows. No vendor dependency; only promotion evidence.
+
+| Destination | Route | PG16 | What is still missing for promotion |
+|---|---|---|---|
+| `worker.earnings.statements` | `/api/v1/pending/worker/earnings/statements` | ✅ `v4PendingBuyerWorker.pg16.test.ts` | manifest declared via `planned()`; `capabilityStatus` still `PLANNED_BACKEND`; no `VerificationEvidence` ref |
+| `worker.earnings.zero-fee` | `/api/v1/pending/worker/earnings/zero-fee` | ✅ same suite (₹0-fee invariant asserted) | same |
+| `public.overview.home` | `GET /api/v1/public/catalog` · `/catalog/public.overview.home` | n/a — static allowlist catalog, no DB by design | promotion evidence ref only |
+| `public.overview.cities` | `/api/v1/public/catalog/public.overview.cities` | n/a (corridor data is in-code) | same |
+| `public.overview.zero-fee` | `/api/v1/public/catalog/public.overview.zero-fee` | n/a | same |
+| `public.hotels.overview` | `/api/v1/public/catalog/public.hotels.overview` | n/a | same |
+| `public.hotels.demo` | `/api/v1/public/catalog/public.hotels.demo` (+ `POST /api/v1/public/demo-requests` writer) | ❌ writer has no PG16 suite | **durable-write proof for the demo writer** (same gap class as support, see §3) |
+| `public.agencies.overview` | `/api/v1/public/catalog/public.agencies.overview` | n/a | promotion evidence ref only |
+| `public.security.architecture` | `/api/v1/public/catalog/public.security.architecture` | n/a | same |
+| `public.security.audit` | `/api/v1/public/catalog/public.security.audit` | n/a | same |
+| `public.pricing.overview` | `/api/v1/public/catalog/public.pricing.overview` | n/a | same |
+| `public.access.support` | `POST /api/v1/public/support-tickets` | ✅ **closed by this commit** — `server/publicIntakePg16.test.ts` (10 PG16 tests) | was: zero PG16 coverage of the public intake write path |
+
+The 9 catalog rows need no PG16 at all: `server/v4PendingPublicApi.ts` serves an in-code allowlist
+`Map` (zero SQL by design), proven offline by `server/v4PendingPublicApi.test.ts` and in Chromium by
+`e2e/v4PendingPublicCatalog.spec.ts`. Claiming a PG16 proof for them would be a fake claim, so none is
+asserted.
+
+## 3. Work closed in this commit (real, not cosmetic)
+
+1. **`server/publicIntakePg16.test.ts` (new, 10 tests)** — the durable-persistence gap for
+   `public.access.support`. Before this file, `grep -rn "public/support-tickets" server/*.pg16.test.ts`
+   returned nothing: the intake had only in-memory-repository tests
+   (`server/v4Gm25ExpressMount.test.ts`) and a browser spec. It now proves against real PG16: one
+   durable row; masked `reporter_email_masked` (and that the DDL `CHECK` actually rejects an unmasked
+   value); hashed rate-limit bucket key with no raw IP/email; **write-once intake** — `app_runtime`
+   cannot read the pre-tenant row back under any tenant context (`pretenant_intake` is INSERT-only);
+   `503 DB_UNCONFIGURED` writes zero rows; CSRF/short/mismatched token → 403 writes zero rows; strict
+   Zod rejection (unknown key, bad channel, raw mobile in free text, short subject) writes zero rows;
+   honeypot rejection; `413 PAYLOAD_TOO_LARGE` at the 8 KiB cap; `429` + `Retry-After` with
+   persisted-rows == accepted-attempts; and a clean audit sink. Wired into the `postgres16` job's
+   owner-step loop in `.github/workflows/ci.yml` (named `publicIntakePg16.test.ts`, deliberately
+   without the `v4` prefix, so `server/v4GateCiSplitGuard.test.ts`'s completeness rule stays honest —
+   it needs both DSNs, so it runs where both exist).
+2. **`server/v4ExternalMockContracts.test.ts` (new, 31 tests)** — the 5-tier offline vendor mock /
+   contract suite (see §4). Closes every "gap to add next" item in
+   `docs/LAYERED_INTEGRATION_VERIFICATION_MATRIX.md`.
+3. **This triage document** + `T0-01`, which pins the 19-id set against drift.
+
+## 4. Layer-2 contract findings worth keeping (measured, not assumed)
+
+`server/v4ExternalMockContracts.test.ts` asserted real behaviour and, in doing so, located three
+residual gaps. They are *documented as gaps*; no production module was modified here, and none is a
+reachable-UI defect:
+
+1. **`redactSensitiveAdapterFields` key denylist misses common aliases** (`server/v4ExternalAdapters.ts:196-224`):
+   `aadhaar`, `uid`, `pan`, `pannumber` are dropped, but **`uidNumber` and `mobile` are not**, and the
+   string scrubber has no standalone-10-digit-mobile pattern. `T2-04` proves the pattern layer still
+   removes the Aadhaar *value*, and that a composed chain (adapter redactor +
+   `stripNotificationTextPii`) is required. **Any future eKYC transport must not rely on the key list
+   alone.**
+2. **URL-embedded tokens are not scrubbed**: `T5-04` proves the redactor drops a `token` *key* but
+   leaves `ao_sut_…` intact inside an `inviteUrl`. So the safe audit projection is `tokenId` + digest;
+   a link-bearing log line is a leak. Enforced by the trap assertion.
+3. **No EPFO/ESIC transport exists in the adapter registry**: `EPFO_ESIC_TRRN` is not one of the 9
+   `EXTERNAL_ADAPTER_KEYS`; `T4-03` proves `invoke()` throws rather than minting a synthetic
+   success/TRRN. The formatter independently refuses to fabricate a TRRN (`MISSING_REQUIRED_FIELD`,
+   "never fabricate a placeholder TRRN").
+4. **Cancellation-window boundary is vendor-side**: `server/v4GstInvoiceNumberingGuard.ts` enforces
+   maker≠checker, MFA step-up freshness (`MFA_STEP_UP_MAX_AGE_SECONDS = 900`), a linked reversal credit
+   note, and immutability after cancellation. The IRP's **24-hour** window is a NIC rule and stays in
+   the live-only layer; `T3-03` proves a vendor rejection can never mutate our ledger and a cancelled
+   invoice cannot be credited again.
+
+## 5. Explicit non-claims
+
+- **Zero rows promoted.** `INTEGRATION_PENDING` remains 19, `VERIFIED` remains `0 / 288`, and
+  `src/navigation/manifest.ts` was not edited.
+- **No live vendor was contacted.** Every mock is `127.0.0.1`; the suite asserts no non-mock
+  credential exists in the process (`T0-02`) and that unconfigured rails make zero outbound calls
+  (`T0-03`, `T3-05`, `T5-05`).
+- **No assertion was weakened** to reach green; four initial failures were my *own* wrong expectations
+  about shipped behaviour (formula cells are prefixed with `'`, not deleted; the guard `throw`s instead
+  of returning a 409 body; `uidNumber` is not denylisted; a second credit note must continue the
+  sequence) and each was corrected **toward** the real behaviour, with the gap recorded in §4.
+- The 10 `INTEGRATION_PENDING`-adjacent rows already counted as `WIRED` (`worker.schedule.offers`,
+  `buyer.approvals.pending-reports`, `admin.approvals.inbox`, etc.) were left untouched.
