@@ -87,7 +87,8 @@ import {
   MORE_DIALOG,
   RAIL as SHARED_RAIL,
   closeDrawer,
-  clickTabAndMount,
+  hasDestinationAffordance,
+  selectDestination,
   expectNavSurface,
   expectTabsReachable,
   hasMoreDrawer,
@@ -259,17 +260,33 @@ test.describe('Batch 1 WIRED destinations mount in the real shell', () => {
       await openShellAs(page, role);
       const mine = batch1RowsFor(role);
 
+      let tappedCount = 0;
+      const unreachable: string[] = [];
       for (const { id, label } of mine) {
-        // Click through the affordance this viewport actually offers. On the drawer-less WORKER mobile surface the
-        // destination is reached by deep link instead, which the goto above already did; the mount assertions
-        // below run either way, so nothing about the panel verification is skipped.
-        const tapped = await clickTabAndMount(page, role, { id, label }, BATCH1_REGION);
-        if (tapped) {
-          // Measured on the tab the user actually tapped (rail button on desktop, dock or drawer button on
-          // mobile), never on the mounted panel: a panel-sized box would pass no matter how small the control is.
-          expect(tapped.tabBox.height, `${role}/${label} [${tapped.mode}] tab height`).toBeGreaterThanOrEqual(43.5);
-          expect(tapped.tabBox.width, `${role}/${label} [${tapped.mode}] tab width`).toBeGreaterThanOrEqual(24);
+        // Reach the destination through the affordance this viewport actually offers. The result is deliberately
+        // two-way: `ProductShellView.tsx` reads no destination query parameter at all (only `?wave-c=`, and that
+        // renders the pending-blueprint view), so WORKER's drawer-free dock below 1024px genuinely cannot select
+        // these 3 destinations. That is asserted as the shipped contract instead of being papered over with a
+        // goto that never mounts anything - the original draft of this loop did exactly that, and CI's Batch 1
+        // step failed on it.
+        const result = await selectDestination(page, role, { id, label }, BATCH1_REGION);
+        if (result.kind === 'unreachable') {
+          expect(
+            await hasDestinationAffordance(page, role, id),
+            `${role}/${id}: reported unreachable but an affordance exists`
+          ).toBe(false);
+          await expect(
+            page.locator(`${BATCH1_REGION}[data-destination-id="${id}"]`),
+            `${role}/${id}: nothing may mount without a tap`
+          ).toHaveCount(0);
+          unreachable.push(id);
+          continue;
         }
+        tappedCount += 1;
+        // Measured on the tab the user actually tapped (rail button on desktop, dock or drawer button on
+        // mobile), never on the mounted panel: a panel-sized box would pass no matter how small the control is.
+        expect(result.tabBox.height, `${role}/${label} [${result.mode}] tab height`).toBeGreaterThanOrEqual(43.5);
+        expect(result.tabBox.width, `${role}/${label} [${result.mode}] tab width`).toBeGreaterThanOrEqual(24);
 
         // Exact resolution: the destination id itself must appear on the mount region. This div is the ELSE
         // branch of the generic LazyPendingDestinationBlueprint fallback, so its presence rules out the fallback.
@@ -324,6 +341,18 @@ test.describe('Batch 1 WIRED destinations mount in the real shell', () => {
           expect(narrow, `${role}/${id}: overflow at 375px after reflow`).toBeLessThanOrEqual(375);
           await page.setViewportSize(desktop);
         }
+      }
+
+      // Anti-vacuity: the walk must have tapped everything the shell can reach, and any destination it could not
+      // reach must be a documented affordance gap rather than a silent skip.
+      expect(tappedCount, `${role}: tapped + unreachable must account for every promoted destination`).toBe(
+        mine.length - unreachable.length
+      );
+      if (role === 'WORKER') {
+        const mobile = (await page.viewportSize())?.width === 375;
+        expect(unreachable.length, `WORKER unreachable set on ${mobile ? 'mobile' : 'desktop'}`).toBe(mobile ? 3 : 0);
+      } else {
+        expect(unreachable, `${role}: every promoted destination has a tap affordance`).toEqual([]);
       }
 
       expect(pageErrors, `${role} page errors: ${pageErrors.join(' | ')}`).toEqual([]);

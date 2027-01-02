@@ -188,6 +188,122 @@ export async function expectTabsReachable(
 }
 
 /**
+ * Select a destination if the shell offers a control for it, returning whether it did.
+ *
+ * The boolean matters: role scoping tests need to prove the *absence* of an affordance for foreign-role or
+ * unknown destinations, while mount tests need to prove the click really mounted the exact region. A helper that
+ * only ever clicks cannot express the first claim.
+ */
+export async function trySelectDestination(
+  page: Page,
+  role: string,
+  destination: { id: string; label: string },
+  regionSelector: string
+): Promise<boolean> {
+  const mode = await navMode(page);
+  const primary = mode === 'mobile-drawer' ? await dockPrimaryTargets(role) : new Map<string, string>();
+  let tab: Locator | null = null;
+  if (mode === 'desktop-rail') {
+    tab = page.locator(RAIL).getByRole('button', { name: destination.label, exact: true });
+  } else if (primary.has(destination.id)) {
+    tab = page.locator(DOCK).getByRole('button', { name: primary.get(destination.id)!, exact: true });
+  } else if (await hasMoreDrawer(role)) {
+    await openDrawerIfNeeded(page);
+    tab = page.locator(MORE_DIALOG).getByRole('button', { name: destination.label, exact: true });
+  }
+  if (!tab) return false;
+  if ((await tab.count()) === 0) {
+    await closeDrawer(page);
+    return false;
+  }
+  await tab.first().click();
+  await expect(
+    page.locator(`${regionSelector}[data-destination-id="${destination.id}"]`).first(),
+    `${role}/${destination.id}: tapping the ${mode} control must mount exactly this destination`
+  ).toBeVisible();
+  return true;
+}
+
+/**
+ * Assert that this role genuinely offers no control for `destination` on any surface it can open. Playwright's
+ * role engine skips `display:none` subtrees, so the hidden desktop rail cannot satisfy this check on mobile and
+ * the `lg:hidden` dock cannot satisfy it on desktop - which is exactly the discrimination being asserted.
+ */
+export async function expectNoAffordance(page: Page, role: string, destination: { id: string; label: string }): Promise<void> {
+  await expect(
+    page.locator(RAIL).getByRole('button', { name: destination.label, exact: true }),
+    `${destination.label}: ${role} rail must not offer this destination`
+  ).toHaveCount(0);
+  await expect(
+    page.locator(DOCK).getByRole('button', { name: destination.label, exact: true }),
+    `${destination.label}: ${role} dock must not offer this destination`
+  ).toHaveCount(0);
+  if (await hasMoreDrawer(role)) {
+    await openDrawerIfNeeded(page);
+    await expect(
+      page.locator(MORE_DIALOG).getByRole('button', { name: destination.label, exact: true }),
+      `${destination.label}: ${role} More drawer must not list this destination`
+    ).toHaveCount(0);
+    await closeDrawer(page);
+  } else {
+    await expect(page.locator(MORE_DIALOG), `${role}: no drawer is expected without a More entry`).toHaveCount(0);
+  }
+}
+
+/**
+ * Does the shipped shell offer a tap affordance for this destination, for this role, at this viewport?
+ *
+ * This question has to be asked rather than assumed. `ProductShellView.tsx` reads NO destination deep link: the
+ * only query parameter the shell consumes is `?wave-c=` (`:681-705`, `:1570`), and that path renders the
+ * pending-blueprint view (`selectedPendingDest`), not a Batch N mount region. A spec that navigates to
+ * `?destination=<id>` and expects a panel to mount is therefore asserting a feature that does not exist.
+ */
+export async function hasDestinationAffordance(page: Page, role: string, destinationId: string): Promise<boolean> {
+  const mode = await navMode(page);
+  if (mode === 'desktop-rail') return true;
+  if ((await dockPrimaryTargets(role)).has(destinationId)) return true;
+  return hasMoreDrawer(role);
+}
+
+/**
+ * Reach a destination the way a user does and report honestly which case happened:
+ *  - `tapped`: a real control existed, it was measured before the click, and the exact destination mounted;
+ *  - `unreachable`: this role/viewport combination ships no control for the destination (WORKER's drawer-free
+ *    dock below 1024px), which the caller must assert as the shipped contract instead of pretending a mount.
+ */
+export async function selectDestination(
+  page: Page,
+  role: string,
+  destination: { id: string; label: string },
+  regionSelector: string
+): Promise<
+  | { kind: 'tapped'; tabBox: { height: number; width: number }; region: Locator; mode: NavMode }
+  | { kind: 'unreachable'; mode: NavMode }
+> {
+  const mode = await navMode(page);
+  const primary = mode === 'mobile-drawer' ? await dockPrimaryTargets(role) : new Map<string, string>();
+  let tab: Locator;
+  if (mode === 'desktop-rail') {
+    tab = page.locator(RAIL).getByRole('button', { name: destination.label, exact: true });
+  } else if (primary.has(destination.id)) {
+    tab = page.locator(DOCK).getByRole('button', { name: primary.get(destination.id)!, exact: true });
+  } else if (await hasMoreDrawer(role)) {
+    await openDrawerIfNeeded(page);
+    tab = page.locator(MORE_DIALOG).getByRole('button', { name: destination.label, exact: true });
+  } else {
+    return { kind: 'unreachable', mode };
+  }
+  await expect(tab, `${role}/${destination.id}: tab must be reachable on ${mode}`).toBeVisible();
+  const box = await tab.boundingBox();
+  expect(box, `${role}/${destination.id}: the ${mode} tab must have a measurable box`).not.toBeNull();
+  await tab.click();
+  const region = page.locator(`${regionSelector}[data-destination-id="${destination.id}"]`).first();
+  await expect(region, `${role}/${destination.id}: tapping its tab must mount exactly this destination`).toBeVisible();
+  await expect(region).toHaveAttribute('data-destination-id', destination.id);
+  return { kind: 'tapped', tabBox: box!, region, mode };
+}
+
+/**
  * Click a destination through the real affordance for this viewport, returning BOTH the control the user tapped
  * and the mounted destination region. The tab is returned deliberately: the 44px rule belongs on the affordance a
  * thumb has to hit, and a helper that hands back only the region invites callers to measure the panel instead —

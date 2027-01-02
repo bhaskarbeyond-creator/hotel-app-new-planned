@@ -805,3 +805,57 @@ One pre-existing red found and fixed on the way: `server/v4E2eSuiteManifest.test
 while `discoverV4Specs()` matches every `e2e/v4*.spec.ts` and had been returning 27 since the Batch 1-3 mount specs
 landed (28 with Batch 4). GATE-A auto-discovers `server/v4*.test.ts`, so that list is now derived from the sorted
 directory listing instead of a stale hand-count.
+
+## 15. Batch 5 (`5c88af4`), and the false deep link that made Batches 2-4 unverified
+
+`42a77c1` is the first run whose Playwright job reported a *complete* picture for the mount steps, and the picture
+was worse than it looked:
+
+| Step | Conclusion |
+| --- | --- |
+| Run Batch 1 shell mount click-through (built dist/) | **failure** |
+| Run Batch 2 / Batch 3 / Batch 4 shell mount click-through | **skipped** |
+
+GitHub stops a job at the first failing step, so the three "skipped" verdicts were not passes — they were never
+attempted. Two independent defects were hiding there.
+
+**1. `?destination=<id>` mounts nothing.** Batches 2-4 reached destinations with
+`page.goto('/admin?destination=<id>')` and then asserted `[data-testid="batchN-live-destination"]` mounted. But
+`src/views/ProductShellView.tsx` reads exactly one query parameter — `?wave-c=` (`:681-705`, `:1570`) — and that
+path sets `selectedPendingDest`, i.e. the *pending blueprint* view, not a batch panel. `activeNavId` changes only
+through `handleShellNavSelect`, so a panel can only be mounted by clicking a control. Every deep-link assertion in
+those specs was therefore asserting a feature that does not exist.
+
+**2. WORKER below 1024px genuinely cannot reach its promoted destinations.**
+`getMobileDockItems('WORKER')` returns four primaries (`my-shift|scan-qr|earnings|trust-kyc`) and **no** `isMore`
+entry, so `hasOverflowDockItems` (`:2590-2593`) is false and the drawer never renders. Three promoted Batch 1
+WORKER destinations are neither dock primary nor drawer item — they are unreachable by tap at mobile width. That is
+the shipped contract, not a test bug, and Batch 1's mobile click-through failed on it because the old code assumed
+the deep link would cover it.
+
+The fix is affordance-first navigation, in one place:
+
+* `e2e/fixtures/v4ShellNav.ts` adds `selectDestination` (taps a real control and returns its pre-click box, or
+  reports `unreachable`), `trySelectDestination` (boolean form, used where absence is the claim),
+  `expectNoAffordance` (rail + dock + drawer must all lack the label) and `hasDestinationAffordance`.
+* Batch 2-4 `enterShell()` now navigates by control for a role's own destinations and asserts *absence* for
+  foreign-role, other-batch and unknown ids; Batch 1's loop counts `tapped` vs `unreachable` and pins WORKER's
+  unreachable set to exactly 3 on mobile, 0 on desktop — an anti-vacuity rule, so a helper that silently stopped
+  clicking cannot pass.
+* `[V4-B5M-10]` forbids `goto(...?destination=` in all five mount specs, so the dead parameter cannot come back.
+* Each mount step now carries `if: ${{ !cancelled() }}`, so a Batch 1 failure no longer hides the other verdicts.
+
+Batch 5's own proof (`server/v4Batch5MountContract.test.ts` `[V4-B5M-01..10]`, `e2e/v4Batch5WiredMount.spec.ts`)
+starts from that corrected contract, and Batch 5 is the easiest batch to hold precisely: its `initialSection` strings
+**are** the destination ids, and both panels render a real `role="tablist"` with `role="tab"`, `aria-selected` and
+`min-h-11` (`V4AdminReportsPanel.tsx:469-490`, `V4BuyerReportsPanel.tsx:300-315`), so `B5-06` proves which section
+opened from `aria-selected` rather than inferring it from rendered text.
+
+| Measured at `42a77c1` | Value |
+| --- | --- |
+| Census | 288 rows: **WIRED 170 (59.03%)**, INTEGRATION_PENDING 27, NOT_AVAILABLE 65, STATIC_LOCAL 26, **VERIFIED 0** |
+| Promoted partition | 98 = Batch1 32 + Batch2 14 + Batch3 35 + Batch4 6 + **Batch5 11**, disjoint |
+| Combined rail | ADMIN 26 / BUYER 36 / AGENCY 33 / WORKER 3 / PUBLIC 0 |
+| Batch 5 ids | 5 ADMIN `admin.reports.*`, 6 BUYER (`buyer.analytics.*` ×5 + `buyer.agencies.scorecards`) — the exact 11 PASS rows of `engineering/blueprints/batch5-reports-proof.json` |
+| Product finding | Batch 5's panels do not accept `onCurrentSessionRevoked`, and the mount closures destructure only `{ user, token }`, so the shell's revocation callback is dropped — pinned by `[V4-B5M-04]` on both sides |
+| Declared-but-unmounted | `buyer.disputes.patterns` is in `BuyerReportDestinationId` (7 members) but not mounted, because the PG16 proof covered 11 destinations, not 12 |
