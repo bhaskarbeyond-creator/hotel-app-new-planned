@@ -556,7 +556,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'admin.adapters.messaging': entry('admin-adapters', 'UNAVAILABLE'),
   'admin.adapters.payments': entry('admin-adapters', 'UNAVAILABLE'),
   'admin.adapters.api-clients': entry('admin-adapters', 'UNAVAILABLE'),
-  'admin.tenants.maintenance': entry('admin-tenants', 'APPROVAL_REQUIRED'),
   'admin.access.invitations': entry('admin-access', 'APPROVAL_REQUIRED'),
   'admin.access.audit-stream': entry('admin-access', 'APPROVAL_REQUIRED'),
   'admin.access.mfa-policy': entry('admin-access', 'APPROVAL_REQUIRED'),
@@ -573,10 +572,8 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.disputes.outcomes': entry('buyer-disputes', 'APPROVAL_REQUIRED'),
   'buyer.disputes.appeals': entry('buyer-disputes', 'APPROVAL_REQUIRED'),
   'buyer.compliance.safety': entry('buyer-compliance', 'APPROVAL_REQUIRED'),
-  'buyer.settings.integrations': entry('buyer-settings', 'COMING_SOON'),
 
   // AGENCY (46)
-  'agency.crew.csv-import': destEntry('agency.crew.csv-import', 'COMING_SOON'),
   'agency.vault.licences': entry('agency-vault', 'APPROVAL_REQUIRED'),
   'agency.vault.pf-esic': entry('agency-vault', 'APPROVAL_REQUIRED'),
   'agency.vault.insurance': entry('agency-vault', 'APPROVAL_REQUIRED'),

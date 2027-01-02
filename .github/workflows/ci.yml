@@ -787,6 +787,7 @@ jobs:
             --exclude server/v4Batch9Proof.pg16.test.ts \
             --exclude server/v4Batch10Proof.pg16.test.ts \
             --exclude server/v4Batch11Proof.pg16.test.ts \
+            --exclude server/v4Batch12Proof.pg16.test.ts \
             > /tmp/v4-gate-owner.json || rc=$?
           node -e '
             const fs = require("fs");

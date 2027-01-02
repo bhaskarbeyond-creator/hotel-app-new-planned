@@ -167,7 +167,7 @@ test('[HARDENING-SQL-01] 037_batch3.sql is double-apply idempotent, blocks all 8
 
 test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24 overlap rules, avoids export double-counting, rejects 3rd-party winners, fails --strict on missing slices, and prints all uncovered IDs', () => {
   // Exact 50 canonical overlap rules: Base/H.2=4, Base/034_=2, Base/035_=4, 036_=11, 038_=9, Batch6/037_=6, Batch7/036_=2, Batch7/037_=2, Batch8/037_=9, Batch10/037_=1
-  assert.equal(HUB_OVERLAP_WINNER_RULES.length, 50);
+  assert.equal(HUB_OVERLAP_WINNER_RULES.length, 51); // 50 before Batch 12 (+ buyer.settings.integrations Base winner)
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Base/H.2').length, 4);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Base/034_').length, 2);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Base/035_').length, 4);
@@ -177,6 +177,7 @@ test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Batch7/036_').length, 2);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Batch7/037_').length, 2);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Batch8/037_').length, 9);
+  assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Batch12/037_batch1').length, 1);
 
   const realReport = reconcileAllSlices({ rootDir: ROOT });
   assert.equal(realReport.ok, true);
@@ -191,13 +192,13 @@ test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24
   assert.equal(bySlice['037_batch3'].uniqueCount, 27);
 
   // Canonical catalogs now cover the previous 33 uncovered IDs without promoting delivery status.
-  assert.equal(bySlice.Base.uniqueCount,99); // Base raw = every WIRED manifest row (197) minus Batches 1-3 cohort, H.2 and the 037_batch3 owner claims; Batch 11 adds admin.approvals.inbox, admin.approvals.history and worker.schedule.offers (no hub winner rule) -> 99
+  assert.equal(bySlice.Base.uniqueCount,102); // Batch 12: +buyer.settings.integrations (Base winner over 037_batch1) -> 102. Base raw = every WIRED manifest row (197) minus Batches 1-3 cohort, H.2 and the 037_batch3 owner claims; Batch 11 adds admin.approvals.inbox, admin.approvals.history and worker.schedule.offers (no hub winner rule) -> 99 before Batch 12
   assert.equal(bySlice['H.2'].uniqueCount,17);
   assert.equal(bySlice['034_'].uniqueCount,5);
   assert.equal(realReport.missingSlices.length,0);
   assert.equal(realReport.coveredUniqueCount,288);
   assert.equal(realReport.uncoveredCount,0);
-  assert.equal(bySlice['WaveC-catalog'].uniqueCount+bySlice['GM25-catalog'].uniqueCount,22); // 25 before Batch 11 (admin.approvals.inbox, worker.schedule.offers and admin.approvals.history now WIRED); 28 before Batch 9
+  assert.equal(bySlice['WaveC-catalog'].uniqueCount+bySlice['GM25-catalog'].uniqueCount,20); // 22 before Batch 12 (buyer.settings.integrations, agency.crew.csv-import, admin.tenants.maintenance now WIRED); 25 before Batch 11 (admin.approvals.inbox, worker.schedule.offers and admin.approvals.history now WIRED); 28 before Batch 9
   const scorecard = realReport.resolvedOverlaps.find(r=>r.id==='buyer.agencies.scorecards');
   assert.equal(scorecard.winner,'036_');
   assert.ok(scorecard.losers.includes('037_batch1'));

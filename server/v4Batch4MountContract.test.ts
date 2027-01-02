@@ -36,7 +36,7 @@ const FIXTURE_REL = 'e2e/fixtures/v4ShellNav.ts';
 const ROLE_ORDER: readonly AppSurface[] = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'PUBLIC'];
 const EXPECTED_BY_ROLE: Record<string, number> = { ADMIN: 4, BUYER: 0, AGENCY: 2, WORKER: 0 };
 const BATCH_COUNTS = { BATCH1_MOUNTS: 32, BATCH2_MOUNTS: 14, BATCH3_MOUNTS: 35, BATCH4_MOUNTS: 6, BATCH5_MOUNTS: 11, BATCH6_MOUNTS: 6, BATCH7_MOUNTS: 5, BATCH8_MOUNTS: 9, BATCH9_MOUNTS: 3, BATCH10_MOUNTS: 1, BATCH11_MOUNTS: 3 } as const;
-const PROMOTED_TOTAL = 125;
+const PROMOTED_TOTAL = 128;
 
 const view = fs.readFileSync(path.join(ROOT, VIEW_REL), 'utf8');
 
@@ -44,6 +44,14 @@ type MountEntry = { id: string; role: string; component: string; props: string }
 
 const ENTRY_RE =
   /^\s*\['([a-z0-9][a-z0-9._-]*)',\s*\{\s*role:\s*'([A-Z]+)',\s*render:\s*\(\s*\{([^}]*)\}\s*\)\s*=>\s*<(Lazy[A-Za-z0-9]+)([^>]*)\/>\s*\}\],\s*$/;
+
+// Batch 12 is a role-only Map (the wave-C render is shared), so parse its keys.
+function parseRoleMap(name: string): Array<{ id: string }> {
+  const start = view.indexOf(`const ${name} = new Map<string, UserRole>([`);
+  assert.notEqual(start, -1, `${VIEW_REL} must declare ${name}`);
+  const block = view.slice(start, view.indexOf('\n]);', start) + 3);
+  return [...block.matchAll(/\['([a-z][a-z0-9.-]+)',/g)].map((m) => ({ id: m[1] }));
+}
 
 function parseMounts(name: string): MountEntry[] {
   const start = view.indexOf(`const ${name} = new Map<string,`);
@@ -69,13 +77,14 @@ const B8 = parseMounts('BATCH8_MOUNTS');
 const B9 = parseMounts('BATCH9_MOUNTS');
 const B10 = parseMounts('BATCH10_MOUNTS');
 const B11 = parseMounts('BATCH11_MOUNTS');
+const B12 = parseRoleMap('BATCH12_WAVE_C_ROLE');
 const B7 = parseMounts('BATCH7_MOUNTS');
 const B6 = parseMounts('BATCH6_MOUNTS');
 const B5 = parseMounts('BATCH5_MOUNTS');
 const B3 = parseMounts('BATCH3_MOUNTS');
 const B2 = parseMounts('BATCH2_MOUNTS');
 const B1 = parseMounts('BATCH1_MOUNTS');
-const IDS = { BATCH11_MOUNTS: new Set(B11.map((m) => m.id)), BATCH10_MOUNTS: new Set(B10.map((m) => m.id)), BATCH9_MOUNTS: new Set(B9.map((m) => m.id)), BATCH8_MOUNTS: new Set(B8.map((m) => m.id)), BATCH7_MOUNTS: new Set(B7.map((m) => m.id)), BATCH6_MOUNTS: new Set(B6.map((m) => m.id)), BATCH5_MOUNTS: new Set(B5.map((m) => m.id)), BATCH4_MOUNTS: new Set(B4.map((m) => m.id)), BATCH3_MOUNTS: new Set(B3.map((m) => m.id)), BATCH2_MOUNTS: new Set(B2.map((m) => m.id)), BATCH1_MOUNTS: new Set(B1.map((m) => m.id)) };
+const IDS = { BATCH12_MOUNTS: new Set(B12.map((m) => m.id)), BATCH11_MOUNTS: new Set(B11.map((m) => m.id)), BATCH10_MOUNTS: new Set(B10.map((m) => m.id)), BATCH9_MOUNTS: new Set(B9.map((m) => m.id)), BATCH8_MOUNTS: new Set(B8.map((m) => m.id)), BATCH7_MOUNTS: new Set(B7.map((m) => m.id)), BATCH6_MOUNTS: new Set(B6.map((m) => m.id)), BATCH5_MOUNTS: new Set(B5.map((m) => m.id)), BATCH4_MOUNTS: new Set(B4.map((m) => m.id)), BATCH3_MOUNTS: new Set(B3.map((m) => m.id)), BATCH2_MOUNTS: new Set(B2.map((m) => m.id)), BATCH1_MOUNTS: new Set(B1.map((m) => m.id)) };
 const ALL_MOUNTED = new Set<string>(Object.values(IDS).flatMap((set) => [...set]));
 
 type Row = { id: string; surface: AppSurface; label: string; legacyTabId?: string; deliveryStatus: string; capabilityStatus: string; verificationStatus: string };
@@ -145,13 +154,13 @@ test('[V4-B4M-01] BATCH4_MOUNTS holds exactly 6 unique destinations, disjoint fr
   );
 });
 
-test('[V4-B4M-02] all six maps partition the 125 promoted rows exactly', () => {
+test('[V4-B4M-02] all six maps partition the 128 promoted rows exactly', () => {
   assert.equal(PROMOTED.length, PROMOTED_TOTAL, `promoted rows must total ${PROMOTED_TOTAL}, found ${PROMOTED.length}`);
-  assert.equal(ALL_MOUNTED.size, PROMOTED_TOTAL, 'the mount maps must cover 125 distinct ids');
+  assert.equal(ALL_MOUNTED.size, PROMOTED_TOTAL, 'the mount maps must cover 128 distinct ids');
   assert.deepEqual(PROMOTED.map((r) => r.id).sort(), [...ALL_MOUNTED].sort(), 'no dead rail button, no unreachable mount');
   assert.deepEqual(
     B4.map((m) => m.id).sort(),
-    PROMOTED.filter((r) => !B1.some((m) => m.id === r.id) && !B2.some((m) => m.id === r.id) && !B3.some((m) => m.id === r.id) && !IDS.BATCH5_MOUNTS.has(r.id) && !IDS.BATCH6_MOUNTS.has(r.id) && !IDS.BATCH7_MOUNTS.has(r.id) && !IDS.BATCH8_MOUNTS.has(r.id) && !IDS.BATCH9_MOUNTS.has(r.id) && !IDS.BATCH10_MOUNTS.has(r.id) && !IDS.BATCH11_MOUNTS.has(r.id)).map((r) => r.id).sort(),
+    PROMOTED.filter((r) => !B1.some((m) => m.id === r.id) && !B2.some((m) => m.id === r.id) && !B3.some((m) => m.id === r.id) && !IDS.BATCH5_MOUNTS.has(r.id) && !IDS.BATCH6_MOUNTS.has(r.id) && !IDS.BATCH12_MOUNTS.has(r.id) && !IDS.BATCH7_MOUNTS.has(r.id) && !IDS.BATCH8_MOUNTS.has(r.id) && !IDS.BATCH9_MOUNTS.has(r.id) && !IDS.BATCH10_MOUNTS.has(r.id) && !IDS.BATCH11_MOUNTS.has(r.id)).map((r) => r.id).sort(),
     'Batch 4 must be exactly the promoted rows no other batch owns'
   );
   for (const [name, expected] of Object.entries(BATCH_COUNTS)) {
@@ -171,9 +180,9 @@ test('[V4-B4M-03] every Batch 4 row is WIRED + API_READY + UNVERIFIED, and the c
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288);
-  assert.equal(census.get('WIRED'), 197, 'Batches 1-11 put WIRED at 197/288 = 67.3%');
+  assert.equal(census.get('WIRED'), 200, 'Batches 1-12 put WIRED at 200/288 = 67.3%');
   assert.equal(census.get('INTEGRATION_PENDING'), 19, 'INTEGRATION_PENDING must be 19');
-  assert.equal(census.get('NOT_AVAILABLE'), 46, 'NOT_AVAILABLE must be 46');
+  assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must be 43');
   assert.equal(census.get('STATIC_LOCAL'), 26, 'STATIC_LOCAL untouched');
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0');
 });
@@ -290,7 +299,7 @@ test('[V4-B4M-08] the Batch 4 render wrapper and rail wiring exist', () => {
   assert.match(view, /\{batch4Mount && batch4Mount\.role === user\.role && \(/, 'render must re-check the mount role');
   assert.match(
     view,
-    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems, \.\.\.batch9RailItems, \.\.\.batch10RailItems, \.\.\.batch11RailItems\];/,
+    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems, \.\.\.batch9RailItems, \.\.\.batch10RailItems, \.\.\.batch11RailItems, \.\.\.batch12RailItems\];/,
     'Batch 4 must join the rail after Batches 1-3 (and before Batches 5-7)'
   );
   const wrapper = /<div data-testid="batch4-live-destination" data-destination-id=\{effectiveNavId\}([^>]*)>/.exec(view);
@@ -301,7 +310,7 @@ test('[V4-B4M-08] the Batch 4 render wrapper and rail wiring exist', () => {
   assert.equal((view.match(/data-testid="batch4-live-destination"/g) ?? []).length, 1, 'exactly one Batch 4 wrapper');
 });
 
-test('[V4-B4M-09] rail labels stay pairwise unique across all 125 promoted destinations', () => {
+test('[V4-B4M-09] rail labels stay pairwise unique across all 128 promoted destinations', () => {
   const labels = PROMOTED.map((r) => r.label);
   assert.equal(labels.length, PROMOTED_TOTAL);
   const dupes = labels.filter((l, i) => labels.indexOf(l) !== i);
