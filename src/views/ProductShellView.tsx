@@ -470,6 +470,9 @@ const LazyBulkBuyerInvoicePaymentStatusPanel = lazy(() =>
 const LazyBulkAgencySettlementsSummaryPanel = lazy(() =>
   import('../components/v4bulk/BulkAgencySettlementsSummaryPanel').then((m) => ({ default: m.BulkAgencySettlementsSummaryPanel }))
 );
+const LazyBulkWorkerEarningsOvertimePanel = lazy(() =>
+  import('../components/v4bulk/BulkWorkerEarningsOvertimePanel').then((m) => ({ default: m.BulkWorkerEarningsOvertimePanel }))
+);
 
 // Batch 10 gate-free NEEDS_DECISION row promoted on live PG16.16 (proof: batch10-past-proof.json): worker past-shifts
 // reader (own worker only, workerFeePaise 0), rendered by the V4WorkerScheduleOpsPanel 'past' section.
@@ -488,6 +491,7 @@ const BATCH11_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1M
 const BATCH14_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1MountProps) => React.ReactNode }>([
   ['buyer.invoices.payment-status', { role: 'BUYER', render: ({ user, token }) => <LazyBulkBuyerInvoicePaymentStatusPanel authToken={token} authUser={user} /> }],
   ['agency.settlements.summary', { role: 'AGENCY', render: ({ user, token }) => <LazyBulkAgencySettlementsSummaryPanel authToken={token} authUser={user} /> }],
+  ['worker.earnings.overtime', { role: 'WORKER', render: ({ user, token }) => <LazyBulkWorkerEarningsOvertimePanel authToken={token} authUser={user} /> }],
 ]);
 
 // Batch 12: Wave C contract-driven destinations. Each one is backed by an existing Wave C binding

@@ -93,7 +93,6 @@ export type PendingDestinationId =
   | 'worker.shift.reporting'
   | 'worker.scan.tips'
   | 'worker.earnings.statements'
-  | 'worker.earnings.overtime'
   | 'worker.earnings.zero-fee'
   | 'worker.earnings.status'
   | 'worker.earnings.history'
@@ -614,7 +613,6 @@ export const PENDING_BLUEPRINTS = {
   'worker.scan.tips': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.scan.tips'),
 
   'worker.earnings.statements': bp(COMMERCIAL_FINANCE_SPEC, 'worker.earnings.statements'),
-  'worker.earnings.overtime': bp(COMMERCIAL_FINANCE_SPEC, 'worker.earnings.overtime'),
   'worker.earnings.zero-fee': bp(COMMERCIAL_FINANCE_SPEC, 'worker.earnings.zero-fee'),
   'worker.earnings.status': bp(PAYOUT_RAILS_GATED_SPEC, 'worker.earnings.status'),
   'worker.earnings.history': bp(COMMERCIAL_FINANCE_SPEC, 'worker.earnings.history'),
