@@ -1062,7 +1062,12 @@ jobs:
       - name: Report remaining deferred Playwright E2E specs honestly
         run: |
           echo "=== Deferred Playwright specs NOT run in this frontend-only e2e job ==="
-          echo "PG16 (*.pg16.spec.ts): run in postgres16 job (gm25, verify-core15, waveC, waveCE2e)."
+          echo "PG16: waveC.pg16 + waveCE2e.pg16 RUN in the postgres16 job (line 890 step, gm25 config)."
+          echo "PG16 KNOWN GAP (2 specs, not executed by any job): gm25.pg16.spec.ts (the gm25 config is"
+          echo "invoked only with two explicit file args, so its own testMatch never collects this file) and"
+          echo "verify-core15.pg16.spec.ts (playwright.core15.config.ts is never referenced in this workflow)."
+          echo "Wiring them needs a chromium + live-DB step whose outcome cannot be measured in the authoring"
+          echo "sandbox (no browser binary can be downloaded), so the gap is named instead of claimed away."
           echo "v4-market-ready-19cat and v4FiveLocaleParity RUN in this job (browser-only, step below)."
           echo "Their live-backend branches (LIVE_E2E_PG16=1 / PLAYWRIGHT_API_BASE_URL) stay unexecuted here,"
           echo "because this job provisions no PostgreSQL; that is a known, named gap - not a deferral."

@@ -334,3 +334,74 @@ test('[V4-LIVE-E2E-12] the formerly deferred browser specs are actually invoked'
   // server mode like the other /dev steps.
   assert.match(e2eBody, /PW_SERVER_MODE: dev/, 'the /dev workbench specs need dev server mode');
 });
+
+/**
+ * [V4-E2E-DECL-INVENTORY] Written while reconciling the merge, because ci.yml was asserting something untrue.
+ *
+ * The `e2e` job ends with a step that reports which specs it does not run. It claimed
+ * "PG16 (*.pg16.spec.ts): run in postgres16 job (gm25, verify-core15, waveC, waveCE2e)" — but only
+ * `waveC.pg16.spec.ts` and `waveCE2e.pg16.spec.ts` are ever invoked. `gm25.pg16.spec.ts` is matched by
+ * `playwright.gm25.config.ts`'s testMatch yet that step passes two explicit file args, which filters the
+ * collection down to those two; and `playwright.core15.config.ts` (whose testMatch is
+ * `verify-core15\.pg16\.spec\.ts`) is referenced nowhere in the workflow. So the honest uncovered set is those
+ * two specs, and a prose echo that says otherwise is worse than silence: it makes the gap look closed.
+ *
+ * This guard therefore pins the *verified* inventory rather than a narrative: every v4 contract spec plus
+ * `remaining038` must be executed by some step, the uncovered set must equal exactly the two named pg16
+ * browser specs, and a new unexecuted spec fails the run. It cannot be satisfied by editing a comment.
+ */
+test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and the uncovered set is exactly the named gap', () => {
+  const KNOWN_UNEXECUTED = new Set(['e2e/gm25.pg16.spec.ts', 'e2e/verify-core15.pg16.spec.ts']);
+
+  const onDisk = fs
+    .readdirSync(path.join(ROOT, 'e2e'))
+    .filter((f) => f.endsWith('.spec.ts'))
+    .map((f) => `e2e/${f}`)
+    .sort();
+  assert.ok(onDisk.length >= 30, `expected the full e2e inventory, found ${onDisk.length}`);
+
+  // Files named literally by some step.
+  const literal = new Set([...CI.matchAll(/(e2e\/[A-Za-z0-9._-]+\.spec\.ts)/g)].map((m) => m[1]));
+
+  // A `--config=C` invocation with NO file args runs C's whole testMatch; with file args it runs only those.
+  // That distinction is the entire bug above, so it is modelled rather than assumed.
+  for (const m of CI.matchAll(/--config=(playwright\.[a-z0-9]+\.config\.ts)([^\n]*)/g)) {
+    const cfgRel = m[1];
+    const tail = m[2];
+    if (/(e2e\/[A-Za-z0-9._-]+\.spec\.ts)/.test(tail)) continue;
+    if (!fs.existsSync(path.join(ROOT, cfgRel))) {
+      assert.fail(`${cfgRel} is referenced by ci.yml but does not exist`);
+    }
+    const cfg = read(cfgRel);
+    const matcher = /testMatch:\s*(\/[^\n]+\/|[^\n]+)/.exec(cfg);
+    assert.ok(matcher, `${cfgRel} has no testMatch to evaluate`);
+    for (const rel of onDisk) {
+      if (KNOWN_UNEXECUTED.has(rel)) continue;
+      const base = rel.replace('e2e/', '');
+      const asRegex = /^\/(.*)\/[a-z]*$/.exec(matcher[1].trim());
+      const hits = asRegex ? new RegExp(asRegex[1]).test(base) : false;
+      if (hits) literal.add(rel);
+    }
+  }
+
+  const uncovered = onDisk.filter((rel) => !literal.has(rel));
+  assert.deepEqual(
+    uncovered,
+    [...KNOWN_UNEXECUTED].sort(),
+    `unexpected unexecuted specs (a spec nobody runs has zero coverage, whatever an echo says): ${uncovered.join(', ')}`
+  );
+
+  // The 19 specs this mission targets must ALL run: 17 live-API + the two formerly-deferred browser specs.
+  const required = [...configSpecList(), 'e2e/v4FiveLocaleParity.spec.ts', 'e2e/v4-market-ready-19cat.spec.ts'];
+  for (const rel of required) {
+    assert.ok(literal.has(rel), `${rel} must be invoked by a ci.yml step (0 deferred target)`);
+  }
+  assert.equal(required.length, 19, 'the live+browser target inventory is 19 specs');
+
+  // And the workflow must not re-print a blanket claim that pg16 specs run.
+  assert.ok(
+    !/echo "PG16 \(\*\.pg16\.spec\.ts\): run in postgres16 job/.test(CI),
+    'ci.yml must not claim every *.pg16.spec.ts runs; two of them do not'
+  );
+  assert.match(CI, /PG16 KNOWN GAP \(2 specs, not executed by any job\)/, 'the gap must be stated explicitly');
+});

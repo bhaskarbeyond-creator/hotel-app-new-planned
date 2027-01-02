@@ -281,7 +281,24 @@ v4-market-ready-19cat."` and `echo "Pending ta/kn main-shell i18n wire: v4FiveLo
 neither file in any step. The docs described work that had not landed in CI. This merge supplies the step, so the
 heading is now true.
 
-**Deferred-spec count after this merge: 0.** Verified mechanically, not by reading echoes: parsing every
+**Second contradiction found while merging (fixed here):** the `e2e` job's honest-report step printed
+`PG16 (*.pg16.spec.ts): run in postgres16 job (gm25, verify-core15, waveC, waveCE2e)`, which is not true.
+`ci.yml:890` invokes `--config=playwright.gm25.config.ts` **with two explicit file args**, and explicit args
+filter Playwright's collection — so `e2e/gm25.pg16.spec.ts`, although matched by that config's
+`testMatch: /(?:gm25|waveC|waveCE2e)\.pg16\.spec\.ts/`, is never collected. `playwright.core15.config.ts`
+(`testMatch: /verify-core15\.pg16\.spec\.ts/`) is referenced **nowhere** in the workflow. The real uncovered set
+is those two pg16 browser specs. Wiring them needs a chromium + live-DB step whose outcome cannot be measured in
+this sandbox (no browser binary is downloadable), so the step now names the gap in four lines instead of
+claiming it away, and guard `[V4-LIVE-E2E-13]` computes the inventory from `ci.yml` itself: every v4 contract
+spec plus `remaining038` must be invoked, the uncovered set must equal exactly those two, a blanket
+"`*.pg16.spec.ts` runs" echo fails the test, and a **new spec file that nobody runs fails the run** (proved by
+adding `e2e/zzDriftProbe.spec.ts`, restoring the false echo, and un-hooking `v4FiveLocaleParity` — each mutation
+caught, ci.yml restored byte-identical). It also distinguishes config-`testMatch` coverage from filtered
+invocations, which is the exact distinction the old echo got wrong.
+
+**19/19 target inventory: 0 deferred**, plus 2 named pg16 browser specs that remain genuinely unexecuted.
+
+**Counting method.** Verified mechanically, not by reading echoes: parsing every
 `- name:`/`run:` block in `ci.yml` yields 25 `e2e/v4*.spec.ts` + `e2e/remaining038.spec.ts` paths, including all
 17 config specs (12 browserless + 5 browser-backed) plus `v4FiveLocaleParity` and `v4-market-ready-19cat`; and
 every spec in `playwright.live.config.ts`'s `LIVE_API_SPECS` appears in some step ("live-config specs not
