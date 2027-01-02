@@ -1,18 +1,35 @@
 {
- "schema": "ATITHIOPS_V4_BATCH1_PG16_PROOF_V1",
+ "schema": "ATITHIOPS_V4_BATCH1_PG16_PROOF_V3",
  "database": "PostgreSQL 16 (app_runtime, NOBYPASSRLS, non-superuser)",
+ "run": "becc3a",
  "candidates": 32,
- "pass": 32,
- "vacuousIsolation": 24,
- "fail": 0,
+ "pass": 22,
+ "fail": 10,
+ "vacuousIsolation": 0,
+ "failedReadback": 10,
  "results": [
   {
    "destinationId": "admin.disputes.arbitration",
    "role": "ADMIN",
-   "url": "/api/v1/final-ops/admin/disputes",
-   "rowsTenantA": 0,
+   "url": "/api/v1/final-ops/admin/disputes?destinationId=admin.disputes.arbitration",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/admin/disputes/propose -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/admin/disputes/propose -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -35,13 +52,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+     "detail": "ADMIN GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a01 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -58,10 +81,25 @@
   {
    "destinationId": "admin.disputes.evidence-hashes",
    "role": "ADMIN",
-   "url": "/api/v1/final-ops/admin/disputes",
-   "rowsTenantA": 0,
+   "url": "/api/v1/final-ops/admin/disputes?destinationId=admin.disputes.evidence-hashes",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/admin/disputes/propose -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/admin/disputes/propose -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -84,13 +122,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+     "detail": "ADMIN GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a02 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -107,10 +151,25 @@
   {
    "destinationId": "admin.disputes.recovery-ledger",
    "role": "ADMIN",
-   "url": "/api/v1/final-ops/admin/disputes",
-   "rowsTenantA": 0,
+   "url": "/api/v1/final-ops/admin/disputes?destinationId=admin.disputes.recovery-ledger",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/admin/disputes/propose -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/admin/disputes/propose -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -133,13 +192,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+     "detail": "ADMIN GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a03 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -157,9 +222,24 @@
    "destinationId": "admin.team-leads.escalations",
    "role": "ADMIN",
    "url": "/api/v1/ext-038/records?domainKey=ADMIN_WORKFORCE&destinationId=admin.team-leads.escalations",
-   "rowsTenantA": 0,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -182,13 +262,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+     "detail": "ADMIN GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a04 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -206,9 +292,24 @@
    "destinationId": "agency.disputes.appeals",
    "role": "AGENCY",
    "url": "/api/v1/ext-038/records?domainKey=AGENCY_RELIABILITY&destinationId=agency.disputes.appeals",
-   "rowsTenantA": 0,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -231,13 +332,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=0"
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a05 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -255,9 +362,24 @@
    "destinationId": "agency.disputes.evidence",
    "role": "AGENCY",
    "url": "/api/v1/final-ops/agency/settings",
-   "rowsTenantA": -1,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -280,13 +402,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a06 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -304,9 +432,24 @@
    "destinationId": "agency.disputes.history",
    "role": "AGENCY",
    "url": "/api/v1/final-ops/agency/settings",
-   "rowsTenantA": -1,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -329,13 +472,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a07 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -353,9 +502,24 @@
    "destinationId": "agency.disputes.sla",
    "role": "AGENCY",
    "url": "/api/v1/final-ops/agency/settings",
-   "rowsTenantA": -1,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -378,13 +542,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a08 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -402,9 +572,24 @@
    "destinationId": "agency.disputes.splits",
    "role": "AGENCY",
    "url": "/api/v1/final-ops/agency/settings",
-   "rowsTenantA": -1,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -427,13 +612,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a09 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -451,9 +642,24 @@
    "destinationId": "worker.appeals.evidence",
    "role": "WORKER",
    "url": "/api/v1/ext-038/records?domainKey=WORKER_RIGHTS&destinationId=worker.appeals.evidence",
-   "rowsTenantA": 0,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -476,13 +682,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "WORKER GET own tenant -> 200 JSON object; rows=0"
+     "detail": "WORKER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a10 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B WORKER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B WORKER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -492,7 +704,7 @@
     {
      "id": "C7_WORKER_FEE_ZERO",
      "pass": true,
-     "detail": "1 fee-like numeric field(s) checked; non-zero: 0"
+     "detail": "2 fee-like numeric field(s) checked; non-zero: 0"
     }
    ]
   },
@@ -500,9 +712,24 @@
    "destinationId": "worker.appeals.resolved",
    "role": "WORKER",
    "url": "/api/v1/ext-038/records?domainKey=WORKER_RIGHTS&destinationId=worker.appeals.resolved",
-   "rowsTenantA": 0,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -525,13 +752,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "WORKER GET own tenant -> 200 JSON object; rows=0"
+     "detail": "WORKER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a11 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B WORKER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B WORKER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -541,7 +774,7 @@
     {
      "id": "C7_WORKER_FEE_ZERO",
      "pass": true,
-     "detail": "1 fee-like numeric field(s) checked; non-zero: 0"
+     "detail": "2 fee-like numeric field(s) checked; non-zero: 0"
     }
    ]
   },
@@ -549,9 +782,24 @@
    "destinationId": "worker.appeals.sla",
    "role": "WORKER",
    "url": "/api/v1/ext-038/records?domainKey=WORKER_RIGHTS&destinationId=worker.appeals.sla",
-   "rowsTenantA": 0,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -574,13 +822,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "WORKER GET own tenant -> 200 JSON object; rows=0"
+     "detail": "WORKER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a12 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B WORKER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B WORKER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -590,7 +844,7 @@
     {
      "id": "C7_WORKER_FEE_ZERO",
      "pass": true,
-     "detail": "1 fee-like numeric field(s) checked; non-zero: 0"
+     "detail": "2 fee-like numeric field(s) checked; non-zero: 0"
     }
    ]
   },
@@ -598,9 +852,24 @@
    "destinationId": "admin.tenants.provisioning",
    "role": "ADMIN",
    "url": "/api/v1/ext-038/records?domainKey=ADMIN_PLATFORM&destinationId=admin.tenants.provisioning",
-   "rowsTenantA": 0,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -623,13 +892,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+     "detail": "ADMIN GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a13 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -647,9 +922,24 @@
    "destinationId": "admin.tenants.quotas",
    "role": "ADMIN",
    "url": "/api/v1/ext-038/records?domainKey=ADMIN_PLATFORM&destinationId=admin.tenants.quotas",
-   "rowsTenantA": 0,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -672,13 +962,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+     "detail": "ADMIN GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a14 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -696,9 +992,24 @@
    "destinationId": "admin.tenants.rollouts",
    "role": "ADMIN",
    "url": "/api/v1/ext-038/records?domainKey=ADMIN_PLATFORM&destinationId=admin.tenants.rollouts",
-   "rowsTenantA": 0,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -721,13 +1032,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+     "detail": "ADMIN GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a15 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -745,9 +1062,24 @@
    "destinationId": "agency.onboarding.service-cities",
    "role": "AGENCY",
    "url": "/api/v1/final-ops/agency/onboarding",
-   "rowsTenantA": 0,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -770,13 +1102,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=0"
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a16 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -794,9 +1132,24 @@
    "destinationId": "agency.settings.notifications",
    "role": "AGENCY",
    "url": "/api/v1/final-ops/agency/settings",
-   "rowsTenantA": -1,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -819,13 +1172,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a17 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -843,9 +1202,24 @@
    "destinationId": "agency.settings.profile",
    "role": "AGENCY",
    "url": "/api/v1/final-ops/agency/settings",
-   "rowsTenantA": -1,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -868,13 +1242,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a18 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -892,9 +1272,24 @@
    "destinationId": "agency.settings.team",
    "role": "AGENCY",
    "url": "/api/v1/final-ops/agency/settings",
-   "rowsTenantA": -1,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -917,13 +1312,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a19 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -941,9 +1342,24 @@
    "destinationId": "agency.settings.templates",
    "role": "AGENCY",
    "url": "/api/v1/final-ops/agency/settings",
-   "rowsTenantA": -1,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -966,13 +1382,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a20 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -990,9 +1412,24 @@
    "destinationId": "buyer.agencies.preferences",
    "role": "BUYER",
    "url": "/api/v1/ext-038/records?domainKey=BUYER_RELATIONS&destinationId=buyer.agencies.preferences",
-   "rowsTenantA": 0,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -1015,13 +1452,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a21 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -1039,9 +1482,24 @@
    "destinationId": "buyer.agencies.restrictions",
    "role": "BUYER",
    "url": "/api/v1/ext-038/records?domainKey=BUYER_RELATIONS&destinationId=buyer.agencies.restrictions",
-   "rowsTenantA": 0,
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
    "verdict": "PASS",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -1064,13 +1522,19 @@
      "id": "C4_VALID_ROLE_200_SHAPE",
      "pass": true,
      "status": 200,
-     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1abecc3a22 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
      "pass": true,
      "status": 200,
-     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -1087,10 +1551,25 @@
   {
    "destinationId": "buyer.settings.approvals",
    "role": "BUYER",
-   "url": "/api/v1/final-ops/buyer/settings",
-   "rowsTenantA": 0,
-   "verdict": "PASS",
+   "url": "/api/v1/final-ops/buyer/settings?destinationId=buyer.settings.approvals",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": false,
+   "markerFoundB": false,
+   "verdict": "FAIL",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/venue-rules -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/venue-rules -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -1111,15 +1590,28 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": true,
-     "status": 200,
-     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+     "pass": false,
+     "status": 500,
+     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant-A marker b1abecc3a23 NOT returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "D1_UNFILTERED_READBACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "unfiltered BUYER GET /api/v1/final-ops/buyer/settings -> 200; marker visible: true",
+     "info": true
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -1136,10 +1628,25 @@
   {
    "destinationId": "buyer.settings.notifications",
    "role": "BUYER",
-   "url": "/api/v1/final-ops/buyer/settings",
-   "rowsTenantA": 0,
-   "verdict": "PASS",
+   "url": "/api/v1/final-ops/buyer/settings?destinationId=buyer.settings.notifications",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": false,
+   "markerFoundB": false,
+   "verdict": "FAIL",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/venue-rules -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/venue-rules -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -1160,15 +1667,28 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": true,
-     "status": 200,
-     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+     "pass": false,
+     "status": 500,
+     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant-A marker b1abecc3a24 NOT returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "D1_UNFILTERED_READBACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "unfiltered BUYER GET /api/v1/final-ops/buyer/settings -> 200; marker visible: true",
+     "info": true
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -1185,10 +1705,25 @@
   {
    "destinationId": "buyer.settings.profile",
    "role": "BUYER",
-   "url": "/api/v1/final-ops/buyer/settings",
-   "rowsTenantA": 0,
-   "verdict": "PASS",
+   "url": "/api/v1/final-ops/buyer/settings?destinationId=buyer.settings.profile",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": false,
+   "markerFoundB": false,
+   "verdict": "FAIL",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/venue-rules -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/venue-rules -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -1209,15 +1744,28 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": true,
-     "status": 200,
-     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+     "pass": false,
+     "status": 500,
+     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant-A marker b1abecc3a25 NOT returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "D1_UNFILTERED_READBACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "unfiltered BUYER GET /api/v1/final-ops/buyer/settings -> 200; marker visible: true",
+     "info": true
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -1234,10 +1782,25 @@
   {
    "destinationId": "buyer.settings.team",
    "role": "BUYER",
-   "url": "/api/v1/final-ops/buyer/settings",
-   "rowsTenantA": 0,
-   "verdict": "PASS",
+   "url": "/api/v1/final-ops/buyer/settings?destinationId=buyer.settings.team",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": false,
+   "markerFoundB": false,
+   "verdict": "FAIL",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/venue-rules -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/venue-rules -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -1258,15 +1821,28 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": true,
-     "status": 200,
-     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+     "pass": false,
+     "status": 500,
+     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant-A marker b1abecc3a26 NOT returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "D1_UNFILTERED_READBACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "unfiltered BUYER GET /api/v1/final-ops/buyer/settings -> 200; marker visible: true",
+     "info": true
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -1283,10 +1859,25 @@
   {
    "destinationId": "buyer.venues.assets",
    "role": "BUYER",
-   "url": "/api/v1/final-ops/buyer/venues",
-   "rowsTenantA": 0,
-   "verdict": "PASS",
+   "url": "/api/v1/final-ops/buyer/venues?destinationId=buyer.venues.assets",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": false,
+   "markerFoundB": false,
+   "verdict": "FAIL",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -1307,15 +1898,28 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": true,
-     "status": 200,
-     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+     "pass": false,
+     "status": 500,
+     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant-A marker b1abecc3a27 NOT returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "D1_UNFILTERED_READBACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "unfiltered BUYER GET /api/v1/final-ops/buyer/venues -> 200; marker visible: true",
+     "info": true
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -1332,10 +1936,25 @@
   {
    "destinationId": "buyer.venues.check-in-rules",
    "role": "BUYER",
-   "url": "/api/v1/final-ops/buyer/venues",
-   "rowsTenantA": 0,
-   "verdict": "PASS",
+   "url": "/api/v1/final-ops/buyer/venues?destinationId=buyer.venues.check-in-rules",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": false,
+   "markerFoundB": false,
+   "verdict": "FAIL",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -1356,15 +1975,28 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": true,
-     "status": 200,
-     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+     "pass": false,
+     "status": 500,
+     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant-A marker b1abecc3a28 NOT returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "D1_UNFILTERED_READBACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "unfiltered BUYER GET /api/v1/final-ops/buyer/venues -> 200; marker visible: true",
+     "info": true
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -1381,10 +2013,25 @@
   {
    "destinationId": "buyer.venues.map",
    "role": "BUYER",
-   "url": "/api/v1/final-ops/buyer/venues",
-   "rowsTenantA": 0,
-   "verdict": "PASS",
+   "url": "/api/v1/final-ops/buyer/venues?destinationId=buyer.venues.map",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": false,
+   "markerFoundB": false,
+   "verdict": "FAIL",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -1405,15 +2052,28 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": true,
-     "status": 200,
-     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+     "pass": false,
+     "status": 500,
+     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant-A marker b1abecc3a29 NOT returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "D1_UNFILTERED_READBACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "unfiltered BUYER GET /api/v1/final-ops/buyer/venues -> 200; marker visible: true",
+     "info": true
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -1430,10 +2090,25 @@
   {
    "destinationId": "buyer.venues.multi-property",
    "role": "BUYER",
-   "url": "/api/v1/final-ops/buyer/venues",
-   "rowsTenantA": 0,
-   "verdict": "PASS",
+   "url": "/api/v1/final-ops/buyer/venues?destinationId=buyer.venues.multi-property",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": false,
+   "markerFoundB": false,
+   "verdict": "FAIL",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -1454,15 +2129,28 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": true,
-     "status": 200,
-     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+     "pass": false,
+     "status": 500,
+     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant-A marker b1abecc3a30 NOT returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "D1_UNFILTERED_READBACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "unfiltered BUYER GET /api/v1/final-ops/buyer/venues -> 200; marker visible: true",
+     "info": true
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -1479,10 +2167,25 @@
   {
    "destinationId": "buyer.venues.walkthrough",
    "role": "BUYER",
-   "url": "/api/v1/final-ops/buyer/venues",
-   "rowsTenantA": 0,
-   "verdict": "PASS",
+   "url": "/api/v1/final-ops/buyer/venues?destinationId=buyer.venues.walkthrough",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": false,
+   "markerFoundB": false,
+   "verdict": "FAIL",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -1503,15 +2206,28 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": true,
-     "status": 200,
-     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+     "pass": false,
+     "status": 500,
+     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant-A marker b1abecc3a31 NOT returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "D1_UNFILTERED_READBACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "unfiltered BUYER GET /api/v1/final-ops/buyer/venues -> 200; marker visible: true",
+     "info": true
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
@@ -1528,10 +2244,25 @@
   {
    "destinationId": "buyer.venues.zones",
    "role": "BUYER",
-   "url": "/api/v1/final-ops/buyer/venues",
-   "rowsTenantA": 0,
-   "verdict": "PASS",
+   "url": "/api/v1/final-ops/buyer/venues?destinationId=buyer.venues.zones",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": false,
+   "markerFoundB": false,
+   "verdict": "FAIL",
    "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
     {
      "id": "C1_UNAUTH_401",
      "pass": true,
@@ -1552,15 +2283,28 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": true,
-     "status": 200,
-     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+     "pass": false,
+     "status": 500,
+     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant-A marker b1abecc3a32 NOT returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": false,
+     "status": 500,
+     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "D1_UNFILTERED_READBACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+     "detail": "unfiltered BUYER GET /api/v1/final-ops/buyer/venues -> 200; marker visible: true",
+     "info": true
     },
     {
      "id": "C6_NO_SECRET_OR_PII_LEAK",
