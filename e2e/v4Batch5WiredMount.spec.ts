@@ -1,8 +1,9 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   expectNavSurface,
   expectNoAffordance,
   hasMoreDrawer,
+  installShellSession,
   tapThroughDrawer,
   trySelectDestination,
 } from './fixtures/v4ShellNav';
@@ -71,44 +72,11 @@ const PROFILE_BY_ROLE: Record<Role, SessionProfile> = {
   WORKER: { sub: 'b5e-9304', tenantId: 'tenant-0004', role: 'worker', label: 'B5E Worker' },
 };
 
-const EMPTY_ENVELOPE = { items: [], nextCursor: null, total: 0 };
-
-async function fulfill(route: Route, status: number, body: unknown) {
-  await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-}
-
 async function installSession(page: Page, role: Role): Promise<{ label: string; calls: string[] }> {
-  const profile = PROFILE_BY_ROLE[role];
-  const label = `${profile.label} · ${profile.tenantId}`;
-  const session = {
-    ok: true,
-    data: {
-      sub: profile.sub,
-      tenantId: profile.tenantId,
-      role: profile.role,
-      label,
-      propertyId: profile.propertyId ?? null,
-    },
-  };
-  const calls: string[] = [];
-  await page.addInitScript(() => {
-    try {
-      window.localStorage.clear();
-      window.sessionStorage.clear();
-    } catch {
-      /* storage may be unavailable before commit; the session route is the source of truth */
-    }
-  });
-  await page.route('**/api/**', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === '/api/auth/session' || url.pathname === '/api/v1/auth/session') {
-      await fulfill(route, 200, session);
-      return;
-    }
-    calls.push(url.pathname);
-    await fulfill(route, 200, EMPTY_ENVELOPE);
-  });
-  return { label, calls };
+  // CI #610/#611: this spec's own stub failed `authenticatedSessionProbeSchema`, so the shell never reached a
+  // session, never rendered a rail, and every nav assertion died with "element(s) not found". The probe is built by
+  // the shared fixture now, against the real schema.
+  return installShellSession(page, { ...PROFILE_BY_ROLE[role], displayName: PROFILE_BY_ROLE[role].label }, { csrfTag: 'e2e-batch5' });
 }
 
 async function loadManifestLabels(): Promise<Map<string, string>> {

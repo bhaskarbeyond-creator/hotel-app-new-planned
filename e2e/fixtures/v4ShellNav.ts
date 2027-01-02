@@ -351,3 +351,100 @@ export async function tapThroughDrawer(
   }
   return tapped;
 }
+
+/**
+ * Session installation, shared by every `[V4-B*E]` mount spec.
+ *
+ * WHY THIS EXISTS (CI #610/#611 evidence). `Batch 1 shell mount click-through` went 100% green while Batch 2, 3, 4
+ * and 5 all failed with `desktop sidebar nav must be visible above 1024px` / `mobile dock must be visible below
+ * 1024px` (`element(s) not found`). No rail renders at all without a session: `ProductShellView.tsx:1468-1478`
+ * fetches `/api/v1/auth/session` through `validateSessionProbeResponse` (`src/domain/productApiClient.ts:757+`) and
+ * only calls `setToken(COOKIE_SESSION_MARKER)` when that validation succeeds — and each of those four specs had
+ * copy-pasted its own stub with THREE independent defects:
+ *
+ *  1. the payload was `{ ok: true, data: {...} }`, which matches neither `authenticatedSessionProbeSchema` nor
+ *     `unauthenticatedSessionProbeSchema`, so validation failed and the shell stayed signed out (the `{ok,data}`
+ *     wrapper belongs to `apiFetch`'s RESULT, not to the HTTP body);
+ *  2. Batches 2 and 3 intercepted only `/api/auth/session`, never the `/api/v1/auth/session` path the shell calls;
+ *  3. `user.role` was lowercase while `userRoleSchema = z.enum(['BUYER','AGENCY','WORKER','ADMIN'])`, and
+ *     `propertyId` was the NUMBER 4242 while the schema wants `nullable(string())`.
+ *
+ * So the failures were the specs' fixtures, not the shell. One implementation now, asserted against the real
+ * schema: `authenticated`/`csrfToken`/`audience: 'product-v1'`/`persistenceMode`/`user{sub,tenantId,role,
+ * displayName,propertyId}`, with the role upper-cased and a numeric `propertyId` coerced, so a spec that keeps the
+ * older lowercase literals still produces a valid probe. Nothing is weakened: without a session the specs fail.
+ */
+
+export type ShellRole = 'ADMIN' | 'BUYER' | 'AGENCY' | 'WORKER';
+
+export type ShellSessionProfile = {
+  sub: string;
+  tenantId: string;
+  role: string;
+  displayName: string;
+  propertyId?: string | number | null;
+};
+
+/** Well-formed-but-empty body for every non-session endpoint, so panels render their loaded/empty state. */
+export const SHELL_GENERIC_ENVELOPE = {
+  items: [],
+  nextCursor: null,
+  total: 0,
+  audience: 'product-v1',
+  persistenceMode: 'memory',
+} as const;
+
+/** The authenticated probe exactly as `authenticatedSessionProbeSchema` demands. */
+export function shellSessionPayload(profile: ShellSessionProfile, csrfTag: string) {
+  const propertyId = profile.propertyId === undefined || profile.propertyId === null ? null : String(profile.propertyId);
+  return {
+    authenticated: true as const,
+    authMethod: 'cookie' as const,
+    csrfToken: `${csrfTag}-${profile.role.toLowerCase()}`,
+    audience: 'product-v1' as const,
+    persistenceMode: 'memory' as const,
+    expiresAt: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString(),
+    user: {
+      sub: profile.sub,
+      tenantId: profile.tenantId,
+      role: profile.role.toUpperCase(),
+      displayName: profile.displayName,
+      propertyId,
+    },
+  };
+}
+
+/**
+ * Install the session and record every intercepted API path, so a spec can prove its walk really called the
+ * backend rather than passing on an empty render. Also blocks storage rehydration and answers logout.
+ */
+export async function installShellSession(
+  page: Page,
+  profile: ShellSessionProfile,
+  options: { csrfTag: string }
+): Promise<{ label: string; calls: string[] }> {
+  const label = `${profile.displayName} · ${profile.tenantId}`;
+  const calls: string[] = [];
+  await page.addInitScript(() => {
+    try {
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+    } catch {
+      /* storage can be unavailable pre-commit; the session route is the source of truth */
+    }
+  });
+  await page.route('**/api/**', async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const body =
+      pathname === '/api/v1/auth/session' || pathname === '/api/auth/session'
+        ? shellSessionPayload(profile, options.csrfTag)
+        : pathname === '/api/v1/auth/logout' || pathname === '/api/auth/logout'
+          ? { loggedOut: true, persistenceMode: 'memory' }
+          : SHELL_GENERIC_ENVELOPE;
+    if (pathname !== '/api/v1/auth/session' && pathname !== '/api/auth/session' && !pathname.endsWith('logout')) {
+      calls.push(pathname);
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  return { label, calls };
+}

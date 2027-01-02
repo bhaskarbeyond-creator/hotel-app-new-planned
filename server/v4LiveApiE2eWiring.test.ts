@@ -552,3 +552,79 @@ test('[V4-LIVE-E2E-14] every ci.yml step item is structurally valid and carries 
   }
   assert.deepEqual(duplicated, [], 'a step item must not repeat a mapping key (duplicate if:/run: breaks the parser)');
 });
+
+/**
+ * [V4-LIVE-E2E-15] Every Batch mount spec must install a session the SHELL can actually validate.
+ *
+ * CI #610/#611 evidence: `Run Batch 1 shell mount click-through` was 100% green while Batch 2, 3, 4 and 5 all died
+ * with `desktop sidebar nav must be visible above 1024px` / `mobile dock must be visible below 1024px`
+ * (`element(s) not found`). No rail exists without a session: `ProductShellView.tsx:1468-1478` GETs
+ * `/api/v1/auth/session` and only calls `setToken(COOKIE_SESSION_MARKER)` when `validateSessionProbeResponse`
+ * (`src/domain/productApiClient.ts`, `authenticatedSessionProbeSchema`) succeeds. Those four specs each carried
+ * their own copy-pasted stub, and three independent defects made every one of them invalid:
+ *   1. body `{ ok: true, data: {...} }` — that wrapper is `apiFetch`'s RESULT, not the HTTP body, so the union
+ *      schema rejected it and the shell stayed signed out;
+ *   2. Batches 2/3 intercepted only `/api/auth/session`, never the `/api/v1/auth/session` the shell calls;
+ *   3. `user.role` lowercase (schema wants `z.enum(['BUYER','AGENCY','WORKER','ADMIN'])`) and `propertyId` the
+ *      NUMBER 4242 (schema wants `nullable(string())`).
+ * So the specs, not the shell, were broken - and no static test noticed, because nothing asserted the shape.
+ * This guard is that assertion. All four now delegate to `installShellSession()` in `e2e/fixtures/v4ShellNav.ts`.
+ */
+test('[V4-LIVE-E2E-15] every Batch mount spec installs a schema-valid session probe', () => {
+  const mountSpecs = [
+    'e2e/v4Batch1WiredMount.spec.ts',
+    'e2e/v4Batch2WiredMount.spec.ts',
+    'e2e/v4Batch3WiredMount.spec.ts',
+    'e2e/v4Batch4WiredMount.spec.ts',
+    'e2e/v4Batch5WiredMount.spec.ts',
+    'e2e/v4Batch6WiredMount.spec.ts',
+    'e2e/v4Batch7WiredMount.spec.ts',
+  ];
+  const REQUIRED_PROBE_KEYS = ['authenticated', 'csrfToken', 'audience', 'persistenceMode', 'user'];
+
+  for (const rel of mountSpecs) {
+    const src = read(rel);
+    assert.ok(
+      src.includes('/api/v1/auth/session') || src.includes('installShellSession('),
+      `${rel}: must intercept /api/v1/auth/session (directly or via the shared fixture), or the shell never authenticates`
+    );
+    const delegates = src.includes('installShellSession(');
+    if (!delegates) {
+      for (const key of REQUIRED_PROBE_KEYS) {
+        assert.ok(
+          new RegExp(`\\b${key}\\b\\s*:`).test(src),
+          `${rel}: a hand-rolled probe must carry ${key}, which authenticatedSessionProbeSchema requires`
+        );
+      }
+      assert.match(src, /authenticated:\s*true/, `${rel}: the probe must assert authenticated: true`);
+      assert.equal(
+        /\{\s*ok:\s*true,\s*data:\s*\{[\s\S]{0,240}sub/.test(src),
+        false,
+        `${rel}: { ok: true, data: {...} } is apiFetch's result wrapper, not the HTTP body — it fails validation`
+      );
+    }
+    // Role casing is part of the schema, not a style preference.
+    assert.equal(
+      /role:\s*['"](admin|buyer|agency|worker)['"]/.test(src) && !delegates,
+      false,
+      `${rel}: user.role must be upper-cased for userRoleSchema unless the fixture builds the probe`
+    );
+    // The one affordance every mount test depends on: the rail/dock only exists for an authenticated shell.
+    assert.ok(src.includes('expectNavSurface'), `${rel}: must assert the viewport-correct nav surface`);
+  }
+
+  // The fixture is the single proven implementation, and it must stay aligned with the real schema.
+  const helper = read('e2e/fixtures/v4ShellNav.ts');
+  for (const key of REQUIRED_PROBE_KEYS) {
+    assert.ok(helper.includes(key), `installShellSession must emit ${key} (authenticatedSessionProbeSchema)`);
+  }
+  assert.match(helper, /role:\s*profile\.role\.toUpperCase\(\)/, 'the fixture must upper-case user.role');
+  assert.match(helper, /String\(profile\.propertyId\)/, 'the fixture must coerce propertyId to string|null');
+  assert.match(helper, /audience:\s*'product-v1'/, 'audience must equal EXPECTED_PRODUCT_AUDIENCE');
+  assert.match(helper, /persistenceMode:\s*'memory'/, 'persistenceMode must be a schema member');
+  assert.equal(
+    (mountSpecs.filter((rel) => read(rel).includes('installShellSession(')).length),
+    4,
+    'Batches 2-5 delegate to the shared fixture; Batch 1 keeps its CI-proven inline probe and 6/7 their own fixed copies'
+  );
+});
