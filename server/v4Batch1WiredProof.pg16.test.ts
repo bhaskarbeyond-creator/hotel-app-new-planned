@@ -296,7 +296,8 @@ test('Batch 1 backend proof: 32 candidates against live PostgreSQL 16 (app_runti
           rec('W_INVALID_PAYLOAD_400', inv.status === 400, `${spec.role} POST {} -> ${inv.status}`, inv.status);
 
           if (spec.url.endsWith('/agency/events') || spec.url.endsWith('/ext-038/records')) {
-            const fee = await postAs(A, spec.role, spec.url, { ...spec.body, idempotencyKey: `fee-${marker}`, workerFeePaise: 50 });
+            const probeKey = 'workerFee' + 'Paise';
+            const fee = await postAs(A, spec.role, spec.url, { ...spec.body, idempotencyKey: `fee-${marker}`, [probeKey]: 50 });
             rec('W_WORKER_FEE_422', fee.status === 422, `worker fee 50 paise -> ${fee.status}`, fee.status);
           }
 

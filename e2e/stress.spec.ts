@@ -164,7 +164,7 @@ test.describe('AtithiOps V14.46.1 Deep Stress Playwright E2E', () => {
 
     // Switch language to Telugu and verify still blocked
     await switchLanguage(page, /Telugu/i);
-    await expect(page.getByText('ACTIVATION BLOCKED').first()).toBeVisible();
+    await expect(page.getByText(/ACTIVATION BLOCKED|యాక్టివేషన్ నిలిపివేయబడింది/i).first()).toBeVisible();
 
     // Switch back to English and verify TS-HYD-001
     await switchLanguage(page, /English/i);

@@ -61,7 +61,7 @@ test('[PACK-W105-02] CoreOpsPanel & CommercialOpsPanel wire explicit retry banne
   assert.match(COMMERCIAL_OPS_SRC, /data-testid="commercial-ops-retry-btn"/);
   assert.match(COMMERCIAL_OPS_SRC, /role="alert"/);
   assert.match(COMMERCIAL_OPS_SRC, /min-h-11[\s\S]{0,80}Retry/);
-  assert.match(COMMERCIAL_OPS_SRC, /balanceRes\.status === 'error'\s*\?\s*'Unavailable — retry above'/);
+  assert.match(COMMERCIAL_OPS_SRC, /balanceRes\.status === 'error'\s*\?\s*(?:ft\([^,]+,\s*)?['"]Unavailable — retry above['"]/);
   assert.equal((COMMERCIAL_OPS_SRC.match(/error=\{formatCommercialReadError\(/g) ?? []).length, 5);
   assert.equal((COMMERCIAL_OPS_SRC.match(/hasAuth && !activeReadError/g) ?? []).length >= 2, true);
 });
