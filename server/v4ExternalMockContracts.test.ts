@@ -102,6 +102,7 @@ import {
   InMemorySingleUseTokenStore,
 } from './v4SingleUseTokenLifecycle';
 import { NAVIGATION_MODULES_BY_SURFACE } from '../src/navigation/manifest';
+import { exactLegacyPaise } from './legacyMoney';
 
 // ---------------------------------------------------------------------------
 // Controlled mock harness (loopback only)
@@ -881,8 +882,10 @@ test('T3-01 NIC e-Invoice JSON contract: shipped IRP accepts our serialized payl
       Nm: 'AtithiOps Staffing Pvt Ltd',
       Trdn: serialized.buyerGstin,
       Prtn: serialized.buyerGstin,
-      TotIg: Number(serialized.grossTotalPaise) / 100,
-      TotIn: Number(serialized.grossTotalPaise) / 100,
+      // exactLegacyPaise inside Number() is the guard-sanctioned exact form: it refuses a paise value
+      // that is not an exactly representable integer instead of silently rounding in the IRP payload.
+      TotIg: Number(exactLegacyPaise(serialized.grossTotalPaise)) / 100,
+      TotIn: Number(exactLegacyPaise(serialized.grossTotalPaise)) / 100,
       Dat: { SignedQRCode: 'mock-qr-payload', Hsn: [{ HsnSpl: '998519' }] },
     };
     const rejected = await postJson(`${mock.origin}/api/v1/einvoice/save`, {
