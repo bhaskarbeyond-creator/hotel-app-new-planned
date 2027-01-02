@@ -371,9 +371,9 @@ test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation 
   });
   assert.equal(defaultReport.source, 'DISK_MANIFEST');
   assert.equal(defaultReport.verdict, 'HOLD');
-  // Batch 4 promoted 6 NOT_AVAILABLE destinations to WIRED, leaving 76.
-  assert.equal(defaultReport.counts.notAvailableCount, 76);
-  assert.equal(defaultReport.counts.boundNotAvailableCount, 76);
+  // Batches 4 and 5 promoted 17 NOT_AVAILABLE destinations to WIRED, leaving 65.
+  assert.equal(defaultReport.counts.notAvailableCount, 65);
+  assert.equal(defaultReport.counts.boundNotAvailableCount, 65);
   assert.equal(defaultReport.counts.rlsVerifiedBindingCount, 0);
   assert.equal(defaultReport.diffPreview.transitions.length, 0);
 
@@ -389,14 +389,14 @@ test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation 
   assert.ok(ciFalse.blockers.some((b) => b.code === 'REMOTE_CI_NOT_GREEN'));
   assert.equal(ciFalse.diffPreview.transitions.length, 0);
 
-  // (c) Live-proven attestation on real files: 48 of the 70 remaining proven destinations count as RLS-verified,
+  // (c) Live-proven attestation on real files: 37 of the 59 remaining proven destinations count as RLS-verified,
   // because the other 28 cite a planned `additiveMigration` file that is not on disk yet
   // (INVALID_PG16_BINDING — pre-existing behaviour, untouched by the rename), each of the 6 unproven ones
   // carries a blocker, and the verdict is HOLD (never READY while tables are missing).
   const notAvailableIdSet = new Set(diskEntries.filter((e) => e.deliveryStatus === 'NOT_AVAILABLE').map((e) => e.id));
   const provenRemainingIds = new Set([...provenIds].filter((id) => notAvailableIdSet.has(id)));
-  // 76 NOT_AVAILABLE minus the 6 table-less unproven ones = 70 (the 6 Batch 4 rows are WIRED and out of the cohort).
-  assert.equal(provenRemainingIds.size, 70);
+  // 65 NOT_AVAILABLE minus the 6 table-less unproven ones = 59 (Batch 4 and Batch 5 rows are WIRED and out of the cohort).
+  assert.equal(provenRemainingIds.size, 59);
   const proven = runManifestPromotionDryRun({
     workspaceRoot,
     pg16Bindings: liveProvenAttestedBindings(workspaceRoot),
@@ -406,13 +406,13 @@ test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation 
   });
   assert.equal(proven.verdict, 'HOLD', JSON.stringify(proven.blockers.slice(0, 3)));
   assert.equal(proven.eligible, false);
-  assert.equal(proven.counts.rlsVerifiedBindingCount, 48);
+  assert.equal(proven.counts.rlsVerifiedBindingCount, 37);
   assert.equal(proven.diffPreview.transitions.length, 0);
   const blockedTargets = new Set(proven.blockers.map((b) => b.target));
   for (const id of unprovenIds) assert.ok(blockedTargets.has(id), `unproven destination '${id}' must carry a blocker`);
   // A live-proven destination may NEVER be held by a table reason. It may still be held because its blueprint
   // cites a planned `additiveMigration` file that does not exist yet (INVALID_PG16_BINDING): 22 of the 70
-  // remaining proven destinations are in that state, which is why rlsVerifiedBindingCount is 48, not 70.
+  // remaining proven destinations are in that state, which is why rlsVerifiedBindingCount is 37, not 59.
   const TABLE_CODES = new Set(['MISSING_LIVE_TABLE', 'NON_FORCED_RLS_TABLE', 'UNVERIFIED_PG16_RLS_BINDING']);
   for (const id of provenRemainingIds) {
     const codes = proven.blockers.filter((b) => b.target === id).map((b) => b.code);
@@ -422,7 +422,7 @@ test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation 
     'no attested binding may reference a missing or non-forced table');
   assert.equal(
     proven.blockers.filter((b) => b.code === 'INVALID_PG16_BINDING' && provenRemainingIds.has(b.target)).length,
-    provenRemainingIds.size - 48,
+    provenRemainingIds.size - 37,
     'the proven-but-not-yet-promotable gap must be exactly the absent planned migrations',
   );
   assert.ok(verifyPromotionDryRunReport(proven), 'HOLD report must verify');
@@ -439,7 +439,7 @@ test('8b. Fail-closed: attesting RLS for every destination on real files is refu
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
   assert.equal(report.verdict, 'HOLD');
-  assert.equal(report.counts.rlsVerifiedBindingCount, 48, 'only remaining live-proven destinations may count as RLS-verified');
+  assert.equal(report.counts.rlsVerifiedBindingCount, 37, 'only remaining live-proven destinations may count as RLS-verified');
   assert.equal(report.diffPreview.transitions.length, 0);
   // Every unproven destination must still be refused, and the refusal must be attributable.
   const six = evidenceDestinations(workspaceRoot).filter((d) => !d.provenLive).map((d) => d.destinationId);

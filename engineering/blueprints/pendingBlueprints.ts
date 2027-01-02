@@ -51,18 +51,13 @@ export interface PendingBlueprint {
 }
 
 export type PendingDestinationId =
-  // ADMIN (26 pending)
+  // ADMIN (21 pending)
   | 'admin.approvals.inbox'
   | 'admin.approvals.payout-releases'
   | 'admin.approvals.history'
   | 'admin.finance.payout-batches'
   | 'admin.finance.dead-letter'
   | 'admin.finance.credit-notes'
-  | 'admin.reports.fill-rate'
-  | 'admin.reports.attendance-sla'
-  | 'admin.reports.dispute-ratios'
-  | 'admin.reports.scheduled-exports'
-  | 'admin.reports.board-pack'
   | 'admin.disputes.preventive-actions'
   | 'admin.compliance.retention'
   | 'admin.compliance.vendor-docs'
@@ -78,7 +73,7 @@ export type PendingDestinationId =
   | 'admin.access.audit-stream'
   | 'admin.access.mfa-policy'
   | 'admin.access.ip-rules'
-  // BUYER (21 pending)
+  // BUYER (15 pending)
   | 'buyer.invoices.fy-schedule'
   | 'buyer.invoices.gst-downloads'
   | 'buyer.invoices.purchase-orders'
@@ -89,12 +84,6 @@ export type PendingDestinationId =
   | 'buyer.disputes.outcomes'
   | 'buyer.disputes.appeals'
   | 'buyer.disputes.patterns'
-  | 'buyer.analytics.spend'
-  | 'buyer.analytics.role-mix'
-  | 'buyer.analytics.overtime'
-  | 'buyer.analytics.fill-speed'
-  | 'buyer.analytics.exports'
-  | 'buyer.agencies.scorecards'
   | 'buyer.compliance.records'
   | 'buyer.compliance.safety'
   | 'buyer.compliance.muster-archive'
@@ -581,7 +570,7 @@ const PUBLIC_WEB_SPEC: BlueprintTemplateSpec = {
 };
 
 export const PENDING_BLUEPRINTS = {
-  // ── ADMIN (26 pending) ──
+  // ── ADMIN (21 pending) ──
 
   'admin.approvals.inbox': bp(OPS_COMMAND_SPEC, 'admin.approvals.inbox'),
   'admin.approvals.payout-releases': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.approvals.payout-releases'),
@@ -591,11 +580,6 @@ export const PENDING_BLUEPRINTS = {
   'admin.finance.dead-letter': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.finance.dead-letter'),
   'admin.finance.credit-notes': bp(COMMERCIAL_FINANCE_SPEC, 'admin.finance.credit-notes'),
 
-  'admin.reports.fill-rate': bp(ANALYTICS_INSIGHTS_SPEC, 'admin.reports.fill-rate'),
-  'admin.reports.attendance-sla': bp(ANALYTICS_INSIGHTS_SPEC, 'admin.reports.attendance-sla'),
-  'admin.reports.dispute-ratios': bp(ANALYTICS_INSIGHTS_SPEC, 'admin.reports.dispute-ratios'),
-  'admin.reports.scheduled-exports': bp(ANALYTICS_INSIGHTS_SPEC, 'admin.reports.scheduled-exports'),
-  'admin.reports.board-pack': bp(ANALYTICS_INSIGHTS_SPEC, 'admin.reports.board-pack'),
 
 
   'admin.disputes.preventive-actions': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.disputes.preventive-actions'),
@@ -619,7 +603,7 @@ export const PENDING_BLUEPRINTS = {
   'admin.access.mfa-policy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.mfa-policy'),
   'admin.access.ip-rules': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.ip-rules'),
 
-  // ── BUYER (21 pending) ──
+  // ── BUYER (15 pending) ──
 
 
 
@@ -638,13 +622,7 @@ export const PENDING_BLUEPRINTS = {
   'buyer.disputes.appeals': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.disputes.appeals'),
   'buyer.disputes.patterns': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.disputes.patterns'),
 
-  'buyer.analytics.spend': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.analytics.spend'),
-  'buyer.analytics.role-mix': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.analytics.role-mix'),
-  'buyer.analytics.overtime': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.analytics.overtime'),
-  'buyer.analytics.fill-speed': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.analytics.fill-speed'),
-  'buyer.analytics.exports': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.analytics.exports'),
 
-  'buyer.agencies.scorecards': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.agencies.scorecards'),
 
   'buyer.compliance.records': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'buyer.compliance.records'),
   'buyer.compliance.safety': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.compliance.safety'),

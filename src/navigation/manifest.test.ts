@@ -632,11 +632,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 129/129 pending blueprint & localized cus
   const wired = allDestinationsCount(allDests);
 
   assert.equal(allDests.length, 288);
-  assert.equal(wired.length, 159);
-  assert.equal(nonWired.length, 129);
+  assert.equal(wired.length, 170);
+  assert.equal(nonWired.length, 118);
   assert.equal(allDests.filter((d) => d.verificationStatus === 'VERIFIED').length, 0);
-  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 129);
-  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 129);
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 118);
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 118);
 
   for (const dest of nonWired) {
     const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
@@ -667,9 +667,9 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 129/129 pending blueprint & localized cus
 });
 
 test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
-  assert.equal(getPendingDestinations().length, 129);
-  assert.equal(getPendingDestinations('ADMIN').length, 26);
-  assert.equal(getPendingDestinations('BUYER').length, 21);
+  assert.equal(getPendingDestinations().length, 118);
+  assert.equal(getPendingDestinations('ADMIN').length, 21);
+  assert.equal(getPendingDestinations('BUYER').length, 15);
   assert.equal(getPendingDestinations('AGENCY').length, 13); // 15 before Batch 4 (agency.settlements.{tds,exports})
   assert.equal(getPendingDestinations('WORKER').length, 36);
   assert.equal(getPendingDestinations('PUBLIC').length, 33);
@@ -688,9 +688,9 @@ test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending 
       {
         id: 'bad-not-available',
         surface: 'BUYER',
-        label: 'Spend',
-        targetNavId: 'spend',
-        destinationId: 'buyer.analytics.spend',
+        label: 'Monthly Billing Summary',
+        targetNavId: 'fy-schedule',
+        destinationId: 'buyer.invoices.fy-schedule',
         order: 5,
       },
     ])
@@ -939,9 +939,9 @@ test('GM25 35 canonical destinations: 27 still integration-pending, 8 Batch 2/3 
     assert.equal(dest.verificationStatus, 'UNVERIFIED');
   }
   const counts = getManifestCounts();
-  assert.equal(counts.byDelivery.WIRED, 159);
+  assert.equal(counts.byDelivery.WIRED, 170);
   assert.equal(counts.byDelivery.INTEGRATION_PENDING, 27);
-  assert.equal(counts.byDelivery.NOT_AVAILABLE, 76);
+  assert.equal(counts.byDelivery.NOT_AVAILABLE, 65);
   assert.equal(counts.byDelivery.STATIC_LOCAL, 26);
 });
 

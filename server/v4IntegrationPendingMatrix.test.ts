@@ -1119,6 +1119,32 @@ const BATCH3_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
 /** Batch 4 (PG16-proven finance & governance). Routes and RBAC are taken from the live proof in
  *  engineering/blueprints/batch4-finance-gov-proof.json and the handler guards in financeControlsApi.ts /
  *  governanceSettingsApi.ts. Allowed roles: ADMIN-only panels, TDS (ADMIN | AGENCY own-scope), exports (ADMIN | BUYER | AGENCY). */
+/** Batch 5: 11 Chunk C reports/analytics destinations. Role split mirrors assertSurfacePermission: ADMIN sees all surfaces; BUYER sees its own. */
+const BATCH5_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  'admin.reports.fill-rate': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=admin.reports.fill-rate&windowDays=30', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'admin.reports.attendance-sla': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=admin.reports.attendance-sla&windowDays=30', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'admin.reports.dispute-ratios': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=admin.reports.dispute-ratios&windowDays=30', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'admin.reports.scheduled-exports': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=admin.reports.scheduled-exports&windowDays=30', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'admin.reports.board-pack': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=admin.reports.board-pack&windowDays=30', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'buyer.analytics.spend': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=buyer.analytics.spend&windowDays=30', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.analytics.role-mix': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=buyer.analytics.role-mix&windowDays=30', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.analytics.overtime': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=buyer.analytics.overtime&windowDays=30', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.analytics.fill-speed': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=buyer.analytics.fill-speed&windowDays=30', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.analytics.exports': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=buyer.analytics.exports&windowDays=30', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.agencies.scorecards': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=buyer.agencies.scorecards&windowDays=30', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+};
+
 const BATCH4_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
   'admin.finance.tds-register': { handlerFile: 'server/financeControlsApi.ts', mountToken: '/api/v1/finance-controls/', probeMethod: 'GET',
     probePath: '/api/v1/finance-controls/tds', allowedRoles: ['ADMIN', 'AGENCY'], deniedRoles: ['BUYER', 'WORKER'] },
@@ -1522,9 +1548,9 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   const unverifiedWiredDests = wiredDests.filter((d) => d.verificationStatus !== 'VERIFIED');
   const plannedDests = allDests.filter((d) => d.deliveryStatus === 'NOT_AVAILABLE');
 
-  assert.equal(wiredDests.length, 159);
-  assert.equal(unverifiedWiredDests.length, 159);
-  assert.equal(plannedDests.length, 76);
+  assert.equal(wiredDests.length, 170);
+  assert.equal(unverifiedWiredDests.length, 170);
+  assert.equal(plannedDests.length, 65);
   const batch2Candidates = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch2-candidates.json'), 'utf8')).candidates as Array<{destinationId: string}>;
   assert.equal(batch2Candidates.length, 14);
   assert.deepEqual(Object.keys(BATCH2_WIRED_ROUTE_MATRIX).sort(), batch2Candidates.map((row) => row.destinationId).sort());
@@ -1538,6 +1564,11 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   assert.equal(batch4Ids.length, 6);
   assert.deepEqual(Object.keys(BATCH4_WIRED_ROUTE_MATRIX).sort(), batch4Ids);
   for (const id of batch4Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
+  const batch5Proof = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch5-reports-proof.json'), 'utf8')).results as Array<{destinationId: string; verdict: string}>;
+  const batch5Ids = batch5Proof.filter((r) => r.verdict === 'PASS').map((r) => r.destinationId).sort();
+  assert.equal(batch5Ids.length, 11);
+  assert.deepEqual(Object.keys(BATCH5_WIRED_ROUTE_MATRIX).sort(), batch5Ids);
+  for (const id of batch5Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
 
   const srv = await setupAuditServer();
   const pendingFindings: DestinationAuditFinding[] = [];
@@ -1558,6 +1589,7 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
     for (const dest of wiredDests) {
       const spec =
         BATCH4_WIRED_ROUTE_MATRIX[dest.id] ??
+        BATCH5_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH3_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH2_WIRED_ROUTE_MATRIX[dest.id] ??
         DESTINATION_ID_ROUTE_MATRIX[dest.id] ??

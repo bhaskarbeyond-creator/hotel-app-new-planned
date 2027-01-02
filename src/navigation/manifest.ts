@@ -253,11 +253,11 @@ const ADMIN_MODULES: readonly NavModule[] = [
     order: 5,
     destinations: [
       wired('ADMIN', 'admin-reports', 1, 'admin.reports.overview', 'Reports', 'Operational, muster, and commercial summary reports.', 'reports', { shortLabel: 'Reports' }),
-      planned('ADMIN', 'admin-reports', 2, 'admin.reports.fill-rate', 'Fill-Rate Trends', 'Agency and city fill-rate performance over time.'),
-      planned('ADMIN', 'admin-reports', 3, 'admin.reports.attendance-sla', 'Attendance Punctuality', 'Check-in adherence and verified hours breakdown.'),
-      planned('ADMIN', 'admin-reports', 4, 'admin.reports.dispute-ratios', 'Dispute Ratio Report', 'Root-cause dispute volume across venues and agencies.'),
-      planned('ADMIN', 'admin-reports', 5, 'admin.reports.scheduled-exports', 'Scheduled Exports', 'Automated safe CSV/PDF reporting cadence.'),
-      planned('ADMIN', 'admin-reports', 6, 'admin.reports.board-pack', 'Executive Summary Pack', 'Monthly leadership metrics snapshot.'),
+      wired('ADMIN', 'admin-reports', 2, 'admin.reports.fill-rate', 'Fill-Rate Trends', 'Agency and city fill-rate performance over time.', 'admin.reports.fill-rate'),
+      wired('ADMIN', 'admin-reports', 3, 'admin.reports.attendance-sla', 'Attendance Punctuality', 'Check-in adherence and verified hours breakdown.', 'admin.reports.attendance-sla'),
+      wired('ADMIN', 'admin-reports', 4, 'admin.reports.dispute-ratios', 'Dispute Ratio Report', 'Root-cause dispute volume across venues and agencies.', 'admin.reports.dispute-ratios'),
+      wired('ADMIN', 'admin-reports', 5, 'admin.reports.scheduled-exports', 'Scheduled Exports', 'Automated safe CSV/PDF reporting cadence.', 'admin.reports.scheduled-exports'),
+      wired('ADMIN', 'admin-reports', 6, 'admin.reports.board-pack', 'Executive Summary Pack', 'Monthly leadership metrics snapshot.', 'admin.reports.board-pack'),
     ],
   },
   {
@@ -495,11 +495,11 @@ const BUYER_MODULES: readonly NavModule[] = [
     group: 'Finance & Issues',
     order: 9,
     destinations: [
-      planned('BUYER', 'buyer-analytics', 1, 'buyer.analytics.spend', 'Spend Dashboard', 'Budget vs actual hospitality staffing outlay.'),
-      planned('BUYER', 'buyer-analytics', 2, 'buyer.analytics.role-mix', 'Role Demand Mix', 'Hours distribution across stewards, chefs, and hosts.'),
-      planned('BUYER', 'buyer-analytics', 3, 'buyer.analytics.overtime', 'Overtime Analysis', 'Identify events driving avoidable overtime hours.'),
-      planned('BUYER', 'buyer-analytics', 4, 'buyer.analytics.fill-speed', 'Fill Reliability', 'Time-to-fill trends by shift lead time.'),
-      planned('BUYER', 'buyer-analytics', 5, 'buyer.analytics.exports', 'Finance Exports', 'Export masked reconciliation summaries.'),
+      wired('BUYER', 'buyer-analytics', 1, 'buyer.analytics.spend', 'Spend Dashboard', 'Budget vs actual hospitality staffing outlay.', 'buyer.analytics.spend'),
+      wired('BUYER', 'buyer-analytics', 2, 'buyer.analytics.role-mix', 'Role Demand Mix', 'Hours distribution across stewards, chefs, and hosts.', 'buyer.analytics.role-mix'),
+      wired('BUYER', 'buyer-analytics', 3, 'buyer.analytics.overtime', 'Overtime Analysis', 'Identify events driving avoidable overtime hours.', 'buyer.analytics.overtime'),
+      wired('BUYER', 'buyer-analytics', 4, 'buyer.analytics.fill-speed', 'Fill Reliability', 'Time-to-fill trends by shift lead time.', 'buyer.analytics.fill-speed'),
+      wired('BUYER', 'buyer-analytics', 5, 'buyer.analytics.exports', 'Finance Exports', 'Export masked reconciliation summaries.', 'buyer.analytics.exports'),
     ],
   },
   {
@@ -510,7 +510,7 @@ const BUYER_MODULES: readonly NavModule[] = [
     order: 10,
     destinations: [
       wired('BUYER', 'buyer-agencies', 1, 'buyer.agencies.directory', 'Approved Agencies', 'Verified staffing partners active at your property.', 'approved-agencies', { shortLabel: 'Agencies' }),
-      planned('BUYER', 'buyer-agencies', 2, 'buyer.agencies.scorecards', 'Partner Scorecards', 'Punctuality, fill rate, and dispute benchmarks.'),
+      wired('BUYER', 'buyer-agencies', 2, 'buyer.agencies.scorecards', 'Partner Scorecards', 'Punctuality, fill rate, and dispute benchmarks.', 'buyer.agencies.scorecards'),
       wired('BUYER', 'buyer-agencies', 3, 'buyer.agencies.preferences', 'Routing Preferences', 'Rank preferred partners by event category.', 'buyer.agencies.preferences'),
       wired('BUYER', 'buyer-agencies', 4, 'buyer.agencies.agreements', 'Rate Agreements', 'Active rate sheets and validity windows.', 'buyer.agencies.agreements'),
       wired('BUYER', 'buyer-agencies', 5, 'buyer.agencies.restrictions', 'Blocklist & Holds', 'Documented partner quality pauses.', 'buyer.agencies.restrictions'),
