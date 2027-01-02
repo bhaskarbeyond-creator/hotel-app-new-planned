@@ -123,9 +123,11 @@ test('runs against real server/ and src/ trees cleanly with zero self-findings a
   );
   assert.deepEqual(selfFindings, []);
 
-  // Production server/ and src/ must have zero P0 findings
+  // Production server/ and src/ must have zero P0 or P1 findings
   const prodP0 = prodFindings.filter((f) => f.severity === 'P0');
   assert.equal(prodP0.length, 0, `Unexpected P0 in prod: ${JSON.stringify(prodP0)}`);
+  const prodP1 = prodFindings.filter((f) => f.severity === 'P1');
+  assert.equal(prodP1.length, 0, `Unexpected P1 in prod: ${JSON.stringify(prodP1)}`);
 
   // Production src/ must have zero FORBIDDEN_DARK_CLASS findings
   const prodDark = prodFindings.filter((f) => f.rule === 'FORBIDDEN_DARK_CLASS');

@@ -73,6 +73,7 @@ export interface V4AgencyOnboardingOpsPanelProps {
   authToken?: string | null;
   authUser?: ClientSessionUser | null;
   initialTab?: V4AgencyOnboardingTab;
+  allowedTabs?: readonly V4AgencyOnboardingTab[];
   onCurrentSessionRevoked?: (notice?: { status: number; code: string; message: string }) => void;
 }
 
@@ -201,6 +202,7 @@ export function V4AgencyOnboardingOpsPanel({
   authToken,
   authUser,
   initialTab = 'agreements',
+  allowedTabs,
   onCurrentSessionRevoked,
 }: V4AgencyOnboardingOpsPanelProps) {
   const { lang } = useI18n();
@@ -209,7 +211,7 @@ export function V4AgencyOnboardingOpsPanel({
   const cityInputId = useId();
   const summaryInputId = useId();
 
-  const [activeTab, setActiveTab] = useState<V4AgencyOnboardingTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<V4AgencyOnboardingTab>(() => !allowedTabs || allowedTabs.includes(initialTab) ? initialTab : allowedTabs[0] ?? initialTab);
   const [data, setData] = useState<z.infer<typeof onboardingResponseSchema> | null>(null);
   const [extraDocs, setExtraDocs] = useState<z.infer<typeof docItemSchema>[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -408,7 +410,7 @@ export function V4AgencyOnboardingOpsPanel({
         aria-label={copy.title}
         className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3"
       >
-        {tabs.map((t) => {
+        {tabs.filter((t) => !allowedTabs || allowedTabs.includes(t.id)).map((t) => {
           const selected = activeTab === t.id;
           return (
             <button

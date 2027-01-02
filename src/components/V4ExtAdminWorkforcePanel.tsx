@@ -64,6 +64,7 @@ export function V4ExtAdminWorkforcePanel({
 
   const isAuthorized = Boolean(authUser && authUser.role === 'ADMIN');
   const currentEntry = DEST_ENTRIES.find((d) => d.panelTab === activeTab) ?? DEST_ENTRIES[0];
+  const scopedDestinationId = currentEntry?.id;
 
   const loadData = useCallback(
     async (cursor?: string | null) => {
@@ -78,12 +79,13 @@ export function V4ExtAdminWorkforcePanel({
       if (!cursor) setErrorMsg(null);
       const res = await fetchExt038Records({
         domainKey: 'ADMIN_WORKFORCE',
+        destinationId: scopedDestinationId,
         cursor,
         authToken,
         signal: ctrl.signal,
         onSessionRevoked: onCurrentSessionRevoked,
       });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || ctrl.signal.aborted) return;
       setLoading(false);
       if (!res.ok) {
         if (res.code !== 'ABORTED') setErrorMsg(`${res.code}: ${res.message}`);
@@ -92,7 +94,7 @@ export function V4ExtAdminWorkforcePanel({
       setRecords((prev) => (cursor ? [...prev, ...res.data.items] : res.data.items));
       setNextCursor(res.data.nextCursor);
     },
-    [authToken, isAuthorized, onCurrentSessionRevoked]
+    [authToken, isAuthorized, onCurrentSessionRevoked, scopedDestinationId]
   );
 
   useEffect(() => {
@@ -166,7 +168,15 @@ export function V4ExtAdminWorkforcePanel({
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => setActiveTab(tabId)}
+                disabled={submitting}
+                onClick={() => {
+                  if (tabId === activeTab) return;
+                  abortRef.current?.abort();
+                  setRecords([]);
+                  setNextCursor(null);
+                  setLoading(true);
+                  setActiveTab(tabId);
+                }}
                 className={`inline-flex items-center px-3.5 py-2 min-h-11 rounded-[var(--ao-radius-button)] text-sm font-medium border whitespace-nowrap shrink-0 ${
                   selected
                     ? 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol)]'

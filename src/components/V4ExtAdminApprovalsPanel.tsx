@@ -41,6 +41,7 @@ export interface V4ExtAdminApprovalsPanelProps {
   authToken?: string | null;
   authUser?: ClientSessionUser | null;
   initialTab?: V4ExtAdminApprovalsTab;
+  allowedTabs?: readonly V4ExtAdminApprovalsTab[];
   onCurrentSessionRevoked?: (notice?: { status: number; code: string; message: string }) => void;
   onRequestMfaStepUp?: (opts: {
     proposalId: string;
@@ -83,6 +84,7 @@ export function V4ExtAdminApprovalsPanel({
   authToken,
   authUser,
   initialTab = 'rate-cards',
+  allowedTabs,
   onCurrentSessionRevoked,
   onRequestMfaStepUp,
 }: V4ExtAdminApprovalsPanelProps) {
@@ -99,7 +101,7 @@ export function V4ExtAdminApprovalsPanel({
   const checkerReasonInputId = useId();
   const mfaTotpInputId = useId();
 
-  const [activeTab, setActiveTab] = useState<V4ExtAdminApprovalsTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<V4ExtAdminApprovalsTab>(() => !allowedTabs || allowedTabs.includes(initialTab) ? initialTab : allowedTabs[0] ?? initialTab);
   const [records, setRecords] = useState<Ext038RecordItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [proposals, setProposals] = useState<Ext038ProposalItem[]>([]);
@@ -137,6 +139,9 @@ export function V4ExtAdminApprovalsPanel({
 
   const isAuthorized = Boolean(authUser && authUser.role === 'ADMIN');
   const currentEntry = DEST_ENTRIES.find((d) => d.panelTab === activeTab) ?? DEST_ENTRIES[0];
+  const scopedDestinationId = currentEntry?.id;
+  const visibleProposals = allowedTabs ? proposals.filter((p) => p.destinationId === scopedDestinationId) : proposals;
+  const [proposalState, setProposalState] = useState<'loading' | 'ready' | 'partial' | 'unavailable'>('loading');
 
   const loadData = useCallback(
     async (cursor?: string | null) => {
@@ -148,11 +153,15 @@ export function V4ExtAdminApprovalsPanel({
       const ctrl = new AbortController();
       abortRef.current = ctrl;
       setLoading(true);
-      if (!cursor) setErrorMsg(null);
+      if (!cursor) {
+        setErrorMsg(null);
+        setProposalState('loading');
+      }
 
       const [recRes, propRes] = await Promise.all([
         fetchExt038Records({
           domainKey: 'ADMIN_APPROVALS',
+          destinationId: scopedDestinationId,
           cursor,
           authToken,
           signal: ctrl.signal,
@@ -168,8 +177,19 @@ export function V4ExtAdminApprovalsPanel({
             }),
       ]);
 
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || ctrl.signal.aborted) return;
       setLoading(false);
+
+      if (propRes) {
+        if (propRes.ok) {
+          setProposals(propRes.data.items);
+          setProposalState(propRes.data.nextCursor ? 'partial' : 'ready');
+        } else if (propRes.code !== 'ABORTED') {
+          setProposals([]);
+          setProposalState('unavailable');
+          setErrorMsg(`${propRes.code}: ${propRes.message}`);
+        }
+      }
 
       if (!recRes.ok) {
         if (recRes.code !== 'ABORTED') setErrorMsg(`${recRes.code}: ${recRes.message}`);
@@ -182,15 +202,8 @@ export function V4ExtAdminApprovalsPanel({
       }
       setNextCursor(recRes.data.nextCursor);
 
-      if (propRes) {
-        if (propRes.ok) {
-          setProposals(propRes.data.items);
-        } else if (propRes.code !== 'ABORTED') {
-          setErrorMsg(`${propRes.code}: ${propRes.message}`);
-        }
-      }
     },
-    [authToken, isAuthorized, onCurrentSessionRevoked]
+    [authToken, isAuthorized, onCurrentSessionRevoked, scopedDestinationId]
   );
 
   useEffect(() => {
@@ -280,7 +293,7 @@ export function V4ExtAdminApprovalsPanel({
   };
 
   const handleOpenDecision = async (proposalId: string, decision: 'APPROVED' | 'REJECTED') => {
-    if (!isAuthorized) return;
+    if (!isAuthorized || (allowedTabs && !visibleProposals.some((p) => p.id === proposalId))) return;
     setErrorMsg(null);
     setStatusMsg(null);
     setMfaError(null);
@@ -297,7 +310,7 @@ export function V4ExtAdminApprovalsPanel({
 
   const handleConfirmMfaDecision = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mfaPrompt) return;
+    if (!mfaPrompt || (allowedTabs && !visibleProposals.some((p) => p.id === mfaPrompt.proposalId))) return;
     setMfaBusy(true);
     setMfaError(null);
     const stepUpRes = await obtainExt038MfaStepUp({
@@ -375,6 +388,11 @@ export function V4ExtAdminApprovalsPanel({
     );
   }
 
+  const proposalNotice = lang === 'te'
+    ? { partial: 'మొదటి పేజీ మాత్రమే. మరిన్ని ప్రతిపాదనలు ఉండవచ్చు.', unavailable: 'ప్రతిపాదనల స్థితి తెలియదు. మళ్లీ ప్రయత్నించండి.', empty: 'ఈ ట్యాబ్‌లో ప్రతిపాదనలు లేవు.' }
+    : lang === 'hi'
+      ? { partial: 'केवल पहला पृष्ठ। और प्रस्ताव हो सकते हैं।', unavailable: 'प्रस्तावों की स्थिति अज्ञात है। फिर प्रयास करें।', empty: 'इस टैब में कोई प्रस्ताव नहीं है।' }
+      : { partial: 'First page only. More proposals may exist.', unavailable: 'Proposal status is unknown. Retry to refresh.', empty: 'No proposals in this tab.' };
   const visibleRecords = records.filter(
     (r) => !currentEntry || r.destinationId === currentEntry.id
   );
@@ -425,7 +443,7 @@ export function V4ExtAdminApprovalsPanel({
           aria-label={meta.title}
           className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3"
         >
-          {DEST_ENTRIES.map((entry) => {
+          {DEST_ENTRIES.filter((entry) => !allowedTabs || allowedTabs.includes(entry.panelTab as V4ExtAdminApprovalsTab)).map((entry) => {
             const tabId = entry.panelTab as V4ExtAdminApprovalsTab;
             const selected = activeTab === tabId;
             return (
@@ -434,7 +452,19 @@ export function V4ExtAdminApprovalsPanel({
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => setActiveTab(tabId)}
+                disabled={submitting || mfaBusy}
+                onClick={() => {
+                  if (tabId === activeTab) return;
+                  abortRef.current?.abort();
+                  setRecords([]);
+                  setProposals([]);
+                  setProposalState('loading');
+                  setNextCursor(null);
+                  setLoading(true);
+                  setActiveTab(tabId);
+                  setMfaPrompt(null);
+                  setMfaTotpCode('');
+                }}
                 className={`inline-flex items-center px-3.5 py-2 min-h-11 rounded-[var(--ao-radius-button)] text-sm font-medium border transition-colors whitespace-nowrap shrink-0 ${
                   selected
                     ? 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol)]'
@@ -564,11 +594,16 @@ export function V4ExtAdminApprovalsPanel({
             </SurfaceCard>
           )}
 
-          {proposals.length === 0 ? (
-            <p className="text-sm text-[var(--ao-muted)] py-2">{common.emptyProposals}</p>
+          {allowedTabs && proposalState !== 'ready' && (
+            <p role={proposalState === 'unavailable' ? 'alert' : 'status'} className="text-sm text-[var(--ao-muted)] py-2">
+              {proposalState === 'loading' ? common.loadingLabel : proposalNotice[proposalState]}
+            </p>
+          )}
+          {visibleProposals.length === 0 ? (
+            (!allowedTabs || proposalState === 'ready') && <p className="text-sm text-[var(--ao-muted)] py-2">{allowedTabs ? proposalNotice.empty : common.emptyProposals}</p>
           ) : (
             <div className="grid grid-cols-1 gap-3">
-              {proposals.map((prop) => (
+              {visibleProposals.map((prop) => (
                 <MakerCheckerDiffCard
                   key={prop.id}
                   title={`${prop.actionCode} · ${prop.destinationId}`}

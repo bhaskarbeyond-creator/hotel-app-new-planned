@@ -13,14 +13,18 @@ test('Wave C exact disjoint catalog and status counts',()=>{
  for (const [shell,count] of Object.entries({content:26,table:63,queue:17,intake:28,metric:20,preference:27})) assert.equal(WAVE_C_REGISTRY.filter(x=>x.shell===shell).length,count);
  const batch1Ids=new Set<string>(JSON.parse(readFileSync('engineering/blueprints/batch1-candidates.json','utf8')).candidates.map((c: {destinationId:string})=>c.destinationId));
  const batch2Ids=new Set<string>(JSON.parse(readFileSync('engineering/blueprints/batch2-candidates.json','utf8')).candidates.map((c: {destinationId:string})=>c.destinationId));
+ const batch3Ids=new Set<string>(JSON.parse(readFileSync('engineering/blueprints/batch3-candidates.json','utf8')).candidates.map((c: {destinationId:string})=>c.destinationId));
  assert.equal(batch1Ids.size,32);
  assert.equal(WAVE_C_REGISTRY.filter(c=>batch1Ids.has(c.id)&&c.phase!=='C0').length,32);
  assert.equal(WAVE_C_REGISTRY.filter(c=>batch2Ids.has(c.id)&&c.phase!=='C0').length,11);
+ assert.equal(WAVE_C_REGISTRY.filter(c=>batch3Ids.has(c.id)&&c.phase!=='C0').length,30);
+ assert.equal(batch3Ids.size,35);
+ assert.equal([...batch3Ids].filter(id=>batch1Ids.has(id)||batch2Ids.has(id)).length,0);
  assert.equal(batch2Ids.size,14);
  assert.equal([...batch2Ids].filter(id=>batch1Ids.has(id)).length,0);
- for(const c of WAVE_C_REGISTRY){const d=all.find(d=>d.id===c.id);assert.ok(d);assert.equal(d.surface,c.surface);assert.equal(d.deliveryStatus,c.phase==='C0'?'STATIC_LOCAL':(batch1Ids.has(c.id)||batch2Ids.has(c.id))?'WIRED':'NOT_AVAILABLE');if(batch1Ids.has(c.id)||batch2Ids.has(c.id))assert.equal(d.legacyTabId,c.id);assert.equal(d.verificationStatus,'UNVERIFIED');}
- assert.equal(all.filter(d=>d.deliveryStatus==='WIRED').length,118);assert.equal(all.filter(d=>d.deliveryStatus==='INTEGRATION_PENDING').length,32);
- assert.equal(all.filter(d=>d.deliveryStatus==='NOT_AVAILABLE').length,112);assert.equal(all.filter(d=>d.deliveryStatus==='STATIC_LOCAL').length,26);
+ for(const c of WAVE_C_REGISTRY){const d=all.find(d=>d.id===c.id);assert.ok(d);assert.equal(d.surface,c.surface);assert.equal(d.deliveryStatus,c.phase==='C0'?'STATIC_LOCAL':(batch1Ids.has(c.id)||batch2Ids.has(c.id)||batch3Ids.has(c.id))?'WIRED':'NOT_AVAILABLE');if(batch1Ids.has(c.id)||batch2Ids.has(c.id)||batch3Ids.has(c.id))assert.equal(d.legacyTabId,c.id);assert.equal(d.verificationStatus,'UNVERIFIED');}
+ assert.equal(all.filter(d=>d.deliveryStatus==='WIRED').length,153);assert.equal(all.filter(d=>d.deliveryStatus==='INTEGRATION_PENDING').length,27);
+ assert.equal(all.filter(d=>d.deliveryStatus==='NOT_AVAILABLE').length,82);assert.equal(all.filter(d=>d.deliveryStatus==='STATIC_LOCAL').length,26);
 });
 test('5 independent dictionaries and field labels; candidate integrity signatures',async()=>{
  const dictionaries=await Promise.all(WAVE_C_LOCALES.map(loadWaveCDictionary));

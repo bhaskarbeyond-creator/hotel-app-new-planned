@@ -359,6 +359,23 @@ test('[V4-08C.4a-01] AGENCY rail derives strictly from API_READY + WIRED manifes
     'agency.home.handover',
     'agency.home.notifications',
     'agency.home.urgent-fill',
+    'agency.crew.attendance-log',
+    'agency.crew.availability',
+    'agency.crew.directory',
+    'agency.crew.skills',
+    'agency.crew.training',
+    'agency.dispatch.board',
+    'agency.dispatch.reports',
+    'agency.dispatch.transport',
+    'agency.jobs.history',
+    'agency.jobs.open-bids',
+    'agency.leads.checklists',
+    'agency.leads.communications',
+    'agency.onboarding.agreements',
+    'agency.onboarding.kyb',
+    'agency.settings.privacy',
+    'agency.vault.audits',
+    'agency.vault.gst',
   ];
   assert.equal(liveAgencyTabs.size, expectedAgencyTabs.length);
   for (const tabId of expectedAgencyTabs) {
@@ -600,7 +617,7 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 4 active Standby, Swap & Quote destinat
   assert.ok(shellSrc.includes("'standby-pool':"));
 });
 
-test('[V4-08NAV.1-01] Wave V4-08NAV.1: 170/170 pending blueprint & localized customer copy parity with zero wired leakage and 0 VERIFIED', async () => {
+test('[V4-08NAV.1-01] Wave V4-08NAV.1: 135/135 pending blueprint & localized customer copy parity with zero wired leakage and 0 VERIFIED', async () => {
   const { PENDING_BLUEPRINTS } = await import('../../engineering/blueprints/pendingBlueprints');
   const {
     PENDING_PUBLIC_BY_ID,
@@ -613,11 +630,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 170/170 pending blueprint & localized cus
   const wired = allDestinationsCount(allDests);
 
   assert.equal(allDests.length, 288);
-  assert.equal(wired.length, 118);
-  assert.equal(nonWired.length, 170);
+  assert.equal(wired.length, 153);
+  assert.equal(nonWired.length, 135);
   assert.equal(allDests.filter((d) => d.verificationStatus === 'VERIFIED').length, 0);
-  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 170);
-  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 170);
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 135);
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 135);
 
   for (const dest of nonWired) {
     const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
@@ -648,10 +665,10 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 170/170 pending blueprint & localized cus
 });
 
 test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
-  assert.equal(getPendingDestinations().length, 170);
-  assert.equal(getPendingDestinations('ADMIN').length, 36);
-  assert.equal(getPendingDestinations('BUYER').length, 33);
-  assert.equal(getPendingDestinations('AGENCY').length, 32);
+  assert.equal(getPendingDestinations().length, 135);
+  assert.equal(getPendingDestinations('ADMIN').length, 30);
+  assert.equal(getPendingDestinations('BUYER').length, 21);
+  assert.equal(getPendingDestinations('AGENCY').length, 15);
   assert.equal(getPendingDestinations('WORKER').length, 36);
   assert.equal(getPendingDestinations('PUBLIC').length, 33);
 
@@ -774,7 +791,7 @@ test('[V4-08F.1-01] Wave V4-08F.1 (2/2): legacy Unified Approvals stays scoped t
   );
 });
 
-test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinations remain wired (118/288 total wired, 0 VERIFIED) with WORKER dock & role isolation intact', () => {
+test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinations remain wired (153/288 total wired, 0 VERIFIED) with WORKER dock & role isolation intact', () => {
   const counts = getManifestCounts();
   assert.equal(counts.totalModules, 51);
   assert.equal(counts.totalDestinations, 288);
@@ -836,7 +853,7 @@ test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinat
   );
 });
 
-test('[V4-08H.2-01] Wave V4-08H.2: +17 Team Reliability & Standby Callout destinations wired (118/288 total wired, 0 VERIFIED) with Light Mode purity', () => {
+test('[V4-08H.2-01] Wave V4-08H.2: +17 Team Reliability & Standby Callout destinations wired (153/288 total wired, 0 VERIFIED) with Light Mode purity', () => {
   const counts = getManifestCounts();
   assert.equal(counts.totalModules, 51);
   assert.equal(counts.totalDestinations, 288);
@@ -905,12 +922,12 @@ test('[V4-08H.2-01] Wave V4-08H.2: +17 Team Reliability & Standby Callout destin
   }
 });
 
-test('GM25 35 canonical destinations: 32 still integration-pending, 3 Batch 2 wired, never falsely verified', () => {
+test('GM25 35 canonical destinations: 27 still integration-pending, 8 Batch 2/3 wired, never falsely verified', () => {
   assert.equal(GM25_CATALOG.length, 35);
   assert.equal(new Set(GM25_CATALOG.map((entry) => entry.id)).size, 35);
   const dests = NAVIGATION_MANIFEST.flatMap((module) => module.destinations);
-  const promoted = new Set(['buyer.approvals.pending-reports', 'buyer.home.shift-feed', 'buyer.home.today-shifts']);
-  assert.equal(GM25_CATALOG.filter((entry) => promoted.has(entry.id)).length, 3);
+  const promoted = new Set(['buyer.approvals.pending-reports', 'buyer.home.shift-feed', 'buyer.home.today-shifts', 'agency.dispatch.board', 'agency.dispatch.reports', 'agency.dispatch.transport', 'buyer.gate.checkouts', 'buyer.gate.supervisor-pad']);
+  assert.equal(GM25_CATALOG.filter((entry) => promoted.has(entry.id)).length, 8);
   for (const entry of GM25_CATALOG) {
     const dest = dests.find((item) => item.id === entry.id);
     assert.ok(dest, entry.id);
@@ -920,9 +937,9 @@ test('GM25 35 canonical destinations: 32 still integration-pending, 3 Batch 2 wi
     assert.equal(dest.verificationStatus, 'UNVERIFIED');
   }
   const counts = getManifestCounts();
-  assert.equal(counts.byDelivery.WIRED, 118);
-  assert.equal(counts.byDelivery.INTEGRATION_PENDING, 32);
-  assert.equal(counts.byDelivery.NOT_AVAILABLE, 112);
+  assert.equal(counts.byDelivery.WIRED, 153);
+  assert.equal(counts.byDelivery.INTEGRATION_PENDING, 27);
+  assert.equal(counts.byDelivery.NOT_AVAILABLE, 82);
   assert.equal(counts.byDelivery.STATIC_LOCAL, 26);
 });
 
@@ -1036,14 +1053,16 @@ test('Batch 2: exactly 14 role-scoped lazy rail mounts with exact initial destin
   assert.ok(shell.includes('batch2RailItems.some((item) => item.id === effectiveNavId)'));
   assert.ok(shell.includes('hideErrorDetail'));
   assert.ok(shell.includes('data-testid="batch2-live-destination"'));
+  const batch3Candidates = JSON.parse(fs.readFileSync('engineering/blueprints/batch3-candidates.json', 'utf8')).candidates as typeof candidates;
+  const combined = [...candidates, ...batch3Candidates];
   const homeTabs = shell.split('const BATCH2_BUYER_HOME_TABS = [')[1].split('] as const')[0];
   const approvalTabs = shell.split('const BATCH2_BUYER_APPROVAL_TABS = [')[1].split('] as const')[0];
-  assert.deepEqual([...homeTabs.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), candidates.filter((c) => c.panel === 'V4BuyerHomeOpsPanel').map((c) => c.destinationId).sort());
-  assert.deepEqual([...approvalTabs.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), candidates.filter((c) => c.panel === 'V4ExtBuyerApprovalsPanel').map((c) => c.destinationId.split('.').at(-1)).sort());
+  assert.deepEqual([...homeTabs.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), combined.filter((c) => c.panel === 'V4BuyerHomeOpsPanel').map((c) => c.destinationId).sort());
+  assert.deepEqual([...approvalTabs.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), combined.filter((c) => c.panel === 'V4ExtBuyerApprovalsPanel').map((c) => c.destinationId.split('.').at(-1)).sort());
   assert.ok(fs.readFileSync('src/components/V4BuyerHomeOpsPanel.tsx', 'utf8').includes('allowedTabs.map((dest)'));
   assert.ok(fs.readFileSync('src/components/V4ExtBuyerApprovalsPanel.tsx', 'utf8').includes('DEST_ENTRIES.filter((entry) => !allowedTabs || allowedTabs.includes('));
   for (const id of ['buyer.home.quick-rebook', 'buyer.approvals.early-release', 'buyer.approvals.break-rules', 'buyer.approvals.headcount-edits']) {
-    assert.equal(getVisibleRailModules('BUYER').flatMap((m) => m.destinations).some((d) => d.id === id), false, id);
+    assert.equal(getVisibleRailModules('BUYER').flatMap((m) => m.destinations).some((d) => d.id === id), true, id);
   }
   assert.ok(shell.includes('...batch1RailItems, ...batch2RailItems'));
   assert.ok(shell.includes('[&_button]:min-h-11 [&_button]:min-w-11'));
@@ -1086,8 +1105,13 @@ test('Batch 2: each real React panel renders the exact selected tab and no unpro
     'buyer.home.contacts': 'Duty Contacts',
     'buyer.home.shift-feed': 'Activity Timeline',
     'buyer.home.today-shifts': 'Today’s Shifts',
+    'buyer.home.quick-rebook': 'Quick Rebook',
+    'buyer.approvals.break-rules': 'Break Rules',
+    'buyer.approvals.early-release': 'Early Release',
+    'buyer.approvals.headcount-edits': 'Headcount Edits',
   };
   assert.equal(candidates.length, 14);
+  const combined = [...candidates, ...JSON.parse(fs.readFileSync('engineering/blueprints/batch3-candidates.json', 'utf8')).candidates as typeof candidates];
   for (const candidate of candidates) {
     const { destinationId: id, surface: role, panel } = candidate;
     const user = { sub: 'test-user', tenantId: 'test-tenant', role, displayName: 'Test user', propertyId: 'test-property' };
@@ -1097,11 +1121,11 @@ test('Batch 2: each real React panel renders the exact selected tab and no unpro
       markup = renderToStaticMarkup(createElement(V4AdminCommandPanel, { user, activeDestinationId: id }));
     } else if (panel === 'V4BuyerHomeOpsPanel') {
       markup = renderToStaticMarkup(createElement(V4BuyerHomeOpsPanel, { user, activeDestinationId: id,
-        allowedTabs: ['buyer.home.today-shifts', 'buyer.home.alerts', 'buyer.home.shift-feed', 'buyer.home.contacts'] }));
+        allowedTabs: ['buyer.home.today-shifts', 'buyer.home.alerts', 'buyer.home.shift-feed', 'buyer.home.contacts', 'buyer.home.quick-rebook'] }));
     } else if (panel === 'V4ExtBuyerApprovalsPanel') {
       assert.ok(tab === 'history' || tab === 'pending-reports');
       markup = renderToStaticMarkup(createElement(V4ExtBuyerApprovalsPanel, { authUser: user, initialTab: tab,
-        allowedTabs: ['pending-reports', 'history'] }));
+        allowedTabs: ['pending-reports', 'history', 'break-rules', 'early-release', 'headcount-edits'] }));
     } else {
       assert.equal(panel, 'V4AgencyHomeOpsPanel');
       assert.ok(tab === 'urgent-fill' || tab === 'check-in-live' || tab === 'notifications' || tab === 'handover');
@@ -1112,6 +1136,200 @@ test('Batch 2: each real React panel renders the exact selected tab and no unpro
     const selected = tabs.filter((match) => match[0].includes('aria-selected="true"'));
     assert.equal(selected.length, 1, id);
     assert.equal(selected[0][1].replace(/<[^>]*>/g, ''), expectedLabels[id], id);
-    assert.deepEqual(labels.sort(), candidates.filter((c) => c.panel === panel).map((c) => expectedLabels[c.destinationId]).sort(), id);
+    assert.deepEqual(labels.sort(), combined.filter((c) => c.panel === panel).map((c) => expectedLabels[c.destinationId]).sort(), id);
+  }
+});
+
+test('Batch 3: exactly 35 role-scoped lazy rail mounts with exact initial destination and no false VERIFIED', () => {
+  const candidates = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'engineering/blueprints/batch3-candidates.json'), 'utf8')).candidates as Array<{
+    destinationId: string; surface: AppSurface; panel: string; panelFile: string;
+  }>;
+  const shell = fs.readFileSync(path.join(process.cwd(), 'src/views/ProductShellView.tsx'), 'utf8');
+  const mountBlock = shell.split('const BATCH3_MOUNTS = ')[1].split(']);')[0];
+  const rows = [...mountBlock.matchAll(/\['([^']+)', \{ role: '([^']+)', render: .*?<Lazy(\w+) (.*?) \/> \}\],/g)];
+  assert.equal(candidates.length, 35);
+  assert.equal(rows.length, 35);
+  assert.equal(new Set(rows.map((row) => row[1])).size, 35);
+  const roles = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'PUBLIC'] as const;
+  assert.deepEqual(roles.map((role) => rows.filter((row) => row[2] === role).length), [6, 12, 17, 0, 0]);
+  const directDestinationPanels = new Set(['V4BuyerBookingOpsPanel', 'V4BuyerHomeOpsPanel']);
+  for (const candidate of candidates) {
+    const { destinationId: id, surface, panel, panelFile } = candidate;
+    const row = rows.find((r) => r[1] === id);
+    assert.ok(row, id);
+    assert.equal(row[2], surface);
+    assert.equal(row[3], panel);
+    if (panel === 'V4BuyerHomeOpsPanel') assert.ok(row[4].includes('allowedTabs={BATCH2_BUYER_HOME_TABS}'), id);
+    if (panel === 'V4ExtBuyerApprovalsPanel') assert.ok(row[4].includes('allowedTabs={BATCH2_BUYER_APPROVAL_TABS}'), id);
+    if (panel === 'V4ExtAdminApprovalsPanel') assert.ok(row[4].includes('allowedTabs={BATCH3_ADMIN_APPROVAL_TABS}'), id);
+    if (panel === 'V4ExtAdminCompliancePanel') assert.ok(row[4].includes('allowedTabs={BATCH3_ADMIN_COMPLIANCE_TABS}'), id);
+    if (panel === 'V4ExtAgencyCompliancePanel') assert.ok(row[4].includes('allowedTabs={BATCH3_AGENCY_COMPLIANCE_TABS}'), id);
+    if (panel === 'V4AgencyOnboardingOpsPanel') assert.ok(row[4].includes('allowedTabs={BATCH3_AGENCY_ONBOARDING_TABS}'), id);
+    assert.ok(shell.includes(`lazy(() => import('../components/${panel}'))`));
+    assert.ok(fs.existsSync(path.join(process.cwd(), panelFile)));
+    if (directDestinationPanels.has(panel)) {
+      assert.ok(row[4].includes(`activeDestinationId="${id}"`), id);
+      assert.ok(row[4].includes('user={user}'), id);
+      assert.ok(row[4].includes('onSessionExpired={onSessionExpired}'), id);
+      if (surface === 'BUYER') assert.ok(row[4].includes('propertyId={user.propertyId ?? null}'), id);
+    } else {
+      const initialTab = id.split('.').at(-1);
+      assert.ok(row[4].includes(`initialTab="${initialTab}"`), id);
+      assert.ok(row[4].includes('authUser={user}'), id);
+      assert.ok(row[4].includes('authToken={token}'), id);
+      assert.ok(row[4].includes('onCurrentSessionRevoked={onCurrentSessionRevoked}'), id);
+    }
+    const dest = NAVIGATION_MODULES_BY_SURFACE[surface].flatMap((mod) => mod.destinations).find((d) => d.id === id);
+    assert.ok(dest, id);
+    assert.equal(dest.deliveryStatus, 'WIRED', id);
+    assert.equal(dest.capabilityStatus, 'API_READY', id);
+    assert.equal(dest.verificationStatus, 'UNVERIFIED', id);
+    assert.equal(dest.legacyTabId, id);
+    assert.equal((dest as ManifestDestination).evidenceRef, undefined);
+    for (const role of roles) {
+      assert.equal(getVisibleRailModules(role).flatMap((m) => m.destinations).some((d) => d.id === id), role === surface, id);
+      assert.equal(getCommandPaletteDestinations(role).some((d) => d.id === id), role === surface, id);
+      assert.equal(resolveLegacyTabToDestinationId(role, id), role === surface ? id : null, id);
+    }
+  }
+  assert.ok(shell.includes('dest.legacyTabId === dest.id && BATCH3_MOUNTS.get(dest.id)?.role === user.role'));
+  assert.ok(shell.includes('batch3Mount && batch3Mount.role === user.role'));
+  assert.ok(shell.includes('batch3RailItems.some((item) => item.id === effectiveNavId)'));
+  assert.ok(shell.includes('hideErrorDetail'));
+  assert.ok(shell.includes('data-testid="batch3-live-destination"'));
+  assert.ok(shell.includes('...batch1RailItems, ...batch2RailItems, ...batch3RailItems'));
+  const batch3Block = shell.split('data-testid="batch3-live-destination"')[1].split('          )}')[0];
+  assert.ok(batch3Block.includes('LazyDestinationErrorBoundary'));
+  assert.ok(batch3Block.includes('Suspense fallback={<LoadingSkeleton'));
+  assert.ok(batch3Block.includes('hideErrorDetail'));
+  assert.ok(batch3Block.includes('batch3Mount.render'));
+  for (const id of ['admin.approvals.payout-releases', 'admin.compliance.retention', 'admin.compliance.vendor-docs',
+    'agency.onboarding.bank', 'agency.onboarding.go-live', 'agency.vault.licences', 'agency.vault.pf-esic', 'agency.vault.insurance']) {
+    const dest = NAVIGATION_MANIFEST.flatMap((m) => m.destinations).find((d) => d.id === id);
+    assert.ok(dest && dest.deliveryStatus !== 'WIRED', id);
+  }
+  // Preserve the dynamic Wave C deep-link for both pending and now-WIRED registry rows.
+  assert.ok(shell.includes("import('../navigation/waveC/registry').then(({ getWaveCContract }) => {"));
+  assert.ok(shell.includes('if (!contract || contract.surface !== user.role) return;'));
+  assert.ok(shell.includes('setSelectedPendingDest(wiredDest);'));
+  assert.ok(shell.includes("if (!cancelled) setApiError({ status: 0, code: 'WAVE_C_VIEW_LOAD_FAILED', message: t('shell.error.failedToLoad') });"));
+  assert.ok(shell.includes("return <ErrorBanner message={t('shell.error.failedToLoad')} />;"));
+  assert.ok(shell.includes('permitted = getWaveCContract(requested)?.surface === meRes.data.role;'));
+  assert.ok(shell.includes('[&_button]:min-h-11 [&_button]:min-w-11'));
+  assert.ok(shell.includes('overflow-x-auto [overflow-wrap:anywhere]'));
+  const proof = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'engineering/blueprints/batch3-proof-results.json'), 'utf8'));
+  assert.equal(proof.pass, 35);
+  assert.equal(proof.fail, 0);
+  assert.equal(proof.vacuousIsolation, 0);
+  assert.equal(proof.failedReadback, 0);
+  assert.deepEqual(proof.results.map((r: {destinationId: string}) => r.destinationId).sort(), candidates.map((r) => r.destinationId).sort());
+  for (const result of proof.results) {
+    assert.equal(result.verdict, 'PASS');
+    assert.equal(result.markerFoundA, true);
+    assert.equal(result.markerFoundB, true);
+  }
+});
+
+test('Batch 3: all 35 real React panels render the exact selected tab, with only proven sibling tabs (SSR only)', async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  type Candidate = { destinationId: string; surface: 'ADMIN' | 'BUYER' | 'AGENCY'; panel: string };
+  const cohorts = [1, 2, 3].map((n) => JSON.parse(fs.readFileSync(`engineering/blueprints/batch${n}-candidates.json`, 'utf8')).candidates as Candidate[]);
+  const candidates = cohorts[2];
+  const allCandidates = cohorts.flat();
+  const allowed: Record<string, readonly string[]> = {
+    V4BuyerHomeOpsPanel: ['buyer.home.today-shifts', 'buyer.home.alerts', 'buyer.home.shift-feed', 'buyer.home.contacts', 'buyer.home.quick-rebook'],
+    V4ExtBuyerApprovalsPanel: ['pending-reports', 'history', 'break-rules', 'early-release', 'headcount-edits'],
+    V4ExtAdminApprovalsPanel: ['credit-limits', 'rate-cards', 'waivers'],
+    V4ExtAdminCompliancePanel: ['certifications', 'grievance-log'],
+    V4ExtAgencyCompliancePanel: ['gst', 'kyb'],
+    V4AgencyOnboardingOpsPanel: ['agreements', 'service-cities', 'audits'],
+  };
+  const expectedLabels: Record<string, string> = {
+    'admin.approvals.credit-limits': 'Credit Limits',
+    'admin.approvals.rate-cards': 'Rate Cards',
+    'admin.approvals.waivers': 'Fee Waivers',
+    'admin.compliance.certifications': 'Certifications',
+    'admin.compliance.grievance-log': 'Grievance Log',
+    'admin.team-leads.briefings': 'Briefing Checklists',
+    'admin.team-leads.escalations': 'Field Escalations',
+    'agency.crew.attendance-log': 'Attendance History',
+    'agency.crew.availability': 'Availability Grid',
+    'agency.crew.directory': 'Crew Directory',
+    'agency.crew.skills': 'Role Skill Tags',
+    'agency.crew.training': 'Grooming &amp; Safety',
+    'agency.dispatch.board': 'Dispatch Board',
+    'agency.dispatch.reports': 'Submit Shift Report',
+    'agency.dispatch.transport': 'Reporting Logistics',
+    'agency.jobs.history': 'Completed Shifts',
+    'agency.jobs.open-bids': 'Open Shift Bids',
+    'agency.leads.checklists': 'Pre-Shift Checklists',
+    'agency.leads.communications': 'Briefing Notices',
+    'agency.onboarding.agreements': 'Platform Terms',
+    'agency.onboarding.kyb': 'Business KYB',
+    'agency.onboarding.service-cities': 'Operating Cities',
+    'agency.vault.audits': 'Audit Findings',
+    'agency.vault.gst': 'GST Compliance',
+    'agency.settings.profile': 'Agency Profile',
+    'agency.settings.team': 'Dispatcher Access',
+    'agency.settings.notifications': 'Alert Rules',
+    'agency.settings.templates': 'Roster Templates',
+    'agency.settings.privacy': 'Data Handling',
+    'agency.disputes.evidence': 'Evidence Submissions',
+    'agency.disputes.sla': 'Response Timers',
+    'agency.disputes.splits': 'Recovery Splits',
+    'agency.disputes.history': 'Closed Case Log',
+    'buyer.approvals.break-rules': 'Break Rules',
+    'buyer.approvals.early-release': 'Early Release',
+    'buyer.approvals.headcount-edits': 'Headcount Edits',
+    'buyer.approvals.history': 'Decision History',
+    'buyer.approvals.pending-reports': 'Shift Reports',
+    'buyer.bookings.drafts': 'Saved Drafts',
+    'buyer.bookings.quotes': 'Quote Comparison',
+    'buyer.bookings.templates': 'Event Templates',
+    'buyer.gate.checkouts': 'Checkout Queue',
+    'buyer.gate.supervisor-pad': 'Supervisor Sign-Off',
+    'buyer.gate.uniform-check': 'Grooming Check',
+    'buyer.home.quick-rebook': 'Quick Rebook',
+    'buyer.home.today-shifts': 'Today’s Shifts',
+    'buyer.home.alerts': 'Property Alerts',
+    'buyer.home.shift-feed': 'Activity Timeline',
+    'buyer.home.contacts': 'Duty Contacts',
+    'buyer.leads.briefing-notes': 'Briefing Notes',
+    'buyer.agencies.agreements': 'Rate Agreements',
+    'buyer.agencies.preferences': 'Routing Preferences',
+    'buyer.agencies.restrictions': 'Blocklist &amp; Holds',
+  };
+  const shell = fs.readFileSync('src/views/ProductShellView.tsx', 'utf8');
+  const constants: Record<string, string> = {
+    V4BuyerHomeOpsPanel: 'BATCH2_BUYER_HOME_TABS',
+    V4ExtBuyerApprovalsPanel: 'BATCH2_BUYER_APPROVAL_TABS',
+    V4ExtAdminApprovalsPanel: 'BATCH3_ADMIN_APPROVAL_TABS',
+    V4ExtAdminCompliancePanel: 'BATCH3_ADMIN_COMPLIANCE_TABS',
+    V4ExtAgencyCompliancePanel: 'BATCH3_AGENCY_COMPLIANCE_TABS',
+    V4AgencyOnboardingOpsPanel: 'BATCH3_AGENCY_ONBOARDING_TABS',
+  };
+  for (const [panel, constant] of Object.entries(constants)) {
+    const block = shell.split(`const ${constant} = [`)[1].split('] as const')[0];
+    assert.deepEqual([...block.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), [...allowed[panel]].sort(), constant);
+  }
+  assert.equal(candidates.length, 35);
+  for (const candidate of candidates) {
+    const { destinationId: id, surface: role, panel } = candidate;
+    const user = { sub: 'test-user', tenantId: 'test-tenant', role, displayName: 'Test user', propertyId: 'test-property' };
+    const { [panel]: Component } = await import(`../components/${panel}`);
+    assert.equal(typeof Component, 'function', id);
+    const props = panel === 'V4BuyerHomeOpsPanel' || panel === 'V4BuyerBookingOpsPanel'
+      ? { user, activeDestinationId: id, propertyId: user.propertyId }
+      : { authUser: user, initialTab: id.split('.').at(-1) };
+    const markup = renderToStaticMarkup(createElement(Component, { ...props, ...(allowed[panel] ? { allowedTabs: allowed[panel] } : {}) }));
+    const tabs = [...markup.matchAll(/<button[^>]*role="tab"[^>]*>(.*?)<\/button>/gs)];
+    const labels = tabs.map((match) => match[1].replace(/<[^>]*>/g, ''));
+    const selected = tabs.filter((match) => match[0].includes('aria-selected="true"'));
+    assert.equal(selected.length, 1, id);
+    assert.equal(selected[0][1].replace(/<[^>]*>/g, ''), expectedLabels[id], id);
+    const expected = allCandidates.filter((c) => c.panel === panel).map((c) => expectedLabels[c.destinationId]);
+    assert.ok(expected.every(Boolean), id);
+    assert.deepEqual(labels.sort(), expected.sort(), id);
   }
 });

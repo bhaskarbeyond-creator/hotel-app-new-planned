@@ -77,8 +77,8 @@ function buildSyntheticCohort(notAvailableCount: number = TARGET_NOT_AVAILABLE_C
   return { entries, bindings };
 }
 
-test('1. Emits READY_TO_PROMOTE and deterministic 112-item diff ONLY when all 4 gates pass and all 112 entries have PG16 RLS bindings', () => {
-  const { entries, bindings } = buildSyntheticCohort(112, 176);
+test('1. Emits READY_TO_PROMOTE and deterministic 82-item diff ONLY when all 4 gates pass and all 82 entries have PG16 RLS bindings', () => {
+  const { entries, bindings } = buildSyntheticCohort(82, 206);
   const report = runManifestPromotionDryRun({
     entries,
     pg16Bindings: bindings,
@@ -91,10 +91,10 @@ test('1. Emits READY_TO_PROMOTE and deterministic 112-item diff ONLY when all 4 
   assert.equal(report.eligible, true);
   assert.equal(report.blockers.length, 0);
   assert.equal(report.counts.notAvailableCount, TARGET_NOT_AVAILABLE_COHORT);
-  assert.equal(report.counts.boundNotAvailableCount, 112);
-  assert.equal(report.counts.rlsVerifiedBindingCount, 112);
+  assert.equal(report.counts.boundNotAvailableCount, 82);
+  assert.equal(report.counts.rlsVerifiedBindingCount, 82);
   assert.equal(report.diffPreview.status, 'READY_TO_PROMOTE');
-  assert.equal(report.diffPreview.totalTransitions, 112);
+  assert.equal(report.diffPreview.totalTransitions, 82);
   assert.equal(report.diffPreview.suppressedCount, 0);
   assert.ok(report.diffPreview.diffDigestSha256 && report.diffPreview.diffDigestSha256.length === 64);
   assert.equal(verifyPromotionDryRunReport(report), true);
@@ -108,7 +108,7 @@ test('1. Emits READY_TO_PROMOTE and deterministic 112-item diff ONLY when all 4 
 });
 
 test('2. Fail-closed HOLD when any required gate fails (remoteCi3of3, staticP0, staticP1, pg16Suites54) with zero diff transitions emitted', () => {
-  const { entries, bindings } = buildSyntheticCohort(155);
+  const { entries, bindings } = buildSyntheticCohort(82);
 
   const failingCases: Array<{ gates: PromotionGateSignals; expectedCode: string }> = [
     { gates: { ...ALL_GREEN_GATES, remoteCi3of3: false }, expectedCode: 'REMOTE_CI_NOT_GREEN' },
@@ -129,7 +129,7 @@ test('2. Fail-closed HOLD when any required gate fails (remoteCi3of3, staticP0, 
     assert.equal(report.eligible, false);
     assert.equal(report.diffPreview.status, 'HOLD');
     assert.equal(report.diffPreview.transitions.length, 0);
-    assert.equal(report.diffPreview.suppressedCount, 155);
+    assert.equal(report.diffPreview.suppressedCount, 82);
     assert.equal(report.diffPreview.diffDigestSha256, null);
     assert.ok(report.blockers.some((b) => b.code === fc.expectedCode));
     assert.equal(verifyPromotionDryRunReport(report), true);
@@ -137,8 +137,8 @@ test('2. Fail-closed HOLD when any required gate fails (remoteCi3of3, staticP0, 
 });
 
 test('3. Fails closed on missing local PG16 binding or unverified FORCE RLS status', () => {
-  const { entries, bindings } = buildSyntheticCohort(155);
-  const missingOne = bindings.slice(0, 154);
+  const { entries, bindings } = buildSyntheticCohort(82);
+  const missingOne = bindings.slice(0, 81);
 
   const missingReport = runManifestPromotionDryRun({
     entries,
@@ -166,7 +166,7 @@ test('3. Fails closed on missing local PG16 binding or unverified FORCE RLS stat
 });
 
 test('4. Rejects fake WIRED or VERIFIED promotions in entries, target overrides, or binding records', () => {
-  const { entries, bindings } = buildSyntheticCohort(155);
+  const { entries, bindings } = buildSyntheticCohort(82);
 
   const fakeVerifiedEntry = entries.map((e, idx) =>
     idx === 0 ? { ...e, verificationStatus: 'VERIFIED' as const } : e,
@@ -208,7 +208,7 @@ test('4. Rejects fake WIRED or VERIFIED promotions in entries, target overrides,
   assert.ok(bindingTargetReport.blockers.some((b) => b.code === 'FAKE_PROMOTION_TARGET'));
 });
 
-test('5. Fails closed if NOT_AVAILABLE count deviates from 155 or caller tries to relax expected cohort count', () => {
+test('5. Fails closed if NOT_AVAILABLE count deviates from 82 or caller tries to relax expected cohort count', () => {
   const { entries, bindings } = buildSyntheticCohort(140, 148);
   const report = runManifestPromotionDryRun({
     entries,
@@ -226,7 +226,7 @@ test('5. Fails closed if NOT_AVAILABLE count deviates from 155 or caller tries t
 });
 
 test('6. Deterministic diff & digest are invariant to input entry and binding ordering', () => {
-  const { entries, bindings } = buildSyntheticCohort(155);
+  const { entries, bindings } = buildSyntheticCohort(82);
   const reportA = runManifestPromotionDryRun({
     entries,
     pg16Bindings: bindings,
@@ -246,13 +246,15 @@ test('6. Deterministic diff & digest are invariant to input entry and binding or
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
 
+  assert.equal(reportA.verdict, 'READY_TO_PROMOTE');
+  assert.equal(reportB.verdict, 'READY_TO_PROMOTE');
   assert.equal(reportA.diffPreview.diffDigestSha256, reportB.diffPreview.diffDigestSha256);
   assert.equal(reportA.reportDigestSha256, reportB.reportDigestSha256);
   assert.equal(renderPromotionDiffJson(reportA), renderPromotionDiffJson(reportB));
 });
 
 test('7. Detects tampered PromotionDryRunReport digest or inconsistent HOLD transitions', () => {
-  const { entries, bindings } = buildSyntheticCohort(155);
+  const { entries, bindings } = buildSyntheticCohort(82);
   const clean = runManifestPromotionDryRun({
     entries,
     pg16Bindings: bindings,
@@ -366,9 +368,9 @@ test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation 
   });
   assert.equal(defaultReport.source, 'DISK_MANIFEST');
   assert.equal(defaultReport.verdict, 'HOLD');
-  // Batch 1+2 promoted 43 NOT_AVAILABLE destinations (32+11; +3 INTEGRATION_PENDING) to WIRED; remaining cohort is 112 NOT_AVAILABLE.
-  assert.equal(defaultReport.counts.notAvailableCount, 112);
-  assert.equal(defaultReport.counts.boundNotAvailableCount, 112);
+  // Batches 1–3 promoted 73 NOT_AVAILABLE destinations; 82 remain.
+  assert.equal(defaultReport.counts.notAvailableCount, 82);
+  assert.equal(defaultReport.counts.boundNotAvailableCount, 82);
   assert.equal(defaultReport.counts.rlsVerifiedBindingCount, 0);
   assert.equal(defaultReport.diffPreview.transitions.length, 0);
 
@@ -384,12 +386,13 @@ test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation 
   assert.ok(ciFalse.blockers.some((b) => b.code === 'REMOTE_CI_NOT_GREEN'));
   assert.equal(ciFalse.diffPreview.transitions.length, 0);
 
-  // (c) Live-proven attestation on real files: 59 of the 117 remaining proven destinations count as RLS-verified,
-  // because the other 58 cite a planned `additiveMigration` file that is not on disk yet
+  // (c) Live-proven attestation on real files: 48 of the 76 remaining proven destinations count as RLS-verified,
+  // because the other 28 cite a planned `additiveMigration` file that is not on disk yet
   // (INVALID_PG16_BINDING — pre-existing behaviour, untouched by the rename), each of the 6 unproven ones
   // carries a blocker, and the verdict is HOLD (never READY while tables are missing).
   const notAvailableIdSet = new Set(diskEntries.filter((e) => e.deliveryStatus === 'NOT_AVAILABLE').map((e) => e.id));
   const provenRemainingIds = new Set([...provenIds].filter((id) => notAvailableIdSet.has(id)));
+  assert.equal(provenRemainingIds.size, 76);
   const proven = runManifestPromotionDryRun({
     workspaceRoot,
     pg16Bindings: liveProvenAttestedBindings(workspaceRoot),
@@ -404,8 +407,8 @@ test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation 
   const blockedTargets = new Set(proven.blockers.map((b) => b.target));
   for (const id of unprovenIds) assert.ok(blockedTargets.has(id), `unproven destination '${id}' must carry a blocker`);
   // A live-proven destination may NEVER be held by a table reason. It may still be held because its blueprint
-  // cites a planned `additiveMigration` file that does not exist yet (INVALID_PG16_BINDING): 58 of the 117
-  // remaining proven destinations are in that state, which is why rlsVerifiedBindingCount is 59, not 117.
+  // cites a planned `additiveMigration` file that does not exist yet (INVALID_PG16_BINDING): 28 of the 76
+  // remaining proven destinations are in that state, which is why rlsVerifiedBindingCount is 48, not 76.
   const TABLE_CODES = new Set(['MISSING_LIVE_TABLE', 'NON_FORCED_RLS_TABLE', 'UNVERIFIED_PG16_RLS_BINDING']);
   for (const id of provenRemainingIds) {
     const codes = proven.blockers.filter((b) => b.target === id).map((b) => b.code);

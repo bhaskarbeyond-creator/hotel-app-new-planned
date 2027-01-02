@@ -79,7 +79,10 @@ test('[PACK-W8-02] Every role is one of ADMIN/BUYER/AGENCY/WORKER/PUBLIC and get
   const liveWired = getHubDestinationStatus('admin.command.overview');
   assert.equal(liveWired?.category, 'WIRED_LIVE');
 
-  const lazyBound = getHubDestinationStatus('buyer.leads.briefing-notes');
+  const briefingNotes = getHubDestinationStatus('buyer.leads.briefing-notes');
+  assert.equal(briefingNotes?.category, 'WIRED_LIVE');
+
+  const lazyBound = getHubDestinationStatus('buyer.agencies.scorecards');
   assert.equal(lazyBound?.category, 'LAZY_REGISTRY_BOUND');
   assert.equal(lazyBound?.unifiedChunkSource, 'remaining038Bindings');
 

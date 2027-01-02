@@ -546,12 +546,12 @@ export function reconcileAllSlices({
   const h2Mounted=loadMountedDeclaration('src/navigation/v4StandbyH2MountedBindings.ts','H2_MOUNTED_BINDINGS','db/migrations/032_v4_08h2_standby_callouts.sql','server/standbyCalloutsApi.ts','/api/v1/standby-callouts/','handleStandbyCalloutsRequest',true);
   const govMounted=loadMountedDeclaration('src/navigation/v4Governance034MountedBindings.ts','GOVERNANCE034_BINDINGS','db/migrations/034_v4_08h3_settings_governance.sql','server/governanceSettingsApi.ts','/api/v1/governance-settings/','handleGovernanceSettingsRequest',false);
   const h2Owned=new Set(h2Mounted?.ids??[]);
-  // Batch 1/2 change delivery, not slice ownership. Exclude only the exact audited
+  // Batches 1–3 change delivery, not slice ownership. Exclude only the exact audited
   // cohort from Base after checking its manifest and explicit shell mount.
   // All original slice declarations and overlap rules remain in force.
   const promotedOwners = new Map();
   const seenCandidateIds = new Set();
-  for (const [batch, expectedCount] of [[1, 32], [2, 14]]) {
+  for (const [batch, expectedCount] of [[1, 32], [2, 14], [3, 35]]) {
     const candidateFile = path.join(resolvedRoot, `engineering/blueprints/batch${batch}-candidates.json`);
     if (!fs.existsSync(candidateFile)) continue;
     const { candidates } = JSON.parse(fs.readFileSync(candidateFile, 'utf8'));
