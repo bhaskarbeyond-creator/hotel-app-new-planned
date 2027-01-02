@@ -87,7 +87,6 @@ export type PendingDestinationId =
   | 'agency.onboarding.bank'
   | 'agency.onboarding.go-live'
   | 'agency.settlements.invoices'
-  | 'agency.settlements.holds'
   | 'agency.reliability.actions'
   // WORKER (30 pending)
   | 'worker.shift.reporting'
@@ -601,7 +600,6 @@ export const PENDING_BLUEPRINTS = {
 
 
   'agency.settlements.invoices': bp(COMMERCIAL_FINANCE_SPEC, 'agency.settlements.invoices'),
-  'agency.settlements.holds': bp(PAYOUT_RAILS_GATED_SPEC, 'agency.settlements.holds'),
 
   'agency.reliability.actions': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.reliability.actions'),
 
