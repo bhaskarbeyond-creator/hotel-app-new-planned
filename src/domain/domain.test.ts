@@ -3032,7 +3032,9 @@ test('[T-V14211-01] V14.21.1: commGuard Unicode property DLP stripping (U+FE00/U
   const execText = fs.readFileSync(path.join(root, 'src/views/ExecutiveView.tsx'), 'utf8');
   const auditText = fs.readFileSync(path.join(root, 'src/views/AuditView.tsx'), 'utf8');
   const archText = fs.readFileSync(path.join(root, 'src/views/ArchitectureView.tsx'), 'utf8');
-  assert.ok(appText.includes('AtithiOps V14.21 · Pre-Production Engineering Baseline (Synthetic Data Only — Not Yet Live)'));
+  const enText = fs.readFileSync(path.join(root, 'src/i18n/en.ts'), 'utf8');
+  assert.ok(appText.includes("t('footer.baseline')"));
+  assert.ok(enText.includes('AtithiOps V14.21 · Pre-Production Engineering Baseline (Synthetic Data Only — Not Yet Live)'));
   assert.ok(execText.includes('v14.25.3.4-stage4b-frozen (312ff4c): ChatGPT 9.62 / 10 (Systems 9.65 · CFO 9.55 · Ops 9.65 · 0 P0 / 0 P1 / 0 P2 · 124/124 CI)'));
   assert.ok(execText.includes('PENDING / NO-GO for live launch'));
   assert.ok(auditText.includes('V14.22.3 (c5fa19f): arena.ai 9.50 / 10 (PG16.16)'));
@@ -3761,8 +3763,11 @@ test('[T-V1423-01] V14.23 UI/UX pass: title, Product/Engineering toggle, stepper
   // 2. App.tsx Product View / Engineering View toggle defaulting to product
   assert.ok(appText.includes("useState<AppViewMode>('product')"));
   assert.ok(appText.includes('data-testid="view-mode-toggle"'));
-  assert.ok(appText.includes('Product View'));
-  assert.ok(appText.includes('Engineering View'));
+  const enText = fs.readFileSync(path.join(root, 'src/i18n/en.ts'), 'utf8');
+  assert.ok(appText.includes("'header.mode.product'"));
+  assert.ok(appText.includes("'header.mode.engineering'"));
+  assert.ok(enText.includes("'header.mode.product': 'Product View'"));
+  assert.ok(enText.includes("'header.mode.engineering': 'Engineering View'"));
   assert.ok(appText.includes('viewMode={viewMode}'));
 
   // 3. ExecutiveView.tsx synced to v14.25.3.4-stage4b-frozen (ChatGPT 9.62/10 0 P0/P1/P2) & V14.22.3 (arena.ai 9.50/10 PG16.16)
