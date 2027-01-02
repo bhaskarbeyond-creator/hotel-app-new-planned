@@ -943,7 +943,7 @@
     "server/v4Batch6Proof.pg16.test.ts": "edb386d676b4238f3275b97e489cbe5a2236969f",
     "e2e/v4Batch5WiredMount.spec.ts": "bfe8ae678bf5af4e2eb71588fe9ebc01abdf844c",
     "server/v4Batch5MountContract.test.ts": "320ac8b17583b12930a384a673329c14afb7299c",
-    "docs/FINAL_86_STUB_DISPOSITION_MATRIX.md": "1a0161c572e77694435612bf1dce76414fa5c811",
+    "docs/FINAL_86_STUB_DISPOSITION_MATRIX.md": "6106be5009d6381c1e1727cf3ea4a82e93dc9066",
     "server/v4Batch7ReportsProof.pg16.test.ts": "351446ab2db7909f6dd67af3cec800dafbe6916c",
     "server/v4Batch7WorkerProof.pg16.test.ts": "01a55905b0d23fc5dcabbbcc270082595f09e91b",
     "server/v4Batch8Proof.pg16.test.ts": "b236999128693d75e2ed2a89a53970cd8d8bb239"
