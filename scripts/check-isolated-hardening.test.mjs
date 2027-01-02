@@ -167,8 +167,10 @@ test('[HARDENING-SQL-01] 037_batch3.sql is double-apply idempotent, blocks all 8
 
 test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24 overlap rules, avoids export double-counting, rejects 3rd-party winners, fails --strict on missing slices, and prints all uncovered IDs', () => {
   // Exact 24 canonical overlap rules: Base/H.2=4, 036_=11, 038_=9
-  assert.equal(HUB_OVERLAP_WINNER_RULES.length, 24);
+  assert.equal(HUB_OVERLAP_WINNER_RULES.length, 30);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Base/H.2').length, 4);
+  assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Base/034_').length, 2);
+  assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Base/035_').length, 4);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === '036_').length, 11);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === '038_').length, 9);
 
@@ -185,7 +187,7 @@ test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24
   assert.equal(bySlice['037_batch3'].uniqueCount, 27);
 
   // Canonical catalogs now cover the previous 33 uncovered IDs without promoting delivery status.
-  assert.equal(bySlice.Base.uniqueCount,55);
+  assert.equal(bySlice.Base.uniqueCount,61); // 55 + Batch 4 (6 manifest rows promoted to WIRED)
   assert.equal(bySlice['H.2'].uniqueCount,17);
   assert.equal(bySlice['034_'].uniqueCount,5);
   assert.equal(realReport.missingSlices.length,0);

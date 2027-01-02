@@ -1116,6 +1116,25 @@ const BATCH3_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
     probePath: '/api/v1/ext-038/records?domainKey=BUYER_RELATIONS&destinationId=buyer.leads.briefing-notes', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
 };
 
+/** Batch 4 (PG16-proven finance & governance). Routes and RBAC are taken from the live proof in
+ *  engineering/blueprints/batch4-finance-gov-proof.json and the handler guards in financeControlsApi.ts /
+ *  governanceSettingsApi.ts. Allowed roles: ADMIN-only panels, TDS (ADMIN | AGENCY own-scope), exports (ADMIN | BUYER | AGENCY). */
+const BATCH4_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  'admin.finance.tds-register': { handlerFile: 'server/financeControlsApi.ts', mountToken: '/api/v1/finance-controls/', probeMethod: 'GET',
+    probePath: '/api/v1/finance-controls/tds', allowedRoles: ['ADMIN', 'AGENCY'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.settlements.tds': { handlerFile: 'server/financeControlsApi.ts', mountToken: '/api/v1/finance-controls/', probeMethod: 'GET',
+    probePath: '/api/v1/finance-controls/tds', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'admin.finance.month-close': { handlerFile: 'server/financeControlsApi.ts', mountToken: '/api/v1/finance-controls/', probeMethod: 'GET',
+    probePath: '/api/v1/finance-controls/periods', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'agency.settlements.exports': { handlerFile: 'server/financeControlsApi.ts', mountToken: '/api/v1/finance-controls/', probeMethod: 'POST',
+    probePath: '/api/v1/finance-controls/exports/generate', allowedRoles: ['AGENCY', 'ADMIN', 'BUYER'], deniedRoles: ['WORKER'],
+    expectsZodWriteOrQuery: true, badWritePath: '/api/v1/finance-controls/exports/generate', badWriteBody: {} },
+  'admin.governance.change-log': { handlerFile: 'server/governanceSettingsApi.ts', mountToken: '/api/v1/governance-settings/', probeMethod: 'GET',
+    probePath: '/api/v1/governance-settings/audit', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'admin.governance.board-evidence': { handlerFile: 'server/governanceSettingsApi.ts', mountToken: '/api/v1/governance-settings/', probeMethod: 'GET',
+    probePath: '/api/v1/governance-settings/evidence', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+};
+
 function createSafeMockPool(): QueryablePool {
   const client = {
     async query(sql: string, values?: unknown[]) {
@@ -1503,9 +1522,9 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   const unverifiedWiredDests = wiredDests.filter((d) => d.verificationStatus !== 'VERIFIED');
   const plannedDests = allDests.filter((d) => d.deliveryStatus === 'NOT_AVAILABLE');
 
-  assert.equal(wiredDests.length, 153);
-  assert.equal(unverifiedWiredDests.length, 153);
-  assert.equal(plannedDests.length, 82);
+  assert.equal(wiredDests.length, 159);
+  assert.equal(unverifiedWiredDests.length, 159);
+  assert.equal(plannedDests.length, 76);
   const batch2Candidates = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch2-candidates.json'), 'utf8')).candidates as Array<{destinationId: string}>;
   assert.equal(batch2Candidates.length, 14);
   assert.deepEqual(Object.keys(BATCH2_WIRED_ROUTE_MATRIX).sort(), batch2Candidates.map((row) => row.destinationId).sort());
@@ -1514,6 +1533,11 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   assert.equal(batch3Candidates.length, 35);
   assert.deepEqual(Object.keys(BATCH3_WIRED_ROUTE_MATRIX).sort(), batch3Candidates.map((row) => row.destinationId).sort());
   for (const row of batch3Candidates) assert.ok(wiredDests.some((d) => d.id === row.destinationId), row.destinationId);
+  const batch4Proof = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch4-finance-gov-proof.json'), 'utf8')).proven.results as Array<{destinationId: string; verdict: string}>;
+  const batch4Ids = batch4Proof.filter((r) => r.verdict === 'PASS').map((r) => r.destinationId).sort();
+  assert.equal(batch4Ids.length, 6);
+  assert.deepEqual(Object.keys(BATCH4_WIRED_ROUTE_MATRIX).sort(), batch4Ids);
+  for (const id of batch4Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
 
   const srv = await setupAuditServer();
   const pendingFindings: DestinationAuditFinding[] = [];
@@ -1533,6 +1557,7 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
     // 2. Audit EVERY WIRED destination, without treating offline reachability as verification.
     for (const dest of wiredDests) {
       const spec =
+        BATCH4_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH3_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH2_WIRED_ROUTE_MATRIX[dest.id] ??
         DESTINATION_ID_ROUTE_MATRIX[dest.id] ??

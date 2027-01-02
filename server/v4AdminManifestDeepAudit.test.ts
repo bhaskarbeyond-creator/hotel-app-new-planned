@@ -238,12 +238,12 @@ test('[W64-01] Manifest evidence rejects weak non-SHA refs while live ADMIN mani
   assert.equal(shaOnly.verificationStatus, 'UNVERIFIED');
   assert.equal(shaOnly.evidenceRef, undefined);
 
-  // 2) Live manifest honesty: 12 ADMIN modules, 70 destinations, 40 WIRED, 30 PLANNED_BACKEND, 0 false VERIFIED.
+  // 2) Live manifest honesty: 12 ADMIN modules, 70 destinations, 44 WIRED, 26 PLANNED_BACKEND, 0 false VERIFIED (Batch 4 added 4 ADMIN).
   const counts = getManifestCounts();
   assert.equal(counts.bySurface.ADMIN.modules, 12);
   assert.equal(counts.bySurface.ADMIN.destinations, 70);
-  assert.equal(counts.bySurface.ADMIN.wiredDestinations, 40);
-  assert.equal(counts.bySurface.ADMIN.plannedDestinations, 30);
+  assert.equal(counts.bySurface.ADMIN.wiredDestinations, 44);
+  assert.equal(counts.bySurface.ADMIN.plannedDestinations, 26);
   assert.equal(counts.byVerification.VERIFIED, 0, 'Live manifest must not assert VERIFIED until SHA-bound evidence lands');
 
   const adminModules = NAVIGATION_MODULES_BY_SURFACE.ADMIN;
@@ -264,15 +264,14 @@ test('[W64-01] Manifest evidence rejects weak non-SHA refs while live ADMIN mani
     ['admin.approvals.credit-limits', 'admin.approvals.rate-cards', 'admin.approvals.waivers']);
 
   // 3) Manifest <-> v4HubUnifiedRegistry <-> ProductShellView split-brain contract:
-  // `admin.finance.{payout-batches,dead-letter,credit-notes,tds-register,month-close}` are bound in
+  // `admin.finance.{payout-batches,dead-letter,credit-notes}` are bound in
   // `V4_HUB_UNIFIED_BY_ID` (`src/navigation/v4HubUnifiedRegistry.ts:156-186`) while PLANNED_BACKEND in `manifest.ts`.
+  // `tds-register` and `month-close` were promoted to WIRED by Batch 4 and are no longer pending.
   const pendingAdminIds = new Set(getPendingDestinations('ADMIN').map((d) => d.id));
   const hubBoundPlannedAdmin = [
     'admin.finance.payout-batches',
     'admin.finance.dead-letter',
     'admin.finance.credit-notes',
-    'admin.finance.tds-register',
-    'admin.finance.month-close',
   ];
   for (const id of hubBoundPlannedAdmin) {
     assert.equal(pendingAdminIds.has(id), true, `Expected ${id} to be PLANNED_BACKEND in manifest`);

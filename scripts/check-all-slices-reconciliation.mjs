@@ -31,8 +31,10 @@ import { require as requireTs } from 'tsx/cjs/api';
 const DEST_ID_RE = /^[a-z]+\.[a-z0-9-]+\.[a-z0-9-]+$/;
 
 /**
- * Canonical Hub Wiring overlap winner table (exact 24 overlap rules):
+ * Canonical Hub Wiring overlap winner table (exact 30 overlap rules):
  *   - Base/H.2 win 4 overlaps
+ *   - Base/034_ win 2 overlaps (Batch 4 governance mounts: manifest row is the owner of record)
+ *   - Base/035_ win 4 overlaps (Batch 4 finance/settlement mounts: manifest row is the owner of record)
  *   - 036_ wins 11 reporting overlaps
  *   - 038_ wins 9 overlaps
  */
@@ -42,6 +44,16 @@ export const HUB_OVERLAP_WINNER_RULES = Object.freeze([
   { id: 'buyer.leads.feedback', preferredOwners: ['Base', 'H.2'], group: 'Base/H.2' },
   { id: 'buyer.agencies.directory', preferredOwners: ['Base', 'H.2'], group: 'Base/H.2' },
   { id: 'agency.standby.pool', preferredOwners: ['Base', 'H.2'], group: 'Base/H.2' },
+
+  // Base / 034_ (2 overlaps, Batch 4 governance). Exact IDs, not a wildcard.
+  { id: 'admin.governance.change-log', preferredOwners: ['Base'], group: 'Base/034_' },
+  { id: 'admin.governance.board-evidence', preferredOwners: ['Base'], group: 'Base/034_' },
+
+  // Base / 035_ (4 overlaps, Batch 4 finance & settlements). Exact IDs, not a wildcard.
+  { id: 'admin.finance.tds-register', preferredOwners: ['Base'], group: 'Base/035_' },
+  { id: 'admin.finance.month-close', preferredOwners: ['Base'], group: 'Base/035_' },
+  { id: 'agency.settlements.tds', preferredOwners: ['Base'], group: 'Base/035_' },
+  { id: 'agency.settlements.exports', preferredOwners: ['Base'], group: 'Base/035_' },
 
   // 036_ Reports & Exports (11 reporting overlaps)
   { id: 'admin.reports.fill-rate', preferredOwners: ['036_'], group: '036_' },
@@ -1054,7 +1066,7 @@ if (isDirectEntry) {
   console.log(`Covered Unique IDs:     ${report.coveredUniqueCount} / ${report.manifestTotal}`);
   console.log(`Uncovered IDs:          ${report.uncoveredCount}`);
   console.log(
-    `Resolved Overlaps:      ${report.resolvedOverlapCount} (Hub winner rules: ${HUB_OVERLAP_WINNER_RULES.length}; Base/H.2=4, 036_=11, 038_=9)`
+    `Resolved Overlaps:      ${report.resolvedOverlapCount} (Hub winner rules: ${HUB_OVERLAP_WINNER_RULES.length}; Base/H.2=4, Base/034_=2, Base/035_=4, 036_=11, 038_=9)`
   );
   console.log(`Unresolved Collisions:  ${report.duplicateCollisions.length}`);
   console.log(`Unexpected Winners:     ${report.unexpectedWinnerDeclarations.length}`);

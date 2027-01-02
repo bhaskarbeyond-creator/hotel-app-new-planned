@@ -234,6 +234,15 @@ const LazyV4ExtAdminApprovalsPanel = lazy(() => import('../components/V4ExtAdmin
 const LazyV4ExtAdminCompliancePanel = lazy(() => import('../components/V4ExtAdminCompliancePanel'));
 const LazyV4ExtAgencyCompliancePanel = lazy(() => import('../components/V4ExtAgencyCompliancePanel'));
 const LazyV4ExtBuyerGatePanel = lazy(() => import('../components/V4ExtBuyerGatePanel'));
+const LazyAdminFinanceControlsPanel = lazy(() =>
+  import('../components/AdminFinanceControlsPanel').then((m) => ({ default: m.AdminFinanceControlsPanel }))
+);
+const LazyAgencySettlementControlsPanel = lazy(() =>
+  import('../components/AgencySettlementControlsPanel').then((m) => ({ default: m.AgencySettlementControlsPanel }))
+);
+const LazyGovernanceEvidencePanel = lazy(() =>
+  import('../components/GovernanceEvidencePanel').then((m) => ({ default: m.GovernanceEvidencePanel }))
+);
 
 const BATCH3_ADMIN_APPROVAL_TABS = ['credit-limits', 'rate-cards', 'waivers'] as const;
 const BATCH3_ADMIN_COMPLIANCE_TABS = ['certifications', 'grievance-log'] as const;
@@ -344,6 +353,17 @@ const BATCH3_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1Mo
   ['buyer.gate.uniform-check', { role: 'BUYER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtBuyerGatePanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="uniform-check" /> }],
   ['buyer.home.quick-rebook', { role: 'BUYER', render: ({ user, onSessionExpired }) => <LazyV4BuyerHomeOpsPanel allowedTabs={BATCH2_BUYER_HOME_TABS} user={user} onSessionExpired={onSessionExpired} activeDestinationId="buyer.home.quick-rebook" propertyId={user.propertyId ?? null} /> }],
   ['buyer.leads.briefing-notes', { role: 'BUYER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtBuyerRelationsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="briefing-notes" /> }],
+]);
+
+// Batch 4 exact PG16-proven destination cohort (finance and governance), disjoint from Batch 1-3 mounts.
+// Governance tabs follow the F1 fix: change-log -> GovernanceEvidencePanel `audit`, board-evidence -> `evidence`.
+const BATCH4_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1MountProps) => React.ReactNode }>([
+  ['admin.finance.tds-register', { role: 'ADMIN', render: ({ user, token, onCurrentSessionRevoked }) => <LazyAdminFinanceControlsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="tds-register" /> }],
+  ['admin.finance.month-close', { role: 'ADMIN', render: ({ user, token, onCurrentSessionRevoked }) => <LazyAdminFinanceControlsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="month-close" /> }],
+  ['admin.governance.change-log', { role: 'ADMIN', render: ({ user, token, onCurrentSessionRevoked }) => <LazyGovernanceEvidencePanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="audit" /> }],
+  ['admin.governance.board-evidence', { role: 'ADMIN', render: ({ user, token, onCurrentSessionRevoked }) => <LazyGovernanceEvidencePanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="evidence" /> }],
+  ['agency.settlements.tds', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyAgencySettlementControlsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="tds" /> }],
+  ['agency.settlements.exports', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyAgencySettlementControlsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="exports" /> }],
 ]);
 
 function renderLazyPanel(node: React.ReactNode, label: string) {
@@ -2489,7 +2509,16 @@ export function ProductShellView({
         )
       )
     : [];
-  const railItems = [...legacyRailItems, ...batch1RailItems, ...batch2RailItems, ...batch3RailItems];
+  const batch4RailItems: AppShellRailItem[] = standalone && user
+    ? getVisibleRailModules(user.role).flatMap((mod) =>
+        mod.destinations.flatMap((dest) =>
+          dest.legacyTabId === dest.id && BATCH4_MOUNTS.get(dest.id)?.role === user.role
+            ? [{ id: dest.id, label: dest.label, group: mod.group, icon: <ClipboardList className="h-4 w-4" /> }]
+            : []
+        )
+      )
+    : [];
+  const railItems = [...legacyRailItems, ...batch1RailItems, ...batch2RailItems, ...batch3RailItems, ...batch4RailItems];
 
   const pendingCatalog = useMemo(
     () => (standalone && user?.role === 'ADMIN' ? getPendingDestinations() : []),
@@ -2520,6 +2549,10 @@ export function ProductShellView({
 
   const batch3Mount = standalone && user && batch3RailItems.some((item) => item.id === effectiveNavId)
     ? BATCH3_MOUNTS.get(effectiveNavId)
+    : undefined;
+
+  const batch4Mount = standalone && user && batch4RailItems.some((item) => item.id === effectiveNavId)
+    ? BATCH4_MOUNTS.get(effectiveNavId)
     : undefined;
 
   const toShortDockLabel = (label: string) =>
@@ -3534,6 +3567,23 @@ export function ProductShellView({
               >
                 <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
                   {batch3Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
+                </Suspense>
+              </LazyDestinationErrorBoundary>
+            </div>
+          )}
+          {batch4Mount && batch4Mount.role === user.role && (
+            <div data-testid="batch4-live-destination" data-destination-id={effectiveNavId}
+              className="min-w-0 max-w-full overflow-x-auto [overflow-wrap:anywhere] [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] [&_form_div]:min-w-0 [&_input]:min-w-0 [&_input]:min-h-11 [&_select]:min-w-0 [&_select]:min-h-11 [&_textarea]:max-w-full [&_textarea]:min-w-0 [&_textarea]:min-h-11 [&_summary]:min-h-11 [&_input]:max-w-full [&_select]:max-w-full [&_[role=tab]]:max-w-full [&_[role=tab]]:whitespace-normal">
+              <LazyDestinationErrorBoundary
+                key={`${user.tenantId}:${user.sub}:${user.role}:${effectiveNavId}`}
+                resetKey={effectiveNavId}
+                onBack={() => handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role])}
+                backLabel={t('shell.error.backToOverview')}
+                fallbackMessage={t('shell.error.failedToLoad')}
+                hideErrorDetail
+              >
+                <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
+                  {batch4Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
                 </Suspense>
               </LazyDestinationErrorBoundary>
             </div>

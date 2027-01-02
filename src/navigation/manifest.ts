@@ -241,8 +241,8 @@ const ADMIN_MODULES: readonly NavModule[] = [
       planned('ADMIN', 'admin-finance', 2, 'admin.finance.payout-batches', 'Payout Batch Monitor', 'Live batch settlement pipeline and retry controls.'),
       planned('ADMIN', 'admin-finance', 3, 'admin.finance.dead-letter', 'Dead-Letter Review', 'Masked payment exception queue for reconciliation.'),
       planned('ADMIN', 'admin-finance', 4, 'admin.finance.credit-notes', 'Credit & Debit Notes', 'GST-compliant invoice adjustment register.'),
-      planned('ADMIN', 'admin-finance', 5, 'admin.finance.tds-register', 'TDS Summary Register', 'Period withholding summaries for statutory filing.'),
-      planned('ADMIN', 'admin-finance', 6, 'admin.finance.month-close', 'Monthly Close Pack', 'Reconciliation sign-off checklist per financial month.'),
+      wired('ADMIN', 'admin-finance', 5, 'admin.finance.tds-register', 'TDS Summary Register', 'Period withholding summaries for statutory filing.', 'admin.finance.tds-register'),
+      wired('ADMIN', 'admin-finance', 6, 'admin.finance.month-close', 'Monthly Close Pack', 'Reconciliation sign-off checklist per financial month.', 'admin.finance.month-close'),
     ],
   },
   {
@@ -315,9 +315,9 @@ const ADMIN_MODULES: readonly NavModule[] = [
       wired('ADMIN', 'admin-governance', 1, 'admin.governance.overview', 'Governance', 'Governance registers, metadata engine, and policy controls.', 'governance-ops', { shortLabel: 'Govern' }),
       planned('ADMIN', 'admin-governance', 2, 'admin.governance.rbac-matrix', 'RBAC Policy Matrix', 'Role permission matrix and least-privilege reviews.'),
       planned('ADMIN', 'admin-governance', 3, 'admin.governance.rls-register', 'Tenant Isolation Audit', 'Periodic forced-RLS isolation verification register.'),
-      planned('ADMIN', 'admin-governance', 4, 'admin.governance.change-log', 'Config Change Log', 'Signed record of policy and threshold changes.'),
+      wired('ADMIN', 'admin-governance', 4, 'admin.governance.change-log', 'Config Change Log', 'Signed record of policy and threshold changes.', 'admin.governance.change-log'),
       planned('ADMIN', 'admin-governance', 5, 'admin.governance.risk-register', 'Risk Register', 'Active operational, compliance, and fraud risks.'),
-      planned('ADMIN', 'admin-governance', 6, 'admin.governance.board-evidence', 'Board Evidence Index', 'Curated governance artifacts for board review.'),
+      wired('ADMIN', 'admin-governance', 6, 'admin.governance.board-evidence', 'Board Evidence Index', 'Curated governance artifacts for board review.', 'admin.governance.board-evidence'),
     ],
   },
   {
@@ -681,8 +681,8 @@ const AGENCY_MODULES: readonly NavModule[] = [
       planned('AGENCY', 'agency-settlements', 1, 'agency.settlements.summary', 'Settlement Tracker', 'View cleared and pending shift settlement batches.'),
       planned('AGENCY', 'agency-settlements', 2, 'agency.settlements.invoices', 'Agency Invoices', 'Monthly billing statements and GST breakdowns.'),
       planned('AGENCY', 'agency-settlements', 3, 'agency.settlements.holds', 'Held Adjustments', 'Inspect items awaiting dispute or muster clearance.'),
-      planned('AGENCY', 'agency-settlements', 4, 'agency.settlements.tds', 'TDS Statements', 'Withholding summary certificates by quarter.'),
-      planned('AGENCY', 'agency-settlements', 5, 'agency.settlements.exports', 'Ledger Exports', 'Download reconciliation-ready CSV summaries.'),
+      wired('AGENCY', 'agency-settlements', 4, 'agency.settlements.tds', 'TDS Statements', 'Withholding summary certificates by quarter.', 'agency.settlements.tds'),
+      wired('AGENCY', 'agency-settlements', 5, 'agency.settlements.exports', 'Ledger Exports', 'Download reconciliation-ready CSV summaries.', 'agency.settlements.exports'),
     ],
   },
   {

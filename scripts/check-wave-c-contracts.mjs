@@ -13,7 +13,7 @@ const manifest=NAVIGATION_MANIFEST.flatMap(m=>m.destinations);
 assert.equal(manifest.length,288);assert.equal(new Set(manifest.map(d=>d.id)).size,288);
 assert.equal(WAVE_C_REGISTRY.length,181);assert.equal(new Set(WAVE_C_REGISTRY.map(d=>d.id)).size,181);
 for(const [phase,count] of Object.entries({C0:26,C1:15,C2:23,RESIDUAL:117}))assert.equal(WAVE_C_REGISTRY.filter(c=>c.phase===phase).length,count);
-for(const [status,count] of Object.entries({WIRED:153,INTEGRATION_PENDING:27,STATIC_LOCAL:26,NOT_AVAILABLE:82}))assert.equal(manifest.filter(d=>d.deliveryStatus===status).length,count);
+for(const [status,count] of Object.entries({WIRED:159,INTEGRATION_PENDING:27,STATIC_LOCAL:26,NOT_AVAILABLE:76}))assert.equal(manifest.filter(d=>d.deliveryStatus===status).length,count);
 // Historical Wave C bindings remain for coverage, but exactly the Batch 1/2/3
 // candidates now route through their real, role-scoped shell tabs.
 const batch1Ids=new Set(JSON.parse(fs.readFileSync('engineering/blueprints/batch1-candidates.json','utf8')).candidates.map(c=>c.destinationId));
@@ -26,11 +26,15 @@ assert.equal(WAVE_C_REGISTRY.filter(c=>batch3Ids.has(c.id)&&c.phase!=='C0').leng
  assert.equal(batch3Ids.size,35);
  assert.equal([...batch3Ids].filter(id=>batch1Ids.has(id)||batch2Ids.has(id)).length,0);
 assert.equal(batch2Ids.size,14);
+const batch4Ids=new Set(JSON.parse(fs.readFileSync('engineering/blueprints/batch4-finance-gov-proof.json','utf8')).proven.results.filter(r=>r.verdict==='PASS').map(r=>r.destinationId ?? r.id));
+assert.equal(batch4Ids.size,6);
+assert.equal([...batch4Ids].filter(id=>batch1Ids.has(id)||batch2Ids.has(id)||batch3Ids.has(id)).length,0);
 assert.equal([...batch2Ids].filter(id=>batch1Ids.has(id)).length,0);
 for(const c of WAVE_C_REGISTRY){
  const d=manifest.find(d=>d.id===c.id);assert.ok(d&&d.surface===c.surface&&d.verificationStatus==='UNVERIFIED'&&!d.evidenceRef);
- assert.equal(d.deliveryStatus,c.phase==='C0'?'STATIC_LOCAL':(batch1Ids.has(c.id)||batch2Ids.has(c.id)||batch3Ids.has(c.id))?'WIRED':'NOT_AVAILABLE');
- if(batch1Ids.has(c.id)||batch2Ids.has(c.id)||batch3Ids.has(c.id))assert.equal(d.legacyTabId,c.id);
+ const mountedAny=batch1Ids.has(c.id)||batch2Ids.has(c.id)||batch3Ids.has(c.id)||batch4Ids.has(c.id);
+ assert.equal(d.deliveryStatus,c.phase==='C0'?'STATIC_LOCAL':mountedAny?'WIRED':'NOT_AVAILABLE');
+ if(mountedAny)assert.equal(d.legacyTabId,c.id);
  if(c.phase==='C0')assert.ok(c.approvalRef==='PENDING_LEGAL_COPY_REVIEW'&&/^[0-9a-f]{64}$/.test(c.contentHash)&&c.signature);
  for(const f of c.fields)assert.doesNotMatch(f.key,/wallet|stored.?balance|worker.?fee/i);
 }
