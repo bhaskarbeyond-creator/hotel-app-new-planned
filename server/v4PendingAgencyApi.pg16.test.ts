@@ -52,6 +52,7 @@ interface Fixture {
   alerts: string[]; // tenant A shift alerts on workerA
   alertOther: string; // tenant A alert on a worker not assigned to agencyA
   reports: string[]; // tenant A report revisions submitted by agencyA
+  reportsOther: string[]; // tenant A revision submitted by a DIFFERENT agency user in the same tenant
   docs: { id: string; type: string; agency: string }[];
   invoices: string[]; // tenant A gst invoices for agencyA
   invoiceBig: string; // paise above Number.MAX_SAFE_INTEGER
@@ -97,6 +98,7 @@ async function seed(pool: ReturnType<typeof createPgPool>): Promise<Fixture> {
     alerts: [uuid(), uuid()],
     alertOther: uuid(),
     reports: [uuid(), uuid()],
+    reportsOther: [uuid()],
     docs: [],
     invoices: [uuid(), uuid()],
     invoiceBig: uuid(),
@@ -172,6 +174,16 @@ async function seed(pool: ReturnType<typeof createPgPool>): Promise<Fixture> {
          (tenant_id, id, worker_user_id, created_by_user_id, shift_ref, alert_type, status)
        VALUES ($1,$2,$3,$3,'SHIFT-OTHER','CANNOT_MAKE_IT','OPEN')`,
       [fx.tenantA, fx.alertOther, fx.adminA]
+    );
+
+    // CPO #007: a second agency user inside the SAME tenant submits revision 2 on bookings[0].
+    // That booking carries agency_tenant_id = tenantA, so a tenant-level escape clause in the
+    // reports query would expose this row to agencyA (and agencyA's rows to this user).
+    await c.query(
+      `INSERT INTO atithi_product_v1.report_revisions
+         (tenant_id, id, booking_id, revision_no, submitted_by, verified_headcount, status, notes)
+       VALUES ($1,$2,$3,2,$4,7,'SUBMITTED','pg16-other-agency')`,
+      [fx.tenantA, fx.reportsOther[0], fx.bookings[0], fx.agencyOther]
     );
 
     for (const [i, reportId] of fx.reports.entries()) {
@@ -284,6 +296,17 @@ async function call(
 const agencyPrincipal = (): PendingAgencyPrincipal => ({
   userId: f.agencyA,
   tenantId: f.tenantA,
+  role: 'AGENCY',
+});
+/** Same tenant as agencyA, different actor: the multi-agency RBAC probe (CPO #007). */
+const otherAgencyPrincipal = (): PendingAgencyPrincipal => ({
+  userId: f.agencyOther,
+  tenantId: f.tenantA,
+  role: 'AGENCY',
+});
+const agencyBPrincipal = (): PendingAgencyPrincipal => ({
+  userId: f.agencyB,
+  tenantId: f.tenantB,
   role: 'AGENCY',
 });
 const adminPrincipal = (): PendingAgencyPrincipal => ({
@@ -485,4 +508,47 @@ test('[PENDING-AGENCY-PG16-11] Database rows stay restricted: app_runtime sees n
   } finally {
     client.release();
   }
+});
+
+/**
+ * [PENDING-AGENCY-PG16-12] CPO #007 multi-agency actor scoping on `agency.dispatch.reports`.
+ *
+ * `report_revisions` carries a real author column (`submitted_by UUID NOT NULL`, FK to
+ * `users(tenant_id, id)` - db/migrations/004_v14_29_product_v1.sql:204,215) and this handler binds
+ * `actorUserId` for AGENCY principals (server/v4PendingAgencyApi.ts:552-553), so the intended AGENCY
+ * scoping is per-actor - like `agency.dispatch.transport`'s `wsa.agency_user_id = $2::uuid`.
+ * The reports predicate also carried `OR b.agency_tenant_id = $1::uuid`, which is TRUE for every
+ * in-scope row (the join forces b.tenant_id = rr.tenant_id = $1, and this agency's bookings are seeded
+ * with agency_tenant_id = tenantA), so it did not merely express agency ownership - it voided `$2`
+ * and let Agency User A read Agency User B's revisions inside one tenant. This test pins the boundary
+ * from the database: agencyA sees only its own rows; agencyOther sees only its own; ADMIN keeps
+ * tenant-wide visibility ($2 IS NULL); a tenant B agency actor reads zero tenant A rows.
+ * Pre-fix this FAILS on the colleague guards - that is the falsification record.
+ */
+test('[PENDING-AGENCY-PG16-12] AGENCY report_revisions are actor-scoped: no same-tenant colleague leak, no cross-tenant read, ADMIN still wide', { skip: SKIP }, async () => {
+  const own = await call(agencyPrincipal(), ROUTES.reports.path + '?limit=50');
+  assert.equal(own.status, 200, JSON.stringify(own.body));
+  const ownIds = itemsOf(own).map((i) => i.id);
+  assert.deepEqual([...ownIds].sort(), [...f.reports].sort(), 'agencyA must read exactly its own revisions');
+  assert.equal(ownIds.includes(f.reportsOther[0]), false, 'agencyA must NOT read agencyOther submission');
+
+  const other = await call(otherAgencyPrincipal(), ROUTES.reports.path + '?limit=50');
+  assert.equal(other.status, 200, JSON.stringify(other.body));
+  const otherIds = itemsOf(other).map((i) => i.id);
+  assert.deepEqual(otherIds, [f.reportsOther[0]], 'agencyOther must read exactly its own submission');
+  for (const r of f.reports) {
+    assert.equal(otherIds.includes(r), false, 'CPO #007 leak guard: agencyOther must not read an agencyA revision');
+  }
+
+  const admin = await call(adminPrincipal(), ROUTES.reports.path + '?limit=50');
+  assert.equal(admin.status, 200, JSON.stringify(admin.body));
+  const adminIds = itemsOf(admin).map((i) => i.id);
+  for (const r of [...f.reports, f.reportsOther[0]]) {
+    assert.equal(adminIds.includes(r), true, 'ADMIN ($2 IS NULL) must keep tenant-wide visibility');
+  }
+
+  const crossTenant = await call(agencyBPrincipal(), ROUTES.reports.path + '?limit=50');
+  assert.equal(crossTenant.status, 200, JSON.stringify(crossTenant.body));
+  const ctIds = itemsOf(crossTenant).map((i) => i.id);
+  assert.equal(ctIds.length, 0, 'a tenant B agency actor must read zero tenant A revisions');
 });

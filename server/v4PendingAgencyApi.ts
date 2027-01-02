@@ -566,6 +566,11 @@ export async function handlePendingAgencyRequest(
           // the keyset predicate now lives inside the SQL body, so the sql-template guard can prove the
           // query is fully parameter-bound. The texts differ ONLY by that single AND line, and the params
           // arrays are unchanged (the 2 extra binds still appear only when a cursor is present).
+          // CPO #007: the `OR b.agency_tenant_id = $1::uuid` escape is GONE from both texts. Rows are
+          // already bound to the actor tenant (`rr.tenant_id = $1`), and because the join forces
+          // b.tenant_id = rr.tenant_id, that clause was TRUE for every candidate row - it silently voided
+          // the per-actor `$2` filter, letting one agency user read a colleague's report_revisions inside
+          // the same tenant. AGENCY now reads strictly `rr.submitted_by = $2`; ADMIN keeps `$2 IS NULL`.
           const sqlKeysetPair1NoCursor = `SELECT b.id,
                     b.tenant_id,
                     b.property_id,
@@ -747,7 +752,6 @@ export async function handlePendingAgencyRequest(
                AND (
                  $2::uuid IS NULL
                  OR rr.submitted_by = $2::uuid
-                 OR b.agency_tenant_id = $1::uuid
                )
              ORDER BY rr.created_at DESC, rr.id DESC
              LIMIT $3`;
@@ -767,7 +771,6 @@ export async function handlePendingAgencyRequest(
                AND (
                  $2::uuid IS NULL
                  OR rr.submitted_by = $2::uuid
-                 OR b.agency_tenant_id = $1::uuid
                )
                AND (rr.created_at, rr.id) < ($4::timestamptz, $5::uuid)
              ORDER BY rr.created_at DESC, rr.id DESC
