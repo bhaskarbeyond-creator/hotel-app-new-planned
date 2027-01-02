@@ -144,31 +144,33 @@ const ZERO_TOLERANCE_FILES: readonly string[] = [
  */
 const MONEY_RATCHET: Readonly<Record<'server' | 'src', { readonly total: number; readonly byCode: Record<string, number> }>> =
   {
+    // 2027-01-02 (turn 3): lowered 181 -> 179 and UNSAFE_ZOD_PAISE_NUMBER 26 -> 24: waveIApi workerFeeDeduction
+    // schemas now run exactNonNegativeLegacyPaise (exact, non-negative, safe integer). Lowering only.
     server: {
-      total: 181,
+      total: 179,
       byCode: {
         RAW_NUMBER_PAISE_CAST: 9,
         PARSE_FLOAT_OR_INT_PAISE: 0,
         FORBIDDEN_BALANCE_FIELD: 2,
         NONZERO_WORKER_FEE_PAISE: 144,
         FLOAT_RUPEE_MATH: 0,
-        UNSAFE_ZOD_PAISE_NUMBER: 26,
+        UNSAFE_ZOD_PAISE_NUMBER: 24,
       },
     },
     // 2027-01-02: lowered 145 -> 141 after V4 buyer/admin amount panels moved from Number.parseInt to
     // strict parseStrictPaiseInput (removes 4 PARSE_FLOAT_OR_INT_PAISE). Lowering only; never raised.
-    // 2027-01-02 (turn 2): lowered 141 -> 126 and FLOAT_RUPEE_MATH 26 -> 11. Rupee->paise now goes through
-    // src/domain/decimalShift.ts (exact, half-up, BigInt-backed) in v13Engine, commercial, paymentProvider,
-    // DisputesOpsPanel, TeamLeadOpsPanel. Remaining FLOAT: src/views/CommercialView.tsx (owned by another
-    // lane, untouched), plus comparison-only sites in v13Engine.ts and testSuite.ts. Lowering only.
+    // 2027-01-02 (turn 2): lowered 141 -> 126 and FLOAT_RUPEE_MATH 26 -> 11 (decimalShift exact conversion).
+    // 2027-01-02 (turn 3): lowered 126 -> 124 and FLOAT_RUPEE_MATH 11 -> 9: v1221MeetsTarget and the testSuite
+    // 55% invariant now compare in BigInt. Remaining 9 FLOAT are src/views/CommercialView.tsx (owned by another
+    // lane, untouched). Lowering only.
     src: {
-      total: 126,
+      total: 124,
       byCode: {
         RAW_NUMBER_PAISE_CAST: 0,
         PARSE_FLOAT_OR_INT_PAISE: 0,
         FORBIDDEN_BALANCE_FIELD: 0,
         NONZERO_WORKER_FEE_PAISE: 44,
-        FLOAT_RUPEE_MATH: 11,
+        FLOAT_RUPEE_MATH: 9,
         UNSAFE_ZOD_PAISE_NUMBER: 71,
       },
     },

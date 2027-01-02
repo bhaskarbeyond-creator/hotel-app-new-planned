@@ -137,7 +137,11 @@ export function runAllV122Tests(): LiveTestResult[] {
             independentlyVerified: true,
           });
           assert(r.platformSharePaise + r.operatorSharePaise === net, 'Split sum invariant violated');
-          assert(r.platformSharePaise * 100 <= net * 55, 'Platform over-took > 55%');
+          assert(
+            Number.isInteger(r.platformSharePaise) && Number.isInteger(net) &&
+              BigInt(r.platformSharePaise) * 100n <= BigInt(net) * 55n,
+            'Platform over-took > 55%'
+          );
         }
       },
     },

@@ -163,7 +163,11 @@ export function v1221FleetModel(params: V1221FleetParams = {}): EconomicsResult 
 
 export function v1221MeetsTarget(res: EconomicsResult, targetPct: number): boolean {
   assertNonNegInt(targetPct);
-  return res.grossRevenuePaise > 0 && res.afterTaxProfitPaise * 100 >= targetPct * res.grossRevenuePaise;
+  // Exact BigInt comparison: afterTax * 100 >= targetPct * gross. Float products lose integers above 2^53.
+  // Non-integer paise cannot be compared exactly, so they fail closed (does not meet target).
+  if (!Number.isInteger(res.afterTaxProfitPaise) || !Number.isInteger(res.grossRevenuePaise)) return false;
+  if (!(res.grossRevenuePaise > 0)) return false;
+  return BigInt(res.afterTaxProfitPaise) * 100n >= BigInt(targetPct) * BigInt(res.grossRevenuePaise);
 }
 
 /** Exact port of model.py minimum() — exhaustive integer search over (a, b) contracts */
