@@ -205,9 +205,30 @@ async function expectPanelLoaded(page: Page, destinationId: string) {
   await expect(page.getByText(/Data unavailable/), `${destinationId}: no validation/error copy may render`).toHaveCount(0);
 }
 
+/**
+ * The Batch 9 clamp, measured. `isAdminWithTenantView = role === 'ADMIN' && allowTenantScope`
+ * (src/components/ActiveSessionsPanel.tsx:85) gates the WHOLE scope switch — both `sessions-scope-tenant` and
+ * `sessions-scope-self` live inside that `role="group"` (:328-331) — and no Batch 9 mount passes
+ * `allowTenantScope` (`[V4-B9M-04]`). So for these three destinations the correct client-side claim is that the
+ * switch does not exist at all: asserting `sessions-scope-self` was visible asked for a control the app
+ * deliberately does not render for non-ADMIN, which is a feature claim this spec never intended to make.
+ * The clamp itself is asserted more strictly than before: the entire switch is absent, `effectiveScope` is
+ * 'self' in the read the panel actually performed (`?scope=self`, polled because the fetch is an effect), and no
+ * request may carry `?scope=tenant` — the one condition under which a BUYER could list a whole tenant.
+ */
 async function expectScopeClamped(page: Page, destinationId: string, requests: string[]) {
-  await expect(page.getByTestId(SCOPE_SELF), `${destinationId}: self-scope control must render`).toBeVisible();
   await expect(page.getByTestId(SCOPE_TENANT), `${destinationId}: tenant scope is ADMIN+opt-in only`).toHaveCount(0);
+  await expect(page.getByTestId(SCOPE_SELF), `${destinationId}: the scope switch is ADMIN+opt-in only`).toHaveCount(0);
+  await expect(
+    page.getByRole('group', { name: /session scope filter/i }),
+    `${destinationId}: no scope switch may render for a non-ADMIN mount`
+  ).toHaveCount(0);
+  await expect
+    .poll(() => requests.filter((r) => r.includes('scope=self')).length, {
+      message: `${destinationId}: the mount must read GET /api/v1/auth/sessions?scope=self`,
+      timeout: 10_000,
+    })
+    .toBeGreaterThan(0);
   expect(
     requests.filter((r) => r.includes('scope=tenant')),
     `${destinationId}: a non-ADMIN mount asked for the tenant scope: ${requests.join(', ')}`
@@ -268,10 +289,22 @@ test.describe('Batch 9 shell mounts in a real browser (one panel, three roles, n
         await expect(page.getByTestId(`session-row-${r.sessionRef}`), `${id}: row ${r.sessionRef}`).toBeVisible();
       }
       await expect(page.getByText(`…${SESSION_ROWS[0].sessionRef.slice(-6)}`, { exact: true }), `${id}: rows must be labelled by trailing sessionRef, not a name`).toBeVisible();
-      // No seeded display name may appear anywhere: Batch 9 removed it from the projection.
-      const bodyText = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+      // No seeded display name may reach the projection: Batch 9 removed it from the server payload. The
+      // measurement is scoped to the two surfaces that carry the projection — the Batch 9 region and the panel —
+      // because the SHELL legitimately prints `user.displayName` in its own chrome (rail footer, TopAppBar title,
+      // asserted as the session label by Batches 2-5). A whole-`body` scan asserts the shell must not show who is
+      // signed in, which is a different claim and a false one.
+      const surfaces: Array<[string, string]> = [
+        ['destination region', await region(page).innerText()],
+        ['sessions panel', await page.getByTestId(PANEL_TESTID).innerText()],
+      ];
       for (const forbidden of [PROFILE[role].displayName, 'B9E ']) {
-        expect(bodyText.includes(forbidden), `${id}: "${forbidden}" leaked into the sessions surface`).toBe(false);
+        for (const [where, text] of surfaces) {
+          expect(
+            text.replace(/\s+/g, ' ').includes(forbidden),
+            `${id}: "${forbidden}" leaked into the sessions ${where}`
+          ).toBe(false);
+        }
       }
       await expectTouchTargets(page);
     }

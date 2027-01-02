@@ -241,14 +241,22 @@ test.describe('Batch 10 shell mount in a real browser (the final promoted destin
     await expectNavSurface(page, 'WORKER');
     await page.locator(RAIL).getByRole('button', { name: labelFor(DEST_ID), exact: true }).click();
     await expectRegion(page, DEST_ID);
-    expect(
-      api.requests.includes('GET /api/v1/final-ops/worker/past-shifts'),
-      `the mount must read its own route, saw ${api.requests.join(', ') || '(nothing)'}`
-    ).toBe(true);
-    expect(
-      api.requests.includes('GET /api/v1/final-ops/worker/availability'),
-      'the panel also reads availability on mount'
-    ).toBe(true);
+    // `expect.poll`, not a bare `expect`: the panel fetches from an effect after the lazy chunk has loaded and
+    // the region has mounted, so a synchronous read of the request log can run before the request exists. A
+    // synchronous check here reported "saw (nothing)" for a mount that had in fact fetched correctly. The claim
+    // itself is unchanged — the exact method + pathname must have been intercepted.
+    await expect
+      .poll(() => api.requests.includes('GET /api/v1/final-ops/worker/past-shifts'), {
+        message: 'the mount must read GET /api/v1/final-ops/worker/past-shifts',
+        timeout: 10_000,
+      })
+      .toBe(true);
+    await expect
+      .poll(() => api.requests.includes('GET /api/v1/final-ops/worker/availability'), {
+        message: 'the panel must also read GET /api/v1/final-ops/worker/availability on mount',
+        timeout: 10_000,
+      })
+      .toBe(true);
 
     // The rows came from that response, not from an empty-state fallback.
     for (const shift of PAST_SHIFTS) {

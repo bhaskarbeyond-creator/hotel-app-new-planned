@@ -112,10 +112,17 @@ async function fulfill(route: Route, status: number, body: unknown) {
   await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 }
 
-async function installSession(page: Page, role: Role): Promise<{ label: string; calls: string[] }> {
+/**
+ * `calls` is the pathname log the API-slice assertions use; `urls` additionally carries the query string, which is
+ * how a shared panel's per-destination state is observed: `V4BuyerComplianceDeskPanel` fetches
+ * `?destinationId=<activeTab>` (src/components/V4BuyerComplianceDeskPanel.tsx:146), so the panel's own read is a
+ * real oracle for "this destination mounted its own section" (see B6-06).
+ */
+async function installSession(page: Page, role: Role): Promise<{ label: string; calls: string[]; urls: string[] }> {
   const profile = PROFILE_BY_ROLE[role];
   const label = `${profile.displayName} · ${profile.tenantId}`;
   const calls: string[] = [];
+  const urls: string[] = [];
   await page.addInitScript(() => {
     try {
       window.localStorage.clear();
@@ -135,9 +142,10 @@ async function installSession(page: Page, role: Role): Promise<{ label: string; 
       return;
     }
     calls.push(pathname);
+    urls.push(`${pathname}${new URL(route.request().url()).search}`);
     await fulfill(route, 200, GENERIC_PAYLOAD);
   });
-  return { label, calls };
+  return { label, calls, urls };
 }
 
 async function loadManifestLabels(): Promise<Map<string, string>> {
@@ -168,10 +176,11 @@ function region(page: Page) {
   return page.locator(BATCH6_REGION).first();
 }
 
-async function openShell(page: Page, role: Role): Promise<void> {
-  await installSession(page, role);
+async function openShell(page: Page, role: Role): Promise<{ label: string; calls: string[]; urls: string[] }> {
+  const api = await installSession(page, role);
   await page.goto(ROUTE_BY_ROLE[role], { waitUntil: 'domcontentloaded' });
   await expectNavSurface(page, role);
+  return api;
 }
 
 async function expectRegion(page: Page, destinationId: string) {
@@ -348,18 +357,36 @@ test.describe('Batch 6 shell mounts in a real browser (desktop rail + mobile dra
     }
   });
 
+  /**
+   * What "distinct states" means for `V4BuyerComplianceDeskPanel`, measured rather than inferred: the tab that is
+   * `aria-selected`, and the section the panel actually READS (`?destinationId=<activeTab>`). Whole-region
+   * `innerText` cannot carry this claim — the panel renders both tab labels plus one shared empty-state line, so
+   * against the empty list envelope the two destinations are byte-identical by construction (the same finding
+   * `B5-06` records for `V4AdminReportsPanel`). `B6-07` keeps its text comparison because scan-ops genuinely
+   * renders different copy per section.
+   */
   test('B6-06 the two compliance destinations sharing one panel are distinct states', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await openShell(page, 'BUYER');
-    const texts = new Map<string, string>();
+    const api = await openShell(page, 'BUYER');
+    const selectedTabs = new Map<string, string>();
     for (const id of ['buyer.compliance.records', 'buyer.compliance.muster-archive']) {
       await selectOwn(page, 'BUYER', id);
-      texts.set(id, (await region(page).innerText()).replace(/\s+/g, ' ').trim());
+      const text = (await region(page).innerText()).replace(/\s+/g, ' ').trim();
+      expect(text.length, `${id} rendered an empty region`).toBeGreaterThan(12);
+      const selected = region(page).locator('[role="tab"][aria-selected="true"]');
+      await expect(selected, `${id}: exactly one tab must be selected`).toHaveCount(1);
+      selectedTabs.set(id, ((await selected.textContent()) ?? '').replace(/\s+/g, ' ').trim());
+      await expect
+        .poll(() => api.urls.filter((u) => u.includes(`destinationId=${encodeURIComponent(id)}`)).length, {
+          message: `${id}: the shared panel must read its own destinationId`,
+          timeout: 10_000,
+        })
+        .toBeGreaterThan(0);
     }
-    const [records, muster] = [texts.get('buyer.compliance.records')!, texts.get('buyer.compliance.muster-archive')!];
-    expect(records.length).toBeGreaterThan(12);
-    expect(muster.length).toBeGreaterThan(12);
-    expect(records === muster, 'both destinations must not render identical panel state').toBe(false);
+    const values = [...selectedTabs.values()];
+    expect(values.length).toBe(2);
+    expect(values.every((v) => v.length > 0), 'each destination must select a labelled tab').toBe(true);
+    expect(new Set(values).size, 'both destinations must not select the same panel section').toBe(2);
   });
 
   test('B6-07 the four scan destinations sharing one panel are four distinct states', async ({ page }) => {
@@ -424,11 +451,21 @@ test.describe('Batch 6 shell mounts in a real browser (desktop rail + mobile dra
       await page.goto(ROUTE_BY_ROLE[role], { waitUntil: 'domcontentloaded' });
       await expectNavSurface(page, role);
       await selectOwn(page, role, id);
-      expect(calls.length, `${id} mounted but issued no intercepted API call`).toBeGreaterThan(0);
-      expect(
-        calls.some((c) => c.startsWith('/api/v1/final-ops/')),
-        `${id} must reach the final-ops slice, saw: ${calls.join(', ')}`
-      ).toBe(true);
+      // Polled rather than read synchronously: the panel fetch is an effect that can land after the region has
+      // mounted (the race `B10-02` documents). The predicate is unchanged — some intercepted call, and one of
+      // them inside the final-ops slice.
+      await expect
+        .poll(() => calls.length, {
+          message: `${id} mounted but issued no intercepted API call`,
+          timeout: 10_000,
+        })
+        .toBeGreaterThan(0);
+      await expect
+        .poll(() => calls.filter((c) => c.startsWith('/api/v1/final-ops/')).length, {
+          message: `${id} must reach the final-ops slice`,
+          timeout: 10_000,
+        })
+        .toBeGreaterThan(0);
     }
   });
 
