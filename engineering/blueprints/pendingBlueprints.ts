@@ -51,12 +51,9 @@ export interface PendingBlueprint {
 }
 
 export type PendingDestinationId =
-  // ADMIN (36 pending)
+  // ADMIN (30 pending)
   | 'admin.approvals.inbox'
-  | 'admin.approvals.rate-cards'
-  | 'admin.approvals.credit-limits'
   | 'admin.approvals.payout-releases'
-  | 'admin.approvals.waivers'
   | 'admin.approvals.history'
   | 'admin.finance.payout-batches'
   | 'admin.finance.dead-letter'
@@ -68,12 +65,9 @@ export type PendingDestinationId =
   | 'admin.reports.dispute-ratios'
   | 'admin.reports.scheduled-exports'
   | 'admin.reports.board-pack'
-  | 'admin.team-leads.briefings'
   | 'admin.disputes.preventive-actions'
   | 'admin.compliance.retention'
   | 'admin.compliance.vendor-docs'
-  | 'admin.compliance.grievance-log'
-  | 'admin.compliance.certifications'
   | 'admin.governance.rbac-matrix'
   | 'admin.governance.rls-register'
   | 'admin.governance.change-log'
@@ -88,18 +82,7 @@ export type PendingDestinationId =
   | 'admin.access.audit-stream'
   | 'admin.access.mfa-policy'
   | 'admin.access.ip-rules'
-  // BUYER (33 pending)
-  | 'buyer.home.quick-rebook'
-  | 'buyer.bookings.templates'
-  | 'buyer.bookings.drafts'
-  | 'buyer.bookings.quotes'
-  | 'buyer.gate.checkouts'
-  | 'buyer.gate.supervisor-pad'
-  | 'buyer.gate.uniform-check'
-  | 'buyer.approvals.early-release'
-  | 'buyer.approvals.break-rules'
-  | 'buyer.approvals.headcount-edits'
-  | 'buyer.leads.briefing-notes'
+  // BUYER (21 pending)
   | 'buyer.invoices.fy-schedule'
   | 'buyer.invoices.gst-downloads'
   | 'buyer.invoices.purchase-orders'
@@ -116,34 +99,17 @@ export type PendingDestinationId =
   | 'buyer.analytics.fill-speed'
   | 'buyer.analytics.exports'
   | 'buyer.agencies.scorecards'
-  | 'buyer.agencies.agreements'
   | 'buyer.compliance.records'
   | 'buyer.compliance.safety'
   | 'buyer.compliance.muster-archive'
   | 'buyer.settings.integrations'
   | 'buyer.settings.sessions'
-  // AGENCY (32 pending)
-  | 'agency.jobs.open-bids'
-  | 'agency.jobs.history'
-  | 'agency.dispatch.board'
-  | 'agency.dispatch.transport'
-  | 'agency.dispatch.reports'
+  // AGENCY (15 pending)
   | 'agency.crew.csv-import'
-  | 'agency.crew.directory'
-  | 'agency.crew.skills'
-  | 'agency.crew.availability'
-  | 'agency.crew.attendance-log'
-  | 'agency.crew.training'
-  | 'agency.leads.checklists'
-  | 'agency.leads.communications'
   | 'agency.vault.licences'
   | 'agency.vault.pf-esic'
-  | 'agency.vault.gst'
   | 'agency.vault.insurance'
-  | 'agency.vault.audits'
-  | 'agency.onboarding.kyb'
   | 'agency.onboarding.bank'
-  | 'agency.onboarding.agreements'
   | 'agency.onboarding.go-live'
   | 'agency.settlements.summary'
   | 'agency.settlements.invoices'
@@ -153,7 +119,6 @@ export type PendingDestinationId =
   | 'agency.reliability.metrics'
   | 'agency.reliability.variance'
   | 'agency.reliability.actions'
-  | 'agency.settings.privacy'
   | 'agency.settings.sessions'
   // WORKER (36 pending)
   | 'worker.shift.reporting'
@@ -269,8 +234,6 @@ interface BlueprintTemplateSpec {
  * Right schema, right name, and never a table that merely "sounds like" the concept.
  */
 const COMPLIANCE_REVIEW_SUBJECT_TABLES: Readonly<Record<string, readonly string[]>> = {
-  'admin.compliance.grievance-log': ['atithi_product_v1.grievance_events', 'atithi_product_v1.worker_grievances'],
-  'admin.compliance.certifications': ['atithi_product_v1.wave_c_ceb_certification_reviews'],
   'admin.governance.change-log': ['atithi_product_v1.governance_setting_proposals'],
   'admin.governance.board-evidence': ['atithi_product_v1.governance_evidence_events'],
   'admin.access.audit-stream': ['atithi_product_v1.audit_events'],
@@ -279,10 +242,6 @@ const COMPLIANCE_REVIEW_SUBJECT_TABLES: Readonly<Record<string, readonly string[
     'atithi_product_v1.admin_mfa_recovery_codes',
     'atithi_product_v1.admin_mfa_sessions',
   ],
-  'agency.vault.audits': ['atithi_product_v1.agency_compliance_doc_reviews'],
-  'agency.onboarding.kyb': ['atithi_product_v1.wave_c_kyb_requests'],
-  'agency.onboarding.agreements': ['atithi_product_v1.wave_c_ceb_signed_agreements'],
-  'agency.settings.privacy': ['atithi_product_v1.dpdp_consents'],
   'worker.trust.documents': ['atithi_product_v1.worker_kyc_docs', 'atithi_product_v1.specialist_licences'],
   'worker.account.data-copy': ['atithi_product_v1.report_export_jobs'],
 };
@@ -628,13 +587,10 @@ const PUBLIC_WEB_SPEC: BlueprintTemplateSpec = {
 };
 
 export const PENDING_BLUEPRINTS = {
-  // ── ADMIN (36 pending) ──
+  // ── ADMIN (30 pending) ──
 
   'admin.approvals.inbox': bp(OPS_COMMAND_SPEC, 'admin.approvals.inbox'),
-  'admin.approvals.rate-cards': bp(COMMERCIAL_FINANCE_SPEC, 'admin.approvals.rate-cards'),
-  'admin.approvals.credit-limits': bp(COMMERCIAL_FINANCE_SPEC, 'admin.approvals.credit-limits'),
   'admin.approvals.payout-releases': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.approvals.payout-releases'),
-  'admin.approvals.waivers': bp(COMMERCIAL_FINANCE_SPEC, 'admin.approvals.waivers'),
   'admin.approvals.history': bp(OPS_COMMAND_SPEC, 'admin.approvals.history'),
 
   'admin.finance.payout-batches': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.finance.payout-batches'),
@@ -649,14 +605,11 @@ export const PENDING_BLUEPRINTS = {
   'admin.reports.scheduled-exports': bp(ANALYTICS_INSIGHTS_SPEC, 'admin.reports.scheduled-exports'),
   'admin.reports.board-pack': bp(ANALYTICS_INSIGHTS_SPEC, 'admin.reports.board-pack'),
 
-  'admin.team-leads.briefings': bp(SHIFT_GATE_DISPATCH_SPEC, 'admin.team-leads.briefings'),
 
   'admin.disputes.preventive-actions': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.disputes.preventive-actions'),
 
   'admin.compliance.retention': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.compliance.retention'),
   'admin.compliance.vendor-docs': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.compliance.vendor-docs'),
-  'admin.compliance.grievance-log': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.compliance.grievance-log'),
-  'admin.compliance.certifications': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.compliance.certifications'),
 
   'admin.governance.rbac-matrix': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.governance.rbac-matrix'),
   'admin.governance.rls-register': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.governance.rls-register'),
@@ -676,23 +629,12 @@ export const PENDING_BLUEPRINTS = {
   'admin.access.mfa-policy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.mfa-policy'),
   'admin.access.ip-rules': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.ip-rules'),
 
-  // ── BUYER (33 pending) ──
-  'buyer.home.quick-rebook': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.home.quick-rebook'),
-
-  'buyer.bookings.templates': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.bookings.templates'),
-  'buyer.bookings.drafts': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.bookings.drafts'),
-  'buyer.bookings.quotes': bp(COMMERCIAL_FINANCE_SPEC, 'buyer.bookings.quotes'),
-
-  'buyer.gate.checkouts': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.gate.checkouts'),
-  'buyer.gate.supervisor-pad': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.gate.supervisor-pad'),
-  'buyer.gate.uniform-check': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.gate.uniform-check'),
-
-  'buyer.approvals.early-release': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.approvals.early-release'),
-  'buyer.approvals.break-rules': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.approvals.break-rules'),
-  'buyer.approvals.headcount-edits': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.approvals.headcount-edits'),
+  // ── BUYER (21 pending) ──
 
 
-  'buyer.leads.briefing-notes': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.leads.briefing-notes'),
+
+
+
 
   'buyer.invoices.fy-schedule': bp(COMMERCIAL_FINANCE_SPEC, 'buyer.invoices.fy-schedule'),
   'buyer.invoices.gst-downloads': bp(COMMERCIAL_FINANCE_SPEC, 'buyer.invoices.gst-downloads'),
@@ -713,7 +655,6 @@ export const PENDING_BLUEPRINTS = {
   'buyer.analytics.exports': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.analytics.exports'),
 
   'buyer.agencies.scorecards': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.agencies.scorecards'),
-  'buyer.agencies.agreements': bp(COMMERCIAL_FINANCE_SPEC, 'buyer.agencies.agreements'),
 
   'buyer.compliance.records': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'buyer.compliance.records'),
   'buyer.compliance.safety': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.compliance.safety'),
@@ -722,34 +663,18 @@ export const PENDING_BLUEPRINTS = {
   'buyer.settings.integrations': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.integrations'),
   'buyer.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.sessions'),
 
-  // ── AGENCY (32 pending) ──
+  // ── AGENCY (15 pending) ──
 
-  'agency.jobs.open-bids': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.jobs.open-bids'),
-  'agency.jobs.history': bp(CREW_SCHEDULE_REPORTING_SPEC, 'agency.jobs.history'),
 
-  'agency.dispatch.board': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.dispatch.board'),
-  'agency.dispatch.transport': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.dispatch.transport'),
-  'agency.dispatch.reports': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.dispatch.reports'),
 
   'agency.crew.csv-import': bp(CREW_SCHEDULE_REPORTING_SPEC, 'agency.crew.csv-import'),
-  'agency.crew.directory': bp(CREW_SCHEDULE_REPORTING_SPEC, 'agency.crew.directory'),
-  'agency.crew.skills': bp(CREW_SCHEDULE_REPORTING_SPEC, 'agency.crew.skills'),
-  'agency.crew.availability': bp(CREW_SCHEDULE_REPORTING_SPEC, 'agency.crew.availability'),
-  'agency.crew.attendance-log': bp(CREW_SCHEDULE_REPORTING_SPEC, 'agency.crew.attendance-log'),
-  'agency.crew.training': bp(CREW_SCHEDULE_REPORTING_SPEC, 'agency.crew.training'),
 
-  'agency.leads.checklists': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.leads.checklists'),
-  'agency.leads.communications': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.leads.communications'),
 
   'agency.vault.licences': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.vault.licences'),
   'agency.vault.pf-esic': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.vault.pf-esic'),
-  'agency.vault.gst': bp(COMMERCIAL_FINANCE_SPEC, 'agency.vault.gst'),
   'agency.vault.insurance': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.vault.insurance'),
-  'agency.vault.audits': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.vault.audits'),
 
-  'agency.onboarding.kyb': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.onboarding.kyb'),
   'agency.onboarding.bank': bp(PAYOUT_RAILS_GATED_SPEC, 'agency.onboarding.bank'),
-  'agency.onboarding.agreements': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.onboarding.agreements'),
   'agency.onboarding.go-live': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.onboarding.go-live'),
 
 
@@ -763,7 +688,6 @@ export const PENDING_BLUEPRINTS = {
   'agency.reliability.variance': bp(ANALYTICS_INSIGHTS_SPEC, 'agency.reliability.variance'),
   'agency.reliability.actions': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.reliability.actions'),
 
-  'agency.settings.privacy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.settings.privacy'),
   'agency.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'agency.settings.sessions'),
 
   // ── WORKER (36 pending) ──

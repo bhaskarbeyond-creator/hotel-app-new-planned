@@ -225,6 +225,21 @@ const LazyV4AgencyHomeOpsPanel = lazy(() => import('../components/V4AgencyHomeOp
 const LazyV4BuyerHomeOpsPanel = lazy(() => import('../components/V4BuyerHomeOpsPanel'));
 const LazyV4ExtBuyerApprovalsPanel = lazy(() => import('../components/V4ExtBuyerApprovalsPanel'));
 
+const LazyV4AgencyCaptainOpsPanel = lazy(() => import('../components/V4AgencyCaptainOpsPanel'));
+const LazyV4AgencyCrewOpsPanel = lazy(() => import('../components/V4AgencyCrewOpsPanel'));
+const LazyV4AgencyDispatchOpsPanel = lazy(() => import('../components/V4AgencyDispatchOpsPanel'));
+const LazyV4AgencyJobsOpsPanel = lazy(() => import('../components/V4AgencyJobsOpsPanel'));
+const LazyV4BuyerBookingOpsPanel = lazy(() => import('../components/V4BuyerBookingOpsPanel'));
+const LazyV4ExtAdminApprovalsPanel = lazy(() => import('../components/V4ExtAdminApprovalsPanel'));
+const LazyV4ExtAdminCompliancePanel = lazy(() => import('../components/V4ExtAdminCompliancePanel'));
+const LazyV4ExtAgencyCompliancePanel = lazy(() => import('../components/V4ExtAgencyCompliancePanel'));
+const LazyV4ExtBuyerGatePanel = lazy(() => import('../components/V4ExtBuyerGatePanel'));
+
+const BATCH3_ADMIN_APPROVAL_TABS = ['credit-limits', 'rate-cards', 'waivers'] as const;
+const BATCH3_ADMIN_COMPLIANCE_TABS = ['certifications', 'grievance-log'] as const;
+const BATCH3_AGENCY_COMPLIANCE_TABS = ['gst', 'kyb'] as const;
+const BATCH3_AGENCY_ONBOARDING_TABS = ['agreements', 'service-cities', 'audits'] as const;
+
 // Exact shell destinations from the Batch 1 mount spec. This allowlist is separate
 // from pending/unified fallback routes: a destination is mounted only if its live
 // manifest row, rail tab and authenticated role agree.
@@ -247,7 +262,7 @@ const BATCH1_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1Mo
   ['agency.disputes.history', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencySettingsOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="disputes.history" /> }],
   ['agency.disputes.sla', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencySettingsOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="disputes.sla" /> }],
   ['agency.disputes.splits', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencySettingsOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="disputes.splits" /> }],
-  ['agency.onboarding.service-cities', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyOnboardingOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="service-cities" /> }],
+  ['agency.onboarding.service-cities', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyOnboardingOpsPanel allowedTabs={BATCH3_AGENCY_ONBOARDING_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="service-cities" /> }],
   ['agency.settings.notifications', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencySettingsOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="notifications" /> }],
   ['agency.settings.profile', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencySettingsOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="profile" /> }],
   ['agency.settings.team', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencySettingsOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="team" /> }],
@@ -270,9 +285,9 @@ const BATCH1_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1Mo
 ]);
 
 const BATCH2_BUYER_HOME_TABS = [
-  'buyer.home.today-shifts', 'buyer.home.alerts', 'buyer.home.shift-feed', 'buyer.home.contacts',
+  'buyer.home.today-shifts', 'buyer.home.alerts', 'buyer.home.shift-feed', 'buyer.home.contacts', 'buyer.home.quick-rebook',
 ] as const;
-const BATCH2_BUYER_APPROVAL_TABS = ['pending-reports', 'history'] as const;
+const BATCH2_BUYER_APPROVAL_TABS = ['pending-reports', 'history', 'break-rules', 'early-release', 'headcount-edits'] as const;
 
 // Exact Batch 2 proof cohort; keep separate from legacy GM25 compatibility routes.
 const BATCH2_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1MountProps) => React.ReactNode }>([
@@ -290,6 +305,45 @@ const BATCH2_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1Mo
   ['buyer.home.contacts', { role: 'BUYER', render: ({ user, onSessionExpired }) => <LazyV4BuyerHomeOpsPanel allowedTabs={BATCH2_BUYER_HOME_TABS} user={user} onSessionExpired={onSessionExpired} activeDestinationId="buyer.home.contacts" propertyId={user.propertyId ?? null} /> }],
   ['buyer.home.shift-feed', { role: 'BUYER', render: ({ user, onSessionExpired }) => <LazyV4BuyerHomeOpsPanel allowedTabs={BATCH2_BUYER_HOME_TABS} user={user} onSessionExpired={onSessionExpired} activeDestinationId="buyer.home.shift-feed" propertyId={user.propertyId ?? null} /> }],
   ['buyer.home.today-shifts', { role: 'BUYER', render: ({ user, onSessionExpired }) => <LazyV4BuyerHomeOpsPanel allowedTabs={BATCH2_BUYER_HOME_TABS} user={user} onSessionExpired={onSessionExpired} activeDestinationId="buyer.home.today-shifts" propertyId={user.propertyId ?? null} /> }],
+]);
+
+// Batch 3 exact PG16-proven destination cohort, disjoint from earlier mounts.
+const BATCH3_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1MountProps) => React.ReactNode }>([
+  ['admin.approvals.credit-limits', { role: 'ADMIN', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtAdminApprovalsPanel allowedTabs={BATCH3_ADMIN_APPROVAL_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="credit-limits" /> }],
+  ['admin.approvals.rate-cards', { role: 'ADMIN', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtAdminApprovalsPanel allowedTabs={BATCH3_ADMIN_APPROVAL_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="rate-cards" /> }],
+  ['admin.approvals.waivers', { role: 'ADMIN', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtAdminApprovalsPanel allowedTabs={BATCH3_ADMIN_APPROVAL_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="waivers" /> }],
+  ['admin.compliance.certifications', { role: 'ADMIN', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtAdminCompliancePanel allowedTabs={BATCH3_ADMIN_COMPLIANCE_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="certifications" /> }],
+  ['admin.compliance.grievance-log', { role: 'ADMIN', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtAdminCompliancePanel allowedTabs={BATCH3_ADMIN_COMPLIANCE_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="grievance-log" /> }],
+  ['admin.team-leads.briefings', { role: 'ADMIN', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtAdminWorkforcePanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="briefings" /> }],
+  ['agency.crew.attendance-log', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyCrewOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="attendance-log" /> }],
+  ['agency.crew.availability', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyCrewOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="availability" /> }],
+  ['agency.crew.directory', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyCrewOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="directory" /> }],
+  ['agency.crew.skills', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyCrewOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="skills" /> }],
+  ['agency.crew.training', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyCrewOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="training" /> }],
+  ['agency.dispatch.board', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyDispatchOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="board" /> }],
+  ['agency.dispatch.reports', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyDispatchOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="reports" /> }],
+  ['agency.dispatch.transport', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyDispatchOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="transport" /> }],
+  ['agency.jobs.history', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyJobsOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="history" /> }],
+  ['agency.jobs.open-bids', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyJobsOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="open-bids" /> }],
+  ['agency.leads.checklists', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyCaptainOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="checklists" /> }],
+  ['agency.leads.communications', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyCaptainOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="communications" /> }],
+  ['agency.onboarding.agreements', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyOnboardingOpsPanel allowedTabs={BATCH3_AGENCY_ONBOARDING_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="agreements" /> }],
+  ['agency.onboarding.kyb', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtAgencyCompliancePanel allowedTabs={BATCH3_AGENCY_COMPLIANCE_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="kyb" /> }],
+  ['agency.settings.privacy', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencySettingsOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="privacy" /> }],
+  ['agency.vault.audits', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyOnboardingOpsPanel allowedTabs={BATCH3_AGENCY_ONBOARDING_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="audits" /> }],
+  ['agency.vault.gst', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtAgencyCompliancePanel allowedTabs={BATCH3_AGENCY_COMPLIANCE_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="gst" /> }],
+  ['buyer.agencies.agreements', { role: 'BUYER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtBuyerRelationsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="agreements" /> }],
+  ['buyer.approvals.break-rules', { role: 'BUYER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtBuyerApprovalsPanel allowedTabs={BATCH2_BUYER_APPROVAL_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="break-rules" /> }],
+  ['buyer.approvals.early-release', { role: 'BUYER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtBuyerApprovalsPanel allowedTabs={BATCH2_BUYER_APPROVAL_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="early-release" /> }],
+  ['buyer.approvals.headcount-edits', { role: 'BUYER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtBuyerApprovalsPanel allowedTabs={BATCH2_BUYER_APPROVAL_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="headcount-edits" /> }],
+  ['buyer.bookings.drafts', { role: 'BUYER', render: ({ user, onSessionExpired }) => <LazyV4BuyerBookingOpsPanel user={user} onSessionExpired={onSessionExpired} activeDestinationId="buyer.bookings.drafts" propertyId={user.propertyId ?? null} /> }],
+  ['buyer.bookings.quotes', { role: 'BUYER', render: ({ user, onSessionExpired }) => <LazyV4BuyerBookingOpsPanel user={user} onSessionExpired={onSessionExpired} activeDestinationId="buyer.bookings.quotes" propertyId={user.propertyId ?? null} /> }],
+  ['buyer.bookings.templates', { role: 'BUYER', render: ({ user, onSessionExpired }) => <LazyV4BuyerBookingOpsPanel user={user} onSessionExpired={onSessionExpired} activeDestinationId="buyer.bookings.templates" propertyId={user.propertyId ?? null} /> }],
+  ['buyer.gate.checkouts', { role: 'BUYER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtBuyerGatePanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="checkouts" /> }],
+  ['buyer.gate.supervisor-pad', { role: 'BUYER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtBuyerGatePanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="supervisor-pad" /> }],
+  ['buyer.gate.uniform-check', { role: 'BUYER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtBuyerGatePanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="uniform-check" /> }],
+  ['buyer.home.quick-rebook', { role: 'BUYER', render: ({ user, onSessionExpired }) => <LazyV4BuyerHomeOpsPanel allowedTabs={BATCH2_BUYER_HOME_TABS} user={user} onSessionExpired={onSessionExpired} activeDestinationId="buyer.home.quick-rebook" propertyId={user.propertyId ?? null} /> }],
+  ['buyer.leads.briefing-notes', { role: 'BUYER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtBuyerRelationsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="briefing-notes" /> }],
 ]);
 
 function renderLazyPanel(node: React.ReactNode, label: string) {
@@ -603,7 +657,9 @@ export function ProductShellView({
         setWaveCDeepLinkId(wiredDest.id);
         setSelectedPendingDest(wiredDest);
       }
-    }).catch(() => {});
+    }).catch(() => {
+      if (!cancelled) setApiError({ status: 0, code: 'WAVE_C_VIEW_LOAD_FAILED', message: t('shell.error.failedToLoad') });
+    });
     return () => { cancelled = true; };
   }, [standalone, user]);
   const [comingSoonDrawerOpen, setComingSoonDrawerOpen] = useState(false);
@@ -2101,6 +2157,9 @@ export function ProductShellView({
   const renderApiError = () => {
     if (!apiError) return null;
     const upperCode = apiError.code.toUpperCase();
+    if (upperCode === 'WAVE_C_VIEW_LOAD_FAILED') {
+      return <ErrorBanner message={t('shell.error.failedToLoad')} />;
+    }
     if (upperCode === 'INVALID_RESPONSE_SCHEMA') {
       return <ErrorBanner title={t('shell.error.failedToLoad')} message={t('shell.error.invalidResponse')}
         onRetry={() => { setApiError(null); if (user) void loadBookings(); }} />;
@@ -2421,7 +2480,16 @@ export function ProductShellView({
         )
       )
     : [];
-  const railItems = [...legacyRailItems, ...batch1RailItems, ...batch2RailItems];
+  const batch3RailItems: AppShellRailItem[] = standalone && user
+    ? getVisibleRailModules(user.role).flatMap((mod) =>
+        mod.destinations.flatMap((dest) =>
+          dest.legacyTabId === dest.id && BATCH3_MOUNTS.get(dest.id)?.role === user.role
+            ? [{ id: dest.id, label: dest.label, group: mod.group, icon: <ClipboardList className="h-4 w-4" /> }]
+            : []
+        )
+      )
+    : [];
+  const railItems = [...legacyRailItems, ...batch1RailItems, ...batch2RailItems, ...batch3RailItems];
 
   const pendingCatalog = useMemo(
     () => (standalone && user?.role === 'ADMIN' ? getPendingDestinations() : []),
@@ -2448,6 +2516,10 @@ export function ProductShellView({
 
   const batch2Mount = standalone && user && batch2RailItems.some((item) => item.id === effectiveNavId)
     ? BATCH2_MOUNTS.get(effectiveNavId)
+    : undefined;
+
+  const batch3Mount = standalone && user && batch3RailItems.some((item) => item.id === effectiveNavId)
+    ? BATCH3_MOUNTS.get(effectiveNavId)
     : undefined;
 
   const toShortDockLabel = (label: string) =>
@@ -3445,6 +3517,23 @@ export function ProductShellView({
               >
                 <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
                   {batch2Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
+                </Suspense>
+              </LazyDestinationErrorBoundary>
+            </div>
+          )}
+          {batch3Mount && batch3Mount.role === user.role && (
+            <div data-testid="batch3-live-destination" data-destination-id={effectiveNavId}
+              className="min-w-0 max-w-full overflow-x-auto [overflow-wrap:anywhere] [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] [&_form_div]:min-w-0 [&_input]:min-w-0 [&_input]:min-h-11 [&_select]:min-w-0 [&_select]:min-h-11 [&_textarea]:max-w-full [&_textarea]:min-w-0 [&_textarea]:min-h-11 [&_summary]:min-h-11 [&_input]:max-w-full [&_select]:max-w-full [&_[role=tab]]:max-w-full [&_[role=tab]]:whitespace-normal">
+              <LazyDestinationErrorBoundary
+                key={`${user.tenantId}:${user.sub}:${user.role}:${effectiveNavId}`}
+                resetKey={effectiveNavId}
+                onBack={() => handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role])}
+                backLabel={t('shell.error.backToOverview')}
+                fallbackMessage={t('shell.error.failedToLoad')}
+                hideErrorDetail
+              >
+                <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
+                  {batch3Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
                 </Suspense>
               </LazyDestinationErrorBoundary>
             </div>

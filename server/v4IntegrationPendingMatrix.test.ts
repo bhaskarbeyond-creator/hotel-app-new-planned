@@ -1042,6 +1042,80 @@ const BATCH2_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
     probePath: `/api/v1/final-ops/buyer/home?destinationId=buyer.home.today-shifts&propertyId=${PROP_A}`, allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
 };
 
+// Batch 3 exact proven live route probes (legacy compatibility probes remain separate).
+const BATCH3_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  'admin.approvals.credit-limits': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=ADMIN_APPROVALS&destinationId=admin.approvals.credit-limits', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'admin.approvals.rate-cards': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=ADMIN_APPROVALS&destinationId=admin.approvals.rate-cards', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'admin.approvals.waivers': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=ADMIN_APPROVALS&destinationId=admin.approvals.waivers', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'admin.compliance.certifications': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=ADMIN_COMPLIANCE&destinationId=admin.compliance.certifications', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'admin.compliance.grievance-log': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=ADMIN_COMPLIANCE&destinationId=admin.compliance.grievance-log', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'admin.team-leads.briefings': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=ADMIN_WORKFORCE&destinationId=admin.team-leads.briefings', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'agency.crew.attendance-log': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/crew', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.crew.availability': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/crew', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.crew.directory': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/crew', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.crew.skills': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/crew', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.crew.training': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/crew', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.dispatch.board': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/dispatch', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.dispatch.reports': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/dispatch', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.dispatch.transport': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/dispatch', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.jobs.history': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/jobs', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.jobs.open-bids': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/jobs', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.leads.checklists': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/captain', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.leads.communications': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/captain', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.onboarding.agreements': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/onboarding', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.onboarding.kyb': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=AGENCY_COMPLIANCE&destinationId=agency.onboarding.kyb', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.settings.privacy': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/settings', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.vault.audits': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/onboarding', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.vault.gst': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=AGENCY_COMPLIANCE&destinationId=agency.vault.gst', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'buyer.agencies.agreements': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=BUYER_RELATIONS&destinationId=buyer.agencies.agreements', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.approvals.break-rules': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=BUYER_APPROVALS&destinationId=buyer.approvals.break-rules', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.approvals.early-release': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=BUYER_APPROVALS&destinationId=buyer.approvals.early-release', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.approvals.headcount-edits': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=BUYER_APPROVALS&destinationId=buyer.approvals.headcount-edits', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.bookings.drafts': { handlerFile: 'server/v4FinalBuyerOpsApi.ts', mountToken: '/api/v1/final-ops/buyer/', probeMethod: 'GET',
+    probePath: `/api/v1/final-ops/buyer/bookings?destinationId=buyer.bookings.drafts&propertyId=${PROP_A}`, allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.bookings.quotes': { handlerFile: 'server/v4FinalBuyerOpsApi.ts', mountToken: '/api/v1/final-ops/buyer/', probeMethod: 'GET',
+    probePath: `/api/v1/final-ops/buyer/bookings?destinationId=buyer.bookings.quotes&propertyId=${PROP_A}`, allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.bookings.templates': { handlerFile: 'server/v4FinalBuyerOpsApi.ts', mountToken: '/api/v1/final-ops/buyer/', probeMethod: 'GET',
+    probePath: `/api/v1/final-ops/buyer/bookings?destinationId=buyer.bookings.templates&propertyId=${PROP_A}`, allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.gate.checkouts': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=BUYER_GATE&destinationId=buyer.gate.checkouts', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.gate.supervisor-pad': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=BUYER_GATE&destinationId=buyer.gate.supervisor-pad', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.gate.uniform-check': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=BUYER_GATE&destinationId=buyer.gate.uniform-check', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.home.quick-rebook': { handlerFile: 'server/v4FinalBuyerOpsApi.ts', mountToken: '/api/v1/final-ops/buyer/', probeMethod: 'GET',
+    probePath: `/api/v1/final-ops/buyer/home?destinationId=buyer.home.quick-rebook&propertyId=${PROP_A}`, allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.leads.briefing-notes': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=BUYER_RELATIONS&destinationId=buyer.leads.briefing-notes', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+};
+
 function createSafeMockPool(): QueryablePool {
   const client = {
     async query(sql: string, values?: unknown[]) {
@@ -1429,13 +1503,17 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   const unverifiedWiredDests = wiredDests.filter((d) => d.verificationStatus !== 'VERIFIED');
   const plannedDests = allDests.filter((d) => d.deliveryStatus === 'NOT_AVAILABLE');
 
-  assert.equal(wiredDests.length, 118);
-  assert.equal(unverifiedWiredDests.length, 118);
-  assert.equal(plannedDests.length, 112);
+  assert.equal(wiredDests.length, 153);
+  assert.equal(unverifiedWiredDests.length, 153);
+  assert.equal(plannedDests.length, 82);
   const batch2Candidates = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch2-candidates.json'), 'utf8')).candidates as Array<{destinationId: string}>;
   assert.equal(batch2Candidates.length, 14);
   assert.deepEqual(Object.keys(BATCH2_WIRED_ROUTE_MATRIX).sort(), batch2Candidates.map((row) => row.destinationId).sort());
   for (const row of batch2Candidates) assert.ok(wiredDests.some((d) => d.id === row.destinationId), row.destinationId);
+  const batch3Candidates = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch3-candidates.json'), 'utf8')).candidates as Array<{destinationId: string}>;
+  assert.equal(batch3Candidates.length, 35);
+  assert.deepEqual(Object.keys(BATCH3_WIRED_ROUTE_MATRIX).sort(), batch3Candidates.map((row) => row.destinationId).sort());
+  for (const row of batch3Candidates) assert.ok(wiredDests.some((d) => d.id === row.destinationId), row.destinationId);
 
   const srv = await setupAuditServer();
   const pendingFindings: DestinationAuditFinding[] = [];
@@ -1455,6 +1533,7 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
     // 2. Audit EVERY WIRED destination, without treating offline reachability as verification.
     for (const dest of wiredDests) {
       const spec =
+        BATCH3_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH2_WIRED_ROUTE_MATRIX[dest.id] ??
         DESTINATION_ID_ROUTE_MATRIX[dest.id] ??
         (dest.legacyTabId ? LEGACY_TAB_ROUTE_MATRIX[dest.legacyTabId] : undefined);
@@ -1526,7 +1605,7 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
         `(${wiredDests.length} WIRED [${unverifiedWiredDests.length} UNVERIFIED], ${plannedDests.length} NOT_AVAILABLE).`
     );
   }
-  assert.equal(integrationPendingDests.length, 32);
+  assert.equal(integrationPendingDests.length, 27);
   for (const pf of pendingWithGaps) {
     honestBlockers.push(`PENDING[${pf.destinationId}] -> ${pf.gaps.join(', ')}`);
   }
@@ -1544,8 +1623,8 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
 test('14 pending Buyer/Worker contracts + Agency/Admin/Public catalog: all 31 legacy contracts: strict mounted HTTP reachability (offline reachability only)', async () => {
   const specs = Object.entries(DESTINATION_ID_ROUTE_MATRIX).filter(([, spec]) => spec.expectedSuccessStatus === 200);
   assert.equal(specs.length, 31);
-  const promotedLegacy = new Set(['buyer.home.today-shifts', 'buyer.home.shift-feed']);
-  assert.equal(specs.filter(([id]) => promotedLegacy.has(id)).length, 2);
+  const promotedLegacy = new Set(['buyer.home.today-shifts', 'buyer.home.shift-feed', 'agency.dispatch.board', 'agency.dispatch.reports', 'agency.dispatch.transport', 'buyer.gate.checkouts', 'buyer.gate.supervisor-pad']);
+  assert.equal(specs.filter(([id]) => promotedLegacy.has(id)).length, 7);
   const allDests = NAVIGATION_MANIFEST.flatMap((m) => m.destinations);
   const indexSrc = fs.readFileSync(path.join(ROOT, 'server/index.ts'), 'utf8');
   const srv = await setupAuditServer();

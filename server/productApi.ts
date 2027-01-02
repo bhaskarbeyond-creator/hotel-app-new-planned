@@ -2575,6 +2575,7 @@ const ADMIN_ALLOWED_STEP_UP_ACTIONS = new Set([
   'UNIFIED_APPROVAL_DECIDE',
   'WAVE_C_PREVENTION_DECIDE',
   'FINANCE_CONTROL_DECIDE',
+  'GOVERNANCE_SETTING_DECIDE',
   'BOOKING_STATUS_UPDATE',
   'BOOKING_CANCEL',
   'BOOKING_CLOSE',
@@ -2842,6 +2843,20 @@ async function validateStepUpActionAndTarget(input: {
         403,
         'STEP_UP_TARGET_FORBIDDEN',
         'FINANCE_CONTROL_DECIDE requires POST /api/v1/finance-controls/proposals/:id/decide.'
+      );
+    }
+    const targetId = requireMatchedUuidTarget(decideMatch[1]);
+    return { targetId };
+  }
+
+  if (action === 'GOVERNANCE_SETTING_DECIDE') {
+    // Route must match governance-settings proposal decide exactly (governanceSettingsApi.ts POST /proposals/:id/decide).
+    const decideMatch = targetPath.match(/^\/api\/v1\/governance-settings\/proposals\/([^/]+)\/decide$/i);
+    if (targetMethod !== 'POST' || !decideMatch) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        'GOVERNANCE_SETTING_DECIDE requires POST /api/v1/governance-settings/proposals/:id/decide.'
       );
     }
     const targetId = requireMatchedUuidTarget(decideMatch[1]);

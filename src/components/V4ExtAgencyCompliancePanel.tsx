@@ -22,6 +22,7 @@ export interface V4ExtAgencyCompliancePanelProps {
   authToken?: string | null;
   authUser?: ClientSessionUser | null;
   initialTab?: V4ExtAgencyComplianceTab;
+  allowedTabs?: readonly V4ExtAgencyComplianceTab[];
   onCurrentSessionRevoked?: (notice?: { status: number; code: string; message: string }) => void;
 }
 
@@ -37,6 +38,7 @@ export function V4ExtAgencyCompliancePanel({
   authToken,
   authUser,
   initialTab = 'gst',
+  allowedTabs,
   onCurrentSessionRevoked,
 }: V4ExtAgencyCompliancePanelProps) {
   const { lang } = useI18n();
@@ -47,7 +49,7 @@ export function V4ExtAgencyCompliancePanel({
   const maskedInputId = useId();
   const summaryInputId = useId();
 
-  const [activeTab, setActiveTab] = useState<V4ExtAgencyComplianceTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<V4ExtAgencyComplianceTab>(() => !allowedTabs || allowedTabs.includes(initialTab) ? initialTab : allowedTabs[0] ?? initialTab);
   const [records, setRecords] = useState<Ext038RecordItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,6 +73,7 @@ export function V4ExtAgencyCompliancePanel({
 
   const isAuthorized = Boolean(authUser && (authUser.role === 'AGENCY' || authUser.role === 'ADMIN'));
   const currentEntry = DEST_ENTRIES.find((d) => d.panelTab === activeTab) ?? DEST_ENTRIES[0];
+  const scopedDestinationId = currentEntry?.id;
 
   const loadData = useCallback(
     async (cursor?: string | null) => {
@@ -85,12 +88,13 @@ export function V4ExtAgencyCompliancePanel({
       if (!cursor) setErrorMsg(null);
       const res = await fetchExt038Records({
         domainKey: 'AGENCY_COMPLIANCE',
+        destinationId: scopedDestinationId,
         cursor,
         authToken,
         signal: ctrl.signal,
         onSessionRevoked: onCurrentSessionRevoked,
       });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || ctrl.signal.aborted) return;
       setLoading(false);
       if (!res.ok) {
         if (res.code !== 'ABORTED') setErrorMsg(`${res.code}: ${res.message}`);
@@ -99,7 +103,7 @@ export function V4ExtAgencyCompliancePanel({
       setRecords((prev) => (cursor ? [...prev, ...res.data.items] : res.data.items));
       setNextCursor(res.data.nextCursor);
     },
-    [authToken, isAuthorized, onCurrentSessionRevoked]
+    [authToken, isAuthorized, onCurrentSessionRevoked, scopedDestinationId]
   );
 
   useEffect(() => {
@@ -182,7 +186,7 @@ export function V4ExtAgencyCompliancePanel({
         </div>
 
         <div role="tablist" aria-label={meta.title} className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3">
-          {DEST_ENTRIES.map((entry) => {
+          {DEST_ENTRIES.filter((entry) => !allowedTabs || allowedTabs.includes(entry.panelTab as V4ExtAgencyComplianceTab)).map((entry) => {
             const tabId = entry.panelTab as V4ExtAgencyComplianceTab;
             const selected = activeTab === tabId;
             return (
@@ -191,7 +195,15 @@ export function V4ExtAgencyCompliancePanel({
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => setActiveTab(tabId)}
+                disabled={submitting}
+                onClick={() => {
+                  if (tabId === activeTab) return;
+                  abortRef.current?.abort();
+                  setRecords([]);
+                  setNextCursor(null);
+                  setLoading(true);
+                  setActiveTab(tabId);
+                }}
                 className={`inline-flex items-center px-3.5 py-2 min-h-11 rounded-[var(--ao-radius-button)] text-sm font-medium border whitespace-nowrap shrink-0 ${
                   selected
                     ? 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol)]'

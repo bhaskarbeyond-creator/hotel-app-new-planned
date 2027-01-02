@@ -238,12 +238,12 @@ test('[W64-01] Manifest evidence rejects weak non-SHA refs while live ADMIN mani
   assert.equal(shaOnly.verificationStatus, 'UNVERIFIED');
   assert.equal(shaOnly.evidenceRef, undefined);
 
-  // 2) Live manifest honesty: 12 ADMIN modules, 70 destinations, 34 WIRED, 36 PLANNED_BACKEND, 0 false VERIFIED.
+  // 2) Live manifest honesty: 12 ADMIN modules, 70 destinations, 40 WIRED, 30 PLANNED_BACKEND, 0 false VERIFIED.
   const counts = getManifestCounts();
   assert.equal(counts.bySurface.ADMIN.modules, 12);
   assert.equal(counts.bySurface.ADMIN.destinations, 70);
-  assert.equal(counts.bySurface.ADMIN.wiredDestinations, 34);
-  assert.equal(counts.bySurface.ADMIN.plannedDestinations, 36);
+  assert.equal(counts.bySurface.ADMIN.wiredDestinations, 40);
+  assert.equal(counts.bySurface.ADMIN.plannedDestinations, 30);
   assert.equal(counts.byVerification.VERIFIED, 0, 'Live manifest must not assert VERIFIED until SHA-bound evidence lands');
 
   const adminModules = NAVIGATION_MODULES_BY_SURFACE.ADMIN;
@@ -251,14 +251,17 @@ test('[W64-01] Manifest evidence rejects weak non-SHA refs while live ADMIN mani
   const visibleAdminRail = getVisibleRailModules('ADMIN');
   assert.equal(
     visibleAdminRail.length,
-    11,
-    'Only 11 of 12 ADMIN modules are visible in rail; admin-approvals has 0 WIRED ADMIN destinations'
+    12,
+    'All 12 ADMIN modules are visible after three proven approvals tabs are wired'
   );
   assert.equal(
     visibleAdminRail.some((m) => m.id === 'admin-approvals'),
-    false,
-    'admin.approvals.inbox is currently PLANNED_BACKEND so admin-approvals module is absent from visible ADMIN rail'
+    true,
+    'admin-approvals now has three proven WIRED destinations'
   );
+
+  assert.deepEqual(visibleAdminRail.find((m) => m.id === 'admin-approvals')?.destinations.map((d) => d.id).sort(),
+    ['admin.approvals.credit-limits', 'admin.approvals.rate-cards', 'admin.approvals.waivers']);
 
   // 3) Manifest <-> v4HubUnifiedRegistry <-> ProductShellView split-brain contract:
   // `admin.finance.{payout-batches,dead-letter,credit-notes,tds-register,month-close}` are bound in

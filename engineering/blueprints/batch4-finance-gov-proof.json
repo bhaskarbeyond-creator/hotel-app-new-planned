@@ -1,0 +1,725 @@
+{
+ "schema": "ATITHIOPS_V4_BATCH4_FINANCE_GOV_PG16_PROOF_V2",
+ "database": "PostgreSQL 16.16 (app_runtime, NOBYPASSRLS, non-superuser)",
+ "run": "6fd732",
+ "proven": {
+  "candidates": 6,
+  "pass": 6,
+  "fail": 0,
+  "vacuousIsolation": 0,
+  "results": [
+   {
+    "destinationId": "admin.finance.tds-register",
+    "role": "ADMIN",
+    "url": "/api/v1/finance-controls/tds",
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true,
+    "checks": [
+     {
+      "id": "C1_UNAUTH_401",
+      "pass": true,
+      "status": 401,
+      "detail": "unauthenticated GET -> 401"
+     },
+     {
+      "id": "C2_WRONG_ROLE_403",
+      "pass": true,
+      "status": 403,
+      "detail": "BUYER GET -> 403"
+     },
+     {
+      "id": "C3_MUTATION_NO_CSRF",
+      "pass": true,
+      "status": 405,
+      "detail": "POST without X-CSRF-Token -> 405 (405 = GET-only read; CSRF on write routes is proven in write contracts)"
+     },
+     {
+      "id": "C4_VALID_ROLE_200_SHAPE",
+      "pass": true,
+      "status": 200,
+      "detail": "ADMIN GET own tenant -> 200 JSON object"
+     },
+     {
+      "id": "C4_SEEDED_ROW_READ_BACK",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant-A seeded row returned with its expected state"
+     },
+     {
+      "id": "C5_CROSS_TENANT_ISOLATED",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant B ADMIN GET -> 200; own seeded row visible: true; tenant-A ids leaked: 0"
+     },
+     {
+      "id": "C6_NO_SECRET_OR_PII_LEAK",
+      "pass": true,
+      "detail": "no secret keys, aadhaar- or PAN-shaped values"
+     },
+     {
+      "id": "C7_WORKER_FEE_ZERO",
+      "pass": true,
+      "detail": "N/A: ADMIN finance/governance surface (worker-fee rule applies to WORKER surfaces only)"
+     }
+    ]
+   },
+   {
+    "destinationId": "agency.settlements.tds",
+    "role": "AGENCY",
+    "url": "/api/v1/finance-controls/tds",
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true,
+    "checks": [
+     {
+      "id": "C1_UNAUTH_401",
+      "pass": true,
+      "status": 401,
+      "detail": "unauthenticated GET -> 401"
+     },
+     {
+      "id": "C2_WRONG_ROLE_403",
+      "pass": true,
+      "status": 403,
+      "detail": "BUYER GET -> 403"
+     },
+     {
+      "id": "C3_MUTATION_NO_CSRF",
+      "pass": true,
+      "status": 405,
+      "detail": "POST without X-CSRF-Token -> 405 (405 = GET-only read; CSRF on write routes is proven in write contracts)"
+     },
+     {
+      "id": "C4_VALID_ROLE_200_SHAPE",
+      "pass": true,
+      "status": 200,
+      "detail": "AGENCY GET own tenant -> 200 JSON object"
+     },
+     {
+      "id": "C4_SEEDED_ROW_READ_BACK",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant-A seeded row returned with its expected state"
+     },
+     {
+      "id": "C5_CROSS_TENANT_ISOLATED",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant B AGENCY GET -> 200; own seeded row visible: true; tenant-A ids leaked: 0"
+     },
+     {
+      "id": "C6_NO_SECRET_OR_PII_LEAK",
+      "pass": true,
+      "detail": "no secret keys, aadhaar- or PAN-shaped values"
+     },
+     {
+      "id": "C7_WORKER_FEE_ZERO",
+      "pass": true,
+      "detail": "N/A: AGENCY finance/governance surface (worker-fee rule applies to WORKER surfaces only)"
+     }
+    ]
+   },
+   {
+    "destinationId": "admin.finance.month-close",
+    "role": "ADMIN",
+    "url": "/api/v1/finance-controls/periods",
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true,
+    "checks": [
+     {
+      "id": "C1_UNAUTH_401",
+      "pass": true,
+      "status": 401,
+      "detail": "unauthenticated GET -> 401"
+     },
+     {
+      "id": "C2_WRONG_ROLE_403",
+      "pass": true,
+      "status": 403,
+      "detail": "BUYER GET -> 403"
+     },
+     {
+      "id": "C3_MUTATION_NO_CSRF",
+      "pass": true,
+      "status": 405,
+      "detail": "POST without X-CSRF-Token -> 405 (405 = GET-only read; CSRF on write routes is proven in write contracts)"
+     },
+     {
+      "id": "C4_VALID_ROLE_200_SHAPE",
+      "pass": true,
+      "status": 200,
+      "detail": "ADMIN GET own tenant -> 200 JSON object"
+     },
+     {
+      "id": "C4_SEEDED_ROW_READ_BACK",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant-A seeded row returned with its expected state"
+     },
+     {
+      "id": "C5_CROSS_TENANT_ISOLATED",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant B ADMIN GET -> 200; own seeded row visible: true; tenant-A ids leaked: 0"
+     },
+     {
+      "id": "C6_NO_SECRET_OR_PII_LEAK",
+      "pass": true,
+      "detail": "no secret keys, aadhaar- or PAN-shaped values"
+     },
+     {
+      "id": "C7_WORKER_FEE_ZERO",
+      "pass": true,
+      "detail": "N/A: ADMIN finance/governance surface (worker-fee rule applies to WORKER surfaces only)"
+     }
+    ]
+   },
+   {
+    "destinationId": "admin.governance.change-log",
+    "role": "ADMIN",
+    "url": "/api/v1/governance-settings/audit",
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true,
+    "checks": [
+     {
+      "id": "C1_UNAUTH_401",
+      "pass": true,
+      "status": 401,
+      "detail": "unauthenticated GET -> 401"
+     },
+     {
+      "id": "C2_WRONG_ROLE_403",
+      "pass": true,
+      "status": 403,
+      "detail": "BUYER GET -> 403"
+     },
+     {
+      "id": "C3_MUTATION_NO_CSRF",
+      "pass": true,
+      "status": 403,
+      "detail": "POST without X-CSRF-Token -> 403 (405 = GET-only read; CSRF on write routes is proven in write contracts)"
+     },
+     {
+      "id": "C4_VALID_ROLE_200_SHAPE",
+      "pass": true,
+      "status": 200,
+      "detail": "ADMIN GET own tenant -> 200 JSON object"
+     },
+     {
+      "id": "C4_SEEDED_ROW_READ_BACK",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant-A seeded row returned with its expected state"
+     },
+     {
+      "id": "C5_CROSS_TENANT_ISOLATED",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant B ADMIN GET -> 200; own seeded row visible: true; tenant-A ids leaked: 0"
+     },
+     {
+      "id": "C6_NO_SECRET_OR_PII_LEAK",
+      "pass": true,
+      "detail": "no secret keys, aadhaar- or PAN-shaped values"
+     },
+     {
+      "id": "C7_WORKER_FEE_ZERO",
+      "pass": true,
+      "detail": "N/A: ADMIN finance/governance surface (worker-fee rule applies to WORKER surfaces only)"
+     }
+    ]
+   },
+   {
+    "destinationId": "admin.governance.board-evidence",
+    "role": "ADMIN",
+    "url": "/api/v1/governance-settings/evidence",
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true,
+    "checks": [
+     {
+      "id": "C1_UNAUTH_401",
+      "pass": true,
+      "status": 401,
+      "detail": "unauthenticated GET -> 401"
+     },
+     {
+      "id": "C2_WRONG_ROLE_403",
+      "pass": true,
+      "status": 403,
+      "detail": "BUYER GET -> 403"
+     },
+     {
+      "id": "C3_MUTATION_NO_CSRF",
+      "pass": true,
+      "status": 403,
+      "detail": "POST without X-CSRF-Token -> 403 (405 = GET-only read; CSRF on write routes is proven in write contracts)"
+     },
+     {
+      "id": "C4_VALID_ROLE_200_SHAPE",
+      "pass": true,
+      "status": 200,
+      "detail": "ADMIN GET own tenant -> 200 JSON object"
+     },
+     {
+      "id": "C4_SEEDED_ROW_READ_BACK",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant-A seeded row returned with its expected state"
+     },
+     {
+      "id": "C5_CROSS_TENANT_ISOLATED",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant B ADMIN GET -> 200; own seeded row visible: true; tenant-A ids leaked: 0"
+     },
+     {
+      "id": "C6_NO_SECRET_OR_PII_LEAK",
+      "pass": true,
+      "detail": "no secret keys, aadhaar- or PAN-shaped values"
+     },
+     {
+      "id": "C7_WORKER_FEE_ZERO",
+      "pass": true,
+      "detail": "N/A: ADMIN finance/governance surface (worker-fee rule applies to WORKER surfaces only)"
+     }
+    ]
+   },
+   {
+    "destinationId": "agency.settlements.exports",
+    "role": "AGENCY",
+    "url": "/api/v1/finance-controls/exports/generate",
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true,
+    "checks": [
+     {
+      "id": "C1_UNAUTH_401",
+      "pass": true,
+      "status": 401,
+      "detail": "unauthenticated POST -> 401"
+     },
+     {
+      "id": "C2_WRONG_ROLE_403",
+      "pass": true,
+      "status": 403,
+      "detail": "BUYER POST TALLY_XML (restricted to GST_DRAFT_PDF) -> 403"
+     },
+     {
+      "id": "C3_MUTATION_NO_CSRF_403",
+      "pass": true,
+      "status": 403,
+      "detail": "AGENCY POST without X-CSRF-Token -> 403"
+     },
+     {
+      "id": "C4_VALID_ROLE_201_SHAPE",
+      "pass": true,
+      "status": 201,
+      "detail": "AGENCY own-scope export -> 201 artifactSha256 64-hex"
+     },
+     {
+      "id": "C4_SEEDED_ROW_READ_BACK",
+      "pass": true,
+      "detail": "tenant-A artifact row visible under tenant-A RLS context: 1"
+     },
+     {
+      "id": "C5_CROSS_TENANT_ISOLATED",
+      "pass": true,
+      "status": 404,
+      "detail": "tenant B sees A artifact rows: 0; own row visible: true; B ADMIN references A signoff -> 404; A ids leaked: 0"
+     },
+     {
+      "id": "C6_NO_SECRET_OR_PII_LEAK",
+      "pass": true,
+      "detail": "no secret keys or PII-shaped values"
+     },
+     {
+      "id": "C7_WORKER_FEE_ZERO",
+      "pass": true,
+      "detail": "N/A: AGENCY/ADMIN finance export surface (worker-fee rule applies to WORKER surfaces only)"
+     }
+    ]
+   }
+  ]
+ },
+ "chains": {
+  "tds": {
+   "A": {
+    "proposalId": "9d6aaf31-6cc3-452e-be23-72cf9f0cfff9",
+    "makerStatus": 201,
+    "stepUpStatus": 200,
+    "decideStatus": 200
+   },
+   "B": {
+    "proposalId": "4ff160c4-3f66-4327-97df-624e4b52374a",
+    "makerStatus": 201,
+    "stepUpStatus": 200,
+    "decideStatus": 200
+   }
+  },
+  "periodClose": {
+   "A": {
+    "proposalId": "0d2ff3f1-59ee-47a8-9889-be36ff5e751d",
+    "decideStatus": 200,
+    "stepUpStatus": 200,
+    "decideText": "{\"ok\":true,\"source\":\"PG16_LIVE\",\"proposalId\":\"0d2ff3f1-59ee-47a8-9889-be36ff5e751d\",\"proposalKind\":\"PERIOD_CLOSE\",\"decision\":\"APPROVED\",\"decisionId\":\"3fe2bce6-396a-473e-bfe1-51920afa6376\",\"mfaGrantId\""
+   },
+   "B": {
+    "proposalId": "baba8c2b-1f53-456e-ae28-d791e3345719",
+    "decideStatus": 200,
+    "stepUpStatus": 200
+   }
+  },
+  "governance": {
+   "A": {
+    "proposalId": "c67fa93c-ce6f-436a-b22d-c95a90b846a9",
+    "makerStatus": 201,
+    "stepUpStatus": 200,
+    "stepUpText": "{\"stepUpToken\":\"m_6wXhxv4pTe4WTLaxkGIssxObttLxoRUZBuZlfDbGM\",\"action\":\"GOVERNANCE_SETTING_DECIDE\",\"method\":\"POST\",\"path\":\"/api/v1/governance-settings/proposals/c67fa93c-ce6f-436a-b22d-c95a90b846a9/decide\",\"targetId\":\"c67fa93c-ce6f-436a-b22d",
+    "decideStatus": 200,
+    "decideText": "{\"ok\":true,\"source\":\"PG16_LIVE\",\"proposalStatus\":\"APPROVED\",\"evidenceEvent\":{\"id\":\"b933a560-a5bb-4d50-a2eb-ca89f7d9412a\",\"proposalId\":\"c67fa93c-ce6f-436a-b22d-c95a90b846a9\",\"eventKind\":\"PROPOSAL_APPRO"
+   },
+   "B": {
+    "proposalId": "b19a9728-1d34-4031-bb45-00b892825a96",
+    "stepUpStatus": 200,
+    "decideStatus": 200
+   }
+  },
+  "exports": {
+   "A": {
+    "signoffId": "6a15e598-9aba-4a59-a810-93aafb1247f8",
+    "decideStatus": 200,
+    "signedStatus": 201,
+    "agencyStatus": 201,
+    "agencyArtifactId": "83fa2862-626e-4f09-9e9c-e3ecb712168c"
+   },
+   "B": {
+    "signoffId": "8c65f626-0820-4e42-89e6-79777aeeb86d",
+    "decideStatus": 200,
+    "signedStatus": 201,
+    "agencyStatus": 201,
+    "agencyArtifactId": "52d91322-debd-4e1d-acdc-1145eac1a353"
+   }
+  },
+  "uiSource": {
+   "panel": "AdminFinanceControlsPanel",
+   "route": "/api/v1/finance-controls/overview",
+   "tdsRegister": {
+    "ownA": true,
+    "ownB": true,
+    "leakAintoB": false
+   },
+   "monthClose": {
+    "ownA": true,
+    "ownB": true,
+    "leakAintoB": false
+   }
+  },
+  "panelApiLiveness": [
+   {
+    "destinationId": "admin.reports.fill-rate",
+    "batch1Panel": "V4AdminReportingPanel",
+    "batch1": {
+     "status": 200,
+     "errorCode": null,
+     "items": 0,
+     "echoesDestinationId": false
+    },
+    "chunkCPanel": "V4AdminReportsPanel",
+    "chunkC": {
+     "status": 200,
+     "errorCode": null,
+     "items": null,
+     "echoesDestinationId": true
+    }
+   },
+   {
+    "destinationId": "admin.reports.attendance-sla",
+    "batch1Panel": "V4AdminReportingPanel",
+    "batch1": {
+     "status": 200,
+     "errorCode": null,
+     "items": 0,
+     "echoesDestinationId": false
+    },
+    "chunkCPanel": "V4AdminReportsPanel",
+    "chunkC": {
+     "status": 200,
+     "errorCode": null,
+     "items": null,
+     "echoesDestinationId": true
+    }
+   },
+   {
+    "destinationId": "admin.reports.dispute-ratios",
+    "batch1Panel": "V4AdminReportingPanel",
+    "batch1": {
+     "status": 200,
+     "errorCode": null,
+     "items": 0,
+     "echoesDestinationId": false
+    },
+    "chunkCPanel": "V4AdminReportsPanel",
+    "chunkC": {
+     "status": 200,
+     "errorCode": null,
+     "items": null,
+     "echoesDestinationId": true
+    }
+   },
+   {
+    "destinationId": "admin.reports.scheduled-exports",
+    "batch1Panel": "V4AdminReportingPanel",
+    "batch1": {
+     "status": 200,
+     "errorCode": null,
+     "items": 0,
+     "echoesDestinationId": false
+    },
+    "chunkCPanel": "V4AdminReportsPanel",
+    "chunkC": {
+     "status": 200,
+     "errorCode": null,
+     "items": null,
+     "echoesDestinationId": true
+    }
+   },
+   {
+    "destinationId": "admin.reports.board-pack",
+    "batch1Panel": "V4AdminReportingPanel",
+    "batch1": {
+     "status": 200,
+     "errorCode": null,
+     "items": 0,
+     "echoesDestinationId": false
+    },
+    "chunkCPanel": "V4AdminReportsPanel",
+    "chunkC": {
+     "status": 200,
+     "errorCode": null,
+     "items": null,
+     "echoesDestinationId": true
+    }
+   },
+   {
+    "destinationId": "buyer.analytics.spend",
+    "batch1Panel": "V4BuyerAnalyticsPanel",
+    "batch1": {
+     "status": 200,
+     "errorCode": null,
+     "items": 0,
+     "echoesDestinationId": false
+    },
+    "chunkCPanel": "V4BuyerReportsPanel",
+    "chunkC": {
+     "status": 200,
+     "errorCode": null,
+     "items": null,
+     "echoesDestinationId": true
+    }
+   },
+   {
+    "destinationId": "buyer.analytics.role-mix",
+    "batch1Panel": "V4BuyerAnalyticsPanel",
+    "batch1": {
+     "status": 200,
+     "errorCode": null,
+     "items": 0,
+     "echoesDestinationId": false
+    },
+    "chunkCPanel": "V4BuyerReportsPanel",
+    "chunkC": {
+     "status": 200,
+     "errorCode": null,
+     "items": null,
+     "echoesDestinationId": true
+    }
+   },
+   {
+    "destinationId": "buyer.analytics.overtime",
+    "batch1Panel": "V4BuyerAnalyticsPanel",
+    "batch1": {
+     "status": 200,
+     "errorCode": null,
+     "items": 0,
+     "echoesDestinationId": false
+    },
+    "chunkCPanel": "V4BuyerReportsPanel",
+    "chunkC": {
+     "status": 200,
+     "errorCode": null,
+     "items": null,
+     "echoesDestinationId": true
+    }
+   },
+   {
+    "destinationId": "buyer.analytics.fill-speed",
+    "batch1Panel": "V4BuyerAnalyticsPanel",
+    "batch1": {
+     "status": 200,
+     "errorCode": null,
+     "items": 0,
+     "echoesDestinationId": false
+    },
+    "chunkCPanel": "V4BuyerReportsPanel",
+    "chunkC": {
+     "status": 200,
+     "errorCode": null,
+     "items": null,
+     "echoesDestinationId": true
+    }
+   },
+   {
+    "destinationId": "buyer.analytics.exports",
+    "batch1Panel": "V4BuyerAnalyticsPanel",
+    "batch1": {
+     "status": 200,
+     "errorCode": null,
+     "items": 0,
+     "echoesDestinationId": false
+    },
+    "chunkCPanel": "V4BuyerReportsPanel",
+    "chunkC": {
+     "status": 200,
+     "errorCode": null,
+     "items": null,
+     "echoesDestinationId": true
+    }
+   },
+   {
+    "destinationId": "buyer.agencies.scorecards",
+    "batch1Panel": "V4BuyerPartnerOpsPanel",
+    "batch1": {
+     "status": 200,
+     "errorCode": null,
+     "items": 0,
+     "echoesDestinationId": false
+    },
+    "chunkCPanel": "V4BuyerReportsPanel",
+    "chunkC": {
+     "status": 200,
+     "errorCode": null,
+     "items": null,
+     "echoesDestinationId": true
+    }
+   }
+  ]
+ },
+ "maker_checker_write_contracts": [
+  "wrong-role(AGENCY proposal) 403",
+  "no-csrf(proposal) 403",
+  "invalid(proposal) 400",
+  "worker-fee probe(proposal) 400",
+  "maker self-decide 403"
+ ],
+ "candidateScope": [
+  {
+   "destinationId": "admin.finance.tds-register",
+   "status": "PROVEN_PASS",
+   "evidence": "TDS_ENTRY_APPROVE maker-checker + TOTP step-up; register read on PG16 app_runtime",
+   "proof": {
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true
+   }
+  },
+  {
+   "destinationId": "agency.settlements.tds",
+   "status": "PROVEN_PASS",
+   "evidence": "same TDS register read, AGENCY role",
+   "proof": {
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true
+   }
+  },
+  {
+   "destinationId": "admin.finance.month-close",
+   "status": "PROVEN_PASS",
+   "evidence": "DRAFT -> RECONCILED -> PERIOD_CLOSE proposal -> checker step-up decide -> CLOSED; read GET /finance-controls/periods",
+   "proof": {
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true
+   }
+  },
+  {
+   "destinationId": "admin.governance.change-log",
+   "status": "PROVEN_PASS",
+   "evidence": "governance setting proposal -> checker step-up decide -> unified_approval_decisions; read GET /governance-settings/audit",
+   "proof": {
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true
+   }
+  },
+  {
+   "destinationId": "admin.governance.board-evidence",
+   "status": "PROVEN_PASS",
+   "evidence": "same decision -> governance_evidence_events; read GET /governance-settings/evidence",
+   "proof": {
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true
+   }
+  },
+  {
+   "destinationId": "agency.settlements.exports",
+   "status": "PROVEN_PASS",
+   "evidence": "EXPORT_SIGNOFF maker-checker + step-up -> signed artifact; AGENCY own-scope artifact via POST /finance-controls/exports/generate",
+   "proof": {
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true
+   }
+  },
+  {
+   "destinationId": "admin.finance.credit-notes",
+   "status": "BLOCKED",
+   "evidence": "credit-note creation needs an invoice; POST /api/v1/commercial/invoices is 503 FEATURE_HELD_PENDING_035 (intentional)"
+  },
+  {
+   "destinationId": "buyer.invoices.fy-schedule",
+   "status": "BLOCKED",
+   "evidence": "invoice data path held by FEATURE_HELD_PENDING_035 (per-candidate seed not separately verified)"
+  },
+  {
+   "destinationId": "buyer.invoices.gst-downloads",
+   "status": "BLOCKED",
+   "evidence": "invoice data path held by FEATURE_HELD_PENDING_035 (per-candidate seed not separately verified)"
+  },
+  {
+   "destinationId": "buyer.invoices.credit-notes",
+   "status": "BLOCKED",
+   "evidence": "credit-note data path held by FEATURE_HELD_PENDING_035 (per-candidate seed not separately verified)"
+  },
+  {
+   "destinationId": "agency.settlements.invoices",
+   "status": "BLOCKED",
+   "evidence": "invoice path held by FEATURE_HELD_PENDING_035"
+  },
+  {
+   "destinationId": "worker.earnings.statements",
+   "status": "BLOCKED",
+   "evidence": "finance_worker_pay_terms has no production INSERT in server/; no real seed writer"
+  },
+  {
+   "destinationId": "worker.earnings.overtime",
+   "status": "BLOCKED",
+   "evidence": "same: no production writer for finance_worker_pay_terms"
+  },
+  {
+   "destinationId": "worker.earnings.zero-fee",
+   "status": "BLOCKED",
+   "evidence": "same: no production writer; workerFee===0 cannot be checked without data"
+  },
+  {
+   "destinationId": "worker.earnings.history",
+   "status": "BLOCKED",
+   "evidence": "same: no production writer for finance_worker_pay_terms"
+  }
+ ]
+}
