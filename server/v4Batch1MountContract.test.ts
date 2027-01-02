@@ -456,8 +456,8 @@ test('[V4-B1M-10] manifest Batch 1 promotion counts are exactly 32 and the cohor
   // Post Batch 10: WIRED 193 -> 194, INTEGRATION_PENDING 21 (unchanged), NOT_AVAILABLE 48 -> 47, VERIFIED still 0.
   assert.equal(census.get('WIRED'), 202, `WIRED must be 202/288 after Batches 1-13, found ${census.get('WIRED')}`);
   assert.equal(census.get('NOT_AVAILABLE'), 43, `NOT_AVAILABLE must be 43, found ${census.get('NOT_AVAILABLE')}`);
-  assert.equal(census.get('INTEGRATION_PENDING'), 19, `INTEGRATION_PENDING must be 19, found ${census.get('INTEGRATION_PENDING')}`);
-  assert.equal(census.get('STATIC_LOCAL'), 24, 'STATIC_LOCAL must be 24 after Batch 13 (worker.trust.conduct and worker.appeals.rights promoted out of STATIC_LOCAL)');
+  assert.equal(census.get('INTEGRATION_PENDING'), 10, `INTEGRATION_PENDING must be 19, found ${census.get('INTEGRATION_PENDING')}`);
+  assert.equal(census.get('STATIC_LOCAL'), 33, 'STATIC_LOCAL must be 24 after Batch 13 (worker.trust.conduct and worker.appeals.rights promoted out of STATIC_LOCAL)');
   assert.equal(census.get('VERIFIED') ?? 0, 0, 'VERIFIED must remain 0');
   assert.equal(
     ROWS.filter((r) => r.deliveryStatus === 'WIRED' && r.legacyTabId === r.id).length,

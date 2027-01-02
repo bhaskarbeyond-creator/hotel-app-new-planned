@@ -158,6 +158,24 @@ const wired = createWiredDestination;
 
 const WAVE_C_STATIC_IDS = new Set(["worker.shift.reporting", "worker.scan.tips", "worker.safety.guidelines", "worker.safety.respect", "public.overview.how-it-works", "public.overview.roles", "public.hotels.qr-gate", "public.hotels.reconciliation", "public.hotels.chains", "public.agencies.csv", "public.agencies.replacements", "public.agencies.settlements", "public.workers.overview", "public.workers.safety", "public.workers.appeals", "public.workers.privacy", "public.workers.guides", "public.security.dpdp", "public.security.disclosures", "public.security.terms", "public.pricing.gst", "public.pricing.enterprise", "public.pricing.faq", "public.access.sign-in"]);
 
+// GM25_CATALOG public entries whose payload is the in-repo static copy served by
+// server/v4PendingPublicApi.ts (PUBLIC_CATALOG_SLUGS -> typed constants, catalogVersion 'v4-public-1',
+// zero SQL). Catalog membership is NOT an integration signal: these rows are delivered today from static
+// copy, so they are classified STATIC_LOCAL exactly like the other marketing destinations, and they must
+// never be promoted to WIRED + API_READY unless and until their content is served from Postgres. Rows that
+// ARE backed by a live query keep INTEGRATION_PENDING through resolveGm25Entry().
+const GM25_STATIC_COPY_IDS = new Set([
+  'public.overview.home',
+  'public.overview.cities',
+  'public.overview.zero-fee',
+  'public.hotels.overview',
+  'public.hotels.demo',
+  'public.agencies.overview',
+  'public.security.architecture',
+  'public.security.audit',
+  'public.pricing.overview',
+]);
+
 function planned(
   surface: AppSurface,
   moduleId: string,
@@ -173,7 +191,13 @@ function planned(
     label,
     description,
     capabilityStatus: 'PLANNED_BACKEND',
-    deliveryStatus: resolveGm25Entry(id) ? 'INTEGRATION_PENDING' : WAVE_C_STATIC_IDS.has(id) ? 'STATIC_LOCAL' : 'NOT_AVAILABLE',
+    deliveryStatus: GM25_STATIC_COPY_IDS.has(id)
+      ? 'STATIC_LOCAL'
+      : resolveGm25Entry(id)
+        ? 'INTEGRATION_PENDING'
+        : WAVE_C_STATIC_IDS.has(id)
+          ? 'STATIC_LOCAL'
+          : 'NOT_AVAILABLE',
     verificationStatus: 'UNVERIFIED',
     mobilePrimary: false,
     showInCommandPalette: false,

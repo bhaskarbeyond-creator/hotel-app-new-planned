@@ -40,8 +40,8 @@ test('[V4-PROMO-01] Reconciles exact 288/288 manifest totals with zero fake WIRE
   assert.deepEqual(report.reconciliation288.statusCounts, {
     WIRED: 202,
     NOT_AVAILABLE: 43,
-    INTEGRATION_PENDING: 19,
-    STATIC_LOCAL: 24,
+    INTEGRATION_PENDING: 10,
+    STATIC_LOCAL: 33,
   });
   assert.equal(
     Object.values(report.reconciliation288.statusCounts).reduce((a, b) => a + b, 0),

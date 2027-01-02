@@ -936,6 +936,24 @@ test('[V4-08H.2-01] Wave V4-08H.2: +17 Team Reliability & Standby Callout destin
   }
 });
 
+/**
+ * GM25_CATALOG rows whose payload is the in-repo static copy served by server/v4PendingPublicApi.ts
+ * (PUBLIC_CATALOG_SLUGS -> typed constants, catalogVersion 'v4-public-1', zero SQL). Catalog membership is
+ * not an integration signal: these are delivered today as static copy, so they are STATIC_LOCAL and must
+ * never be counted WIRED + API_READY while the payload stays a static copy. public.access.support is NOT
+ * in this set - it is backed by POST /api/v1/public/support-tickets.
+ */
+const GM25_STATIC_COPY_IDS = new Set([
+  'public.overview.home',
+  'public.overview.cities',
+  'public.overview.zero-fee',
+  'public.hotels.overview',
+  'public.hotels.demo',
+  'public.agencies.overview',
+  'public.security.architecture',
+  'public.security.audit',
+  'public.pricing.overview',
+]);
 test('GM25 35 canonical destinations: promoted cohort wired through Batch 8, never falsely verified', () => {
   assert.equal(GM25_CATALOG.length, 35);
   assert.equal(new Set(GM25_CATALOG.map((entry) => entry.id)).size, 35);
@@ -946,15 +964,18 @@ test('GM25 35 canonical destinations: promoted cohort wired through Batch 8, nev
     const dest = dests.find((item) => item.id === entry.id);
     assert.ok(dest, entry.id);
     assert.equal(dest.surface, entry.surface);
-    assert.equal(dest.deliveryStatus, promoted.has(entry.id) ? 'WIRED' : 'INTEGRATION_PENDING');
+    assert.equal(
+      dest.deliveryStatus,
+      promoted.has(entry.id) ? 'WIRED' : GM25_STATIC_COPY_IDS.has(entry.id) ? 'STATIC_LOCAL' : 'INTEGRATION_PENDING'
+    );
     if (promoted.has(entry.id)) assert.equal(dest.legacyTabId, entry.id);
     assert.equal(dest.verificationStatus, 'UNVERIFIED');
   }
   const counts = getManifestCounts();
   assert.equal(counts.byDelivery.WIRED, 202);
-  assert.equal(counts.byDelivery.INTEGRATION_PENDING, 19);
+  assert.equal(counts.byDelivery.INTEGRATION_PENDING, 10);
   assert.equal(counts.byDelivery.NOT_AVAILABLE, 43);
-  assert.equal(counts.byDelivery.STATIC_LOCAL, 24); // 26 before Batch 13 (worker.trust.conduct, worker.appeals.rights promoted)
+  assert.equal(counts.byDelivery.STATIC_LOCAL, 33); // 26 before Batch 13 (worker.trust.conduct, worker.appeals.rights promoted)
 });
 
 

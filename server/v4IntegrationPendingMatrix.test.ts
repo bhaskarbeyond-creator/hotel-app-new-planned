@@ -388,6 +388,23 @@ const LEGACY_TAB_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
 /**
  * Known destination-level backend routes (for `INTEGRATION_PENDING` or `V4-08H.1` backend-ready entries).
  */
+/**
+ * GM25_CATALOG public rows served from in-repo static copy (PUBLIC_CATALOG_SLUGS in
+ * server/v4PendingPublicApi.ts: typed constants, catalogVersion 'v4-public-1', zero SQL). They are
+ * STATIC_LOCAL, not INTEGRATION_PENDING and never WIRED + API_READY while the payload stays a static copy.
+ */
+const GM25_STATIC_COPY_IDS = new Set([
+  'public.overview.home',
+  'public.overview.cities',
+  'public.overview.zero-fee',
+  'public.hotels.overview',
+  'public.hotels.demo',
+  'public.agencies.overview',
+  'public.security.architecture',
+  'public.security.audit',
+  'public.pricing.overview',
+]);
+
 const DESTINATION_ID_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
   // Batch 1: real read endpoints (mock-pool reachability/RBAC only; PG16 proof is separate).
   'admin.disputes.arbitration': { handlerFile: 'server/v4FinalAdminOpsApi.ts', mountToken: '/api/v1/final-ops/admin/', probeMethod: 'GET',
@@ -1798,7 +1815,11 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
         `(${wiredDests.length} WIRED [${unverifiedWiredDests.length} UNVERIFIED], ${plannedDests.length} NOT_AVAILABLE).`
     );
   }
-  assert.equal(integrationPendingDests.length, 19);
+  // 19 -> 10: the 9 GM25_CATALOG public rows whose payload is the in-repo static copy served by
+  // server/v4PendingPublicApi.ts are now classified STATIC_LOCAL (see GM25_STATIC_COPY_IDS in
+  // src/navigation/manifest.ts). Their routes stay in the audit matrices below and are still probed -
+  // reclassification removes a false INTEGRATION_PENDING label, it does not remove coverage.
+  assert.equal(integrationPendingDests.length, 10);
   for (const pf of pendingWithGaps) {
     honestBlockers.push(`PENDING[${pf.destinationId}] -> ${pf.gaps.join(', ')}`);
   }
@@ -1825,7 +1846,10 @@ test('14 pending Buyer/Worker contracts + Agency/Admin/Public catalog: all 31 le
     for (const [id, spec] of specs) {
       const dest = allDests.find((d) => d.id === id);
       assert.ok(dest, id);
-      assert.equal(dest.deliveryStatus, promotedLegacy.has(id) ? 'WIRED' : 'INTEGRATION_PENDING');
+      assert.equal(
+        dest.deliveryStatus,
+        promotedLegacy.has(id) ? 'WIRED' : GM25_STATIC_COPY_IDS.has(id) ? 'STATIC_LOCAL' : 'INTEGRATION_PENDING'
+      );
       const finding = await auditSpec(dest, spec, indexSrc, new Map(), srv.baseUrl, srv.tokens);
       assert.deepEqual(finding.gaps, [], id);
     }

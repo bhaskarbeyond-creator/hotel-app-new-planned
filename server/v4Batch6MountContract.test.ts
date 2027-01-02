@@ -313,7 +313,7 @@ test('[V4-B6M-02] the 6 ids are exactly the PG16 PASS set, and thirteen maps par
   }
 });
 
-test('[V4-B6M-03] every Batch 6 row is WIRED + API_READY + UNVERIFIED, and the census is 202/19/43/24', () => {
+test('[V4-B6M-03] every Batch 6 row is WIRED + API_READY + UNVERIFIED, and the census is 202/10/43/33', () => {
   for (const mount of B6) {
     const row = ROW_BY_ID.get(mount.id);
     assert.ok(row, `manifest row for '${mount.id}' must exist`);
@@ -326,9 +326,9 @@ test('[V4-B6M-03] every Batch 6 row is WIRED + API_READY + UNVERIFIED, and the c
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, 'the manifest must still hold 288 destination rows');
   assert.equal(census.get('WIRED'), 202, 'Batches 1-13 put WIRED at 202/288 = 70.14% (Batch 6 alone reached 176)');
-  assert.equal(census.get('INTEGRATION_PENDING'), 19, 'INTEGRATION_PENDING must be 19 after Batches 11-13');
+  assert.equal(census.get('INTEGRATION_PENDING'), 10, 'INTEGRATION_PENDING must be 10 after the GM25 static-copy reclassification 11-13');
   assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must be 43 (65 -> 60 -> 51 -> 48 -> 47 -> 43 across Batches 7-13)');
-  assert.equal(census.get('STATIC_LOCAL'), 24, 'STATIC_LOCAL must be 24 after Batches 11-13');
+  assert.equal(census.get('STATIC_LOCAL'), 33, 'STATIC_LOCAL must be 33 (24 Wave C static + 9 GM25 static-copy catalog rows)');
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0');
   assert.equal((176 / 288) * 100 > 61 && (176 / 288) * 100 < 61.2, true, '176/288 must be 61.11%');
 });

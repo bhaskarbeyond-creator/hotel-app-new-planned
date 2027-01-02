@@ -303,14 +303,14 @@ test('[V4-B9M-02] the 3 ids are exactly the PG16 PASS rows, and thirteen maps pa
   );
 });
 
-test('[V4-B9M-03] every Batch 9 row is WIRED + API_READY + UNVERIFIED, and the census is 202/19/43/24', () => {
+test('[V4-B9M-03] every Batch 9 row is WIRED + API_READY + UNVERIFIED, and the census is 202/10/43/33', () => {
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, 'the manifest must still be 288 rows');
   assert.equal(census.get('WIRED'), 202, 'Batches 1-13 put WIRED at 202/288 = 70.14% (Batch 9 alone reached 193)');
-  assert.equal(census.get('INTEGRATION_PENDING'), 19, 'INTEGRATION_PENDING must be 19 after Batches 11-13');
+  assert.equal(census.get('INTEGRATION_PENDING'), 10, 'INTEGRATION_PENDING must be 10 after the GM25 static-copy reclassification 11-13');
   assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must be 43: 51 -> 48 (Batch 9) -> 47 (B10) -> 43 (B11-13)');
-  assert.equal(census.get('STATIC_LOCAL'), 24, 'STATIC_LOCAL must be 24 after Batches 11-13');
+  assert.equal(census.get('STATIC_LOCAL'), 33, 'STATIC_LOCAL must be 33 (24 Wave C static + 9 GM25 static-copy catalog rows)');
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0: UNVERIFIED is the honest state');
   assert.equal((193 / 288) * 100 > 67 && (193 / 288) * 100 < 67.1, true, 'the 67.01% Batch 9 claimed must compute');
   assert.equal((194 / 288) * 100 > 67.3 && (194 / 288) * 100 < 67.4, true, 'the 67.36% Batch 10 claims must compute');

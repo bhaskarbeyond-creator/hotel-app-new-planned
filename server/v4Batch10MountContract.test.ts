@@ -317,14 +317,14 @@ test('[V4-B10M-02] the 1 PG16 PASS row is non-vacuous, and its na counter is the
   assert.match(pii.detail ?? '', /pii keys=0 leaked seeded values=0/, 'C6 must measure both PII signals');
 });
 
-test('[V4-B10M-03] the census is 202/19/43/24, VERIFIED stays 0, and Batch 10 survival still holds', () => {
+test('[V4-B10M-03] the census is 202/10/43/33, VERIFIED stays 0, and Batch 10 survival still holds', () => {
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, 'the manifest must still be 288 rows');
   assert.equal(census.get('WIRED'), PROMISED_WIRED_TOTAL, `WIRED must be ${PROMISED_WIRED_TOTAL}/288 = 70.14%`);
-  assert.equal(census.get('INTEGRATION_PENDING'), 19, 'INTEGRATION_PENDING must be 19 after Batches 11-13');
+  assert.equal(census.get('INTEGRATION_PENDING'), 10, 'INTEGRATION_PENDING must be 10 after the GM25 static-copy reclassification (9 catalog rows -> STATIC_LOCAL)');
   assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must be 43 after Batches 11-13');
-  assert.equal(census.get('STATIC_LOCAL'), 24, 'STATIC_LOCAL must be 24 after Batches 11-13');
+  assert.equal(census.get('STATIC_LOCAL'), 33, 'STATIC_LOCAL must be 33: 24 Wave C static rows + the 9 GM25 static-copy catalog rows');
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0: UNVERIFIED is the honest state');
   assert.equal((PROMISED_WIRED_TOTAL / 288) * 100 > 70.1 && (PROMISED_WIRED_TOTAL / 288) * 100 < 70.2, true, 'the claimed 70.14% must compute');
   assert.equal((MANIFEST_PROMOTED_TOTAL / 288) * 100 > 45.1 && (MANIFEST_PROMOTED_TOTAL / 288) * 100 < 45.2, true, 'the claimed 45.14% promoted share must compute');
@@ -406,7 +406,7 @@ test('[V4-B10M-05] the plateau is structural: 130/288 promoted, and NO edit to t
   for (const r of NOT_PROMOTED) npCensus.set(r.deliveryStatus, (npCensus.get(r.deliveryStatus) ?? 0) + 1);
   assert.deepEqual(
     { WIRED: npCensus.get('WIRED'), IP: npCensus.get('INTEGRATION_PENDING'), NA: npCensus.get('NOT_AVAILABLE'), SL: npCensus.get('STATIC_LOCAL') },
-    { WIRED: 72, IP: 19, NA: 43, SL: 24 },
+    { WIRED: 72, IP: 10, NA: 43, SL: 33 },
     'the 158 blocked rows must break down 72 WIRED sub-views + 86 not-yet-implementable'
   );
   assert.equal((npCensus.get('WIRED') ?? 0) + (npCensus.get('INTEGRATION_PENDING') ?? 0) + (npCensus.get('NOT_AVAILABLE') ?? 0) + (npCensus.get('STATIC_LOCAL') ?? 0), 158, 'the breakdown must sum to 158');

@@ -199,7 +199,7 @@ test('[V4-B2M-03] every Batch 2 row is WIRED + API_READY + UNVERIFIED', () => {
   assert.equal(ROWS.length, 288);
   assert.equal(census.get('WIRED'), 202, 'Batches 1-12 put WIRED at 200/288');
   assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must fall to 43 after Batch 10');
-  assert.equal(census.get('INTEGRATION_PENDING'), 19, 'INTEGRATION_PENDING must fall to 19');
+  assert.equal(census.get('INTEGRATION_PENDING'), 10, 'INTEGRATION_PENDING must fall to 19');
 });
 
 test('[V4-B2M-04] Batch 2 role scoping is ADMIN 4 / BUYER 6 / AGENCY 4 / WORKER 0, and the mount role is the surface', () => {

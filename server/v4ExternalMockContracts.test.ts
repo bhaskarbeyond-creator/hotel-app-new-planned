@@ -203,24 +203,15 @@ const RAW_MOBILE_TEN = '+91 98765-43210';
  */
 const INTEGRATION_PENDING_19 = Object.freeze([
   'admin.compliance.vendor-docs',
-  'buyer.invoices.payment-status',
+  'agency.settlements.summary',
+  'agency.vault.insurance',
   'agency.vault.licences',
   'agency.vault.pf-esic',
-  'agency.vault.insurance',
-  'agency.settlements.summary',
-  'worker.earnings.statements',
-  'worker.earnings.zero-fee',
-  'worker.earnings.status',
-  'public.overview.home',
-  'public.overview.cities',
-  'public.overview.zero-fee',
-  'public.hotels.overview',
-  'public.hotels.demo',
-  'public.agencies.overview',
-  'public.security.architecture',
-  'public.security.audit',
-  'public.pricing.overview',
+  'buyer.invoices.payment-status',
   'public.access.support',
+  'worker.earnings.statements',
+  'worker.earnings.status',
+  'worker.earnings.zero-fee',
 ] as const);
 
 // Env fixtures: correct FORMAT, obviously synthetic values, never a live credential.
@@ -282,7 +273,7 @@ function liveEnvFor(rail: 'EKYC' | 'SMS_WHATSAPP_OTP' | 'EPFO_ESIC_TRRN' | 'GST_
 // TIER 0 — triage ledger integrity + honesty gates
 // ===========================================================================
 
-test('T0-01 manifest still yields exactly the 19 INTEGRATION_PENDING rows (no silent reclassification)', () => {
+test('T0-01 manifest still yields exactly the 10 INTEGRATION_PENDING rows (no silent reclassification)', () => {
   const rows: Array<{ id: string; deliveryStatus: string; capabilityStatus: string; verificationStatus: string }> = [];
   const bySurface = NAVIGATION_MODULES_BY_SURFACE as unknown as Record<
     string,
@@ -295,7 +286,7 @@ test('T0-01 manifest still yields exactly the 19 INTEGRATION_PENDING rows (no si
   }
   const pending = rows.filter((d) => d.deliveryStatus === 'INTEGRATION_PENDING').map((d) => d.id).sort();
   assert.deepEqual(pending, [...INTEGRATION_PENDING_19].sort(), 'INTEGRATION_PENDING cohort drifted');
-  assert.equal(pending.length, 19);
+  assert.equal(pending.length, 10);
   // Honesty gate: none of the 19 may claim VERIFIED while labelled pending.
   for (const d of rows.filter((r) => r.deliveryStatus === 'INTEGRATION_PENDING')) {
     assert.equal(d.verificationStatus, 'UNVERIFIED', `${d.id} claims verification without evidence`);

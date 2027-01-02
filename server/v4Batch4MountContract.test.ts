@@ -182,9 +182,9 @@ test('[V4-B4M-03] every Batch 4 row is WIRED + API_READY + UNVERIFIED, and the c
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288);
   assert.equal(census.get('WIRED'), 202, 'Batches 1-12 put WIRED at 200/288 = 67.3%');
-  assert.equal(census.get('INTEGRATION_PENDING'), 19, 'INTEGRATION_PENDING must be 19');
+  assert.equal(census.get('INTEGRATION_PENDING'), 10, 'INTEGRATION_PENDING must be 19');
   assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must be 43');
-  assert.equal(census.get('STATIC_LOCAL'), 24, 'STATIC_LOCAL is 24 after Batch 13');
+  assert.equal(census.get('STATIC_LOCAL'), 33, 'STATIC_LOCAL is 24 after Batch 13');
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0');
 });
 
