@@ -231,13 +231,14 @@ test.describe('Browser Client Token & Storage Hygiene', () => {
 
     const audit = await page.evaluate(() => ({
       href: window.location.href,
-      localLen: window.localStorage.length,
+      localKeys: Object.keys(window.localStorage),
       sessionLen: window.sessionStorage.length,
       docCookie: document.cookie,
     }));
     const htmlSnippet = await page.content();
 
-    expect(audit.localLen, 'Zero auth/CSRF tokens allowed in localStorage').toBe(0);
+    const disallowedLocalKeys = audit.localKeys.filter((k) => k !== 'atithiops.lang');
+    expect(disallowedLocalKeys, 'Zero auth/CSRF tokens allowed in localStorage (only UI locale pref atithiops.lang)').toEqual([]);
     expect(audit.sessionLen, 'Zero auth/CSRF tokens allowed in sessionStorage').toBe(0);
     expect(audit.href).not.toMatch(/(?:token|csrf|session|secret)=/i);
     expect(audit.docCookie).not.toContain(SESSION_COOKIE_NAME);
