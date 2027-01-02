@@ -769,14 +769,54 @@ describe('AtithiOps V4 — Pending Worker Endpoints (/api/v1/pending/worker/*)',
       const p1Ids = new Set(p1.data.items.map((x) => x.id));
       assert.equal(p1Ids.has(p2.data.items[0].id), false, 'Cursor pages must not overlap');
 
-      for (const badLimit of ['0', '-1', '101', 'abc', '2.5']) {
+      // [V4-PENDING-PAGINATION] Unified contract (was: ['0','-1','101','abc','2.5'] -> INVALID_PAGINATION).
+      //
+      // '101' moved out of this loop on purpose. This assertion was the only thing pinning WORKER's divergent
+      // behaviour: BUYER and AGENCY clamp an over-max limit to 100 (server/v4PendingBuyerApi.ts
+      // `Math.min(parsed, MAX_LIMIT)`, server/v4PendingAgencyApi.ts `Math.min(n, MAX_PAGE_LIMIT)`) and report
+      // `INVALID_LIMIT`, as do the canonical shared helpers server/keyset.ts:163-169 and
+      // server/v4PaginationCursorCodec.ts. WORKER alone rejected it under a different code name. The loop
+      // documented the drift rather than a contract, so the product changed (one shared parser in
+      // server/v4PendingPagination.ts) and the over-max case is now asserted as a clamp below.
+      //
+      // Everything that was genuinely invalid stays invalid, including the ceiling: `limit=100` is still the
+      // most any caller can request, and clamping can only ever return FEWER rows than asked for.
+      for (const badLimit of ['0', '-1', 'abc', '2.5', '1e3', '+5', '5.0', 'NaN', '٣']) {
         const res = await fetch(
-          `${srv.baseUrl}/api/v1/pending/worker/earnings/statements?limit=${badLimit}`,
+          `${srv.baseUrl}/api/v1/pending/worker/earnings/statements?limit=${encodeURIComponent(badLimit)}`,
           { headers: authHeaders }
         );
-        assert.equal(res.status, 400);
+        assert.equal(res.status, 400, `limit=${JSON.stringify(badLimit)} must fail closed with 400`);
         const json = (await res.json()) as { code: string };
-        assert.equal(json.code, 'INVALID_PAGINATION');
+        assert.equal(json.code, 'INVALID_LIMIT', `limit=${JSON.stringify(badLimit)} code`);
+      }
+
+      // One genuine behaviour change from unifying, recorded rather than glossed: this module used to test the
+      // raw query value against /^[1-9]\d*$/ with no trim, so `?limit=%205` was a 400. The shared parser trims
+      // first, which is what server/keyset.ts (`searchParams.get('limit')?.trim()`) and both the BUYER and
+      // AGENCY routers already did. A padded value is therefore now honoured as the number it encodes - it
+      // cannot raise the ceiling, so this widens nothing.
+      const paddedRes = await fetch(`${srv.baseUrl}/api/v1/pending/worker/earnings/statements?limit=%205`, {
+        headers: authHeaders,
+      });
+      assert.equal(paddedRes.status, 200, 'a whitespace-padded numeric limit is trimmed, like every other surface');
+      const padded = (await paddedRes.json()) as { data: { limit: number } };
+      assert.equal(padded.data.limit, 5, 'trimmed limit must be applied, not defaulted to 25');
+
+      // Over-max now clamps on this surface exactly as it does on BUYER/AGENCY, and the ceiling holds: the
+      // server never returns more than PENDING_WORKER_MAX_LIMIT rows however large the request is.
+      for (const overMax of ['101', '500', '100000']) {
+        const res = await fetch(
+          `${srv.baseUrl}/api/v1/pending/worker/earnings/statements?limit=${overMax}`,
+          { headers: authHeaders }
+        );
+        assert.equal(res.status, 200, `limit=${overMax} must clamp, not reject`);
+        const json = (await res.json()) as { data: { limit: number; items: unknown[] } };
+        assert.equal(json.data.limit, PENDING_WORKER_MAX_LIMIT, `limit=${overMax} must report the ceiling`);
+        assert.ok(
+          json.data.items.length <= PENDING_WORKER_MAX_LIMIT,
+          `limit=${overMax} must not return more rows than the ceiling`
+        );
       }
 
       const badCursorRes = await fetch(
@@ -801,7 +841,15 @@ describe('AtithiOps V4 — Pending Worker Endpoints (/api/v1/pending/worker/*)',
     );
     // './v4MethodAllowHeader' ([V4-ALLOW-R1], RFC 9110 405 Allow) is first-party; the transitive census
     // below proves it contributes no third-party and no runtime `node:` dependency.
-    assert.deepEqual(importMatches, ['node:http', './v4PendingReadSafety', './v4MethodAllowHeader']);
+    // './v4PendingPagination' is first-party and imports nothing at all, so admitting it cannot smuggle a
+    // third-party dependency past the transitive census below; it is the shared limit contract that replaced
+    // this module's private (and divergent) copy.
+    assert.deepEqual(importMatches, [
+      'node:http',
+      './v4PendingPagination',
+      './v4PendingReadSafety',
+      './v4MethodAllowHeader',
+    ]);
     assertTransitiveFirstPartyOnly(importMatches, path.join(process.cwd(), 'server'));
     const safetySource = fs.readFileSync(path.join(process.cwd(), 'server', 'v4PendingReadSafety.ts'), 'utf8');
     assert.doesNotMatch(safetySource, /\b(?:import|require)\s*(?:\(|[^;]*from)/);

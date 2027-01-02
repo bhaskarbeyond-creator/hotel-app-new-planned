@@ -28,6 +28,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { parsePendingLimit } from './v4PendingPagination';
 import { pendingSafeText, pendingInvoiceReference, isPendingDbUnavailable } from './v4PendingReadSafety';
 import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
@@ -202,18 +203,16 @@ function parsePaginationParams(
 ):
   | { ok: true; limit: number; cursor: KeysetCursor | null }
   | { ok: false; code: 'INVALID_LIMIT' | 'INVALID_CURSOR'; error: string } {
-  let limit = DEFAULT_LIMIT;
-  const rawLimit = searchParams.get('limit')?.trim();
-  if (rawLimit !== undefined && rawLimit !== '') {
-    if (!/^\d+$/.test(rawLimit)) {
-      return { ok: false, code: 'INVALID_LIMIT', error: 'limit must be a positive integer' };
-    }
-    const parsed = Number(rawLimit);
-    if (!Number.isSafeInteger(parsed) || parsed < 1) {
-      return { ok: false, code: 'INVALID_LIMIT', error: 'limit must be at least 1' };
-    }
-    limit = Math.min(parsed, MAX_LIMIT);
+  // [V4-PENDING-PAGINATION] limit policy lives in server/v4PendingPagination.ts so BUYER, AGENCY and WORKER
+  // cannot drift apart again; only the error code name was already correct here.
+  const limitRes = parsePendingLimit(searchParams.get('limit'), {
+    defaultLimit: DEFAULT_LIMIT,
+    maxLimit: MAX_LIMIT,
+  });
+  if (!limitRes.ok) {
+    return { ok: false, code: limitRes.code, error: limitRes.error };
   }
+  const limit = limitRes.limit;
 
   const rawCursor = searchParams.get('cursor')?.trim();
   let cursor: KeysetCursor | null = null;

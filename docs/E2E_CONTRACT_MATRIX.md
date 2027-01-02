@@ -66,7 +66,8 @@ All four were defects in the *tests*, not the product, and every fix cites the s
    surface, and the ADMIN override is additionally required to return a masked envelope. **3b** asserted
    `400/422` for over-max limits: the BUYER/AGENCY/ADMIN routers *clamp* to 100 (`INVALID_LIMIT`,
    `Math.min(parsed, MAX_LIMIT)` at `:215`) while the WORKER router *rejects* (`INVALID_PAGINATION`). Both
-   policies are pinned, with the invariant that actually matters — no uncapped page.
+   policies were pinned at the time, with the invariant that actually matters — no uncapped page. That
+   tolerance was removed once the divergence was resolved in the product; see §7.
 3. **`v4Journey{AgencyComplianceDispatch,BuyerShiftLifecycle,WorkerScanAndZeroFee}`** addressed
    `/api/v1/{buyer,agency,worker}/...`, which is not routed at all — every path answered `404`. The auth gate
    runs before routing, so their `401` halves passed anyway: a wrong URL cannot fail a 401 assertion. The
@@ -155,5 +156,90 @@ executor, and that is stated rather than hidden.
   executed** in the authoring sandbox: `~/.cache/ms-playwright` is empty and Playwright's browser CDN is
   outside the allowed egress list. Their first run — green or red — is the real measurement, and the
   browser-backed origin split above is why that first run is worth having.
-- Unify the pagination error code (`INVALID_LIMIT` vs `INVALID_PAGINATION`) and the above-max policy across
-  the three pending routers (item 4).
+- `v4-market-ready-19cat`'s `LIVE_E2E_PG16=1` / `PLAYWRIGHT_API_BASE_URL` branch: it runs browser-only in the
+  `e2e` job, so its two live-backend probes (`/api/health`, unauthenticated `/api/v1/bookings` -> 401) still
+  have no executor. Adding one means giving a browser job a PostgreSQL service, which is a wiring decision
+  worth making deliberately rather than as a side effect.
+
+---
+
+## 7. Pending-router pagination unified (`server/v4PendingPagination.ts`)
+
+The divergence §5 defect 2 recorded as tolerated is now closed, on both axes.
+
+| Surface | before | after |
+| --- | --- | --- |
+| BUYER | clamp 100, `INVALID_LIMIT` | unchanged |
+| AGENCY | clamp 100, `INVALID_LIMIT` | unchanged (message wording unified; no assertion depended on it) |
+| WORKER | **reject >100, `INVALID_PAGINATION`** | clamp 100, `INVALID_LIMIT` |
+
+Why the product was the wrong side of the conflict, rather than the spec: three of the four places that bound
+a query-string limit already agreed — `server/keyset.ts:163-169` (`limit = Math.min(n, MAX_KEYSET_LIMIT)` with
+`INVALID_LIMIT`), `server/v4PaginationCursorCodec.ts`, and the BUYER/AGENCY routers. WORKER's
+`parseKeysetQuery` was the lone outlier, and `server/v4PendingWorkerApi.test.ts:773`
+(`['0','-1','101','abc','2.5'] -> INVALID_PAGINATION`) was pinning that local code path rather than an
+external contract: no docs, UI surface, or other suite depended on rejecting an over-max limit. (Every
+`limit: 250` / `limit: 500` literal in the repository lives in `src/domain/domain.test.ts`, exercising a
+query-string builder — there is no production caller above the ceiling.)
+
+Clamping is also the direction that cannot widen anything: it can only ever return **fewer** rows than
+requested, the ceiling itself stays 100, and `?limit=101` no longer fails a client that meant "give me a page".
+
+Genuine behaviour change, recorded rather than hidden: WORKER previously tested the raw query value against
+`/^[1-9]\d*$/` with no trim, so `?limit=%205` was a 400 and is now honoured as `5`. That matches
+`server/keyset.ts` and the other two routers. `server/v4PendingWorkerApi.test.ts` asserts the new behaviour
+explicitly instead of letting it ride along unnoticed.
+
+Measured live (one minted session per role, all four surfaces):
+
+| surface | `?limit=101` | `?limit=100000` | `?limit=0` | `?limit=-5` | `?limit=abc` | `?limit=%205` |
+| --- | --- | --- | --- | --- | --- | --- |
+| BUYER (7 endpoints) | `200 limit=100` | `200 limit=100` | `400 INVALID_LIMIT` | `400 INVALID_LIMIT` | `400 INVALID_LIMIT` | `200 limit=5` |
+| AGENCY (7) + ADMIN (1) | `200`, no echoed limit | `200`, no echoed limit | `400 INVALID_LIMIT` | `400 INVALID_LIMIT` | `400 INVALID_LIMIT` | `200`, no echoed limit |
+| WORKER (7, **was 400 INVALID_PAGINATION**) | `200 limit=100` | `200 limit=100` | `400 INVALID_LIMIT` | `400 INVALID_LIMIT` | `400 INVALID_LIMIT` | `200 limit=5` |
+
+The AGENCY/ADMIN envelope has no `data.limit`, so 3b's exact ceiling check can only run on 14 of the 22
+endpoints. The spec now counts both groups and publishes a `clamp-coverage` annotation ("exact ceiling check ran
+on 14 endpoint(s); 8 endpoint(s) omit data.limit ...") instead of letting the weaker `items.length <= 100` path
+pass unnoticed: with 0 seeded rows for those endpoints, that assertion is vacuous on its own. Those 8 surfaces
+are instead covered at the database boundary by `server/v4PendingAgencyApi.test.ts:575`, which asserts the bound
+reaches SQL as `params[2] === 101` (i.e. `limit + 1`).
+
+Scope of the unification is exactly the pending surface, which is three files rather than four:
+`/api/v1/pending/admin/compliance/vendor-docs` is dispatched to `handlePendingAgencyRequest`
+(`server/index.ts:1407`), so ADMIN inherits the AGENCY parser. Other query-string limit parsers in the repo
+(`server/keyset.ts`, `server/attendanceCoverageApi.ts`, `server/schedulingApi.ts`, `server/waveQApi.ts`,
+`server/productApi.ts`) are separate surfaces with their own ceilings and are deliberately untouched — this
+change unified a divergence inside one API family, not every number named `limit`.
+
+Pinned by:
+
+- `server/v4PendingPaginationGuard.test.ts` (6 tests, static + a direct unit exercise):
+  01 parser semantics — clamp, ceiling 100, default 25, digits-only, non-ASCII digit glyphs rejected,
+     too-large-to-be-a-safe-integer fails closed with the truthful message;
+  02 all three routers import **and call** the shared parser;
+  03 no router retains a private policy (`INVALID_PAGINATION`, a local `Math.min(...MAX...)`, or a local
+     digit regex on the `limit` param) — scanned after stripping comments, so the prose that explains the old
+     divergence does not trip the guard that prevents it;
+  04 each router still declares its own 25/100 constants and passes them explicitly, so unifying the policy
+     cannot quietly move a ceiling;
+  05 the e2e spec keeps one code, one status, an exact `data.limit === 100`, and a non-vacuity counter;
+  06 what is deliberately **not** shared: per-surface cursor payloads, and the JSON-body validator
+     (`validatePaginationParams`, which legitimately rejects above max and keeps `INVALID_PAGINATION`).
+- `e2e/v4PendingAuthFailClosed.spec.ts` 3b narrowed from "either code, 200-or-400" to one contract:
+  `0|-5|abc -> 400 INVALID_LIMIT`, `101|100000 -> 200` with `data.limit === 100`, plus
+  `clampProofCount > 0` so a product change that stops echoing `limit` cannot turn the strongest assertion
+  into a silent no-op.
+
+Measured: `server/v4PendingWorkerApi.test.ts` 11/11, `v4PendingBuyer/Agency/Public/PaginationCursorCodec/
+PerfBudget/Gm25ExpressMount` 55+ pass, `v4PendingAgencyApi.pg16` + `v4PendingBuyerWorker.pg16` 27/27 against
+PostgreSQL 16, live API-only Playwright suite **49 passed / 0 failed / 0 skipped**, guard 6/6,
+`npx tsc --noEmit` clean, 258 suites discovered by `discoverV4ContractTests` (the guard is auto-discovered, so
+CI executes it rather than the reverse).
+
+Mutation-proved, each failing exactly one guard and nothing else, then restored byte-identical
+(`sha256sum -c`): WORKER regrows a private reject policy -> 03; AGENCY inlines `maxLimit: 100` -> 04; the
+shared module grows cursor logic -> 06; the e2e two-code tolerance returns -> 05. At the behaviour level:
+clamping switched to rejecting made 3b fail (`1 failed / 4 passed`); the WORKER ceiling raised to 500 made 3b
+fail with `must echo the ceiling, got data.limit=101` and 3 worker unit tests fail; renaming the code caught
+by the worker unit test.

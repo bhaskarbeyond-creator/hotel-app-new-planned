@@ -12,7 +12,7 @@ Tests (`*.test.ts`) never count toward any class.
 
 ## Totals
 
-Total server/v4*.ts production modules: **144** = WIRED_CORE_ROUTER 46 + GUARD_CLI 14 + STANDALONE_LIBRARY 84
+Total server/v4*.ts production modules: **145** = WIRED_CORE_ROUTER 47 + GUARD_CLI 14 + STANDALONE_LIBRARY 84
 
 ## Modules
 
@@ -107,6 +107,7 @@ Total server/v4*.ts production modules: **144** = WIRED_CORE_ROUTER 46 + GUARD_C
 | `server/v4PayoutReconciliationAlertRules.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4PendingAgencyApi.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4PendingBuyerApi.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
+| `server/v4PendingPagination.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4PendingPublicApi.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4PendingReadSafety.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4PendingWorkerApi.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
