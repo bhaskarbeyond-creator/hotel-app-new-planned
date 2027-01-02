@@ -1,0 +1,223 @@
+{
+ "schema": "ATITHIOPS_V4_BATCH4_FINANCE_GOV_PG16_PROOF_V1",
+ "database": "PostgreSQL 16.16 (app_runtime, NOBYPASSRLS, non-superuser)",
+ "run": "dfe127",
+ "proven": {
+  "candidates": 2,
+  "pass": 2,
+  "fail": 0,
+  "vacuousIsolation": 0,
+  "results": [
+   {
+    "destinationId": "admin.finance.tds-register",
+    "role": "ADMIN",
+    "url": "/api/v1/finance-controls/tds",
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true,
+    "checks": [
+     {
+      "id": "C1_UNAUTH_401",
+      "pass": true,
+      "status": 401,
+      "detail": "unauthenticated GET -> 401"
+     },
+     {
+      "id": "C2_WRONG_ROLE_403",
+      "pass": true,
+      "status": 403,
+      "detail": "BUYER GET /api/v1/finance-controls/tds -> 403"
+     },
+     {
+      "id": "C3_MUTATION_NO_CSRF_403",
+      "pass": true,
+      "status": 405,
+      "detail": "POST without X-CSRF-Token -> 405 (405 = GET-only read, no mutation surface; CSRF on the write route is proven in write contracts)"
+     },
+     {
+      "id": "C4_VALID_ROLE_200_SHAPE",
+      "pass": true,
+      "status": 200,
+      "detail": "ADMIN GET own tenant -> 200 JSON object"
+     },
+     {
+      "id": "C4_SEEDED_ROW_READ_BACK",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant-A approved TDS marker returned"
+     },
+     {
+      "id": "C5_CROSS_TENANT_ISOLATED",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+     },
+     {
+      "id": "C6_NO_SECRET_OR_PII_LEAK",
+      "pass": true,
+      "detail": "no secret keys, aadhaar- or PAN-shaped values"
+     },
+     {
+      "id": "C7_WORKER_FEE_ZERO",
+      "pass": true,
+      "detail": "N/A: ADMIN finance TDS surface (worker fee rule applies to WORKER surfaces only)"
+     }
+    ]
+   },
+   {
+    "destinationId": "agency.settlements.tds",
+    "role": "AGENCY",
+    "url": "/api/v1/finance-controls/tds",
+    "verdict": "PASS",
+    "markerFoundA": true,
+    "markerFoundB": true,
+    "checks": [
+     {
+      "id": "C1_UNAUTH_401",
+      "pass": true,
+      "status": 401,
+      "detail": "unauthenticated GET -> 401"
+     },
+     {
+      "id": "C2_WRONG_ROLE_403",
+      "pass": true,
+      "status": 403,
+      "detail": "BUYER GET /api/v1/finance-controls/tds -> 403"
+     },
+     {
+      "id": "C3_MUTATION_NO_CSRF_403",
+      "pass": true,
+      "status": 405,
+      "detail": "POST without X-CSRF-Token -> 405 (405 = GET-only read, no mutation surface; CSRF on the write route is proven in write contracts)"
+     },
+     {
+      "id": "C4_VALID_ROLE_200_SHAPE",
+      "pass": true,
+      "status": 200,
+      "detail": "AGENCY GET own tenant -> 200 JSON object"
+     },
+     {
+      "id": "C4_SEEDED_ROW_READ_BACK",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant-A approved TDS marker returned"
+     },
+     {
+      "id": "C5_CROSS_TENANT_ISOLATED",
+      "pass": true,
+      "status": 200,
+      "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+     },
+     {
+      "id": "C6_NO_SECRET_OR_PII_LEAK",
+      "pass": true,
+      "detail": "no secret keys, aadhaar- or PAN-shaped values"
+     },
+     {
+      "id": "C7_WORKER_FEE_ZERO",
+      "pass": true,
+      "detail": "N/A: AGENCY finance TDS surface (worker fee rule applies to WORKER surfaces only)"
+     }
+    ]
+   }
+  ]
+ },
+ "maker_checker_write_contracts": [
+  "wrong-role(AGENCY proposal) 403",
+  "no-csrf(proposal) 403",
+  "invalid(proposal) 400",
+  "worker-fee probe(proposal) 400",
+  "maker self-decide 403"
+ ],
+ "candidateScope": [
+  {
+   "destinationId": "admin.finance.tds-register",
+   "status": "PROVEN_PASS",
+   "evidence": "maker-checker TDS_ENTRY_APPROVE + TOTP step-up, PG16 app_runtime"
+  },
+  {
+   "destinationId": "agency.settlements.tds",
+   "status": "PROVEN_PASS",
+   "evidence": "same TDS register read, AGENCY role"
+  },
+  {
+   "destinationId": "admin.finance.credit-notes",
+   "status": "BLOCKED",
+   "evidence": "credit-note creation needs an invoice; POST /api/v1/commercial/invoices is 503 FEATURE_HELD_PENDING_035 (intentional)"
+  },
+  {
+   "destinationId": "admin.finance.month-close",
+   "status": "NOT_PROVEN_DEFERRED",
+   "evidence": "PERIOD_CLOSE requires RECONCILED state; a real chain exists in financeControlsApi.ts but was not built this batch"
+  },
+  {
+   "destinationId": "admin.governance.change-log",
+   "status": "NOT_PROVEN_DEFERRED",
+   "evidence": "reads atithi_product_v1.unified_approval_decisions; needs a real governance proposal chain, not built this batch"
+  },
+  {
+   "destinationId": "admin.governance.board-evidence",
+   "status": "NOT_PROVEN_DEFERRED",
+   "evidence": "reads atithi_product_v1.governance_evidence_events; needs a real governance decision chain, not built this batch"
+  },
+  {
+   "destinationId": "buyer.invoices.fy-schedule",
+   "status": "BLOCKED",
+   "evidence": "invoice data path held by FEATURE_HELD_PENDING_035 (per-candidate seed not separately verified)"
+  },
+  {
+   "destinationId": "buyer.invoices.gst-downloads",
+   "status": "BLOCKED",
+   "evidence": "invoice data path held by FEATURE_HELD_PENDING_035 (per-candidate seed not separately verified)"
+  },
+  {
+   "destinationId": "buyer.invoices.credit-notes",
+   "status": "BLOCKED",
+   "evidence": "credit-note data path held by FEATURE_HELD_PENDING_035 (per-candidate seed not separately verified)"
+  },
+  {
+   "destinationId": "agency.settlements.invoices",
+   "status": "NOT_PROVEN_DEFERRED",
+   "evidence": "not built this batch; invoice path held by FEATURE_HELD_PENDING_035"
+  },
+  {
+   "destinationId": "agency.settlements.exports",
+   "status": "NOT_PROVEN_DEFERRED",
+   "evidence": "not built this batch; export approval needs checker MFA flow (feasible, not built)"
+  },
+  {
+   "destinationId": "worker.earnings.statements",
+   "status": "BLOCKED",
+   "evidence": "finance_worker_pay_terms has no production INSERT in server/; no real seed writer"
+  },
+  {
+   "destinationId": "worker.earnings.overtime",
+   "status": "BLOCKED",
+   "evidence": "same: no production writer for finance_worker_pay_terms"
+  },
+  {
+   "destinationId": "worker.earnings.zero-fee",
+   "status": "BLOCKED",
+   "evidence": "same: no production writer; workerFee===0 cannot be checked without data"
+  },
+  {
+   "destinationId": "worker.earnings.history",
+   "status": "BLOCKED",
+   "evidence": "same: no production writer for finance_worker_pay_terms"
+  }
+ ],
+ "approvals": {
+  "A": {
+   "proposalId": "002cb649-d568-405e-a047-b23a4ec1284c",
+   "makerStatus": 201,
+   "stepUpStatus": 200,
+   "decideStatus": 200
+  },
+  "B": {
+   "proposalId": "148f5049-0684-4882-b002-a151d008a912",
+   "makerStatus": 201,
+   "stepUpStatus": 200,
+   "decideStatus": 200
+  }
+ }
+}
