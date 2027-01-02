@@ -232,11 +232,34 @@ const SENSITIVE_FIELD_NAMES = new Set([
   'pepper',
   'token',
   'authorization',
+  // [V4-REDACT-ALIAS] Measured gap (server/v4ExternalMockContracts.test.ts T2-04, recorded in
+  // docs/INTEGRATION_PENDING_19_TRIAGE.md §4.1): DLT / eKYC vendor payloads carry the Aadhaar under
+  // `uidNumber` and the contact number under `mobile`, and the pre-fix denylist had neither, so the
+  // only thing protecting them was the value-level Aadhaar pattern. Key normalisation at
+  // redactSensitiveAdapterFields() lowercases and strips non-alphanumerics, so these entries also
+  // cover `uid_number`, `UID Number`, `Mobile-Number`, `mobile_no` and `MSISDN`.
+  'uidnumber',
+  'uidno',
+  'mobile',
+  'mobilenumber',
+  'mobno',
+  'msisdn',
 ]);
 
 const AADHAAR_PATTERN = /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g;
 const PAN_PATTERN = /\b[A-Z]{5}\d{4}[A-Z]\b/gi;
 const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/=-]{6,}/gi;
+/**
+ * [V4-REDACT-URL] Measured gap (server/v4ExternalMockContracts.test.ts T5-04): the denylist above
+ * drops a key literally named `token`, but an invite / OAuth / eKYC link embeds the secret as a
+ * QUERY PARAMETER — `...?token=ao_sut_…`, `?access_token=…` — so the key never reached the denylist
+ * and a single logged URL leaked a live credential. Only the PARAMETER VALUE is removed; the
+ * parameter name and the rest of the URL survive, so the log line is still diagnosable.
+ * Deliberately conservative: `?key=`/`?id=` are left alone (routinely non-secret), and the match
+ * stops at `&`, `#`, whitespace or a quote so one secret cannot swallow the remainder of a line.
+ */
+const URL_SECRET_PARAM_PATTERN =
+  /([?&](?:access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|token|otp|password|passwd|secret|api[_-]?key|signature|auth)=)[^&#\s"'<>]*/gi;
 
 function isKnownAdapterKey(key: string): key is ExternalAdapterKey {
   return Object.prototype.hasOwnProperty.call(EXTERNAL_ADAPTER_SPECS, key);
@@ -350,7 +373,8 @@ export function redactSensitiveAdapterFields(
     let scrubbed = value
       .replace(AADHAAR_PATTERN, '[REDACTED_AADHAAR]')
       .replace(PAN_PATTERN, '[REDACTED_PAN]')
-      .replace(BEARER_PATTERN, 'Bearer [REDACTED]');
+      .replace(BEARER_PATTERN, 'Bearer [REDACTED]')
+      .replace(URL_SECRET_PARAM_PATTERN, '$1[REDACTED]');
     for (const secretVal of envValuesToRedact) {
       if (secretVal.length >= 4 && scrubbed.includes(secretVal)) {
         scrubbed = scrubbed.split(secretVal).join('[REDACTED_SECRET]');

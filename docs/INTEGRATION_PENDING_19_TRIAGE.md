@@ -95,26 +95,37 @@ asserted.
    owner-step loop in `.github/workflows/ci.yml` (named `publicIntakePg16.test.ts`, deliberately
    without the `v4` prefix, so `server/v4GateCiSplitGuard.test.ts`'s completeness rule stays honest —
    it needs both DSNs, so it runs where both exist).
-2. **`server/v4ExternalMockContracts.test.ts` (new, 31 tests)** — the 5-tier offline vendor mock /
+2. **`server/v4ExternalMockContracts.test.ts` (new, 33 tests)** — the 5-tier offline vendor mock /
    contract suite (see §4). Closes every "gap to add next" item in
    `docs/LAYERED_INTEGRATION_VERIFICATION_MATRIX.md`.
 3. **This triage document** + `T0-01`, which pins the 19-id set against drift.
 
-## 4. Layer-2 contract findings worth keeping (measured, not assumed)
+## 4. Layer-2 contract findings (measured, not assumed)
 
 `server/v4ExternalMockContracts.test.ts` asserted real behaviour and, in doing so, located three
-residual gaps. They are *documented as gaps*; no production module was modified here, and none is a
-reachable-UI defect:
+gaps. Items 1 and 2 were **fixed in the follow-up commit** (`95a669e..`); item 3 remains a documented
+boundary. Neither fix weakens an assertion: with the production patch reverted, exactly 4 tests fail
+(`T2-04`, `T5-04`, `T2-06`, `T5-07`), and with it applied 33/33 pass — fail-before / pass-after.
 
-1. **`redactSensitiveAdapterFields` key denylist misses common aliases** (`server/v4ExternalAdapters.ts:196-224`):
-   `aadhaar`, `uid`, `pan`, `pannumber` are dropped, but **`uidNumber` and `mobile` are not**, and the
-   string scrubber has no standalone-10-digit-mobile pattern. `T2-04` proves the pattern layer still
-   removes the Aadhaar *value*, and that a composed chain (adapter redactor +
-   `stripNotificationTextPii`) is required. **Any future eKYC transport must not rely on the key list
-   alone.**
-2. **URL-embedded tokens are not scrubbed**: `T5-04` proves the redactor drops a `token` *key* but
-   leaves `ao_sut_…` intact inside an `inviteUrl`. So the safe audit projection is `tokenId` + digest;
-   a link-bearing log line is a leak. Enforced by the trap assertion.
+1. **`redactSensitiveAdapterFields` key denylist missed common aliases — FIXED (`V4-REDACT-ALIAS`).**
+   `aadhaar`, `uid`, `pan`, `pannumber` were dropped, but **`uidNumber` and `mobile` were not**, so
+   the only thing protecting a DLT/eKYC payload was the value-level Aadhaar pattern (there is no
+   standalone-10-digit-mobile pattern in the adapter scrubber). `SENSITIVE_FIELD_NAMES` now also
+   carries `uidnumber`, `uidno`, `mobile`, `mobilenumber`, `mobno`, `msisdn`; because key
+   normalisation lowercases and strips non-alphanumerics, that single list also covers `uid_number`,
+   `UID Number`, `MobileNumber`, `MSISDN`. Proven by **`T2-06`**, which asserts both directions: the
+   alias keys are gone *and* non-secret display fields (`name`, `maskedAttestation`, `maskedMobile`)
+   survive — including inside nested objects and arrays — so the fix cannot be an over-broad wipe.
+   `T2-04` was flipped from "gap confirmed" to "alias denylisted".
+2. **URL-embedded tokens were not scrubbed — FIXED (`V4-REDACT-URL`).** A token inside
+   `?token=…&mode=web` never reached the key denylist, so one logged invite/OAuth link leaked a live
+   credential. `redactSensitiveAdapterFields` now applies `URL_SECRET_PARAM_PATTERN` to
+   `token`, `access_token`, `refresh_token`, `id_token`, `client_secret`, `secret`, `api_key`,
+   `otp`, `password`, `signature`, `auth` parameter values, replacing only the value with
+   `[REDACTED]`. Proven by **`T5-07`**, which pins five transport shapes (invite link, OAuth
+   callback, DLT query string, JSON-quoted `href`, refresh URL) and two guard rails: a benign query
+   string (`?page=2&id=42&key=status&sort=asc`) is returned byte-identical, and the pre-existing
+   `Bearer` scrubbing is unregressed. `T5-04`'s trap assertion became a positive guarantee.
 3. **No EPFO/ESIC transport exists in the adapter registry**: `EPFO_ESIC_TRRN` is not one of the 9
    `EXTERNAL_ADAPTER_KEYS`; `T4-03` proves `invoke()` throws rather than minting a synthetic
    success/TRRN. The formatter independently refuses to fabricate a TRRN (`MISSING_REQUIRED_FIELD`,

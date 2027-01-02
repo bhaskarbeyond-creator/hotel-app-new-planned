@@ -230,3 +230,44 @@ test('[P0-PAYOUT-RECON-04] migration 034e is additive, 0 CASCADE, keeps DEAD_LET
     'webhooks.ts must settle non-terminal PENDING_RECONCILIATION forward while rejecting terminal DEAD_LETTER/SUCCEEDED'
   );
 });
+
+// [P0-PAYOUT-RECON-05] The 034e state machine is closed in BOTH directions:
+//   * PENDING_RECONCILIATION is a legal status value (034e allowlist) yet is NEVER claimable for
+//     redispatch — claimNextPayoutBatch selects only ('PENDING','RETRY_WAIT') — so a settled-pending
+//     payout cannot be paid twice while it waits for its webhook.
+//   * The two terminal states remain the only immutable ones; the trigger guard was not widened.
+test('[P0-PAYOUT-RECON-05] PENDING_RECONCILIATION is legal but never re-claimable; terminal guard unchanged', () => {
+  const root = path.resolve(import.meta.dirname, '..');
+  const mig = fs.readFileSync(path.join(root, 'db/migrations/034e_payout_outbox_pending_reconciliation.sql'), 'utf8');
+  const allow = /CHECK \(status IN \(([^)]*)\)\)/.exec(mig);
+  assert.ok(allow, '034e must (re)declare the status CHECK allowlist');
+  const states = allow[1].split(',').map((x) => x.trim().replace(/'/g, ''));
+  assert.deepEqual(states, ['PENDING', 'DISPATCHING', 'RETRY_WAIT', 'PENDING_RECONCILIATION', 'SUCCEEDED', 'DEAD_LETTER']);
+  assert.equal(mig.includes('guard_payout_outbox_update'), false, '034e must not touch the terminal-immutability trigger');
+
+  const claim = fs.readFileSync(path.join(root, 'server/pgRepositories.ts'), 'utf8');
+  const claimBlock = /export async function claimNextPayoutBatch[\s\S]*?\n}/.exec(claim);
+  assert.ok(claimBlock, 'claimNextPayoutBatch must exist');
+  assert.match(claimBlock[0], /WHERE status IN \('PENDING', 'RETRY_WAIT'\)/);
+  assert.equal(
+    claimBlock[0].includes("'PENDING_RECONCILIATION'"),
+    false,
+    'a PENDING_RECONCILIATION row must NEVER be re-claimed for dispatch (double-payout guard)'
+  );
+
+  const guard = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  assert.match(guard, /IF OLD\.status IN \('SUCCEEDED', 'DEAD_LETTER'\) THEN/);
+  assert.equal(
+    /IF OLD\.status IN \([^)]*PENDING_RECONCILIATION/.test(guard),
+    false,
+    'PENDING_RECONCILIATION must stay NON-terminal, otherwise the webhook can never settle it'
+  );
+
+  // Runtime half of the same invariant: the worker only ever moves a DISPATCHING row into the
+  // non-terminal state (WHERE status = 'DISPATCHING'), never out of a terminal one.
+  const worker = fs.readFileSync(path.join(root, 'server/payoutWorker.ts'), 'utf8');
+  const transition = /const transitionToPendingReconciliation[\s\S]*?RETURNING id/.exec(worker)
+    ?? /SET status = 'PENDING_RECONCILIATION'[\s\S]{0,400}?RETURNING id/.exec(worker);
+  assert.ok(transition, 'transitionToPendingReconciliation must be present');
+  assert.match(transition[0], /AND status = 'DISPATCHING'/);
+});
