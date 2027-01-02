@@ -3,7 +3,7 @@
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
   "note": "Exact git blob SHAs refreshed after Batch 11 (admin.approvals.inbox, admin.approvals.history, worker.schedule.offers -> WIRED 197/288 = 68.40%, NA 46, IP 19, VERIFIED=0). Also refreshes earlier-batch drift in frozen files.",
-  "count": 974,
+  "count": 975,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
     ".github/workflows/ci.yml": "5847a87ff3f45b0dbebe24d6fb7c50965c3aa25e",
@@ -147,6 +147,7 @@
     "docs/PG16_POOLING_AND_TIMEOUT_GUIDE.md": "dda44e4cff09abeb39aaefcb0be2665e78be9d81",
     "docs/PG16_REAL_MIGRATION_LINT_REPORT.md": "80b2c3195de3890ffac1a6e1f2334fd989b5cefa",
     "docs/PG16_RETENTION_ARCHIVAL_POLICY.md": "33ffe6e3c56bd55f85666c1fe8c5f866ee1bdeba",
+    "docs/PHASE0_CSS_BUDGET_AUDIT.md": "2caa8dcd03788a2ea87f42f70db3664f28da5e1e",
     "docs/PILOT_GO_LIVE_EXECUTIVE_BRIEF.md": "3f3b9b0157e114bac42a8c541ff2663549fd1a88",
     "docs/POLISHING_PREFLIGHT_CHECKLIST.md": "9a465ae24644c7b8e598c4a415fc06d11b1b1b60",
     "docs/POLISH_CONTRACT_ADMIN_BUYER.md": "ad71ebc6659afeb857c29e217bff3390e99d4a06",
