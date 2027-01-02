@@ -417,7 +417,7 @@ test('[V4-B5M-10] the Batch 5 spec walks both surfaces, forbids the dead deep li
   const ci = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8');
   assert.match(
     ci,
-    /- name: Run Batch 5 shell mount click-through \(built dist\/\)\n        run: npx playwright test e2e\/v4Batch5WiredMount\.spec\.ts\n/,
-    'ci.yml must run the Batch 5 spec against built dist/'
+    /- name: Run Batch 5 shell mount click-through \(built dist\/\)\n        if: \$\{\{ !cancelled\(\) \}\}\n        run: npx playwright test e2e\/v4Batch5WiredMount\.spec\.ts\n/,
+    'ci.yml must run the Batch 5 spec against built dist/ with if: !cancelled() inside the same step'
   );
 });

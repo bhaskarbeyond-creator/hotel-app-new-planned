@@ -859,3 +859,81 @@ opened from `aria-selected` rather than inferring it from rendered text.
 | Batch 5 ids | 5 ADMIN `admin.reports.*`, 6 BUYER (`buyer.analytics.*` ×5 + `buyer.agencies.scorecards`) — the exact 11 PASS rows of `engineering/blueprints/batch5-reports-proof.json` |
 | Product finding | Batch 5's panels do not accept `onCurrentSessionRevoked`, and the mount closures destructure only `{ user, token }`, so the shell's revocation callback is dropped — pinned by `[V4-B5M-04]` on both sides |
 | Declared-but-unmounted | `buyer.disputes.patterns` is in `BuyerReportDestinationId` (7 members) but not mounted, because the PG16 proof covered 11 destinations, not 12 |
+
+## 16. Batch 6 (`c963af1`), a YAML self-inflicted CI blackout, and WORKER's mobile reachability gap
+
+### The CI blackout my own turn-11 change caused
+
+Turn 11 annotated the Batch mount steps with `if: ${{ !cancelled() }}` by inserting
+
+```yaml
+      - if: ${{ !cancelled() }}
+      - name: Run Batch 1 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch1WiredMount.spec.ts
+```
+
+That is **not** an annotation: YAML parses `- if: …` as its own sequence item, i.e. a job step containing only
+`if:` and no `run:`/`uses:`, which GitHub rejects. The workflow file therefore failed validation and the last two
+runs on `audit/v4-isolated-slices` — `53275649304` (`7417efe`) and `53275701704` (`ac727fa`) — completed as
+`failure` with **0 jobs and 0s duration**. Nothing in the pipeline ran for those pushes.
+
+Why my gates missed it: `server/v4LiveApiE2eWiring.test.ts` derives `stepBlocks` by splitting on `- name:`, so the
+orphan `if:` item was absorbed into the previous block and every existing assertion still matched. `check-ci-workflow-integrity.mjs`
+checks coverage/secret literals, not step shape.
+
+Two fixes, both now in the tree:
+
+* `ci.yml` carries the annotation *inside* each step (`name` → `if` → `run`), for all six Batch mount steps.
+* **`[V4-LIVE-E2E-14]`** parses every 6-space sequence item in `ci.yml` and fails if any item lacks a step-level
+  `run:`/`uses:`, and also requires `if: ${{ !cancelled() }}` to appear *within* the six mount steps. A workflow
+  that GitHub refuses gives no signal at all (0 jobs), so this guard exists to be run **locally before pushing** —
+  `npx tsx --test server/v4LiveApiE2eWiring.test.ts` is now part of the standard cluster for that reason.
+
+### Batch 6: 6 destinations, two mount idioms in one map
+
+`BATCH6_MOUNTS` (`src/views/ProductShellView.tsx:400-407`) promotes 6 rows, moving WIRED 170 → **176/288 = 61.11%**
+and INTEGRATION_PENDING 27 → **21**; the promoted cohort is **104 = 32 + 14 + 35 + 6 + 11 + 6**, and the combined
+visible rail is **ADMIN 26 / BUYER 38 / AGENCY 33 / WORKER 7 / PUBLIC 0**. The two idioms cannot share one
+destination-specificity rule, and `[V4-B6M-04]` pins them separately:
+
+| Mount | Panel | Props | Specificity proof |
+| --- | --- | --- | --- |
+| `buyer.compliance.{records,muster-archive}` | `V4BuyerComplianceDeskPanel` (cookie-style) | `user={user}`, `onSessionExpired`, `activeDestinationId="<full id>"`, **no token** | full-id equality + `role="tab"`/`aria-selected` whose label equals the manifest string (`copy.tabs`, `V4BuyerComplianceDeskPanel.tsx:66-69`) |
+| `worker.scan.{offline-queue,receipts,fallback,history}` | `V4WorkerScanOpsPanel` (token-style) | `authToken`, `authUser`, `initialSection="offline-queue"`… — panel-internal short names | section ∈ `WorkerScanOpsSection` union + unique `(panel, section)` pair, read in the browser via `[data-testid="scan-ops-tab-<section>"]` |
+
+`WorkerScanOpsSection` declares 5 sections but only 4 are mounted: `tips` maps to `worker.scan.tips`, which is
+`STATIC_LOCAL / PLANNED_BACKEND` with **no `legacyTabId`**, so the fail-closed selector keeps it out of the rail —
+pinned by `[V4-B6M-06]` so a panel section can never be promoted just because the panel can render it. Both panels
+also still lack `onCurrentSessionRevoked`, which `[V4-B6M-04]` pins on both sides (props interface + mount block),
+the same gap recorded for Batch 5 and in the Batch 6 pre-flight audit.
+
+### The measured mobile gap: WORKER can reach none of its own promoted destinations
+
+| | value |
+| --- | --- |
+| `getMobileDockItems('WORKER')` | exactly `my-shift`, `scan-qr`, `earnings`, `trust-kyc`; **no `isMore`** (`src/navigation/selectors.ts:66-70`) |
+| Guard | the selector *throws* on a WORKER overflow entry (`:81-90`); `scripts/check-pending-blueprints.mjs` BP-03 fails the build on one (`:145-155`) |
+| Consequence | `hasOverflowDockItems` is false (`ProductShellView.tsx:2590-2600`), so no drawer renders and `__signout__` occupies the 5th slot (`:2607-2615`) |
+| **Unreachable at <1024px** | **7 of 7** promoted WORKER destinations: `worker.scan.offline-queue`, `worker.scan.receipts`, `worker.scan.fallback`, `worker.scan.history` (Batch 6) + `worker.appeals.resolved`, `worker.appeals.evidence`, `worker.appeals.sla` (Batch 1) |
+
+Every other role reaches 100% of its promoted destinations on mobile through the drawer (ADMIN 26, BUYER 38,
+AGENCY 33). WORKER reaches 0%. `B6-04` asserts this as the shipped contract and `[V4-B6M-07]` enumerates the set,
+so the gap is a number that moves when someone fixes it.
+
+**Recommended fix (smallest, byte-safe).** Keep BP-03's *intent* — no pending/unavailable shortcuts in front of a
+scanner — and restore reachability:
+
+1. `src/navigation/selectors.ts`: relax `:81-90` from "WORKER never overflows" to "WORKER overflow may contain only
+   `WIRED` + `API_READY` destinations", and add a fifth `WORKER_DOCK_SPEC` entry with `isMore: true`.
+2. `scripts/check-pending-blueprints.mjs` BP-03: assert the narrower rule (zero `NOT_AVAILABLE`/`STATIC_LOCAL`
+   items in WORKER's dock **and** drawer) instead of "zero More".
+3. `src/views/ProductShellView.tsx`: because `hasOverflowDockItems` becomes true, move the `__signout__` item into
+   the existing drawer list rather than losing it.
+4. Re-pin: `[V4-B6M-07]` (unreachable set → empty), `B6-04` (replace with a 375px drawer walk over all 7 ids).
+
+**Why this costs zero CSS.** The drawer markup and every utility class it uses already ship for ADMIN/BUYER/AGENCY
+(`ProductShellView.tsx:4904-4970`), so enabling it for WORKER introduces no new class strings. `initialCssGzBytes`
+is **9532 B against a frozen baseline of 9724 B — 192 B of headroom, and the baseline must not be raised**, so the
+change must reuse existing tokens (adding e.g. a new `grid-cols-1` or a bespoke wrapper class risks tripping the
+ratchet). `check-ui-rollout-gates.mjs` holds that line: run it after step 1-3 and expect `PASS` with
+`initialCssGzBytes` non-increasing.
