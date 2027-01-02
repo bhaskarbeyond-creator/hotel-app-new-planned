@@ -1,0 +1,316 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { NAVIGATION_MODULES_BY_SURFACE } from '../src/navigation/manifest';
+
+/**
+ * [V4-B1MOUNT] Batch 1 shell mount — real browser click-through of all 32 promoted WIRED destinations.
+ *
+ * Batch 1 (`226b3e6`) flipped 32 manifest rows from `planned` to `wired` and added the `BATCH1_MOUNTS`
+ * allowlist to `src/views/ProductShellView.tsx`. Counting WIRED rows proves nothing about the shell: the
+ * promotion is a three-way join (manifest row × mount map × lazy component), and every leg can rot on its own.
+ * The static half of that contract runs without a browser in `server/v4Batch1MountContract.test.ts`; this spec
+ * is the rendered half, in Chromium, against the built `dist/` preview.
+ *
+ * What the shell guarantees, and what is asserted here:
+ *   - `batch1RailItems` (ProductShellView.tsx:2352-2361) adds a tab only when
+ *     `dest.legacyTabId === dest.id && BATCH1_MOUNTS.get(dest.id)?.role === user.role`;
+ *   - `batch1Mount` (ProductShellView.tsx:2382-2384, rendered at :3349) is gated again on
+ *     `batch1RailItems.some(item => item.id === effectiveNavId)` and `batch1Mount.role === user.role`;
+ *   - the mounted subtree lives inside `<div data-testid="batch1-live-destination"
+ *     data-destination-id={effectiveNavId}>`, which is the ELSE branch of the generic
+ *     `LazyPendingDestinationBlueprint` fallback — so that test id appearing is positive proof the
+ *     destination mounted its OWN panel rather than the generic pending view.
+ *
+ * SESSION MODEL (deliberate, and the reason this spec is honest about its scope): the `live-api-e2e` job runs
+ * the UI on :4173 and the API on :4000, and `vite.config.ts` declares no proxy for the preview server, while
+ * the client fetches `/api/...` relatively (`src/views/ProductShellView.tsx:1286`,
+ * `src/domain/productApiClient.ts`). No existing browser spec in this repository carries a cross-origin
+ * session, so this spec installs one with `page.route()`: `GET /api/v1/auth/session` answers the real
+ * `authenticatedSessionProbeSchema` shape for the role under test and every other `/api/**` call returns an
+ * empty, schema-shaped payload. That makes the assertions about THE SHELL — role-scoped rail visibility, exact
+ * legacyTabId resolution, lazy chunk mount, layout, and console cleanliness — and says nothing about whether a
+ * panel's own endpoint returns correct data; those contracts belong to the live-API specs in
+ * `playwright.live.config.ts`. Intercepting every `/api/` request also means no request 404s, so the
+ * zero-console-error assertions below are not silently filtering anything.
+ */
+
+const BATCH1_DESTINATIONS = [
+  'admin.disputes.arbitration',
+  'admin.disputes.evidence-hashes',
+  'admin.disputes.recovery-ledger',
+  'admin.team-leads.escalations',
+  'admin.tenants.provisioning',
+  'admin.tenants.quotas',
+  'admin.tenants.rollouts',
+  'agency.disputes.appeals',
+  'agency.disputes.evidence',
+  'agency.disputes.history',
+  'agency.disputes.sla',
+  'agency.disputes.splits',
+  'agency.onboarding.service-cities',
+  'agency.settings.notifications',
+  'agency.settings.profile',
+  'agency.settings.team',
+  'agency.settings.templates',
+  'buyer.agencies.preferences',
+  'buyer.agencies.restrictions',
+  'buyer.settings.approvals',
+  'buyer.settings.notifications',
+  'buyer.settings.profile',
+  'buyer.settings.team',
+  'buyer.venues.assets',
+  'buyer.venues.check-in-rules',
+  'buyer.venues.map',
+  'buyer.venues.multi-property',
+  'buyer.venues.walkthrough',
+  'buyer.venues.zones',
+  'worker.appeals.evidence',
+  'worker.appeals.resolved',
+  'worker.appeals.sla',
+] as const;
+
+type Role = 'ADMIN' | 'BUYER' | 'AGENCY' | 'WORKER';
+const ROLES: readonly Role[] = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER'];
+
+/** `src/App.tsx:51-54` maps these standalone routes to the shell + a role hint. */
+const ROUTE_BY_ROLE: Record<Role, string> = {
+  ADMIN: '/admin',
+  BUYER: '/buyer',
+  AGENCY: '/agency',
+  WORKER: '/worker',
+};
+
+/** Expected per-role tab counts from the promotion itself (also pinned in the contract test). */
+const COUNT_BY_ROLE: Record<Role, number> = { ADMIN: 7, BUYER: 12, AGENCY: 10, WORKER: 3 };
+
+const RAIL = 'nav[aria-label="Live workspace navigation"]';
+const BATCH1_REGION = '[data-testid="batch1-live-destination"]';
+/** `src/i18n/en.ts:403-404` — the LazyDestinationErrorBoundary's own copy. */
+const BACK_TO_OVERVIEW = 'Back to overview';
+const FAILED_TO_LOAD = 'Failed to load view.';
+
+const GENERIC_PAYLOAD = {
+  items: [],
+  nextCursor: null,
+  total: 0,
+  audience: 'product-v1',
+  persistenceMode: 'memory',
+} as const;
+
+function sessionProbe(role: Role): string {
+  return JSON.stringify({
+    authenticated: true,
+    authMethod: 'cookie',
+    csrfToken: `e2e-batch1-csrf-${role.toLowerCase()}`,
+    audience: 'product-v1',
+    persistenceMode: 'memory',
+    expiresAt: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString(),
+    user: {
+      sub: `usr_batch1_${role.toLowerCase()}`,
+      tenantId: 'tnt_batch1_e2e',
+      role,
+      displayName: `Batch1 ${role} Operator`,
+      propertyId: role === 'BUYER' ? 'prop_batch1_1' : null,
+    },
+  });
+}
+
+/**
+ * Manifest truth for this surface: the promoted destinations with their exact rail labels. Read from the same
+ * module the app imports, so the spec can never assert against a stale copy of the labels.
+ */
+function batch1RowsFor(surface: Role): Array<{ id: string; label: string }> {
+  const rows: Array<{ id: string; label: string }> = [];
+  for (const mod of NAVIGATION_MODULES_BY_SURFACE[surface]) {
+    for (const dest of mod.destinations) {
+      const id = String(dest.id);
+      if (
+        dest.legacyTabId === id &&
+        dest.deliveryStatus === 'WIRED' &&
+        dest.capabilityStatus === 'API_READY' &&
+        (BATCH1_DESTINATIONS as readonly string[]).includes(id)
+      ) {
+        rows.push({ id, label: dest.label });
+      }
+    }
+  }
+  return rows;
+}
+
+async function installSession(page: Page, role: Role): Promise<void> {
+  await page.route('**/api/**', async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === '/api/v1/auth/session') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: sessionProbe(role) });
+      return;
+    }
+    if (pathname === '/api/v1/auth/logout') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ loggedOut: true, persistenceMode: 'memory' }),
+      });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(GENERIC_PAYLOAD) });
+  });
+}
+
+/** Collect the two failure channels a mount regression shows up in, without filtering anything away. */
+function attachFailureCollectors(page: Page): { consoleErrors: string[]; pageErrors: string[] } {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  return { consoleErrors, pageErrors };
+}
+
+/**
+ * A Batch 1 tab is a `min-h-11` (44px) button inside `src/ui/AppShellRail.tsx`. Measured, not class-matched,
+ * because a class that is present but overridden computes to a smaller target.
+ */
+async function expectTouchTarget(button: Locator, label: string): Promise<void> {
+  const box = await button.boundingBox();
+  expect(box, `rail button '${label}' must have a measurable box`).not.toBeNull();
+  expect(box!.height, `rail button '${label}' height`).toBeGreaterThanOrEqual(43.5);
+  expect(box!.width, `rail button '${label}' width`).toBeGreaterThanOrEqual(24);
+}
+
+async function openShellAs(page: Page, role: Role): Promise<Locator> {
+  await installSession(page, role);
+  await page.goto(ROUTE_BY_ROLE[role], { waitUntil: 'domcontentloaded' });
+  const rail = page.locator(RAIL);
+  await expect(rail, `${role} rail must render once the session probe is accepted`).toBeVisible();
+  return rail;
+}
+
+test.describe('Batch 1 WIRED destinations mount in the real shell', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('the fixture authenticates the shell: 32 promoted ids are known and no session means no rails', async ({
+    page,
+  }) => {
+    const total = ROLES.reduce((sum, role) => sum + batch1RowsFor(role).length, 0);
+    expect(total).toBe(32);
+
+    // Fail closed: with an unauthenticated probe the shell must show no Batch 1 region at all.
+    await page.route('**/api/**', async (route) => {
+      const pathname = new URL(route.request().url()).pathname;
+      const body =
+        pathname === '/api/v1/auth/session'
+          ? JSON.stringify({ authenticated: false, user: null, csrfToken: null })
+          : JSON.stringify(GENERIC_PAYLOAD);
+      await route.fulfill({ status: 200, contentType: 'application/json', body });
+    });
+    await page.goto(ROUTE_BY_ROLE.ADMIN, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator(BATCH1_REGION)).toHaveCount(0);
+    await expect(page.locator(RAIL)).toHaveCount(0);
+  });
+
+  for (const role of ROLES) {
+    test(`${role}: exactly its ${COUNT_BY_ROLE[role]} Batch 1 tabs render, and foreign-role tabs never do`, async ({
+      page,
+    }) => {
+      const { consoleErrors, pageErrors } = attachFailureCollectors(page);
+      const rail = await openShellAs(page, role);
+
+      const mine = batch1RowsFor(role);
+      expect(mine.length, `${role} promoted count`).toBe(COUNT_BY_ROLE[role]);
+
+      for (const { label } of mine) {
+        await expect(rail.getByRole('button', { name: label, exact: true })).toBeVisible();
+      }
+
+      // The strict-scoping half: every other role's promoted label must be absent from THIS rail.
+      const foreign = ROLES.filter((other) => other !== role).flatMap((other) => batch1RowsFor(other));
+      expect(foreign.length).toBe(32 - COUNT_BY_ROLE[role]);
+      for (const { id, label } of foreign) {
+        await expect(
+          rail.getByRole('button', { name: label, exact: true }),
+          `${label} (${id}) must never render for ${role}`,
+        ).toHaveCount(0);
+      }
+
+      expect(pageErrors, `page errors as ${role}: ${pageErrors.join(' | ')}`).toEqual([]);
+      expect(consoleErrors, `console errors as ${role}: ${consoleErrors.join(' | ')}`).toEqual([]);
+    });
+  }
+
+  for (const role of ROLES) {
+    test(`${role}: click-through mounts the exact destination panel, with >=44px targets and no page overflow`, async ({
+      page,
+    }, testInfo) => {
+      const { consoleErrors, pageErrors } = attachFailureCollectors(page);
+      // Both projects do real work: `desktop` measures the 1280 rail layout, `mobile` measures 375 directly.
+      const desktop = testInfo.project.name === 'mobile' ? { width: 375, height: 812 } : { width: 1280, height: 900 };
+      await page.setViewportSize(desktop);
+      const rail = await openShellAs(page, role);
+      const mine = batch1RowsFor(role);
+
+      for (const { id, label } of mine) {
+        const tab = rail.getByRole('button', { name: label, exact: true });
+        await expect(tab, `${role}/${id}: tab must exist`).toBeVisible();
+        await expectTouchTarget(tab, `${role}/${label}`);
+        await tab.click();
+
+        // Exact resolution: the destination id itself must appear on the mount region. This div is the ELSE
+        // branch of the generic LazyPendingDestinationBlueprint fallback, so its presence rules out the fallback.
+        const region = page.locator(`${BATCH1_REGION}[data-destination-id="${id}"]`);
+        await expect(region, `${role}/${id}: batch1 region must mount for this exact destination`).toBeVisible();
+        await expect(
+          page.locator(`${BATCH1_REGION}:not([data-destination-id="${id}"])`),
+          `${role}/${id}: no other destination may stay mounted`,
+        ).toHaveCount(0);
+
+        // The lazy chunk resolved and the error boundary never fired.
+        await expect(region.getByRole('button', { name: BACK_TO_OVERVIEW, exact: true })).toHaveCount(0);
+        await expect(region.getByText(FAILED_TO_LOAD, { exact: false })).toHaveCount(0);
+
+        // Real content, not an empty shell: a heading plus at least one interactive or labelled region.
+        await expect(region.locator('h1, h2').first(), `${role}/${id}: panel heading`).toBeVisible();
+        await expect(
+          region.locator('[role="tablist"], section[aria-label], [data-testid^="v4-"]').first(),
+          `${role}/${id}: panel must render destination UI`,
+        ).toBeVisible();
+
+        // Zero dark-mode-only utility leaked into the rendered markup.
+        const darkClasses = await region.evaluate((root) => {
+          const nodes = [root, ...Array.from(root.querySelectorAll('[class]'))];
+          return nodes.filter((n) => ` ${n.getAttribute('class') ?? ''} `.includes('dark:')).length;
+        });
+        expect(darkClasses, `${role}/${id}: rendered markup carries dark:* classes`).toBe(0);
+
+        // Mobile width: the shell must never create horizontal page overflow. The mount region is allowed its
+        // own `overflow-x-auto` scroller by design; the document is not.
+        if (desktop.width === 375) {
+          await page.setViewportSize({ width: 375, height: 812 });
+        }
+        const overflow = await page.evaluate((width) => {
+          const doc = document.documentElement;
+          const offenders = Array.from(document.body.querySelectorAll<HTMLElement>('*'))
+            .filter((el) => el.getBoundingClientRect().right > width + 1)
+            .slice(0, 4)
+            .map((el) => `${el.tagName.toLowerCase()}${el.getAttribute('data-testid') ? `[${el.getAttribute('data-testid')}]` : ''}`);
+          return { scrollWidth: doc.scrollWidth, offenders };
+        }, desktop.width);
+        expect(
+          overflow.scrollWidth,
+          `${role}/${id}: horizontal page overflow at ${desktop.width}px (${overflow.offenders.join(', ') || 'no offending node'})`,
+        ).toBeLessThanOrEqual(desktop.width);
+
+        if (desktop.width === 1280) {
+          // Prove the same destination survives the 375px reflow without unmounting or overflowing.
+          await page.setViewportSize({ width: 375, height: 812 });
+          await expect(region, `${role}/${id}: region must survive 375px`).toBeVisible();
+          const narrow = await page.evaluate(() => document.documentElement.scrollWidth);
+          expect(narrow, `${role}/${id}: overflow at 375px after reflow`).toBeLessThanOrEqual(375);
+          await page.setViewportSize(desktop);
+        }
+      }
+
+      expect(pageErrors, `${role} page errors: ${pageErrors.join(' | ')}`).toEqual([]);
+      expect(consoleErrors, `${role} console errors: ${consoleErrors.join(' | ')}`).toEqual([]);
+    });
+  }
+});

@@ -33,6 +33,9 @@ const SYNTH_CATALOG: readonly LiveCatalogTable[] = [
 
 const SURFACES: readonly AppSurface[] = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'PUBLIC'];
 
+// `number`, not the literal: tests 2/3/5/6/9b intentionally pass a cohort that deviates from the target to
+// prove the dry-run fails closed on that deviation, and test 7 passes a larger one. Upstream reached the same
+// conclusion in a185527; the signature below is shared, only this note is ours.
 function buildSyntheticCohort(notAvailableCount: number = TARGET_NOT_AVAILABLE_COHORT, wiredCount: number = 288 - notAvailableCount): {
   entries: ManifestEntryInput[];
   bindings: Pg16BindingRecord[];
