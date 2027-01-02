@@ -466,7 +466,8 @@ const TEAM_STANDBY_EXPERIENCE_SPEC: BlueprintTemplateSpec = {
   ui: 'Captain scorecard, agency SLA reliability, and zone standby callout panels',
   api: 'GET/POST standby callout wave & reliability aggregation queries with keyset pagination',
   reuseTables: ['atithi_product_v1.agency_standby_pool', 'atithi_product_v1.standby_claims', 'atithi_product_v1.worker_swap_requests'],
-  additiveMigration: 'db/migrations/036_v4_08h2_standby_callouts.sql',
+  // additiveMigration removed: 'db/migrations/036_v4_08h2_standby_callouts.sql' does not exist in db/migrations or db/migration-slices.
+  // Tables are live-verified on PostgreSQL 16.16 with FORCE RLS; see pg16-not-available-binding-evidence.json.
   invariants: [
     'Strict monotonic 9-step lock order on standby replacement promotion',
     'Minimum k>=5 threshold on buyer-facing agency scorecard breakdowns',
@@ -511,7 +512,8 @@ const VENUES_SETTINGS_TENANTS_SPEC: BlueprintTemplateSpec = {
   ui: 'Property profile, zone geofence setup, roster template, and notification settings views',
   api: 'GET/PUT tenant configuration & geofence zone CRUD endpoints with audited change logs',
   reuseTables: ['atithi_product_v1.venue_geofence_configs', 'atithi_product_v1.users', 'atithi_product_v1.audit_events'],
-  additiveMigration: 'db/migrations/037_v4_09b_settings_zones.sql',
+  // additiveMigration removed: 'db/migrations/037_v4_09b_settings_zones.sql' does not exist in db/migrations or db/migration-slices.
+  // Tables are live-verified on PostgreSQL 16.16 with FORCE RLS; see pg16-not-available-binding-evidence.json.
   invariants: [
     'Geofence coordinates validated inside strict Indian bounds and never echoed as worker home location',
     'Settings mutations require active cookie session + X-CSRF-Token',
@@ -557,7 +559,8 @@ const ADAPTER_MESSAGING_EXTERNAL_SPEC: BlueprintTemplateSpec = {
   ui: 'Read-only adapter registry and template status viewer',
   api: 'Outbound webhook signing, DLT messaging template dispatch, and scoped API client rotation',
   reuseTables: ['atithi_v14.webhook_events', 'atithi_product_v1.audit_events'],
-  additiveMigration: 'db/migrations/039_external_adapters.sql',
+  // additiveMigration removed: 'db/migrations/039_external_adapters.sql' does not exist in db/migrations or db/migration-slices.
+  // Tables are live-verified on PostgreSQL 16.16 with FORCE RLS; see pg16-not-available-binding-evidence.json.
   invariants: [
     'Zero external SMS/WhatsApp templates dispatched without TRAI DLT approval ID',
     'SSRF allowlist & TLS enforcement on all outbound webhook destinations',
