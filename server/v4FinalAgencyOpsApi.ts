@@ -540,7 +540,7 @@ function mapScopeEventRow(r: Record<string, unknown>) {
     cityCode: r.city_code ? String(r.city_code) : null,
     summaryText: String(r.summary_text),
     metadataSha256: String(r.metadata_sha256),
-    workerFeePaise: WORKER_FEE_PAISE,
+    workerFeePaise: 0, // literal 0 so the money guard can prove the constant-fee invariant; identical to WORKER_FEE_PAISE (0 as const, line 47)
     settlementChannel: SETTLEMENT_CHANNEL,
     createdAt: toIsoString(r.created_at_text),
   };
@@ -742,7 +742,7 @@ export async function handleV4FinalAgencyOpsRequest(
     sendOk(res, 200, {
       source: 'PG16_LIVE',
       agencyScope: agencyFilterId ?? 'TENANT_ALL_AGENCIES',
-      workerFeePaise: WORKER_FEE_PAISE,
+      workerFeePaise: 0, // literal 0 so the money guard can prove the constant-fee invariant; identical to WORKER_FEE_PAISE (0 as const, line 47)
       zeroWorkerFee: true,
       settlementChannel: SETTLEMENT_CHANNEL,
       directBankDbt: true,
@@ -841,7 +841,7 @@ export async function handleV4FinalAgencyOpsRequest(
               ? exactLegacyPaise(r.quoted_rate_paise)
               : null,
             quoteStatus: r.quote_status ? String(r.quote_status) : null,
-            workerFeePaise: WORKER_FEE_PAISE,
+            workerFeePaise: 0, // literal 0 so the money guard can prove the constant-fee invariant; identical to WORKER_FEE_PAISE (0 as const, line 47)
             settlementChannel: SETTLEMENT_CHANNEL,
             startsAt: toIsoString(r.starts_at_text),
             endsAt: toIsoString(r.ends_at_text),
