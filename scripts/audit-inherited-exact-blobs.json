@@ -73,7 +73,7 @@
     "docs/DPDP_DSAR_RUNBOOK.md": "3262bc20a30b0d1e91be254386bf4ba340b2c1e6",
     "docs/DPDP_RETENTION_AND_PII_REDACTION_AUDIT.md": "772cde9cf86f89490edfaeeb288f3e66d4965d14",
     "docs/DYNAMIC_QR_CHECKIN_SPEC.md": "9a12dfab9a0a836a2775d6e0549acd524bf1c688",
-    "docs/E2E_CONTRACT_MATRIX.md": "c65d453deab99dbcc1aac56f1187cede8741d250",
+    "docs/E2E_CONTRACT_MATRIX.md": "62e0d22a56094aba1ab0033bbd2aeb300f58ae3c",
     "docs/ENV_AND_VENDOR_INTEGRATION_CHECKLIST.md": "def9158ad82edfaa22f85bd2e993bb03c20984ac",
     "docs/ENV_PROVISIONING_RUNBOOK_AUDIT.md": "8692f0bdf2b70f5f2e203d90f81ccc1209c81f67",
     "docs/EXEC_PROGRESS_SUMMARY_1330IST.md": "6b3d8623996860f53afee0eaea86370b81d47308",
@@ -942,8 +942,8 @@
     "server/v4Batch4MountContract.test.ts": "fd33115f1fb1a029b65ad1d16aacd02edf68bc14",
     "server/v4Batch6Proof.pg16.test.ts": "edb386d676b4238f3275b97e489cbe5a2236969f",
     "e2e/v4Batch5WiredMount.spec.ts": "bfe8ae678bf5af4e2eb71588fe9ebc01abdf844c",
-    "server/v4Batch5MountContract.test.ts": "d78eecacd4d9ed8015142152d2da89d90db0e496",
-    "server/v4Batch6MountContract.test.ts": "2ef035d054728d85c1d3e448231bf636b2b0dad8",
+    "server/v4Batch5MountContract.test.ts": "5bb4b496a96e7f2ee194f985f0277b51ef94fd63",
+    "server/v4Batch6MountContract.test.ts": "94d02b2d8486af673d0d260fb70f91a289d5373e",
     "e2e/v4Batch6WiredMount.spec.ts": "f50d7b51fb52ec230e00559746bdb559d0cbe0a0"
   }
 }
