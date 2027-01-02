@@ -6,17 +6,11 @@ import { SurfaceCard } from '../../../ui';
 import { usePilotOpsResource } from '../../../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../../../domain/productApiClient';
 import {
-  fetchWorkerShifts,
-  workerShiftsResponseSchema,
-  type WorkerShiftItem,
-  type WorkerShiftsResponse,
-} from '../../../domain/waveKClient';
-import {
-  fetchWorkerPayoutTracker,
-  payoutTrackerListSchema,
-  type PayoutTrackerItem,
-  type PayoutTrackerList,
-} from '../../../domain/waveSClient';
+  fetchPendingWorkerEarningsStatements,
+  pendingWorkerEarningsStatementsSchema,
+  type PendingWorkerEarningsItem,
+  type PendingWorkerEarningsStatements,
+} from '../../../domain/pendingWorkerEarningsClient';
 import {
   MaskedPaymentRefCell,
   PAYMENTS_LIVE_BADGE,
@@ -27,7 +21,6 @@ import {
   PaymentsRoleGuardBanner,
   PaymentsSignInNotice,
   ZeroFeeDbtInvariantStrip,
-  computeWorkerNetDbtPaise,
   formatBigIntInrPaise,
   formatPaymentsResourceError,
   resolveProviderSettlementStatus,
@@ -47,51 +40,42 @@ export function WorkerEarningsStatementsPanel({
   const headingId = useId();
   const [cursor, setCursor] = useState<string | null>(null);
 
-  const isAllowed = authUser?.role === 'WORKER' || authUser?.role === 'ADMIN';
+  // The pending worker earnings route is strictly WORKER-only and self-scoped server-side
+  // (a non-worker session is rejected with 403), so the UI never implies ADMIN access.
+  const isAllowed = authUser?.role === 'WORKER';
   const canQuery = Boolean(authToken && isAllowed);
 
-  const payoutRes = usePilotOpsResource<PayoutTrackerList>({
+  const statementsRes = usePilotOpsResource<PendingWorkerEarningsStatements>({
     authToken: canQuery ? authToken : null,
     enabled: canQuery,
     resourceKey: `gm25-worker-statements|${authUser?.sub ?? 'anon'}|${cursor ?? ''}`,
-    loader: (tok) => fetchWorkerPayoutTracker(tok, { limit: 25, cursor, dir: 'desc' }),
-    schema: payoutTrackerListSchema,
-    previewData: null,
-  });
-
-  const shiftsRes = usePilotOpsResource<WorkerShiftsResponse>({
-    authToken: canQuery ? authToken : null,
-    enabled: canQuery,
-    resourceKey: `gm25-worker-shift-rosters|${authUser?.sub ?? 'anon'}`,
-    loader: (tok) => fetchWorkerShifts(tok, { limit: 25, dir: 'desc' }),
-    schema: workerShiftsResponseSchema,
+    loader: (tok) => fetchPendingWorkerEarningsStatements(tok, { limit: 25, cursor }),
+    schema: pendingWorkerEarningsStatementsSchema,
     previewData: null,
   });
 
   const statements = useMemo(
-    () => (payoutRes.status === 'live' && payoutRes.data ? payoutRes.data.items : []),
-    [payoutRes.data, payoutRes.status]
-  );
-
-  const shiftItems = useMemo(
-    () => (shiftsRes.status === 'live' && shiftsRes.data ? shiftsRes.data.items : []),
-    [shiftsRes.data, shiftsRes.status]
+    () => (statementsRes.status === 'live' && statementsRes.data ? statementsRes.data.items : []),
+    [statementsRes.data, statementsRes.status]
   );
 
   const totals = useMemo(() => {
     const grossPaise = sumBigIntPaise(statements, (r) => r.grossAmountPaise);
-    const bonusPaise = sumBigIntPaise(statements, (r) => r.bonusPaise ?? 0);
+    const bonusPaise = sumBigIntPaise(statements, (r) => r.bonusPaise);
+    const netPaise = sumBigIntPaise(statements, (r) => r.netPayoutPaise);
     return {
       grossPaise,
       bonusPaise,
-      workerFeePaise: 0n,
-      netDbtPaise: grossPaise + bonusPaise,
+      netDbtPaise: netPaise,
     };
   }, [statements]);
 
-  const liveSettlementEnabled = payoutRes.data?.liveSettlementEnabled ?? false;
+  // The pending API carries the contractual ₹0 fee on the envelope itself; the schema
+  // has already proven it is exactly the decimal string '0'.
+  const contractualWorkerFeePaise =
+    statementsRes.status === 'live' && statementsRes.data ? statementsRes.data.worker_fee_paise : '0';
 
-  const statementCols = useMemo<ColumnDef<PayoutTrackerItem, unknown>[]>(
+  const statementCols = useMemo<ColumnDef<PendingWorkerEarningsItem, unknown>[]>(
     () => [
       {
         id: 'createdAt',
@@ -119,7 +103,7 @@ export function WorkerEarningsStatementsPanel({
         enableSorting: false,
         cell: ({ row }) => (
           <span className="font-mono text-xs ao-tabular text-[var(--ao-ink-soft)]">
-            {formatBigIntInrPaise(row.original.bonusPaise ?? 0)}
+            {formatBigIntInrPaise(row.original.bonusPaise)}
           </span>
         ),
       },
@@ -127,27 +111,21 @@ export function WorkerEarningsStatementsPanel({
         id: 'workerFeePaise',
         header: 'Worker Fee',
         enableSorting: false,
-        cell: () => (
+        cell: ({ row }) => (
           <span className="font-mono text-xs font-semibold ao-tabular text-[var(--ao-success-fg)]">
-            {formatBigIntInrPaise(0n)}
+            {formatBigIntInrPaise(row.original.worker_fee_paise)}
           </span>
         ),
       },
       {
-        id: 'netDbtPaise',
+        id: 'netPayoutPaise',
         header: 'Net Direct Bank DBT',
         enableSorting: false,
-        cell: ({ row }) => {
-          const calc = computeWorkerNetDbtPaise(
-            row.original.grossAmountPaise,
-            row.original.bonusPaise ?? 0
-          );
-          return (
-            <span className="font-mono text-xs font-semibold ao-tabular text-[var(--ao-ink)]">
-              {formatBigIntInrPaise(calc.netDbtPaise)}
-            </span>
-          );
-        },
+        cell: ({ row }) => (
+          <span className="font-mono text-xs font-semibold ao-tabular text-[var(--ao-ink)]">
+            {formatBigIntInrPaise(row.original.netPayoutPaise)}
+          </span>
+        ),
       },
       {
         id: 'bankAccountMasked',
@@ -156,82 +134,34 @@ export function WorkerEarningsStatementsPanel({
         cell: ({ row }) => <MaskedPaymentRefCell label="Bank" value={row.original.bankAccountMasked} />,
       },
       {
-        id: 'providerState',
+        id: 'utrMasked',
+        header: 'Bank UTR Ref',
+        enableSorting: false,
+        cell: ({ row }) => <MaskedPaymentRefCell label="UTR" value={row.original.utrMasked} />,
+      },
+      {
+        id: 'status',
         header: 'Settlement Status',
         enableSorting: false,
         cell: ({ row }) => (
           <PaymentStatusText
             status={resolveProviderSettlementStatus(
               row.original.status,
-              liveSettlementEnabled,
+              false,
               row.original.utrMasked
             )}
           />
         ),
       },
     ],
-    [liveSettlementEnabled]
-  );
-
-  const shiftCols = useMemo<ColumnDef<WorkerShiftItem, unknown>[]>(
-    () => [
-      {
-        id: 'bookingTitle',
-        header: 'Completed / Assigned Shift',
-        enableSorting: false,
-        cell: ({ row }) => (
-          <span className="text-xs font-medium text-[var(--ao-ink)]">
-            {row.original.bookingTitle}
-          </span>
-        ),
-      },
-      {
-        id: 'roleCode',
-        header: 'Role',
-        enableSorting: false,
-        cell: ({ row }) => (
-          <span className="font-mono text-xs text-[var(--ao-ink-soft)]">
-            {row.original.roleCode}
-          </span>
-        ),
-      },
-      {
-        id: 'shiftWindow',
-        header: 'Shift Window',
-        enableSorting: false,
-        cell: ({ row }) => (
-          <span className="font-mono text-xs ao-tabular text-[var(--ao-muted)]">
-            {shortPaymentTs(row.original.shiftStart)} → {shortPaymentTs(row.original.shiftEnd)}
-          </span>
-        ),
-      },
-      {
-        id: 'assignmentStatus',
-        header: 'Shift Status',
-        enableSorting: false,
-        cell: ({ row }) => <PaymentStatusText status={row.original.assignmentStatus} />,
-      },
-      {
-        id: 'workerFee',
-        header: 'Worker Fee',
-        enableSorting: false,
-        cell: () => (
-          <span className="font-mono text-xs font-semibold ao-tabular text-[var(--ao-success-fg)]">
-            {formatBigIntInrPaise(0n)}
-          </span>
-        ),
-      },
-    ],
     []
   );
 
-  const combinedError =
-    formatPaymentsResourceError(payoutRes) ?? formatPaymentsResourceError(shiftsRes);
+  const resourceError = formatPaymentsResourceError(statementsRes);
 
   const retryAll = () => {
     setCursor(null);
-    payoutRes.reload();
-    shiftsRes.reload();
+    statementsRes.reload();
   };
 
   return (
@@ -257,12 +187,12 @@ export function WorkerEarningsStatementsPanel({
           <span
             data-testid="worker-statements-live-state"
             className={`font-mono text-xs font-semibold whitespace-nowrap ${
-              payoutRes.status === 'live'
+              statementsRes.status === 'live'
                 ? 'text-[var(--ao-success-fg)]'
                 : 'text-[var(--ao-warn-fg)]'
             }`}
           >
-            {payoutRes.status === 'live' ? PAYMENTS_LIVE_BADGE : PAYMENTS_OFFLINE_BADGE}
+            {statementsRes.status === 'live' ? PAYMENTS_LIVE_BADGE : PAYMENTS_OFFLINE_BADGE}
           </span>
         </div>
 
@@ -275,17 +205,17 @@ export function WorkerEarningsStatementsPanel({
 
         {authToken && !isAllowed && (
           <PaymentsRoleGuardBanner
-            allowedRolesLabel="WORKER or ADMIN"
+            allowedRolesLabel="WORKER"
             currentRole={authUser?.role}
             testId="worker-statements-role-guard"
           />
         )}
 
-        {combinedError && (
+        {resourceError && (
           <PaymentsErrorBanner
-            message={combinedError}
+            message={resourceError}
             onRetry={retryAll}
-            retrying={payoutRes.status === 'loading' || shiftsRes.status === 'loading'}
+            retrying={statementsRes.status === 'loading'}
             testId="worker-statements-error-banner"
           />
         )}
@@ -295,20 +225,22 @@ export function WorkerEarningsStatementsPanel({
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <PaymentSummaryCell
             label="Gross Shift Earnings"
-            value={payoutRes.status === 'live' ? formatBigIntInrPaise(totals.grossPaise) : '—'}
+            value={statementsRes.status === 'live' ? formatBigIntInrPaise(totals.grossPaise) : '—'}
           />
           <PaymentSummaryCell
             label="Approved Bonuses"
-            value={payoutRes.status === 'live' ? formatBigIntInrPaise(totals.bonusPaise) : '—'}
+            value={statementsRes.status === 'live' ? formatBigIntInrPaise(totals.bonusPaise) : '—'}
           />
           <PaymentSummaryCell
             label="Worker Fee Deducted"
-            value={formatBigIntInrPaise(totals.workerFeePaise)}
+            value={formatBigIntInrPaise(contractualWorkerFeePaise)}
             tone="positive"
           />
           <PaymentSummaryCell
             label="Net Direct Bank DBT"
-            value={payoutRes.status === 'live' ? formatBigIntInrPaise(totals.netDbtPaise) : '—'}
+            value={
+              statementsRes.status === 'live' ? formatBigIntInrPaise(totals.netDbtPaise) : '—'
+            }
             tone="positive"
           />
         </div>
@@ -319,28 +251,17 @@ export function WorkerEarningsStatementsPanel({
         ariaLabel="Worker itemized payout statements"
         data={statements}
         columns={statementCols}
-        loading={payoutRes.status === 'loading'}
+        loading={statementsRes.status === 'loading'}
         emptyMessage={
           canQuery
             ? 'No shift disbursement statements recorded yet.'
             : 'Sign in as a Worker to inspect itemized DBT pay statements.'
         }
-        nextCursor={payoutRes.data?.nextCursor ?? null}
-        onNextPage={() => payoutRes.data?.nextCursor && setCursor(payoutRes.data.nextCursor)}
-        onRefresh={canQuery ? retryAll : undefined}
-      />
-
-      <DataTableShell
-        testId="worker-statements-shifts-table"
-        ariaLabel="Worker verified shift roster mirror"
-        data={shiftItems}
-        columns={shiftCols}
-        loading={shiftsRes.status === 'loading'}
-        emptyMessage={
-          canQuery
-            ? 'No shift assignments linked to this account yet.'
-            : 'Assigned shift records appear after signing in.'
-        }
+        nextCursor={statementsRes.data?.nextCursor ?? null}
+        onNextPage={() => {
+          const next = statementsRes.data?.nextCursor;
+          if (next) setCursor(next);
+        }}
         onRefresh={canQuery ? retryAll : undefined}
       />
     </section>

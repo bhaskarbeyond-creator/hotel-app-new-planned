@@ -1,4 +1,4 @@
-import React, { useId, useMemo } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ShieldCheck } from 'lucide-react';
 import { DataTableShell } from '../../DataTableShell';
@@ -6,17 +6,13 @@ import { SurfaceCard } from '../../../ui';
 import { usePilotOpsResource } from '../../../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../../../domain/productApiClient';
 import {
-  fetchWorkerEarningsSummary,
-  workerEarningsSummarySchema,
-  type WorkerEarningsSummary,
-} from '../../../domain/waveKClient';
+  fetchPendingWorkerEarningsZeroFee,
+  pendingWorkerEarningsZeroFeeSchema,
+  type PendingWorkerEarningsItem,
+  type PendingWorkerEarningsZeroFee,
+} from '../../../domain/pendingWorkerEarningsClient';
 import {
-  fetchWorkerPayoutTracker,
-  payoutTrackerListSchema,
-  type PayoutTrackerItem,
-  type PayoutTrackerList,
-} from '../../../domain/waveSClient';
-import {
+  MaskedPaymentRefCell,
   PAYMENTS_LIVE_BADGE,
   PAYMENTS_OFFLINE_BADGE,
   PaymentStatusText,
@@ -25,12 +21,10 @@ import {
   PaymentsRoleGuardBanner,
   PaymentsSignInNotice,
   ZeroFeeDbtInvariantStrip,
-  computeWorkerNetDbtPaise,
   formatBigIntInrPaise,
   formatPaymentsResourceError,
   resolveProviderSettlementStatus,
   shortPaymentTs,
-  sumBigIntPaise,
 } from './paymentsShared';
 
 export interface WorkerEarningsZeroFeePanelProps {
@@ -43,42 +37,32 @@ export function WorkerEarningsZeroFeePanel({
   authUser,
 }: WorkerEarningsZeroFeePanelProps) {
   const headingId = useId();
+  const [cursor, setCursor] = useState<string | null>(null);
 
-  const isAllowed = authUser?.role === 'WORKER' || authUser?.role === 'ADMIN';
+  // The pending worker earnings route is strictly WORKER-only and self-scoped server-side
+  // (a non-worker session is rejected with 403), so the UI never implies ADMIN access.
+  const isAllowed = authUser?.role === 'WORKER';
   const canQuery = Boolean(authToken && isAllowed);
 
-  const summaryRes = usePilotOpsResource<WorkerEarningsSummary>({
+  const zeroFeeRes = usePilotOpsResource<PendingWorkerEarningsZeroFee>({
     authToken: canQuery ? authToken : null,
     enabled: canQuery,
-    resourceKey: `gm25-worker-zero-fee-sum|${authUser?.sub ?? 'anon'}`,
-    loader: (tok) => fetchWorkerEarningsSummary(tok),
-    schema: workerEarningsSummarySchema,
-    previewData: null,
-  });
-
-  const payoutRes = usePilotOpsResource<PayoutTrackerList>({
-    authToken: canQuery ? authToken : null,
-    enabled: canQuery,
-    resourceKey: `gm25-worker-zero-fee-dbt|${authUser?.sub ?? 'anon'}`,
-    loader: (tok) => fetchWorkerPayoutTracker(tok, { limit: 25, dir: 'desc' }),
-    schema: payoutTrackerListSchema,
+    resourceKey: `gm25-worker-zero-fee-dbt|${authUser?.sub ?? 'anon'}|${cursor ?? ''}`,
+    loader: (tok) => fetchPendingWorkerEarningsZeroFee(tok, { limit: 25, cursor }),
+    schema: pendingWorkerEarningsZeroFeeSchema,
     previewData: null,
   });
 
   const items = useMemo(
-    () => (payoutRes.status === 'live' && payoutRes.data ? payoutRes.data.items : []),
-    [payoutRes.data, payoutRes.status]
+    () => (zeroFeeRes.status === 'live' && zeroFeeRes.data ? zeroFeeRes.data.items : []),
+    [zeroFeeRes.data, zeroFeeRes.status]
   );
 
-  const totals = useMemo(() => {
-    const grossPaise = sumBigIntPaise(items, (i) => i.grossAmountPaise);
-    const bonusPaise = sumBigIntPaise(items, (i) => i.bonusPaise ?? 0);
-    return computeWorkerNetDbtPaise(grossPaise, bonusPaise);
-  }, [items]);
+  // The zero-fee route publishes page-scoped totals; the schema has already proven the
+  // contractual ₹0 fee, the no-wallet model and the direct-DBT-only rail.
+  const totals = zeroFeeRes.status === 'live' && zeroFeeRes.data ? zeroFeeRes.data.totals : null;
 
-  const liveSettlementEnabled = payoutRes.data?.liveSettlementEnabled ?? false;
-
-  const columns = useMemo<ColumnDef<PayoutTrackerItem, unknown>[]>(
+  const columns = useMemo<ColumnDef<PendingWorkerEarningsItem, unknown>[]>(
     () => [
       {
         id: 'createdAt',
@@ -106,61 +90,65 @@ export function WorkerEarningsZeroFeePanel({
         enableSorting: false,
         cell: ({ row }) => (
           <span className="font-mono text-xs ao-tabular text-[var(--ao-ink-soft)]">
-            {formatBigIntInrPaise(row.original.bonusPaise ?? 0)}
+            {formatBigIntInrPaise(row.original.bonusPaise)}
           </span>
         ),
       },
       {
-        id: 'platformFee',
+        id: 'workerFeePaise',
         header: 'Platform / Worker Fee',
         enableSorting: false,
-        cell: () => (
+        cell: ({ row }) => (
           <span className="font-mono text-xs font-semibold ao-tabular text-[var(--ao-success-fg)]">
-            {formatBigIntInrPaise(0n)}
+            {formatBigIntInrPaise(row.original.worker_fee_paise)}
           </span>
         ),
       },
       {
-        id: 'netTakeHome',
+        id: 'netPayoutPaise',
         header: '100% Direct DBT',
         enableSorting: false,
-        cell: ({ row }) => {
-          const calc = computeWorkerNetDbtPaise(
-            row.original.grossAmountPaise,
-            row.original.bonusPaise ?? 0
-          );
-          return (
-            <span className="font-mono text-xs font-semibold ao-tabular text-[var(--ao-ink)]">
-              {formatBigIntInrPaise(calc.netDbtPaise)}
-            </span>
-          );
-        },
+        cell: ({ row }) => (
+          <span className="font-mono text-xs font-semibold ao-tabular text-[var(--ao-ink)]">
+            {formatBigIntInrPaise(row.original.netPayoutPaise)}
+          </span>
+        ),
       },
       {
-        id: 'providerStatus',
+        id: 'bankAccountMasked',
+        header: 'Bank DBT Dest',
+        enableSorting: false,
+        cell: ({ row }) => <MaskedPaymentRefCell label="Bank" value={row.original.bankAccountMasked} />,
+      },
+      {
+        id: 'status',
         header: 'Provider State',
         enableSorting: false,
         cell: ({ row }) => (
           <PaymentStatusText
             status={resolveProviderSettlementStatus(
               row.original.status,
-              liveSettlementEnabled,
+              false,
               row.original.utrMasked
             )}
           />
         ),
       },
     ],
-    [liveSettlementEnabled]
+    []
   );
 
-  const combinedError =
-    formatPaymentsResourceError(summaryRes) ?? formatPaymentsResourceError(payoutRes);
+  const resourceError = formatPaymentsResourceError(zeroFeeRes);
 
   const retryAll = () => {
-    summaryRes.reload();
-    payoutRes.reload();
+    setCursor(null);
+    zeroFeeRes.reload();
   };
+
+  const liveInvariantNote =
+    zeroFeeRes.status === 'live' && zeroFeeRes.data
+      ? `Live API contract: ${zeroFeeRes.data.walletModel} · ${zeroFeeRes.data.settlementRail} · ₹0 worker fee forever · ${zeroFeeRes.data.totalsScope.toLowerCase()} totals scope. PENDING PROVIDER CONFIRMATION for live bank transfer settlement.`
+      : 'PENDING PROVIDER CONFIRMATION — No worker wallet exists; every rupee transfers directly to your bank account with ₹0.00 fee.';
 
   return (
     <section
@@ -185,14 +173,12 @@ export function WorkerEarningsZeroFeePanel({
           <span
             data-testid="worker-zero-fee-live-state"
             className={`font-mono text-xs font-semibold whitespace-nowrap ${
-              summaryRes.status === 'live' || payoutRes.status === 'live'
+              zeroFeeRes.status === 'live'
                 ? 'text-[var(--ao-success-fg)]'
                 : 'text-[var(--ao-warn-fg)]'
             }`}
           >
-            {summaryRes.status === 'live' || payoutRes.status === 'live'
-              ? PAYMENTS_LIVE_BADGE
-              : PAYMENTS_OFFLINE_BADGE}
+            {zeroFeeRes.status === 'live' ? PAYMENTS_LIVE_BADGE : PAYMENTS_OFFLINE_BADGE}
           </span>
         </div>
 
@@ -205,52 +191,43 @@ export function WorkerEarningsZeroFeePanel({
 
         {authToken && !isAllowed && (
           <PaymentsRoleGuardBanner
-            allowedRolesLabel="WORKER or ADMIN"
+            allowedRolesLabel="WORKER"
             currentRole={authUser?.role}
             testId="worker-zero-fee-role-guard"
           />
         )}
 
-        {combinedError && (
+        {resourceError && (
           <PaymentsErrorBanner
-            message={combinedError}
+            message={resourceError}
             onRetry={retryAll}
-            retrying={summaryRes.status === 'loading' || payoutRes.status === 'loading'}
+            retrying={zeroFeeRes.status === 'loading'}
             testId="worker-zero-fee-error-banner"
           />
         )}
 
         <ZeroFeeDbtInvariantStrip
           testId="worker-zero-fee-guarantee-banner"
-          pendingProviderNote={
-            summaryRes.status === 'live' && summaryRes.data
-              ? `${summaryRes.data.note} · Wallet custody disabled (DBT Only) · PENDING PROVIDER CONFIRMATION for live bank transfers.`
-              : 'PENDING PROVIDER CONFIRMATION — No worker wallet exists; every rupee transfers directly to your bank account with ₹0.00 fee.'
-          }
+          pendingProviderNote={liveInvariantNote}
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <PaymentSummaryCell
-            label="Worker Fee Deduction"
-            value={formatBigIntInrPaise(0n)}
+            label="Gross Shift Earnings (Page)"
+            value={totals ? formatBigIntInrPaise(totals.grossAmountPaise) : '—'}
+          />
+          <PaymentSummaryCell
+            label="Approved Bonuses (Page)"
+            value={totals ? formatBigIntInrPaise(totals.bonusPaise) : '—'}
+          />
+          <PaymentSummaryCell
+            label="Worker Fee Deducted"
+            value={formatBigIntInrPaise(totals ? totals.worker_fee_paise : '0')}
             tone="positive"
           />
           <PaymentSummaryCell
-            label="Worker Wallet Custody"
-            value="NO WALLET (DBT)"
-            tone="positive"
-          />
-          <PaymentSummaryCell
-            label="Completed Shifts"
-            value={
-              summaryRes.status === 'live' && summaryRes.data
-                ? String(summaryRes.data.completedShiftsCount)
-                : '—'
-            }
-          />
-          <PaymentSummaryCell
-            label="Net Direct DBT (Loaded)"
-            value={payoutRes.status === 'live' ? formatBigIntInrPaise(totals.netDbtPaise) : '—'}
+            label="Net Direct DBT (Page)"
+            value={totals ? formatBigIntInrPaise(totals.netPayoutPaise) : '—'}
             tone="positive"
           />
         </div>
@@ -261,12 +238,17 @@ export function WorkerEarningsZeroFeePanel({
         ariaLabel="Worker zero-fee deduction breakdown"
         data={items}
         columns={columns}
-        loading={payoutRes.status === 'loading'}
+        loading={zeroFeeRes.status === 'loading'}
         emptyMessage={
           canQuery
             ? 'No payout rows found yet; ₹0.00 worker fee applies automatically on every shift.'
             : 'Sign in as a Worker to audit ₹0 fee payout lines.'
         }
+        nextCursor={zeroFeeRes.data?.nextCursor ?? null}
+        onNextPage={() => {
+          const next = zeroFeeRes.data?.nextCursor;
+          if (next) setCursor(next);
+        }}
         onRefresh={canQuery ? retryAll : undefined}
       />
     </section>
