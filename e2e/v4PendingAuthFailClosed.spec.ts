@@ -204,13 +204,24 @@ const FORBIDDEN_SENSITIVE_KEYS = new Set([
   'query',
 ]);
 
+// [V4-E2E-ORIGIN] API origin resolution, deliberately NOT led by `E2E_BASE_URL`.
+//
+// This resolver used to put `E2E_BASE_URL` first. In the live-api-e2e job that variable names the SPA origin
+// (the vite preview on :4173, because `server/index.ts` serves no SPA), so leading with it aimed all 22
+// pending-endpoint probes at the static preview and every unauthenticated GET returned 404 instead of 401 -
+// a fail-CLOSED auth assertion silently satisfied by a missing route. API-first ordering is the fix; the
+// project `baseURL` fixture (set to :4000 by playwright.live.config.ts's `api` project) and the legacy
+// single-URL `E2E_BASE_URL` remain as fallbacks so local runs still work.
+// The final default is :4000, not :3000: nothing in this repository listens on 3000, so a stale default only
+// turns a misconfiguration into a confusing ECONNREFUSED.
 function resolveTargetBaseUrl(baseURL?: string): string {
   const raw =
-    process.env.E2E_BASE_URL?.trim() ||
+    process.env.E2E_API_BASE_URL?.trim() ||
     process.env.PLAYWRIGHT_API_BASE_URL?.trim() ||
     process.env.API_BASE_URL?.trim() ||
     baseURL?.trim() ||
-    'http://127.0.0.1:3000';
+    process.env.E2E_BASE_URL?.trim() ||
+    'http://127.0.0.1:4000';
   return raw.replace(/\/+$/, '');
 }
 

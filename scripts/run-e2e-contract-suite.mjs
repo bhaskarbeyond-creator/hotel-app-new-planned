@@ -66,7 +66,10 @@ export function extractSpecMetadata(specRelPath, rootDir = REPO_ROOT) {
 
 export function parseRunnerArgs(argv) {
   let dryRun = false;
-  let baseUrl = process.env.E2E_BASE_URL?.trim() || DEFAULT_BASE_URL;
+  // [V4-E2E-ORIGIN] This runner probes the API, so E2E_API_BASE_URL wins; E2E_BASE_URL is the UI origin in
+  // the live job and is kept only as a legacy single-URL fallback.
+  let baseUrl =
+    process.env.E2E_API_BASE_URL?.trim() || process.env.E2E_BASE_URL?.trim() || DEFAULT_BASE_URL;
   let skipPlaywrightList = false;
 
   for (let i = 0; i < argv.length; i += 1) {
