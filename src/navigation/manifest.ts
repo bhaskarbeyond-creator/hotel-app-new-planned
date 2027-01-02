@@ -485,7 +485,7 @@ const BUYER_MODULES: readonly NavModule[] = [
       planned('BUYER', 'buyer-disputes', 3, 'buyer.disputes.sla-status', 'SLA Resolution Tracker', 'Live turnaround timers for open property disputes.'),
       planned('BUYER', 'buyer-disputes', 4, 'buyer.disputes.outcomes', 'Resolved Outcomes', 'Historical rulings and approved adjustment splits.'),
       planned('BUYER', 'buyer-disputes', 5, 'buyer.disputes.appeals', 'Review Requests', 'Submit additional evidence on under-review cases.'),
-      planned('BUYER', 'buyer-disputes', 6, 'buyer.disputes.patterns', 'Recurring Issues', 'Spot repeat causes across roles or venues.'),
+      wired('BUYER', 'buyer-disputes', 6, 'buyer.disputes.patterns', 'Recurring Issues', 'Spot repeat causes across roles or venues.', 'buyer.disputes.patterns'),
     ],
   },
   {
@@ -692,8 +692,8 @@ const AGENCY_MODULES: readonly NavModule[] = [
     group: 'Crew & Supply',
     order: 10,
     destinations: [
-      planned('AGENCY', 'agency-reliability', 1, 'agency.reliability.metrics', 'SLA Dashboard', 'Fill rate, punctuality, and verified shift completion KPIs.'),
-      planned('AGENCY', 'agency-reliability', 2, 'agency.reliability.variance', 'Variance Analysis', 'Booked vs verified headcount variance breakdown.'),
+      wired('AGENCY', 'agency-reliability', 1, 'agency.reliability.metrics', 'SLA Dashboard', 'Fill rate, punctuality, and verified shift completion KPIs.', 'agency.reliability.metrics'),
+      wired('AGENCY', 'agency-reliability', 2, 'agency.reliability.variance', 'Variance Analysis', 'Booked vs verified headcount variance breakdown.', 'agency.reliability.variance'),
       wired('AGENCY', 'agency-reliability', 3, 'agency.reliability.hotels', 'Hotel Feedback', 'Aggregated property service quality scores.', 'hotel-feedback', { shortLabel: 'Hotels' }),
       wired('AGENCY', 'agency-reliability', 4, 'agency.reliability.tier', 'Standing & Tiers', 'Compliance and SLA tier qualification status.', 'standing-tier', { shortLabel: 'Standing' }),
       planned('AGENCY', 'agency-reliability', 5, 'agency.reliability.actions', 'Improvement Plan', 'Tracked targets to raise dispatch reliability.'),
@@ -746,7 +746,7 @@ const WORKER_MODULES: readonly NavModule[] = [
       planned('WORKER', 'worker-shift', 3, 'worker.shift.captain', 'Team Lead Contact', 'Masked shift captain escalation instructions.'),
       planned('WORKER', 'worker-shift', 4, 'worker.shift.checklist', 'Shift Checklist', 'Pre-shift safety and arrival confirmation steps.'),
       planned('WORKER', 'worker-shift', 5, 'worker.shift.break-timer', 'Break Log', 'Simple shift start, break, and finish timestamps.'),
-      planned('WORKER', 'worker-shift', 6, 'worker.shift.summary', 'Shift Summary', 'Post-shift verified attendance confirmation.'),
+      wired('WORKER', 'worker-shift', 6, 'worker.shift.summary', 'Shift Summary', 'Post-shift verified attendance confirmation.', 'worker.shift.summary'),
     ],
   },
   {
@@ -805,7 +805,7 @@ const WORKER_MODULES: readonly NavModule[] = [
       wired('WORKER', 'worker-schedule', 2, 'worker.schedule.upcoming', 'Upcoming Shifts', 'Accepted events sorted chronologically.', 'schedule-calendar', { shortLabel: 'Schedule' }),
       planned('WORKER', 'worker-schedule', 3, 'worker.schedule.availability', 'My Availability', 'Set preferred days, shift windows, and zones.'),
       planned('WORKER', 'worker-schedule', 4, 'worker.schedule.past', 'Past Shifts', 'Completed assignments and verified hours.'),
-      planned('WORKER', 'worker-schedule', 5, 'worker.schedule.reminders', 'Arrival Reminders', 'Manage pre-shift reporting reminders.'),
+      wired('WORKER', 'worker-schedule', 5, 'worker.schedule.reminders', 'Arrival Reminders', 'Manage pre-shift reporting reminders.', 'worker.schedule.reminders'),
       planned('WORKER', 'worker-schedule', 6, 'worker.schedule.cancellation', 'Cancellation Notice', 'Transparent notice rules if plans change.'),
     ],
   },

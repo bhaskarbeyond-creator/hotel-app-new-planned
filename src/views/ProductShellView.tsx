@@ -255,6 +255,15 @@ const LazyV4BuyerComplianceDeskPanel = lazy(() =>
 const LazyV4WorkerScanOpsPanel = lazy(() =>
   import('../components/V4WorkerScanOpsPanel').then((m) => ({ default: m.V4WorkerScanOpsPanel }))
 );
+const LazyV4AgencyReportsPanel = lazy(() =>
+  import('../components/V4AgencyReportsPanel').then((m) => ({ default: m.V4AgencyReportsPanel }))
+);
+const LazyV4WorkerShiftOpsPanel = lazy(() =>
+  import('../components/V4WorkerShiftOpsPanel').then((m) => ({ default: m.V4WorkerShiftOpsPanel }))
+);
+const LazyV4WorkerScheduleOpsPanel = lazy(() =>
+  import('../components/V4WorkerScheduleOpsPanel').then((m) => ({ default: m.V4WorkerScheduleOpsPanel }))
+);
 
 const BATCH3_ADMIN_APPROVAL_TABS = ['credit-limits', 'rate-cards', 'waivers'] as const;
 const BATCH3_ADMIN_COMPLIANCE_TABS = ['certifications', 'grievance-log'] as const;
@@ -404,6 +413,17 @@ const BATCH6_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1Mo
   ['worker.scan.receipts', { role: 'WORKER', render: ({ user, token }) => <LazyV4WorkerScanOpsPanel authToken={token} authUser={user} initialSection="receipts" /> }],
   ['worker.scan.fallback', { role: 'WORKER', render: ({ user, token }) => <LazyV4WorkerScanOpsPanel authToken={token} authUser={user} initialSection="fallback" /> }],
   ['worker.scan.history', { role: 'WORKER', render: ({ user, token }) => <LazyV4WorkerScanOpsPanel authToken={token} authUser={user} initialSection="history" /> }],
+]);
+
+// Batch 7 exact NOT_AVAILABLE cohort promoted on live PG16 (5): buyer.disputes.patterns, agency.reliability.metrics,
+// agency.reliability.variance (reports-exports panels, PG16 proof batch7-reports-proof.json) and worker.shift.summary,
+// worker.schedule.reminders (shift/availability writers, PG16 proof batch7-worker-proof.json).
+const BATCH7_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1MountProps) => React.ReactNode }>([
+  ['buyer.disputes.patterns', { role: 'BUYER', render: ({ user, token }) => <LazyV4BuyerReportsPanel authToken={token} authUser={user} initialSection="buyer.disputes.patterns" /> }],
+  ['agency.reliability.metrics', { role: 'AGENCY', render: ({ user, token }) => <LazyV4AgencyReportsPanel authToken={token} authUser={user} initialSection="agency.reliability.metrics" /> }],
+  ['agency.reliability.variance', { role: 'AGENCY', render: ({ user, token }) => <LazyV4AgencyReportsPanel authToken={token} authUser={user} initialSection="agency.reliability.variance" /> }],
+  ['worker.shift.summary', { role: 'WORKER', render: ({ user, token }) => <LazyV4WorkerShiftOpsPanel authToken={token} authUser={user} initialSection="summary" /> }],
+  ['worker.schedule.reminders', { role: 'WORKER', render: ({ user, token }) => <LazyV4WorkerScheduleOpsPanel authToken={token} authUser={user} initialSection="reminders" /> }],
 ]);
 
 function renderLazyPanel(node: React.ReactNode, label: string) {
@@ -2576,7 +2596,16 @@ export function ProductShellView({
         )
       )
     : [];
-  const railItems = [...legacyRailItems, ...batch1RailItems, ...batch2RailItems, ...batch3RailItems, ...batch4RailItems, ...batch5RailItems, ...batch6RailItems];
+  const batch7RailItems: AppShellRailItem[] = standalone && user
+    ? getVisibleRailModules(user.role).flatMap((mod) =>
+        mod.destinations.flatMap((dest) =>
+          dest.legacyTabId === dest.id && BATCH7_MOUNTS.get(dest.id)?.role === user.role
+            ? [{ id: dest.id, label: dest.label, group: mod.group, icon: <ClipboardList className="h-4 w-4" /> }]
+            : []
+        )
+      )
+    : [];
+  const railItems = [...legacyRailItems, ...batch1RailItems, ...batch2RailItems, ...batch3RailItems, ...batch4RailItems, ...batch5RailItems, ...batch6RailItems, ...batch7RailItems];
 
   const pendingCatalog = useMemo(
     () => (standalone && user?.role === 'ADMIN' ? getPendingDestinations() : []),
@@ -2617,6 +2646,9 @@ export function ProductShellView({
     : undefined;
   const batch6Mount = standalone && user && batch6RailItems.some((item) => item.id === effectiveNavId)
     ? BATCH6_MOUNTS.get(effectiveNavId)
+    : undefined;
+  const batch7Mount = standalone && user && batch7RailItems.some((item) => item.id === effectiveNavId)
+    ? BATCH7_MOUNTS.get(effectiveNavId)
     : undefined;
 
   const toShortDockLabel = (label: string) =>
@@ -3682,6 +3714,23 @@ export function ProductShellView({
               >
                 <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
                   {batch6Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
+                </Suspense>
+              </LazyDestinationErrorBoundary>
+            </div>
+          )}
+          {batch7Mount && batch7Mount.role === user.role && (
+            <div data-testid="batch7-live-destination" data-destination-id={effectiveNavId}
+              className="min-w-0 max-w-full overflow-x-auto [overflow-wrap:anywhere] [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] [&_form_div]:min-w-0 [&_input]:min-w-0 [&_input]:min-h-11 [&_select]:min-w-0 [&_select]:min-h-11 [&_textarea]:max-w-full [&_textarea]:min-w-0 [&_textarea]:min-h-11 [&_summary]:min-h-11 [&_input]:max-w-full [&_select]:max-w-full [&_[role=tab]]:max-w-full [&_[role=tab]]:whitespace-normal">
+              <LazyDestinationErrorBoundary
+                key={`${user.tenantId}:${user.sub}:${user.role}:${effectiveNavId}`}
+                resetKey={effectiveNavId}
+                onBack={() => handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role])}
+                backLabel={t('shell.error.backToOverview')}
+                fallbackMessage={t('shell.error.failedToLoad')}
+                hideErrorDetail
+              >
+                <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
+                  {batch7Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
                 </Suspense>
               </LazyDestinationErrorBoundary>
             </div>

@@ -324,6 +324,8 @@ test('[V4-08C.4a-01] AGENCY rail derives strictly from API_READY + WIRED manifes
   const expectedAgencyTabs = [
     'agency-command',
     'agency-sla',
+    'agency.reliability.metrics',
+    'agency.reliability.variance',
     'bookings',
     'schedule-calendar',
     'quote-builder',
@@ -632,11 +634,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 129/129 pending blueprint & localized cus
   const wired = allDestinationsCount(allDests);
 
   assert.equal(allDests.length, 288);
-  assert.equal(wired.length, 176);
-  assert.equal(nonWired.length, 112);
+  assert.equal(wired.length, 181);
+  assert.equal(nonWired.length, 107);
   assert.equal(allDests.filter((d) => d.verificationStatus === 'VERIFIED').length, 0);
-  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 112);
-  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 112);
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 107);
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 107);
 
   for (const dest of nonWired) {
     const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
@@ -667,11 +669,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 129/129 pending blueprint & localized cus
 });
 
 test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
-  assert.equal(getPendingDestinations().length, 112);
+  assert.equal(getPendingDestinations().length, 107);
   assert.equal(getPendingDestinations('ADMIN').length, 21);
-  assert.equal(getPendingDestinations('BUYER').length, 13);
-  assert.equal(getPendingDestinations('AGENCY').length, 13); // 15 before Batch 4 (agency.settlements.{tds,exports})
-  assert.equal(getPendingDestinations('WORKER').length, 32);
+  assert.equal(getPendingDestinations('BUYER').length, 12);
+  assert.equal(getPendingDestinations('AGENCY').length, 11); // 15 before Batch 4 (agency.settlements.{tds,exports}); 13 before Batch 7
+  assert.equal(getPendingDestinations('WORKER').length, 30);
   assert.equal(getPendingDestinations('PUBLIC').length, 33);
 
   const workerDock = getMobileDockItems('WORKER');
@@ -924,7 +926,7 @@ test('[V4-08H.2-01] Wave V4-08H.2: +17 Team Reliability & Standby Callout destin
   }
 });
 
-test('GM25 35 canonical destinations: promoted cohort wired through Batch 6, never falsely verified', () => {
+test('GM25 35 canonical destinations: promoted cohort wired through Batch 7, never falsely verified', () => {
   assert.equal(GM25_CATALOG.length, 35);
   assert.equal(new Set(GM25_CATALOG.map((entry) => entry.id)).size, 35);
   const dests = NAVIGATION_MANIFEST.flatMap((module) => module.destinations);
@@ -939,9 +941,9 @@ test('GM25 35 canonical destinations: promoted cohort wired through Batch 6, nev
     assert.equal(dest.verificationStatus, 'UNVERIFIED');
   }
   const counts = getManifestCounts();
-  assert.equal(counts.byDelivery.WIRED, 176);
+  assert.equal(counts.byDelivery.WIRED, 181);
   assert.equal(counts.byDelivery.INTEGRATION_PENDING, 21);
-  assert.equal(counts.byDelivery.NOT_AVAILABLE, 65);
+  assert.equal(counts.byDelivery.NOT_AVAILABLE, 60);
   assert.equal(counts.byDelivery.STATIC_LOCAL, 26);
 });
 

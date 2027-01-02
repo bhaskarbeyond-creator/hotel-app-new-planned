@@ -1,0 +1,125 @@
+# Final 86 Stub Disposition Matrix (Batch 7)
+
+Every destination that was NOT_AVAILABLE or INTEGRATION_PENDING at the start of Batch 7 (86 rows: 65 NOT_AVAILABLE + 21 INTEGRATION_PENDING) has exactly one disposition below.
+
+Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_BLUEPRINTS` (`engineering/blueprints/pendingBlueprints.ts`), and `scripts/check-not-available-promotion-ready.mjs`. The 5 PROMOTED rows were NOT_AVAILABLE before Batch 7 and are now WIRED. Post-Batch 7 census: WIRED 181/288, NOT_AVAILABLE 60, INTEGRATION_PENDING 21, STATIC_LOCAL 26, VERIFIED 0.
+
+## Summary
+
+| Disposition | Count |
+|---|---:|
+| `PROMOTED_BATCH7` | 5 |
+| `EXTERNAL_VENDOR_CREDENTIAL` | 12 |
+| `NO_TABLE_BY_DESIGN` | 1 |
+| `PUBLIC_STATIC_OR_CATALOG` | 11 |
+| `FEATURE_HELD_PENDING_035` | 12 |
+| `NO_PROD_WRITER` | 0 |
+| `NEEDS_DECISION_OR_PRODUCT_WORK` | 45 |
+| **Total** | **86** |
+
+## Disposition definitions
+
+- `PROMOTED_BATCH7`: live PG16.16 `app_runtime` proof, non-vacuous test, real panel, mounted in `BATCH7_MOUNTS`.
+- `EXTERNAL_VENDOR_CREDENTIAL`: blocked on an external vendor credential or vendor sign-off.
+- `FEATURE_HELD_PENDING_035`: V4-08H.1 feature whose migration 035 is absent. Held.
+- `NO_PROD_WRITER`: no production writer exists for the destination. Assigned to zero rows in this batch: every gate-free destination has a server or UI reference, so none qualified.
+- `NO_TABLE_BY_DESIGN`: the destination is catalog-backed with no table by design.
+- `PUBLIC_STATIC_OR_CATALOG`: public static, marketing, or catalog content with no write path.
+- `NEEDS_DECISION_OR_PRODUCT_WORK`: an open human decision, a human sign-off, or proof/panel work not yet built. Nothing is promoted on this basis.
+
+## Matrix
+
+| # | Destination | Prior status | Readiness (pre-Batch 7) | External gates | Disposition | Reason |
+|---:|---|---|---|---|---|---|
+| 1 | `admin.approvals.inbox` | INTEGRATION_PENDING | — | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (004_v14_29_product_v1.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 2 | `admin.approvals.payout-releases` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
+| 3 | `admin.approvals.history` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (004_v14_29_product_v1.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 4 | `admin.finance.payout-batches` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
+| 5 | `admin.finance.dead-letter` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
+| 6 | `admin.finance.credit-notes` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
+| 7 | `admin.disputes.preventive-actions` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
+| 8 | `admin.compliance.retention` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 9 | `admin.compliance.vendor-docs` | INTEGRATION_PENDING | — | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 10 | `admin.governance.rbac-matrix` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 11 | `admin.governance.rls-register` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NO_TABLE_BY_DESIGN` | Catalog-backed by design (server/v4RlsPolicyVerifier.ts reads pg_class/pg_policies). Adding a table would duplicate the source of truth. DPDP sign-off still open. |
+| 12 | `admin.governance.risk-register` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 13 | `admin.adapters.webhooks` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DLT_TEMPLATE_APPROVAL, EXTERNAL_PEN_TEST_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
+| 14 | `admin.adapters.messaging` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DLT_TEMPLATE_APPROVAL, EXTERNAL_PEN_TEST_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
+| 15 | `admin.adapters.payments` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
+| 16 | `admin.adapters.api-clients` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DLT_TEMPLATE_APPROVAL, EXTERNAL_PEN_TEST_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
+| 17 | `admin.tenants.maintenance` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 18 | `admin.access.invitations` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 19 | `admin.access.audit-stream` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 20 | `admin.access.mfa-policy` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 21 | `admin.access.ip-rules` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 22 | `buyer.invoices.fy-schedule` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
+| 23 | `buyer.invoices.gst-downloads` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
+| 24 | `buyer.invoices.purchase-orders` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
+| 25 | `buyer.invoices.credit-notes` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
+| 26 | `buyer.invoices.payment-status` | INTEGRATION_PENDING | — | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
+| 27 | `buyer.disputes.new-case` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
+| 28 | `buyer.disputes.sla-status` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
+| 29 | `buyer.disputes.outcomes` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
+| 30 | `buyer.disputes.appeals` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
+| 31 | `buyer.compliance.safety` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
+| 32 | `buyer.settings.integrations` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 33 | `buyer.settings.sessions` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 34 | `agency.crew.csv-import` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 35 | `agency.vault.licences` | INTEGRATION_PENDING | — | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 36 | `agency.vault.pf-esic` | INTEGRATION_PENDING | — | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 37 | `agency.vault.insurance` | INTEGRATION_PENDING | — | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 38 | `agency.onboarding.bank` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
+| 39 | `agency.onboarding.go-live` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 40 | `agency.settlements.summary` | INTEGRATION_PENDING | — | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
+| 41 | `agency.settlements.invoices` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
+| 42 | `agency.settlements.holds` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
+| 43 | `agency.reliability.actions` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
+| 44 | `agency.settings.sessions` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 45 | `worker.shift.captain` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (031_v4_08f2_dispatch_gate.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 46 | `worker.shift.checklist` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (031_v4_08f2_dispatch_gate.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 47 | `worker.shift.break-timer` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 48 | `worker.earnings.statements` | INTEGRATION_PENDING | — | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
+| 49 | `worker.earnings.overtime` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
+| 50 | `worker.earnings.zero-fee` | INTEGRATION_PENDING | — | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
+| 51 | `worker.earnings.status` | INTEGRATION_PENDING | — | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
+| 52 | `worker.earnings.history` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
+| 53 | `worker.trust.badges` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 54 | `worker.trust.documents` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 55 | `worker.trust.support` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
+| 56 | `worker.schedule.offers` | INTEGRATION_PENDING | — | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 57 | `worker.schedule.availability` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 58 | `worker.schedule.past` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 59 | `worker.schedule.cancellation` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 60 | `worker.safety.emergency` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
+| 61 | `worker.safety.check-in` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
+| 62 | `worker.safety.training` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
+| 63 | `worker.account.language` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 64 | `worker.account.profile` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 65 | `worker.account.notifications` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 66 | `worker.account.data-copy` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 67 | `worker.account.devices` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 68 | `worker.account.help` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
+| 69 | `public.overview.home` | INTEGRATION_PENDING | — | LEGAL_DPDP_PRIVACY_SIGN_OFF | `PUBLIC_STATIC_OR_CATALOG` | Public marketing/static/catalog copy with no write path. Legal/privacy copy review remains a pending gate. |
+| 70 | `public.overview.cities` | INTEGRATION_PENDING | — | LEGAL_DPDP_PRIVACY_SIGN_OFF | `PUBLIC_STATIC_OR_CATALOG` | Public marketing/static/catalog copy with no write path. Legal/privacy copy review remains a pending gate. |
+| 71 | `public.overview.zero-fee` | INTEGRATION_PENDING | — | LEGAL_DPDP_PRIVACY_SIGN_OFF | `PUBLIC_STATIC_OR_CATALOG` | Public marketing/static/catalog copy with no write path. Legal/privacy copy review remains a pending gate. |
+| 72 | `public.hotels.overview` | INTEGRATION_PENDING | — | LEGAL_DPDP_PRIVACY_SIGN_OFF | `PUBLIC_STATIC_OR_CATALOG` | Public marketing/static/catalog copy with no write path. Legal/privacy copy review remains a pending gate. |
+| 73 | `public.hotels.demo` | INTEGRATION_PENDING | — | LEGAL_DPDP_PRIVACY_SIGN_OFF | `PUBLIC_STATIC_OR_CATALOG` | Public marketing/static/catalog copy with no write path. Legal/privacy copy review remains a pending gate. |
+| 74 | `public.agencies.overview` | INTEGRATION_PENDING | — | LEGAL_DPDP_PRIVACY_SIGN_OFF | `PUBLIC_STATIC_OR_CATALOG` | Public marketing/static/catalog copy with no write path. Legal/privacy copy review remains a pending gate. |
+| 75 | `public.agencies.apply` | NOT_AVAILABLE | STATIC_LOCAL | LEGAL_DPDP_PRIVACY_SIGN_OFF | `PUBLIC_STATIC_OR_CATALOG` | Public marketing/static/catalog copy with no write path. Legal/privacy copy review remains a pending gate. |
+| 76 | `public.security.architecture` | INTEGRATION_PENDING | — | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 77 | `public.security.audit` | INTEGRATION_PENDING | — | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
+| 78 | `public.pricing.overview` | INTEGRATION_PENDING | — | LEGAL_DPDP_PRIVACY_SIGN_OFF | `PUBLIC_STATIC_OR_CATALOG` | Public marketing/static/catalog copy with no write path. Legal/privacy copy review remains a pending gate. |
+| 79 | `public.access.invite` | NOT_AVAILABLE | STATIC_LOCAL | LEGAL_DPDP_PRIVACY_SIGN_OFF | `PUBLIC_STATIC_OR_CATALOG` | Public marketing/static/catalog copy with no write path. Legal/privacy copy review remains a pending gate. |
+| 80 | `public.access.support` | INTEGRATION_PENDING | — | LEGAL_DPDP_PRIVACY_SIGN_OFF | `PUBLIC_STATIC_OR_CATALOG` | Public marketing/static/catalog copy with no write path. Legal/privacy copy review remains a pending gate. |
+| 81 | `public.access.status` | NOT_AVAILABLE | STATIC_LOCAL | LEGAL_DPDP_PRIVACY_SIGN_OFF | `PUBLIC_STATIC_OR_CATALOG` | Public marketing/static/catalog copy with no write path. Legal/privacy copy review remains a pending gate. |
+| 82 | `buyer.disputes.patterns` | NOT_AVAILABLE | READY_FOR_INTEGRATION_PENDING | — | `PROMOTED_BATCH7` | Live PG16.16 app_runtime proof + non-vacuous test + real panel; mounted in BATCH7_MOUNTS. |
+| 83 | `agency.reliability.metrics` | NOT_AVAILABLE | READY_FOR_INTEGRATION_PENDING | — | `PROMOTED_BATCH7` | Live PG16.16 app_runtime proof + non-vacuous test + real panel; mounted in BATCH7_MOUNTS. |
+| 84 | `agency.reliability.variance` | NOT_AVAILABLE | READY_FOR_INTEGRATION_PENDING | — | `PROMOTED_BATCH7` | Live PG16.16 app_runtime proof + non-vacuous test + real panel; mounted in BATCH7_MOUNTS. |
+| 85 | `worker.shift.summary` | NOT_AVAILABLE | READY_FOR_INTEGRATION_PENDING | — | `PROMOTED_BATCH7` | Live PG16.16 app_runtime proof + non-vacuous test + real panel; mounted in BATCH7_MOUNTS. |
+| 86 | `worker.schedule.reminders` | NOT_AVAILABLE | READY_FOR_INTEGRATION_PENDING | — | `PROMOTED_BATCH7` | Live PG16.16 app_runtime proof + non-vacuous test + real panel; mounted in BATCH7_MOUNTS. |
+
+## Notes
+
+- The DPDP, CA, and pilot-entity gates are human sign-offs. They are not vendor credentials, so they are recorded as `NEEDS_DECISION_OR_PRODUCT_WORK`.
+- `FEATURE_HELD_PENDING_035` is unchanged. Migration 035 is not added and no gate is weakened.
+- RLS, RBAC, MFA, and Maker≠Checker are unchanged. `VERIFIED` stays 0.
