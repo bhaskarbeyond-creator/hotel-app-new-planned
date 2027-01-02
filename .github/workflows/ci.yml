@@ -710,6 +710,67 @@ jobs:
       # The suite's PG16 case is `if (process.env.DATABASE_URL)`-guarded rather than test(: {skip}), so a
       # missing DSN would silently drop it from the count; the step therefore also asserts `# pass [1-9]`
       # per log, and DATABASE_URL is the job default here, so it always runs.
+      # The aggregate V4 contract gate (scripts/run-all-v4-contract-tests.mjs) discovers EVERY
+      # server/v4*.test.ts suite. Before this step it was referenced by NO job (measured at base 3391043:
+      # `grep -c run-all-v4 .github/workflows/ci.yml` = 0, and only 14 of 254 v4 suites were named), so the
+      # 252-suite gate that this repository's own release evidence quotes had never actually run in CI.
+      #
+      # It cannot run as a single job, and that is a real property of the test corpus rather than a gap to
+      # paper over: some suites assert OWNER-only capabilities (CREATE SCHEMA / CREATE ROLE / replaying
+      # migrations) while others assert that the runtime role is LEAST-PRIVILEGE (non-superuser,
+      # NOBYPASSRLS, RLS denies). Measured on live PG 16.16 with one DSN:
+      #   DATABASE_URL=app_runtime -> 2219 tests / 9 fail   (3 x [W70-PG16-3*] + 6 x [PACK-W154-L*])
+      #   DATABASE_URL=owner       -> 2204 tests / 20 fail  ([W94/W96-PG16] waves + [PENDING-AGENCY-PG16-01]
+      #                                                       + [PENDING-PG16])
+      # So the gate runs TWICE, once per privilege context, each excluding exactly the suites that require
+      # the other context. Every one of the 254 suites therefore executes in at least one run — no suite is
+      # dropped, and the exclusions are asserted set-complementary by
+      # server/v4GateCiSplitGuard.test.ts rather than trusted.
+      #
+      # Run A evidence (DATABASE_URL=app_runtime, MIGRATION_DATABASE_URL=owner), live PG 16.16:
+      #   RC=0, suites 252, tests 2184, pass 2182, fail 0, skipped 2, ok:true, failureReasons: []
+      #   The 2 skips are [W80-M-08]/[W80-M-09] (server/v4FinalWorkerOpsMount.test.ts), which need owner
+      #   rights; they are allowlisted BY NAME here and run with 0 skips in Run B.
+      # Run B evidence (DATABASE_URL=owner), same cluster:
+      #   RC=0, suites 250, tests 2155, pass 2155, fail 0, skipped 0, ok:true, failureReasons: []
+      #   summarySha256 c54f6b35c84b504e7597d837b092f6ab841d6edbf6904f200e99a1bb7340b033
+      - name: Aggregate V4 contract gate - least-privilege app_runtime pass
+        env:
+          MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
+        run: |
+          set -euo pipefail
+          node scripts/run-all-v4-contract-tests.mjs \
+            --exclude server/v4ConcurrencyLocks.test.ts \
+            --exclude server/v4Gm25PgIntegrationCheck.test.ts \
+            --allow-skip '[W80-M-08] real PG16: authenticated WORKER on /api/v1/final-ops/worker/overview is router-owned (mount closed the 404 catch)' \
+            --allow-skip '[W80-M-09] real PG16: authenticated ADMIN summary is mounted and returns live response' \
+            > /tmp/v4-gate-runtime.json
+          node -e '
+            const j = JSON.parse(require("fs").readFileSync("/tmp/v4-gate-runtime.json", "utf8"));
+            console.log(`GATE-A suites=${j.suiteCount} tests=${j.tests} pass=${j.pass} fail=${j.fail} skipped=${j.skipped} sha=${j.summarySha256}`);
+            if (!j.ok) { console.error("GATE-A FAILURE REASONS:", JSON.stringify(j.failureReasons, null, 2)); process.exit(1); }
+            if (j.fail !== 0 || j.todo !== 0 || j.cancelled !== 0) process.exit(1);
+            if (j.skipped !== j.allowlistedSkips.length) { console.error("GATE-A undocumented skip"); process.exit(1); }
+          '
+      - name: Aggregate V4 contract gate - owner (DDL-privileged) pass
+        env:
+          DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
+          MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
+        run: |
+          set -euo pipefail
+          node scripts/run-all-v4-contract-tests.mjs \
+            --exclude server/v4CookieAuthBatch1.test.ts \
+            --exclude server/v4CookieAuthBatch3.test.ts \
+            --exclude server/v4PendingAgencyApi.pg16.test.ts \
+            --exclude server/v4PendingBuyerWorker.pg16.test.ts \
+            > /tmp/v4-gate-owner.json
+          node -e '
+            const j = JSON.parse(require("fs").readFileSync("/tmp/v4-gate-owner.json", "utf8"));
+            console.log(`GATE-B suites=${j.suiteCount} tests=${j.tests} pass=${j.pass} fail=${j.fail} skipped=${j.skipped} sha=${j.summarySha256}`);
+            if (!j.ok) { console.error("GATE-B FAILURE REASONS:", JSON.stringify(j.failureReasons, null, 2)); process.exit(1); }
+            if (j.fail !== 0 || j.todo !== 0 || j.cancelled !== 0 || j.skipped !== 0) process.exit(1);
+          '
+
       - name: Print postgres16 step-8 test log tails on failure
         if: failure()
         run: |
