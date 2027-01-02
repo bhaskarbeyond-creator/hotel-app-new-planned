@@ -24,6 +24,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as z from 'zod/mini';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 import {
   buildKeysetClause,
   encodeKeysetCursor,
@@ -665,6 +666,7 @@ export async function handleWaveURequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET and POST are allowed');
       return true;
     }
@@ -673,6 +675,7 @@ export async function handleWaveURequest(
     const tenantStatusMatch = /^admin\/tenants\/([^/]+)\/status$/.exec(subpath);
     if (tenantStatusMatch) {
       if (method !== 'PATCH') {
+        setMethodAllowHeader(res, ['PATCH']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only PATCH is allowed');
         return true;
       }
@@ -777,6 +780,7 @@ export async function handleWaveURequest(
     // ── GET /api/wave-u/admin/feature-flags ────────────────────────────────
     if (subpath === 'admin/feature-flags') {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
         return true;
       }
@@ -818,6 +822,7 @@ export async function handleWaveURequest(
     // ── GET /api/wave-u/admin/feature-flags/check?key=<flag_key> ───────────
     if (subpath === 'admin/feature-flags/check') {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
         return true;
       }
@@ -849,6 +854,7 @@ export async function handleWaveURequest(
     // ── POST /api/wave-u/admin/feature-flags/propose ───────────────────────
     if (subpath === 'admin/feature-flags/propose') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -945,6 +951,7 @@ export async function handleWaveURequest(
     const flagDecideMatch = /^admin\/feature-flags\/([^/]+)\/decide$/.exec(subpath);
     if (flagDecideMatch) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -1052,6 +1059,7 @@ export async function handleWaveURequest(
     // ── GET /api/wave-u/admin/control-audit ────────────────────────────────
     if (subpath === 'admin/control-audit') {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
         return true;
       }

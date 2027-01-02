@@ -28,6 +28,7 @@ import {
   type ProductRole,
 } from './productApi';
 import { computeRecoverySplit5545 } from './waveIApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 const WAVE_J_PREFIX = '/api/v1/finance-reports/';
 export const WAVE_J_DB_ROLE_CACHE_TTL_MS = 60_000;
@@ -296,6 +297,7 @@ export async function handleWaveJRequest(
   }
 
   if (method !== 'GET') {
+    setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Finance report endpoints are strictly read-only GET');
     return true;
   }

@@ -32,6 +32,7 @@ import {
   type ProductRole,
 } from './productApi';
 import { containsObviousRawPii } from './waveBApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 const WAVE_O_PREFIX = '/api/v1/onboarding/';
 const MAX_BODY_BYTES = 16 * 1024;
@@ -444,22 +445,27 @@ export async function handleWaveORequest(
   }
 
   if (isProfile && method !== 'GET' && method !== 'PUT') {
+    setMethodAllowHeader(res, ['GET', 'PUT']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET and PUT are supported for /profile');
     return true;
   }
   if (isVenues && method !== 'GET' && method !== 'POST') {
+    setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET and POST are supported for /venues');
     return true;
   }
   if (isVenueItem && method !== 'PATCH') {
+    setMethodAllowHeader(res, ['PATCH']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only PATCH is supported for /venues/:id');
     return true;
   }
   if (isLicences && method !== 'GET' && method !== 'POST') {
+    setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET and POST are supported for /specialist-licences');
     return true;
   }
   if (isLocale && method !== 'GET' && method !== 'PUT') {
+    setMethodAllowHeader(res, ['GET', 'PUT']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET and PUT are supported for /locale');
     return true;
   }

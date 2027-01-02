@@ -34,6 +34,7 @@ import {
   type ProductRole,
 } from './productApi';
 import { containsObviousRawPii } from './waveBApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 import {
   OPS_RECORD_PRIORITIES,
   OPS_RECORD_STATUSES,
@@ -602,6 +603,7 @@ export async function handleOpsEngineRequest(
     // 1. GET /api/v1/ops-engine/resources — caller-visible catalog
     if (seg0 === 'resources' && seg1 === undefined) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
         return true;
       }
@@ -778,12 +780,14 @@ export async function handleOpsEngineRequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
 
     // 3. PATCH /api/v1/ops-engine/:resourceKey/:id
     if (method !== 'PATCH') {
+      setMethodAllowHeader(res, ['PATCH']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }

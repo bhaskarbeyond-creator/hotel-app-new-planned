@@ -775,7 +775,7 @@ if (process.env.DATABASE_URL) {
           zoneCode: 'HYD-BANJARA',
           requestedHeadcount: 1,
         });
-        assert.equal(batchRes.status, 201);
+        assert.equal(batchRes.status, 201, 'Batch create: ' + String(batchRes.json.code ?? 'NO_CODE') + ' / ' + String(batchRes.json.error ?? ''));
         const offerId = ((batchRes.json.offers as Array<{ id: string }>)[0] ?? {}).id;
         assert.ok(offerId);
 

@@ -154,7 +154,13 @@ test('[V4-ALLOW-T12-R1] the method-allow registry matches server/index.ts guard 
   }
 
   // Delegated rows must be traceable to the router that actually answers them.
-  assert.match(ATTENDANCE_SRC, /if \(method !== 'GET'\) \{\s*sendErr\(res, 405, 'METHOD_NOT_ALLOWED'/);
+  // [V4-ALLOW-R1] Strengthened: the delegated router no longer relies on the entry-level safety net alone —
+  // it advertises `Allow` at the 405 site itself, so the registry row is backed by the handler's own header.
+  // (The entry safety net is still required for a defence-in-depth second layer, proven by R3 below.)
+  assert.match(
+    ATTENDANCE_SRC,
+    /if \(method !== 'GET'\) \{\s*setMethodAllowHeader\(res, \['GET'\]\);(?:[^\n]*)?\s*sendErr\(res, 405, 'METHOD_NOT_ALLOWED'/
+  );
   assert.ok(ATTENDANCE_SRC.includes("pathname === '/api/v1/venues/coverage'"), 'venues/coverage family must exist');
   assert.ok(ATTENDANCE_SRC.includes('/attendance-summary'), 'attendance-summary family must exist');
   assert.ok(DELEGATED_ROUTE_METHODS.length >= 2, 'the delegated registry must not be empty');

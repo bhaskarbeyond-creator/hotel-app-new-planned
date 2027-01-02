@@ -39,6 +39,7 @@ import {
   type ProductRole,
 } from './productApi';
 import { containsObviousRawPii } from './waveBApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 const WAVE_Q_PREFIX = '/api/v1/day-one/';
 const MAX_BODY_BYTES = 16 * 1024;
@@ -812,6 +813,7 @@ export async function handleWaveQRequest(
       return true;
     }
 
+    setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
     return true;
   }
@@ -819,6 +821,7 @@ export async function handleWaveQRequest(
   // ── 2. /api/v1/day-one/notifications (any authenticated role) ─────────────
   if (subpath === 'notifications') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -998,6 +1001,7 @@ export async function handleWaveQRequest(
   // ── 3. /api/v1/day-one/notifications/read (any authenticated role) ────────
   if (subpath === 'notifications/read') {
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -1356,6 +1360,7 @@ export async function handleWaveQRequest(
       return true;
     }
 
+    setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
     return true;
   }
@@ -1363,6 +1368,7 @@ export async function handleWaveQRequest(
   // ── 5. /api/v1/day-one/accounting-export/invoices (ADMIN only — I3) ───────
   if (subpath === 'accounting-export/invoices') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }

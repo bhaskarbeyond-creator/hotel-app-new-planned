@@ -28,6 +28,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as z from 'zod/mini';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
 import { exactNonNegativeLegacyPaise } from './legacyMoney';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 import {
   authenticateProductRequest,
   type ProductApiContext,
@@ -927,6 +928,7 @@ export async function handleWaveXRequest(
     // 1. GET / POST /api/wave-x/opt-in (WORKER own or ADMIN)
     if (subpath === 'opt-in') {
       if (method !== 'GET' && method !== 'POST') {
+        setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET and POST are allowed on opt-in');
         return true;
       }
@@ -1014,6 +1016,7 @@ export async function handleWaveXRequest(
     // 2. POST /api/wave-x/team-leads/no-show-sweep (BUYER / AGENCY for owned booking; ADMIN for tenant-wide)
     if (subpath === 'team-leads/no-show-sweep') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed on no-show-sweep');
         return true;
       }
@@ -1092,6 +1095,7 @@ export async function handleWaveXRequest(
     // 3. POST /api/wave-x/team-leads/nominate (BUYER / AGENCY / ADMIN)
     if (subpath === 'team-leads/nominate') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed on nominate');
         return true;
       }
@@ -1223,6 +1227,7 @@ export async function handleWaveXRequest(
     // 3. GET /api/wave-x/team-leads?bookingId=... (BUYER / AGENCY / ADMIN / WORKER scoped)
     if (subpath === 'team-leads') {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed on team-leads');
         return true;
       }
@@ -1368,6 +1373,7 @@ export async function handleWaveXRequest(
     const vetoMatch = /^team-leads\/([^/]+)\/veto$/.exec(subpath);
     if (vetoMatch) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed on veto');
         return true;
       }
@@ -1558,6 +1564,7 @@ export async function handleWaveXRequest(
     const transMatch = /^team-leads\/([^/]+)\/transition$/.exec(subpath);
     if (transMatch) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed on transition');
         return true;
       }
@@ -1684,6 +1691,7 @@ export async function handleWaveXRequest(
     const evalMatch = /^team-leads\/([^/]+)\/evaluate-booster$/.exec(subpath);
     if (evalMatch) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed on evaluate-booster');
         return true;
       }
@@ -1897,6 +1905,7 @@ export async function handleWaveXRequest(
         return true;
       }
       if (method !== 'GET' && method !== 'POST') {
+        setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET and POST are allowed on attestations');
         return true;
       }
@@ -2064,6 +2073,7 @@ export async function handleWaveXRequest(
     // Strictly preserves `worker_fee_paise = 0` forever!
     if (subpath === 'payout-bonus') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed on payout-bonus');
         return true;
       }

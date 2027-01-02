@@ -29,6 +29,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pendingSafeText, pendingInvoiceReference, isPendingDbUnavailable } from './v4PendingReadSafety';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 const PENDING_BUYER_PREFIX = '/api/v1/pending/buyer/';
 const DEFAULT_LIMIT = 25;
@@ -377,6 +378,7 @@ export async function handlePendingBuyerRequest(
   }
 
   if (req.method !== 'GET') {
+    setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed for pending buyer endpoints', {
       Allow: 'GET',
     });

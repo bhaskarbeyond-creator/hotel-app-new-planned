@@ -40,6 +40,7 @@ import {
   type AdminMfaService,
 } from './adminMfa';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 import {
   buildKeysetClause,
   encodeKeysetCursor,
@@ -961,6 +962,7 @@ export async function handleFinanceControlsRequest(
   // GET /overview (ADMIN)
   if (relPath === 'overview') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -1107,6 +1109,7 @@ export async function handleFinanceControlsRequest(
   // GET /periods (ADMIN, keyset)
   if (relPath === 'periods') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -1163,6 +1166,7 @@ export async function handleFinanceControlsRequest(
   // POST /periods/advance (ADMIN: DRAFT / RECONCILED / PROPOSED; CLOSED & REOPENED require Maker!=Checker + MFA decide)
   if (relPath === 'periods/advance') {
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -1692,6 +1696,9 @@ export async function handleFinanceControlsRequest(
       return true;
     }
 
+    // [V4-ALLOW-R1] RFC 9110 15.5.6 fall-through of the `proposals` route block: the block answers
+    // GET (list, `if (method === 'GET')`) and POST (propose, `if (method === 'POST')`) and nothing else.
+    setMethodAllowHeader(res, ['GET', 'POST']);
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
     return true;
   }
@@ -1700,6 +1707,7 @@ export async function handleFinanceControlsRequest(
   const decideMatch = relPath.match(/^proposals\/([^/]+)\/decide$/);
   if (decideMatch) {
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -2071,6 +2079,7 @@ export async function handleFinanceControlsRequest(
   // GET /invoices (ADMIN | BUYER own-scope | AGENCY own-scope, keyset)
   if (relPath === 'invoices') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -2168,6 +2177,7 @@ export async function handleFinanceControlsRequest(
   // GET /credit-notes (ADMIN | BUYER own-scope | AGENCY own-scope, keyset)
   if (relPath === 'credit-notes') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -2245,6 +2255,7 @@ export async function handleFinanceControlsRequest(
   // GET /tds (ADMIN | AGENCY own-scope, keyset)
   if (relPath === 'tds') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -2324,6 +2335,7 @@ export async function handleFinanceControlsRequest(
   // GET /holds (ADMIN | AGENCY own-scope, keyset)
   if (relPath === 'holds') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -2404,6 +2416,7 @@ export async function handleFinanceControlsRequest(
   // GET /worker-statements (WORKER own-scope ONLY + ADMIN, keyset; Rs.0 fee, Direct Bank DBT, NO wallet)
   if (relPath === 'worker-statements') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -2507,6 +2520,7 @@ export async function handleFinanceControlsRequest(
   // POST /exports/generate (ADMIN | BUYER own-scope | AGENCY own-scope)
   if (relPath === 'exports/generate') {
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -2815,6 +2829,7 @@ export async function handleFinanceControlsRequest(
   // POST /providers/irp-submit (ADMIN -> 503 PROVIDER_NOT_CONFIGURED when env absent)
   if (relPath === 'providers/irp-submit') {
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -2843,6 +2858,7 @@ export async function handleFinanceControlsRequest(
   // POST /providers/razorpayx-payout (ADMIN -> 503 PROVIDER_NOT_CONFIGURED when env absent)
   if (relPath === 'providers/razorpayx-payout') {
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }

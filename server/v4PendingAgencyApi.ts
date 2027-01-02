@@ -22,6 +22,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 export type PendingAgencyOperationalRole = 'ADMIN' | 'BUYER' | 'AGENCY' | 'WORKER';
 
@@ -495,6 +496,7 @@ export async function handlePendingAgencyRequest(
   // 2. Method enforcement -> 405 METHOD_NOT_ALLOWED
   const method = (req.method ?? 'GET').toUpperCase();
   if (method !== 'GET') {
+    setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is supported for this endpoint', {
       Allow: 'GET',
     });

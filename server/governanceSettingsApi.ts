@@ -43,6 +43,7 @@ import {
   type AdminMfaService,
 } from './adminMfa';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 type QueryClientLike = {
   query: QueryablePool['query'];
@@ -766,7 +767,11 @@ export async function handleGovernanceSettingsRequest(
       sendErr(res, 409, 'MAKER_CHECKER_PROPOSAL_REQUIRED', 'Use a supported governance proposal and independent approval; direct maintenance mutation is not permitted.');
       return true;
     }
-    if (method !== 'GET') { sendErr(res,405,'METHOD_NOT_ALLOWED','GET method required'); return true; }
+    if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
+      sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
+      return true;
+    }
     const snapshot=await withTenantTx(pool,txOpts,async c=>{
       const q=await c.query("SELECT clock_timestamp() AS observed_at, max(created_at) FILTER (WHERE event_kind='PROPOSAL_APPROVED') AS last_approved FROM atithi_product_v1.governance_evidence_events");
       return {tenantId:principal.tenantId,offlineQrTtlMinutes:15,makerCheckerMandatory:true,updatedAt:(q.rows[0].last_approved??q.rows[0].observed_at).toISOString()};
@@ -776,6 +781,7 @@ export async function handleGovernanceSettingsRequest(
   // ── 1. GET /api/v1/governance-settings/settings ────────────────────────────
   if (subPath === 'settings') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -862,6 +868,7 @@ export async function handleGovernanceSettingsRequest(
   // ── 2. GET /api/v1/governance-settings/rbac ────────────────────────────────
   if (subPath === 'rbac') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -908,6 +915,7 @@ export async function handleGovernanceSettingsRequest(
   // ── 3. GET /api/v1/governance-settings/evidence (keyset 25/max 100) ────────
   if (subPath === 'evidence') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -986,6 +994,7 @@ export async function handleGovernanceSettingsRequest(
   // ── 4. GET /api/v1/governance-settings/risks ───────────────────────────────
   if (subPath === 'risks') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -1087,6 +1096,7 @@ export async function handleGovernanceSettingsRequest(
   // ── 5. GET /api/v1/governance-settings/health ──────────────────────────────
   if (subPath === 'health') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -1151,6 +1161,7 @@ export async function handleGovernanceSettingsRequest(
   // ── 6. GET /api/v1/governance-settings/webhooks (keyset 25/max 100) ────────
   if (subPath === 'webhooks') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -1223,6 +1234,7 @@ export async function handleGovernanceSettingsRequest(
   // ── 7. GET /api/v1/governance-settings/messaging (keyset 25/max 100) ───────
   if (subPath === 'messaging') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -1312,6 +1324,7 @@ export async function handleGovernanceSettingsRequest(
   // ── 8. GET /api/v1/governance-settings/payments (keyset 25/max 100) ────────
   if (subPath === 'payments') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -1388,6 +1401,7 @@ export async function handleGovernanceSettingsRequest(
   // ── 9. GET /api/v1/governance-settings/clients (keyset 25/max 100) ─────────
   if (subPath === 'clients') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -1466,6 +1480,7 @@ export async function handleGovernanceSettingsRequest(
   // ── 10. GET /api/v1/governance-settings/audit (keyset 25/max 100) ──────────
   if (subPath === 'audit') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -1652,6 +1667,7 @@ export async function handleGovernanceSettingsRequest(
   // ── 12. POST /api/v1/governance-settings/proposals ─────────────────────────
   if (subPath === 'proposals') {
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET or POST method required');
       return true;
     }
@@ -1887,6 +1903,7 @@ export async function handleGovernanceSettingsRequest(
   const decideMatch = /^proposals\/([^/]+)\/decide$/.exec(subPath);
   if (decideMatch) {
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'POST method required');
       return true;
     }

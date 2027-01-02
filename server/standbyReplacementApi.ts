@@ -44,6 +44,7 @@ import {
   type ProductRole,
 } from './productApi';
 import { containsObviousRawPii } from './waveBApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 const DEFAULT_SWAP_LIMIT = 50;
 const MAX_BODY_BYTES = 16 * 1024;
@@ -1593,6 +1594,7 @@ export async function handleStandbyReplacementRequest(
   // ── 3. GET /api/v1/swap-requests/:id ───────────────────────────────────────
   if (swapDetailMatch) {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed on swap request detail');
       return true;
     }
@@ -1696,6 +1698,7 @@ export async function handleStandbyReplacementRequest(
   // ── 4. POST /api/v1/swap-requests/:id/(consent|apply|cancel) ───────────────
   if (swapActionMatch) {
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed on swap action endpoints');
       return true;
     }
@@ -2413,6 +2416,7 @@ export async function handleStandbyReplacementRequest(
   // ── 5. POST /api/v1/quotes & POST /api/v1/bookings/:id/quotes ─────────────
   if (isQuotesRoot || bookingQuotesMatch) {
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed for quote submission');
       return true;
     }

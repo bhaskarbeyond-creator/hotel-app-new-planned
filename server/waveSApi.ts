@@ -42,6 +42,7 @@ import {
   type ProductRole,
 } from './productApi';
 import { getTenantFeatureFlagState } from './waveUApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 const WAVE_S_PREFIX = '/api/wave-s/';
 const MAX_BODY_BYTES = 32 * 1024;
@@ -415,18 +416,25 @@ export async function handleWaveSRequest(
       return true;
     }
 
-    // Method checks before auth where exact path matches
-    if (
-      (subPath === 'worker/payout-tracker' && method !== 'GET') ||
-      (subPath === 'agency/roster-blasts' && method !== 'GET' && method !== 'POST') ||
-      (blastRespondMatch && method !== 'POST') ||
-      (subPath === 'marketplace/bidding-discovery' && method !== 'GET') ||
-      (subPath === 'marketplace/supply-density' && method !== 'GET') ||
-      (dpdpExportMatch && method !== 'GET') ||
-      (dpdpDryRunMatch && method !== 'POST') ||
-      (subPath === 'integrations/razorpay-sandbox' && method !== 'GET') ||
-      (subPath === 'integrations/webhook-events' && method !== 'GET')
-    ) {
+    // Method checks before auth where exact path matches.
+    // [V4-ALLOW-R1] RFC 9110 §15.5.6: this single combined guard covers nine route families whose accepted
+    // verbs differ, so `Allow` is resolved from the SAME predicates that produce the 405 instead of unioning
+    // them (a union would advertise verbs a given family does not implement). Rows are one-for-one with the
+    // original clauses; `server/v4RouterMethodAllowContract.test.ts` R6 pins the table.
+    const routeAllowedMethods: readonly string[] | null =
+      subPath === 'worker/payout-tracker' ? ['GET'] :
+      subPath === 'agency/roster-blasts' ? ['GET', 'POST'] :
+      blastRespondMatch ? ['POST'] :
+      subPath === 'marketplace/bidding-discovery' ? ['GET'] :
+      subPath === 'marketplace/supply-density' ? ['GET'] :
+      dpdpExportMatch ? ['GET'] :
+      dpdpDryRunMatch ? ['POST'] :
+      subPath === 'integrations/razorpay-sandbox' ? ['GET'] :
+      subPath === 'integrations/webhook-events' ? ['GET'] :
+      null;
+
+    if (routeAllowedMethods !== null && !routeAllowedMethods.includes(method)) {
+      setMethodAllowHeader(res, routeAllowedMethods);
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'HTTP method not allowed for this route');
       return true;
     }

@@ -17,6 +17,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { withTenantTx, type QueryablePool } from './db';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 import {
   buildKeysetClause,
   encodeKeysetCursor,
@@ -307,6 +308,7 @@ export async function handleWaveNRequest(
   }
 
   if (method !== 'GET') {
+    setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Final view endpoints are strictly read-only GET');
     return true;
   }

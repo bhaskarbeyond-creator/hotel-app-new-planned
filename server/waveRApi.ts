@@ -39,6 +39,7 @@ import {
   type ProductRole,
 } from './productApi';
 import { getProviderAdapter } from './adapters/index';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 const WAVE_R_PREFIX = '/api/wave-r/';
 const MAX_BODY_BYTES = 16 * 1024;
@@ -533,6 +534,7 @@ export async function handleWaveRRequest(
     // ── X-03: Public Maintenance & 503 Gate ─────────────────────────────────
     if (subpath === 'health-gate') {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
         return true;
       }
@@ -603,6 +605,7 @@ export async function handleWaveRRequest(
     // ── X-04: Public Offline Queue Policy Metadata ──────────────────────────
     if (subpath === 'offline-queue-status') {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
         return true;
       }
@@ -617,6 +620,7 @@ export async function handleWaveRRequest(
     // ── A1: OTP Request (masked last-4, SHA-256 digest, 60s cooldown) ───────
     if (subpath === 'auth/otp-request') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -682,6 +686,7 @@ export async function handleWaveRRequest(
     // ── A2: OTP Verify (fail-closed until real SMS OTP delivery provider exists) ──
     if (subpath === 'auth/otp-verify') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -753,6 +758,7 @@ export async function handleWaveRRequest(
     // ── X-01: Shell Context ─────────────────────────────────────────────────
     if (subpath === 'shell-context') {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
         return true;
       }
@@ -956,6 +962,7 @@ export async function handleWaveRRequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET and POST are allowed');
       return true;
     }
@@ -963,6 +970,7 @@ export async function handleWaveRRequest(
     // ── A3: List Caller's Active Tenant/Role Contexts ───────────────────────
     if (subpath === 'auth/contexts') {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
         return true;
       }
@@ -1003,6 +1011,7 @@ export async function handleWaveRRequest(
     // ── A3: Switch Context (strictly assigned active context only) ──────────
     if (subpath === 'auth/switch-context') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -1060,6 +1069,7 @@ export async function handleWaveRRequest(
     // ── A4: Session Status (metadata countdown only; zero tokens) ───────────
     if (subpath === 'auth/session-status') {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
         return true;
       }
@@ -1115,6 +1125,7 @@ export async function handleWaveRRequest(
     // ── A4: Draft-Safe Re-Auth Ping (no token issued/persisted) ─────────────
     if (subpath === 'auth/reauth-ping') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }

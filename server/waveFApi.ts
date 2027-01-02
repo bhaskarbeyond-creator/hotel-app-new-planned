@@ -35,6 +35,7 @@ import {
 } from './productApi';
 import { getIstIsoDate } from './pilotOpsApi';
 import { containsObviousRawPii, parseIsoDate } from './waveBApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 const GOVERNANCE_PREFIX = '/api/v1/governance/';
 const MAX_BODY_BYTES = 64 * 1024;
@@ -632,6 +633,7 @@ export async function handleWaveFRequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -641,6 +643,7 @@ export async function handleWaveFRequest(
     // -----------------------------------------------------------------------
     if (resource === 'dpdp-requests' && seg1 !== undefined && segments.length === 2) {
       if (method !== 'PATCH') {
+        setMethodAllowHeader(res, ['PATCH']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
         return true;
       }
@@ -849,6 +852,7 @@ export async function handleWaveFRequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -858,6 +862,7 @@ export async function handleWaveFRequest(
     // -----------------------------------------------------------------------
     if (resource === 'outbox' && seg1 === 'claim' && segments.length === 2) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
         return true;
       }
@@ -927,6 +932,7 @@ export async function handleWaveFRequest(
     // -----------------------------------------------------------------------
     if (resource === 'outbox' && seg1 === 'dead-letter' && segments.length === 2) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
         return true;
       }
@@ -1148,6 +1154,7 @@ export async function handleWaveFRequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -1258,6 +1265,7 @@ export async function handleWaveFRequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -1470,6 +1478,7 @@ export async function handleWaveFRequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }

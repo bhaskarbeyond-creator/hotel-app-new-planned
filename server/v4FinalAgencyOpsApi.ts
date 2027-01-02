@@ -26,6 +26,7 @@ import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as z from 'zod/mini';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 import {
   buildKeysetClause,
   encodeKeysetCursor,
@@ -635,6 +636,7 @@ export async function handleV4FinalAgencyOpsRequest(
   // ── 1. GET /api/v1/final-ops/agency/home ───────────────────────────────────
   if (subPath === 'home') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -756,6 +758,7 @@ export async function handleV4FinalAgencyOpsRequest(
   // ── 2. GET /api/v1/final-ops/agency/jobs ───────────────────────────────────
   if (subPath === 'jobs') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -868,6 +871,7 @@ export async function handleV4FinalAgencyOpsRequest(
   // ── 3. GET /api/v1/final-ops/agency/dispatch ───────────────────────────────
   if (subPath === 'dispatch') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -956,6 +960,7 @@ export async function handleV4FinalAgencyOpsRequest(
   // ── 4. GET /api/v1/final-ops/agency/crew ───────────────────────────────────
   if (subPath === 'crew') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -1049,6 +1054,7 @@ export async function handleV4FinalAgencyOpsRequest(
   // ── 5. GET /api/v1/final-ops/agency/captain ────────────────────────────────
   if (subPath === 'captain') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -1122,6 +1128,7 @@ export async function handleV4FinalAgencyOpsRequest(
   // ── 6. GET /api/v1/final-ops/agency/onboarding ─────────────────────────────
   if (subPath === 'onboarding') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -1211,6 +1218,7 @@ export async function handleV4FinalAgencyOpsRequest(
   // ── 7. GET /api/v1/final-ops/agency/settings ───────────────────────────────
   if (subPath === 'settings') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -1376,6 +1384,7 @@ export async function handleV4FinalAgencyOpsRequest(
     }
 
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET or POST method required');
       return true;
     }

@@ -62,6 +62,7 @@ import {
   TRUST_CONTROL_CHARS_REGEX,
 } from './waveDApi';
 import { applyKAnonymityBucket, K_ANONYMITY_MIN_K } from './waveSApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 export const V4_ADMIN_OPS_PREFIX = '/api/v1/final-ops/admin/';
 export const V4_ADMIN_DB_ROLE_CACHE_TTL_MS = 60_000;
@@ -649,6 +650,7 @@ export async function handleV4FinalAdminOpsRequest(
     // -------------------------------------------------------------------------
     if (resource === 'summary' && seg1 === undefined) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed for admin ops summary');
         return true;
       }
@@ -708,6 +710,7 @@ export async function handleV4FinalAdminOpsRequest(
     // -------------------------------------------------------------------------
     if (resource === 'command' && seg1 === undefined) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
         return true;
       }
@@ -774,6 +777,7 @@ export async function handleV4FinalAdminOpsRequest(
 
     if (resource === 'command' && seg1 === 'events') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -831,6 +835,7 @@ export async function handleV4FinalAdminOpsRequest(
     // -------------------------------------------------------------------------
     if (resource === 'reports' && seg1 === undefined) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
         return true;
       }
@@ -897,6 +902,7 @@ export async function handleV4FinalAdminOpsRequest(
 
     if (resource === 'reports' && seg1 === 'exports') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -949,6 +955,7 @@ export async function handleV4FinalAdminOpsRequest(
     // -------------------------------------------------------------------------
     if (resource === 'disputes' && seg1 === undefined) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
         return true;
       }
@@ -1015,6 +1022,7 @@ export async function handleV4FinalAdminOpsRequest(
 
     if (resource === 'disputes' && seg1 === 'propose') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -1066,6 +1074,7 @@ export async function handleV4FinalAdminOpsRequest(
 
     if (resource === 'disputes' && seg1 === 'commit') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -1170,6 +1179,7 @@ export async function handleV4FinalAdminOpsRequest(
     // -------------------------------------------------------------------------
     if (resource === 'compliance' && seg1 === undefined) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
         return true;
       }
@@ -1236,6 +1246,7 @@ export async function handleV4FinalAdminOpsRequest(
 
     if (resource === 'compliance' && seg1 === 'propose') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -1285,6 +1296,7 @@ export async function handleV4FinalAdminOpsRequest(
 
     if (resource === 'compliance' && seg1 === 'commit') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }

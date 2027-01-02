@@ -31,6 +31,7 @@ import {
   type ProductRole,
 } from './productApi';
 import { containsObviousRawPii } from './waveBApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 const WAVE_I_PREFIX = '/api/v1/disputes/';
 const MAX_BODY_BYTES = 16 * 1024;
@@ -676,6 +677,7 @@ export async function handleWaveIRequest(
           return true;
         }
 
+        setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
         return true;
       }
@@ -689,6 +691,7 @@ export async function handleWaveIRequest(
       // PATCH /api/v1/disputes/cases/:id
       if (seg2 === undefined) {
         if (method !== 'PATCH') {
+          setMethodAllowHeader(res, ['PATCH']); // RFC 9110 15.5.6
           sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
           return true;
         }
@@ -851,6 +854,7 @@ export async function handleWaveIRequest(
       // GET /api/v1/disputes/cases/:id/events
       if (seg2 === 'events' && segments.length === 3) {
         if (method !== 'GET') {
+          setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
           sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
           return true;
         }
@@ -890,6 +894,7 @@ export async function handleWaveIRequest(
       // GET /api/v1/disputes/cases/:id/split
       if (seg2 === 'split' && segments.length === 3) {
         if (method !== 'GET') {
+          setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
           sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
           return true;
         }
@@ -1051,6 +1056,7 @@ export async function handleWaveIRequest(
           return true;
         }
 
+        setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
         return true;
       }
@@ -1061,6 +1067,7 @@ export async function handleWaveIRequest(
         return true;
       }
       if (method !== 'PATCH') {
+        setMethodAllowHeader(res, ['PATCH']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
         return true;
       }

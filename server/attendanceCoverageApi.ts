@@ -32,6 +32,7 @@ import {
   type ProductRole,
 } from './productApi';
 import { applyKAnonymityBucket, type SupplyDensityBand } from './waveSApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 // Zod boundary schema for /api/v1/venues/coverage (static audit MISSING_ZOD_SCHEMA). Error codes unchanged.
 const venueCoveragePropertyIdSchema = z.string().regex(STRICT_UUID_REGEX);
@@ -396,6 +397,7 @@ export async function handleAttendanceCoverageRequest(
   }
 
   if (method !== 'GET') {
+    setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
     return true;
   }

@@ -34,6 +34,7 @@ import {
 } from './productApi';
 import { getIstIsoDate } from './pilotOpsApi';
 import { containsObviousRawPii, parseIsoDate } from './waveBApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 const COMMERCIAL_PREFIX = '/api/v1/commercial/';
 const MAX_BODY_BYTES = 64 * 1024;
@@ -790,6 +791,7 @@ export async function handleWaveERequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -968,6 +970,7 @@ export async function handleWaveERequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -977,6 +980,7 @@ export async function handleWaveERequest(
     // -----------------------------------------------------------------------
     if (resource === 'credits' && seg1 === 'balance' && segments.length === 2) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
         return true;
       }
@@ -1244,6 +1248,7 @@ export async function handleWaveERequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -1379,6 +1384,7 @@ export async function handleWaveERequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
@@ -1502,6 +1508,7 @@ export async function handleWaveERequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }

@@ -70,6 +70,7 @@ import {
   TRUST_CONTROL_CHARS_REGEX,
 } from './waveDApi';
 import { applyKAnonymityBucket, K_ANONYMITY_MIN_K, type SupplyDensityBand } from './waveSApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 const SAFETY_PREFIX = '/api/v1/safety/';
 const MAX_BODY_BYTES = 32 * 1024;
@@ -853,6 +854,7 @@ export async function handleSafetySosRequest(
     // -------------------------------------------------------------------------
     if (resource === 'summary' && seg1 === undefined) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed for safety summary');
         return true;
       }
@@ -1362,12 +1364,14 @@ export async function handleSafetySosRequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
 
     if (resource === 'incidents' && seg1 !== undefined && (seg2 === 'propose' || seg2 === 'decide') && seg3 === undefined) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -1823,12 +1827,14 @@ export async function handleSafetySosRequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
 
     if (resource === 'sos' && seg1 !== undefined && seg2 === 'ack' && seg3 === undefined) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed for SOS ack');
         return true;
       }
@@ -2056,12 +2062,14 @@ export async function handleSafetySosRequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }
 
     if (resource === 'appeals' && seg1 !== undefined && (seg2 === 'propose' || seg2 === 'decide') && seg3 === undefined) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -2330,6 +2338,7 @@ export async function handleSafetySosRequest(
     // -------------------------------------------------------------------------
     if (resource === 'dpdp' && seg1 === undefined) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
         return true;
       }
@@ -2416,6 +2425,7 @@ export async function handleSafetySosRequest(
 
     if (resource === 'dpdp' && seg1 === 'consents' && seg2 === undefined) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -2474,6 +2484,7 @@ export async function handleSafetySosRequest(
 
     if (resource === 'dpdp' && seg1 === 'requests' && seg2 === undefined) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -2544,6 +2555,7 @@ export async function handleSafetySosRequest(
 
     if (resource === 'dpdp' && seg1 === 'requests' && seg2 !== undefined && seg3 === 'decide') {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }

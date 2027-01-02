@@ -29,6 +29,7 @@ import {
   type ProductRole,
 } from './productApi';
 import { applyKAnonymityBucket, K_ANONYMITY_MIN_K, type SupplyDensityBand } from './waveSApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 export const RELIABILITY_VIEWS = [
   'captains',
@@ -277,6 +278,7 @@ export async function handleTeamReliabilityRequest(
   parsedUrl: URL
 ): Promise<boolean> {
   if ((req.method ?? 'GET') !== 'GET') {
+    setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6 - /api/v1/team-reliability is a read-only view
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed on /reliability');
     return true;
   }

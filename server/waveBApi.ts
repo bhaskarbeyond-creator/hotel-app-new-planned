@@ -27,6 +27,7 @@ import {
   type ProductRole,
 } from './productApi';
 import { getIstIsoDate, parseIsoDate } from './pilotOpsApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 export { parseIsoDate };
 
 const SUMMARY_PATH = '/api/v1/pilot-ops/command-centre/summary';
@@ -453,6 +454,7 @@ export async function handleWaveBRequest(
     // -----------------------------------------------------------------------
     if (pathname === SUMMARY_PATH) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
         return true;
       }
@@ -821,6 +823,7 @@ export async function handleWaveBRequest(
         return true;
       }
 
+      setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
       return true;
     }

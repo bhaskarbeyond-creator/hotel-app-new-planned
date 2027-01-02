@@ -46,6 +46,7 @@ import {
   type AdminMfaService,
 } from './adminMfa';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 import {
   ProductApiError,
   assertSafeAuditReason,
@@ -2181,6 +2182,7 @@ async function handleWaveCSubmit(
 ): Promise<void> {
   const config = getWaveCWorkflowConfig(route.workflow);
   if (req.method?.toUpperCase() !== 'POST') {
+    setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed for canonical approval submissions');
     return;
   }
@@ -2414,6 +2416,7 @@ async function handleWaveCDecide(
 ): Promise<void> {
   const config = getWaveCWorkflowConfig(route.workflow);
   if (req.method?.toUpperCase() !== 'POST') {
+    setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed for canonical approval decisions');
     return;
   }

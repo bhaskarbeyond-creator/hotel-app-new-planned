@@ -34,6 +34,7 @@ import {
   type AdminMfaService,
 } from './adminMfa';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 import {
   buildKeysetClause,
   encodeKeysetCursor,
@@ -737,6 +738,7 @@ export async function handleUnifiedApprovalsRequest(
     // ── 1. GET /api/v1/approvals/queue ─────────────────────────────────────────
     if (pathname === APPROVALS_QUEUE_PATH) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed for approvals queue');
         return true;
       }
@@ -998,6 +1000,7 @@ export async function handleUnifiedApprovalsRequest(
     const decideMatch = /^\/api\/v1\/approvals\/([^/]+)\/([^/]+)\/decide$/.exec(pathname);
     if (decideMatch) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed for approval decisions');
         return true;
       }

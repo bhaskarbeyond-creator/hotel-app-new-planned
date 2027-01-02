@@ -24,6 +24,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pendingSafeText, isPendingDbUnavailable, pendingMaskedAccount, pendingTicketReference } from './v4PendingReadSafety';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 export const PENDING_WORKER_PREFIX = '/api/v1/pending/worker/' as const;
 export const PENDING_WORKER_DEFAULT_LIMIT = 25 as const;
@@ -428,7 +429,8 @@ export async function handlePendingWorkerRequest(
   // 3. Method Check (405 METHOD_NOT_ALLOWED)
   const method = (req.method ?? 'GET').toUpperCase();
   if (method !== 'GET') {
-    sendErr(
+    setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
+      sendErr(
       res,
       405,
       'METHOD_NOT_ALLOWED',

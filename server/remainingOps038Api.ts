@@ -35,6 +35,7 @@ import {
   type AdminMfaService,
 } from './adminMfa';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 import {
   buildKeysetClause,
   encodeKeysetCursor,
@@ -723,6 +724,7 @@ export async function handleRemainingOps038Route(
   // ── 1. GET /api/v1/ext-038/overview ────────────────────────────────────────
   if (subPath === 'overview') {
     if (method !== 'GET') {
+      setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET method required');
       return true;
     }
@@ -1132,6 +1134,7 @@ export async function handleRemainingOps038Route(
       return true;
     }
 
+    setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET or POST method required');
     return true;
   }
@@ -1450,6 +1453,7 @@ export async function handleRemainingOps038Route(
       return true;
     }
 
+    setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'GET or POST method required');
     return true;
   }
@@ -1458,6 +1462,7 @@ export async function handleRemainingOps038Route(
   const decideMatch = /^proposals\/([^/]+)\/decide$/.exec(subPath);
   if (decideMatch) {
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'POST method required');
       return true;
     }
@@ -1667,6 +1672,7 @@ export async function handleRemainingOps038Route(
   // ── 5. POST /api/v1/ext-038/exports ────────────────────────────────────────
   if (subPath === 'exports') {
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'POST method required');
       return true;
     }
@@ -1770,6 +1776,7 @@ export async function handleRemainingOps038Route(
   // ── 6. POST /api/v1/ext-038/providers/execute (honest fail-closed guard) ───
   if (subPath === 'providers/execute') {
     if (method !== 'POST') {
+      setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'POST method required');
       return true;
     }

@@ -19,6 +19,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as z from 'zod/mini';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 import {
   buildKeysetClause,
   encodeKeysetCursor,
@@ -369,14 +370,17 @@ export async function handleSchedulingRequest(
 
   // Enforce method before or alongside auth cleanly
   if (isCalendarRoute && method !== 'GET') {
+    setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
     return true;
   }
   if (createChangeMatch && method !== 'POST') {
+    setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
     return true;
   }
   if (patchChangeMatch && method !== 'PATCH') {
+    setMethodAllowHeader(res, ['PATCH']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
     return true;
   }

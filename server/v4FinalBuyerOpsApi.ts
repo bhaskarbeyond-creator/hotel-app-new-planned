@@ -46,6 +46,7 @@ import {
   TRUST_CONTROL_CHARS_REGEX,
 } from './waveDApi';
 import { applyKAnonymityBucket, K_ANONYMITY_MIN_K } from './waveSApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 export const V4_BUYER_OPS_PREFIX = '/api/v1/final-ops/buyer/';
 export const V4_BUYER_DB_ROLE_CACHE_TTL_MS = 60_000;
@@ -636,6 +637,7 @@ export async function handleV4FinalBuyerOpsRequest(
     // -------------------------------------------------------------------------
     if (resource === 'summary' && seg1 === undefined) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed for buyer ops summary');
         return true;
       }
@@ -706,6 +708,7 @@ export async function handleV4FinalBuyerOpsRequest(
     // -------------------------------------------------------------------------
     if (Object.prototype.hasOwnProperty.call(BUYER_DOMAINS, resource) && seg1 === undefined) {
       if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed for domain feeds');
         return true;
       }
@@ -826,6 +829,7 @@ export async function handleV4FinalBuyerOpsRequest(
     // -------------------------------------------------------------------------
     if (resource === 'access-events' && seg1 === undefined) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -889,6 +893,7 @@ export async function handleV4FinalBuyerOpsRequest(
 
     if (resource === 'venue-rules' && seg1 === undefined) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
@@ -954,6 +959,7 @@ export async function handleV4FinalBuyerOpsRequest(
 
     if (resource === 'commercial-terms' && seg1 === undefined) {
       if (method !== 'POST') {
+        setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }

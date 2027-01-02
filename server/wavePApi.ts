@@ -35,6 +35,7 @@ import {
   type ProductRole,
 } from './productApi';
 import { containsObviousRawPii } from './waveBApi';
+import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 const WAVE_P_PREFIX = '/api/v1/core-ops/';
 const MAX_BODY_BYTES = 16 * 1024;
@@ -528,14 +529,17 @@ export async function handleWavePRequest(
   }
 
   if (isBookings && method !== 'POST') {
+    setMethodAllowHeader(res, ['POST']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is supported for /bookings');
     return true;
   }
   if ((isOvertime || isCorrections || isRosterImports || isBuyerDelegations || isAgencyPermissions) && method !== 'GET' && method !== 'POST') {
+    setMethodAllowHeader(res, ['GET', 'POST']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET and POST are supported');
     return true;
   }
   if ((isOvertimeItem || isCorrectionItem || isBuyerDelegationItem || isAgencyPermissionItem) && method !== 'PATCH') {
+    setMethodAllowHeader(res, ['PATCH']); // RFC 9110 15.5.6
     sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only PATCH is supported');
     return true;
   }
