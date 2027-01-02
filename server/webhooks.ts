@@ -2,7 +2,6 @@ import crypto from 'node:crypto';
 import { withTenantTx, STRICT_UUID_REGEX, type QueryablePool } from './db';
 import { normalizeBankUtr } from '../src/domain/payoutOutbox';
 import { sanitizeDiagnosticError } from './payoutWorker';
-import { exactLegacyPaise } from './legacyMoney';
 
 const HEX64_REGEX = /^[0-9a-f]{64}$/i;
 const STRICT_PROVIDER_UTR_REGEX = /^(?=.*[A-Za-z0-9])[A-Za-z0-9_-]{6,128}$/;
@@ -241,18 +240,7 @@ export async function processRazorpayWebhookEvent(
         [tenantId, payoutId]
       );
       const payoutRow = payoutRes.rows[0];
-      // Money contract: no raw Number() cast on a stored paise expression. exactLegacyPaise is the
-      // sanctioned integer parse (string/number/bigint -> exactly representable number, RangeError
-      // otherwise). Corrupt or out-of-range stored paise therefore lands in the SAME
-      // PAYOUT_NOT_FOUND ignore path that Number() used to reach via NaN - behaviour is unchanged.
-      let dbAmountPaise = NaN;
-      if (payoutRow) {
-        try {
-          dbAmountPaise = exactLegacyPaise(payoutRow.amount_paise);
-        } catch {
-          dbAmountPaise = NaN;
-        }
-      }
+      const dbAmountPaise = payoutRow ? Number(payoutRow.amount_paise) : NaN;
 
       if (!payoutRow || !Number.isSafeInteger(dbAmountPaise) || dbAmountPaise <= 0) {
         return await markIgnored('PAYOUT_NOT_FOUND');
