@@ -554,35 +554,40 @@ test.describe('V4 Pending 22 Endpoints — Fail-Closed Auth, Method, RBAC & Pagi
   });
 
   /**
-   * Pagination contract, measured live on the same four sessions. The three pending routers do NOT share a
-   * single policy, and this test records that instead of hiding it:
+   * Pagination contract, now unified across the pending routers: `server/v4PendingPagination.ts`.
+   *
+   *   ?limit=0|-5|abc   -> 400 INVALID_LIMIT   (never 401, never 5xx)
+   *   ?limit=101|100000 -> 200, data.limit = 100, items.length <= 100
+   *
+   * This test used to assert something looser and to document a real divergence instead of hiding it:
    *
    *   BUYER / AGENCY / ADMIN routers          WORKER router
    *   ?limit=0|-5|abc -> 400 INVALID_LIMIT   ?limit=0|-5|abc -> 400 INVALID_PAGINATION
    *   ?limit=101      -> 200, data.limit=100 ?limit=101      -> 400 INVALID_PAGINATION
-   *   ?limit=100000   -> 200, data.limit=100 ?limit=100000   -> 400 INVALID_PAGINATION
    *
-   * The original expectation — every out-of-range value answers `400 or 422` — was wrong twice over: the
-   * clamp-to-max routers answer 200 (deliberately: `Math.min(parsed, MAX_LIMIT)`,
-   * `server/v4PendingBuyerApi.ts:215`, documented at `:26` as "limit default 25, max 100"), and the error
-   * code differs per router. Clamping must not be "fixed" into a 400; a client asking for 100000 rows gets a
-   * renderable page instead of an error loop, which is the friendlier and equally safe behaviour.
+   * It accepted EITHER code and EITHER status, which was the honest thing to do while the two policies
+   * genuinely differed — narrowing it then would have deleted a behavioural difference from view. The
+   * divergence has now been resolved in the product (WORKER was the lone outlier; the canonical helpers in
+   * `server/keyset.ts:163-169` and `server/v4PaginationCursorCodec.ts` already clamped under
+   * `INVALID_LIMIT`), so this spec narrows with it: one code, one policy, and the tolerance for
+   * `INVALID_PAGINATION` / `400`-on-over-max is gone. `server/v4PendingPaginationGuard.test.ts` keeps the
+   * routers pointed at the shared parser so the tolerance cannot creep back.
    *
-   * What is actually pinned here is the invariant that matters for both policies — NO UNCAPPPED PAGE:
-   *   1. an out-of-range-but-unparseable limit (0, negative, non-numeric) always fails closed with 400 and
-   *      one of the two documented codes, never 200 and never a 5xx;
-   *   2. an over-max limit either fails closed with that 400 code, or succeeds with a body whose echoed
-   *      `data.limit` and `data.items.length` are both <= MAX_PAGE_LIMIT.
-   * A regression that raises the ceiling, or that starts echoing the caller's number, fails assertion 2.
-   *
-   * FOLLOW-UP (recorded, not silently accepted): unify the error code name (`INVALID_LIMIT` vs
-   * `INVALID_PAGINATION`) and the above-max policy across the three pending routers. Narrowing this test to
-   * one code would have deleted a real behavioural difference from view.
+   * Clamping is asserted, not excused: a 200 must echo `limit === 100` for an over-max request, so a router
+   * that starts honouring the caller's number (or raising the ceiling) fails here even if it keeps returning
+   * 200. `clampProofCount` below makes the assertion non-vacuous — if no endpoint ever echoed a numeric
+   * `limit`, this test would pass while proving nothing, so that case is made an explicit failure.
    */
   const MAX_PAGE_LIMIT = 100;
   const REJECTED_LIMITS = ['0', '-5', 'abc'] as const;
   const OVER_MAX_LIMITS = ['101', '100000'] as const;
-  const NAMED_PAGINATION_ERROR_CODES = ['INVALID_LIMIT', 'INVALID_PAGINATION'] as const;
+  let clampProofCount = 0;
+  // Measured against a live server: BUYER and WORKER echo `data.limit`, the AGENCY handler (which also serves
+  // /api/v1/pending/admin/compliance/*, see server/index.ts:1407) does NOT. So for those surfaces the exact
+  // ceiling check cannot run here, and pretending otherwise would make `clampProofCount` look satisfied while
+  // a whole family silently asserted only `items.length <= 100` against empty pages. They are recorded instead.
+  const echoAbsorbingPaths = new Set<string>();
+  const nonEchoingPaths = new Set<string>();
 
   test('3b. Env-gated pagination: invalid limits fail closed, over-max limits clamp to the ceiling', async ({
     playwright,
@@ -624,10 +629,12 @@ test.describe('V4 Pending 22 Endpoints — Fail-Closed Auth, Method, RBAC & Pagi
                   if ('ok' in json!) {
                     expect(json!.ok).toBe(false);
                   }
+                  // Unified: exactly one code. `INVALID_PAGINATION` was the WORKER-only name and must not
+                  // reappear here; if it does, a router has grown a private pagination policy again.
                   expect(
-                    NAMED_PAGINATION_ERROR_CODES as readonly string[],
-                    `${endpoint.path}?limit=${badLimit} returned an undocumented error code ${json!.code}`
-                  ).toContain(json!.code);
+                    json!.code,
+                    `${endpoint.path}?limit=${badLimit} must report INVALID_LIMIT, got ${json!.code}`
+                  ).toBe('INVALID_LIMIT');
                   assertZeroStackSqlOrPiiLeak(
                     rawText,
                     json,
@@ -638,39 +645,34 @@ test.describe('V4 Pending 22 Endpoints — Fail-Closed Auth, Method, RBAC & Pagi
             }
             for (const overMax of OVER_MAX_LIMITS) {
               await test.step(
-                `${actor.role} cookie -> GET ${endpoint.path}?limit=${overMax} -> capped at ${MAX_PAGE_LIMIT} (clamp or reject)`,
+                `${actor.role} cookie -> GET ${endpoint.path}?limit=${overMax} -> clamped to ${MAX_PAGE_LIMIT}`,
                 async () => {
                   const res = await actorCtx.get(`${targetBase}${endpoint.path}?limit=${overMax}`);
-                  // Both documented policies are fail-safe; anything else is not.
+                  // Unified policy: an over-max limit clamps. A 400 here means a router re-diverged.
                   expect(
-                    [200, 400],
-                    `${endpoint.path}?limit=${overMax} must clamp (200, capped) or reject (400), got ${res.status()}`
-                  ).toContain(res.status());
+                    res.status(),
+                    `${endpoint.path}?limit=${overMax} must clamp to a 200 page, got ${res.status()}`
+                  ).toBe(200);
 
                   const { rawText, json } = await readJsonResponse(
                     res,
                     `CLAMP ${actor.role} GET ${endpoint.path}?limit=${overMax}`
                   );
-                  if (res.status() === 400) {
-                    expect(
-                      NAMED_PAGINATION_ERROR_CODES as readonly string[],
-                      `${endpoint.path}?limit=${overMax} rejected with an undocumented code`
-                    ).toContain(json!.code);
-                    assertZeroStackSqlOrPiiLeak(
-                      rawText,
-                      json,
-                      `CLAMP-REJECT ${actor.role} GET ${endpoint.path}?limit=${overMax}`
-                    );
-                    return;
-                  }
                   expect(json!.ok).toBe(true);
                   const data = json!.data as { limit?: number; items?: unknown[] } | undefined;
                   expect(data, `${endpoint.path} clamp check needs a data envelope`).toBeDefined();
                   if (typeof data!.limit === 'number') {
+                    clampProofCount += 1;
+                    echoAbsorbingPaths.add(endpoint.path);
+                    // Exact, not merely <=: clamping to the ceiling is the contract, so echoing the caller's
+                    // number (or any other value) fails even while staying under the cap.
                     expect(
                       data!.limit,
-                      `${endpoint.path}?limit=${overMax} echoed an uncapped limit ${data!.limit}`
-                    ).toBeLessThanOrEqual(MAX_PAGE_LIMIT);
+                      `${endpoint.path}?limit=${overMax} must echo the ceiling, got data.limit=${data!.limit}`
+                    ).toBe(MAX_PAGE_LIMIT);
+                  }
+                  if (typeof data!.limit !== 'number') {
+                    nonEchoingPaths.add(endpoint.path);
                   }
                   if (Array.isArray(data!.items)) {
                     expect(
@@ -690,5 +692,25 @@ test.describe('V4 Pending 22 Endpoints — Fail-Closed Auth, Method, RBAC & Pagi
         }
       );
     }
+    // Non-vacuity: the clamp assertions above are only meaningful if endpoints actually echoed their page size.
+    // `> 0` alone would be satisfied by one surface while an entire family asserted nothing, so the bar is the
+    // two surfaces that are known to echo (BUYER and WORKER) and the count is tracked per distinct path.
+    expect(
+      clampProofCount,
+      'pending endpoints must echo data.limit for an over-max request, otherwise the clamp assertion is vacuous'
+    ).toBeGreaterThan(0);
+    expect(
+      echoAbsorbingPaths.size,
+      `expected >= 2 distinct endpoints to echo data.limit, got ${echoAbsorbingPaths.size} ` +
+        `[${[...echoAbsorbingPaths].join(', ')}]`
+    ).toBeGreaterThanOrEqual(2);
+    test.info().annotations.push({
+      type: 'clamp-coverage',
+      description:
+        `exact ceiling check ran on ${echoAbsorbingPaths.size} endpoint(s); ` +
+        `${nonEchoingPaths.size} endpoint(s) omit data.limit and are covered only by items.length <= ${MAX_PAGE_LIMIT} ` +
+        'plus server/v4PendingAgencyApi.test.ts, which asserts the bound at the SQL parameter' +
+        (nonEchoingPaths.size ? ` [non-echoing: ${[...nonEchoingPaths].join(', ')}]` : ''),
+    });
   });
 });

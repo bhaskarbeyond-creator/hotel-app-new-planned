@@ -163,7 +163,9 @@ test('[PENDING-AGENCY-01] Module uses zero external dependencies beyond node:htt
   const imports = [...src.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
   // './v4MethodAllowHeader' ([V4-ALLOW-R1], RFC 9110 405 Allow) is first-party and is admitted ONLY because
   // the transitive census below proves it carries no third-party and no runtime `node:` dependency.
-  assert.deepEqual(imports, ['node:http', './v4MethodAllowHeader']);
+  // './v4PendingPagination' is admitted on the same basis: it is first-party and has no imports at all, and it
+  // is where the BUYER/AGENCY/WORKER limit contract now lives instead of a third private copy.
+  assert.deepEqual(imports, ['node:http', './v4PendingPagination', './v4MethodAllowHeader']);
   assert.equal(/Number\([^)]*paise/i.test(src), false);
   assertTransitiveFirstPartyOnly(imports, path.join(process.cwd(), 'server'));
 });

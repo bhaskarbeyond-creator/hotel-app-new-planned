@@ -22,6 +22,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { parsePendingLimit } from './v4PendingPagination';
 import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
 export type PendingAgencyOperationalRole = 'ADMIN' | 'BUYER' | 'AGENCY' | 'WORKER';
@@ -255,21 +256,17 @@ export function parseUnsignedPaiseString(raw: unknown): string {
   throw new Error('UNSUPPORTED_PAISE_VALUE');
 }
 
+// [V4-PENDING-PAGINATION] Delegates to the shared limit contract. The previous copy differed from BUYER only
+// in wording ('... between 1 and 100' vs '... positive integer'), which no assertion depended on, and matched
+// BUYER on behaviour (clamp to MAX_PAGE_LIMIT, 400 INVALID_LIMIT).
 function parsePaginationLimit(
   rawLimit: string | null
-): { ok: true; limit: number } | { ok: false; error: string } {
-  if (rawLimit === null || rawLimit.trim() === '') {
-    return { ok: true, limit: DEFAULT_PAGE_LIMIT };
-  }
-  const trimmed = rawLimit.trim();
-  if (!/^\d+$/.test(trimmed)) {
-    return { ok: false, error: 'limit must be a positive integer between 1 and 100' };
-  }
-  const n = Number(trimmed);
-  if (!Number.isSafeInteger(n) || n < 1) {
-    return { ok: false, error: 'limit must be a positive integer >= 1' };
-  }
-  return { ok: true, limit: Math.min(n, MAX_PAGE_LIMIT) };
+): { ok: true; limit: number } | { ok: false; code: 'INVALID_LIMIT'; error: string } {
+  const parsed = parsePendingLimit(rawLimit, {
+    defaultLimit: DEFAULT_PAGE_LIMIT,
+    maxLimit: MAX_PAGE_LIMIT,
+  });
+  return parsed.ok ? { ok: true, limit: parsed.limit } : { ok: false, code: parsed.code, error: parsed.error };
 }
 
 interface KeysetCursor {
@@ -517,7 +514,8 @@ export async function handlePendingAgencyRequest(
   // 4. Keyset pagination validation -> 400 INVALID_LIMIT / INVALID_CURSOR
   const limitRes = parsePaginationLimit(url.searchParams.get('limit'));
   if (!limitRes.ok) {
-    sendErr(res, 400, 'INVALID_LIMIT', limitRes.error);
+    // The code comes from the shared parser, not a literal, so the router cannot re-brand the error later.
+    sendErr(res, 400, limitRes.code, limitRes.error);
     return true;
   }
   const cursorRes = decodeKeysetCursor(

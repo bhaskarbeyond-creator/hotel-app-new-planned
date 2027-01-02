@@ -23,6 +23,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { parsePendingLimit } from './v4PendingPagination';
 import { pendingSafeText, isPendingDbUnavailable, pendingMaskedAccount, pendingTicketReference } from './v4PendingReadSafety';
 import { setMethodAllowHeader } from './v4MethodAllowHeader';
 
@@ -84,7 +85,6 @@ export interface PendingWorkerApiDeps {
 const STRICT_UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const UNSIGNED_INT_STRING_RE = /^(?:0|[1-9]\d*)$/;
-const POSITIVE_DIGITS_RE = /^[1-9]\d*$/;
 const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/;
 
 class RuntimeRoleError extends Error {}
@@ -201,31 +201,23 @@ function isValidCursorTimestamp(ts: string): boolean {
 function parseKeysetQuery(params: URLSearchParams):
   | { ok: true; value: ParsedKeyset }
   | { ok: false; code: string; error: string } {
-  const rawLimit = params.get('limit');
-  let limit: number = PENDING_WORKER_DEFAULT_LIMIT;
-
-  if (rawLimit !== null) {
-    if (!POSITIVE_DIGITS_RE.test(rawLimit)) {
-      return {
-        ok: false,
-        code: 'INVALID_PAGINATION',
-        error: `limit must be an integer between 1 and ${PENDING_WORKER_MAX_LIMIT}`,
-      };
-    }
-    const parsedLimit = Number(rawLimit);
-    if (
-      !Number.isSafeInteger(parsedLimit) ||
-      parsedLimit < 1 ||
-      parsedLimit > PENDING_WORKER_MAX_LIMIT
-    ) {
-      return {
-        ok: false,
-        code: 'INVALID_PAGINATION',
-        error: `limit must be an integer between 1 and ${PENDING_WORKER_MAX_LIMIT}`,
-      };
-    }
-    limit = parsedLimit;
+  // [V4-PENDING-PAGINATION] This was the outlier: WORKER answered `400 INVALID_PAGINATION` for a limit above
+  // the ceiling while BUYER and AGENCY (and the canonical helpers in server/keyset.ts and
+  // server/v4PaginationCursorCodec.ts) clamped to 100 under `INVALID_LIMIT`. Now all three surfaces share one
+  // parser, so `?limit=101` yields a 100-row page here exactly as it does on the other two, and a malformed
+  // limit yields `400 INVALID_LIMIT`. Clamping can only ever return fewer rows than requested, so this cannot
+  // widen a read scope; the ceiling itself is unchanged (still 100) and the shared parser rejects signs,
+  // spaces, decimals and exponents just as `POSITIVE_DIGITS_RE` used to. Cursor validation below is
+  // intentionally NOT shared: WORKER
+  // keyset cursors carry a different payload from BUYER/AGENCY.
+  const limitRes = parsePendingLimit(params.get('limit'), {
+    defaultLimit: PENDING_WORKER_DEFAULT_LIMIT,
+    maxLimit: PENDING_WORKER_MAX_LIMIT,
+  });
+  if (!limitRes.ok) {
+    return { ok: false, code: limitRes.code, error: limitRes.error };
   }
+  const limit = limitRes.limit;
 
   const rawCursor = params.get('cursor');
   if (rawCursor === null || rawCursor === '') {
