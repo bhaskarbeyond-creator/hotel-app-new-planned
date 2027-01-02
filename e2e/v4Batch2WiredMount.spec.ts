@@ -194,7 +194,6 @@ async function expectNoOverflow(page: Page, width: number) {
       regionOver,
     };
   });
-  expect(metrics, `viewport ${width}: document wider than the viewport`).toBeLessThanOrEqual(0);
   expect(metrics.docOverflow, `html scrollWidth exceeds ${width}px`).toBeLessThanOrEqual(0);
   expect(metrics.bodyOverflow, `body scrollWidth exceeds ${width}px`).toBeLessThanOrEqual(0);
   expect(metrics.regionOver, `destination region scrolls past ${width}px`).toBeLessThanOrEqual(0);
@@ -232,7 +231,10 @@ async function expectDestinationIdentity(page: Page, destinationId: string) {
   const el = region(page);
   const mounted = await el.getAttribute('data-destination-id');
   expect(mounted, 'the mounted destination id must be published').toBe(destinationId);
-  await expect(el.locator(`[data-destination-id="${destinationId}"]`).first()).toBeVisible();
+  // The shell publishes `data-destination-id` on the region element itself, not on a descendant, so the visible
+  // element carrying this destination id is the region located page-wide (the attribute equality above already
+  // proved the region is the one that must be visible).
+  await expect(page.locator(`[data-destination-id="${destinationId}"]`).first()).toBeVisible();
 }
 
 test.describe('Batch 2 shell mounts in a real browser (role scoping, no overflow, >=44px, no crashes)', () => {

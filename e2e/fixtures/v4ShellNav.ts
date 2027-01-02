@@ -254,6 +254,19 @@ export async function expectNoAffordance(page: Page, role: string, destination: 
     page.locator(DOCK).getByRole('button', { name: destination.label, exact: true }),
     `${destination.label}: ${role} dock must not offer this destination`
   ).toHaveCount(0);
+  // The More drawer and the WORKER sheet only exist below the sidebar breakpoint: on desktop the dock is
+  // `lg:hidden` and the sheet toggle is hidden with it, so there is no further surface to open and the rail/dock
+  // checks above are the complete desktop assertion. Trying to open them anyway asserts a hidden control is
+  // visible, which fails for a reason that has nothing to do with the destination. Below the breakpoint the
+  // drawer (or, for WORKER, the sheet) is where a foreign destination would hide, so it is opened and checked.
+  if ((await navMode(page)) !== 'mobile-drawer') return;
+  if (role === 'WORKER') {
+    await expect(page.locator(MORE_DIALOG), `${role}: no drawer is expected without a More entry`).toHaveCount(0);
+    await openWorkerSheetIfNeeded(page);
+    await expect(page.locator(WORKER_SHEET).getByTestId('worker-mobile-destination-' + destination.id)).toHaveCount(0);
+    await closeWorkerSheet(page);
+    return;
+  }
   if (await hasMoreDrawer(role)) {
     await openDrawerIfNeeded(page);
     await expect(
@@ -263,11 +276,6 @@ export async function expectNoAffordance(page: Page, role: string, destination: 
     await closeDrawer(page);
   } else {
     await expect(page.locator(MORE_DIALOG), `${role}: no drawer is expected without a More entry`).toHaveCount(0);
-    if (role === 'WORKER') {
-      await openWorkerSheetIfNeeded(page);
-      await expect(page.locator(WORKER_SHEET).getByTestId('worker-mobile-destination-' + destination.id)).toHaveCount(0);
-      await closeWorkerSheet(page);
-    }
   }
 }
 
@@ -484,7 +492,11 @@ export async function installShellSession(
   profile: ShellSessionProfile,
   options: { csrfTag: string }
 ): Promise<{ label: string; calls: string[] }> {
-  const label = `${profile.displayName} · ${profile.tenantId}`;
+  // The shell renders `user.displayName` as its own element (rail footer and TopAppBar title) and the tenant on
+  // a separate line (`Tenant: {tenantId}`), so a combined `${displayName} · ${tenantId}` string never exists as
+  // one text node and `getByText(label)` can never match it. The label a spec can honestly assert is the
+  // display name the shell actually prints.
+  const label = profile.displayName;
   const calls: string[] = [];
   await page.addInitScript(() => {
     try {
