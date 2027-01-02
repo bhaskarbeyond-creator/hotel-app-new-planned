@@ -34,7 +34,8 @@ const BATCH2_TOTAL = 14;
 const BATCH3_TOTAL = 35;
 const BATCH4_TOTAL = 6;
 const BATCH5_TOTAL = 11;
-const PROMOTED_TOTAL = BATCH1_TOTAL + BATCH2_TOTAL + BATCH3_TOTAL + BATCH4_TOTAL + BATCH5_TOTAL;
+const BATCH6_TOTAL = 6;
+const PROMOTED_TOTAL = BATCH1_TOTAL + BATCH2_TOTAL + BATCH3_TOTAL + BATCH4_TOTAL + BATCH5_TOTAL + BATCH6_TOTAL;
 
 const view = fs.readFileSync(path.join(ROOT, VIEW_REL), 'utf8');
 
@@ -77,8 +78,10 @@ const B4 = parseMounts('BATCH4_MOUNTS');
 const B4_IDS = new Set(B4.map((m) => m.id));
 const B5 = parseMounts('BATCH5_MOUNTS');
 const B5_IDS = new Set(B5.map((m) => m.id));
+const B6 = parseMounts('BATCH6_MOUNTS');
+const B6_IDS = new Set(B6.map((m) => m.id));
 /** A shared panel's allowedTabs must expose only PROVEN destinations, which in general spans all batches. */
-const MOUNTED_IDS = new Set([...B1_IDS, ...B2_IDS, ...B3_IDS, ...B4_IDS, ...B5_IDS]);
+const MOUNTED_IDS = new Set([...B1_IDS, ...B2_IDS, ...B3_IDS, ...B4_IDS, ...B5_IDS, ...B6_IDS]);
 
 type Row = {
   id: string;
@@ -138,7 +141,7 @@ test('[V4-B2M-01] BATCH2_MOUNTS holds exactly 14 unique destinations, disjoint f
 
 test('[V4-B2M-02] the four maps partition the 87 promoted rows exactly, with no orphan in either direction', () => {
   assert.equal(PROMOTED.length, PROMOTED_TOTAL, `promoted rows (legacyTabId === id) must total ${PROMOTED_TOTAL}`);
-  assert.equal(MOUNTED_IDS.size, PROMOTED_TOTAL, 'BATCH1+2+3+4+5_MOUNTS must cover 98 distinct ids');
+  assert.equal(MOUNTED_IDS.size, PROMOTED_TOTAL, 'BATCH1+2+3+4+5+6_MOUNTS must cover 104 distinct ids');
   assert.deepEqual(
     PROMOTED.map((r) => r.id).sort(),
     [...MOUNTED_IDS].sort(),
@@ -147,7 +150,7 @@ test('[V4-B2M-02] the four maps partition the 87 promoted rows exactly, with no 
   );
   assert.deepEqual(
     B2.map((m) => m.id).sort(),
-    PROMOTED.filter((r) => !B1_IDS.has(r.id) && !B3_IDS.has(r.id) && !B4_IDS.has(r.id) && !B5_IDS.has(r.id)).map((r) => r.id).sort(),
+    PROMOTED.filter((r) => !B1_IDS.has(r.id) && !B3_IDS.has(r.id) && !B4_IDS.has(r.id) && !B5_IDS.has(r.id) && !B6_IDS.has(r.id)).map((r) => r.id).sort(),
     'Batch 2 must be exactly the promoted rows neither Batch 1, 3 nor 4 owns',
   );
 });
@@ -165,9 +168,9 @@ test('[V4-B2M-03] every Batch 2 row is WIRED + API_READY + UNVERIFIED', () => {
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288);
-  assert.equal(census.get('WIRED'), 170, 'Batches 1-5 put WIRED at 170/288');
+  assert.equal(census.get('WIRED'), 176, 'Batches 1-6 put WIRED at 176/288');
   assert.equal(census.get('NOT_AVAILABLE'), 65, 'NOT_AVAILABLE must fall to 65 after Batch 5');
-  assert.equal(census.get('INTEGRATION_PENDING'), 27, 'INTEGRATION_PENDING must fall to 27');
+  assert.equal(census.get('INTEGRATION_PENDING'), 21, 'INTEGRATION_PENDING must fall to 21');
 });
 
 test('[V4-B2M-04] Batch 2 role scoping is ADMIN 4 / BUYER 6 / AGENCY 4 / WORKER 0, and the mount role is the surface', () => {

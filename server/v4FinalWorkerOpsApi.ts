@@ -688,8 +688,7 @@ export async function handleV4FinalWorkerOpsRequest(
                $7, $8, $9, $10, $11, $12
              )
              ON CONFLICT (tenant_id, worker_user_id, idempotency_key)
-             DO UPDATE SET idempotency_key = EXCLUDED.idempotency_key
-             WHERE false
+             DO NOTHING
              RETURNING id, worker_user_id, booking_id, assignment_id, event_kind,
                        checklist_code, status_tag, coarse_zone, receipt_sha256, safe_note, created_at`,
             [
