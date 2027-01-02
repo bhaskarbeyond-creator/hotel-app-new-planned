@@ -1,5 +1,20 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
+/**
+ * ROUTE PREFIX CORRECTION ([V4-E2E-LIVE]).
+ *
+ * These three journey specs addressed the role surfaces as `/api/v1/{buyer,agency,worker}/...`, which the
+ * server does not route: measured live with four real sessions, every one of those paths returned 404
+ * (`/api/v1/buyer/today-shifts`, `/api/v1/worker/scan/offline-queue`, `/api/v1/agency/dispatch/board`, ...).
+ * Their unauthenticated halves still passed, because the auth gate runs before route resolution — which is
+ * exactly how a never-executed spec hides a wrong URL: 401 assertions go green against a dead route.
+ *
+ * The implemented surface for all of them is the INTEGRATION_PENDING adapter, `/api/v1/pending/{role}/...`,
+ * catalogued in `server/v4IntegrationPendingAdapterMap.ts`, enumerated by the 22-endpoint contract in
+ * `e2e/v4PendingAuthFailClosed.spec.ts`, and verified live in this run (owner role -> 200 for each of the 22).
+ * Each bare path in this file maps 1:1 onto a pending path, so the fix is the prefix — not the assertions.
+ */
+
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4000';
 const WORKER_COOKIE_RAW = (process.env.E2E_WORKER_COOKIE ?? '').trim();
 const BUYER_COOKIE_RAW = (process.env.E2E_BUYER_COOKIE ?? '').trim();
@@ -56,11 +71,11 @@ async function fetchAuthedJson(
 
 const WORKER_JOURNEY_PATHS = [
   '/api/v1/standby-callouts/offers/mine',
-  '/api/v1/worker/scan/offline-queue',
-  '/api/v1/worker/scan/receipts',
-  '/api/v1/worker/scan/history',
-  '/api/v1/worker/earnings/statements',
-  '/api/v1/worker/earnings/zero-fee',
+  '/api/v1/pending/worker/scan/offline-queue',
+  '/api/v1/pending/worker/scan/receipts',
+  '/api/v1/pending/worker/scan/history',
+  '/api/v1/pending/worker/earnings/statements',
+  '/api/v1/pending/worker/earnings/zero-fee',
 ] as const;
 
 test.describe('V4 Full User Journey — WORKER Standby Callouts, Gate Scan & Rs. 0 Direct DBT', () => {
@@ -107,35 +122,35 @@ test.describe('V4 Full User Journey — WORKER Standby Callouts, Gate Scan & Rs.
     // 2. Offline Scan Retry Queue
     const offlineQueue = await fetchAuthedJson(
       request,
-      '/api/v1/worker/scan/offline-queue',
+      '/api/v1/pending/worker/scan/offline-queue',
       workerCookie
     );
-    expect(offlineQueue.status, 'GET /api/v1/worker/scan/offline-queue').toBe(200);
+    expect(offlineQueue.status, 'GET /api/v1/pending/worker/scan/offline-queue').toBe(200);
 
     // 3. Verified Gate Scan Receipts
-    const receipts = await fetchAuthedJson(request, '/api/v1/worker/scan/receipts', workerCookie);
-    expect(receipts.status, 'GET /api/v1/worker/scan/receipts').toBe(200);
+    const receipts = await fetchAuthedJson(request, '/api/v1/pending/worker/scan/receipts', workerCookie);
+    expect(receipts.status, 'GET /api/v1/pending/worker/scan/receipts').toBe(200);
 
     // 4. Scan History
-    const scanHistory = await fetchAuthedJson(request, '/api/v1/worker/scan/history', workerCookie);
-    expect(scanHistory.status, 'GET /api/v1/worker/scan/history').toBe(200);
+    const scanHistory = await fetchAuthedJson(request, '/api/v1/pending/worker/scan/history', workerCookie);
+    expect(scanHistory.status, 'GET /api/v1/pending/worker/scan/history').toBe(200);
 
     // 5. Earnings Statements (zero worker wallet, Rs 0 fee)
     const statements = await fetchAuthedJson(
       request,
-      '/api/v1/worker/earnings/statements',
+      '/api/v1/pending/worker/earnings/statements',
       workerCookie
     );
-    expect(statements.status, 'GET /api/v1/worker/earnings/statements').toBe(200);
+    expect(statements.status, 'GET /api/v1/pending/worker/earnings/statements').toBe(200);
     assertZeroFeeAndDirectDbtOnly(statements.json, 'earnings/statements');
 
     // 6. Zero-Fee & Direct DBT Guarantee Endpoint
     const zeroFee = await fetchAuthedJson(
       request,
-      '/api/v1/worker/earnings/zero-fee',
+      '/api/v1/pending/worker/earnings/zero-fee',
       workerCookie
     );
-    expect(zeroFee.status, 'GET /api/v1/worker/earnings/zero-fee').toBe(200);
+    expect(zeroFee.status, 'GET /api/v1/pending/worker/earnings/zero-fee').toBe(200);
     assertZeroFeeAndDirectDbtOnly(zeroFee.json, 'earnings/zero-fee');
 
     const zeroFeePayload = unwrapPayload(zeroFee.json);
@@ -168,7 +183,7 @@ test.describe('V4 Full User Journey — WORKER Standby Callouts, Gate Scan & Rs.
     if (buyerCookie) {
       const buyerZeroFee = await fetchAuthedJson(
         request,
-        '/api/v1/worker/earnings/zero-fee',
+        '/api/v1/pending/worker/earnings/zero-fee',
         buyerCookie
       );
       expect(buyerZeroFee.status, 'BUYER must receive 403 on worker/earnings/zero-fee').toBe(403);

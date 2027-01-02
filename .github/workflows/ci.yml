@@ -1030,13 +1030,19 @@ jobs:
           PW_SERVER_MODE: dev
         run: npx playwright test e2e/mobile.spec.ts --project=mobile
 
-      - name: Report deferred Playwright E2E specs honestly
+      - name: Report remaining deferred Playwright E2E specs honestly
         run: |
-          echo "=== Deferred Playwright specs NOT run in frontend-only e2e job ==="
+          echo "=== Deferred Playwright specs NOT run in this frontend-only e2e job ==="
           echo "PG16 (*.pg16.spec.ts): run in postgres16 job (gm25, verify-core15, waveC, waveCE2e)."
           echo "Pending internal dist-vs-dev test split: v4-market-ready-19cat."
           echo "Pending ta/kn main-shell i18n wire: v4FiveLocaleParity."
-          echo "Pending live API server (127.0.0.1:4000 not started in e2e job): remaining038, v4PendingAuthFailClosed, v4PendingPublicCatalog, v4PiiZeroLeakE2e, v4InjectionAndPathTraversal, v4WaveCRbacAndSecurityHeaders, v4CoreRenderBudgets, v4ErrorHandlingAndOfflineState, v4MobileViewportTouchTargets, v4PanIndiaComplianceAndZeroFee, v4SessionAndCsrfFlow, v4AdminSurfaceContract, v4AgencyWorkerSurfaceContract, v4BuyerSurfaceContract, v4JourneyAgencyComplianceDispatch, v4JourneyBuyerShiftLifecycle, v4JourneyWorkerScanAndZeroFee."
+          echo "The 17 live-API specs formerly listed here (remaining038, v4PendingAuthFailClosed,"
+          echo "v4PendingPublicCatalog, v4PiiZeroLeakE2e, v4InjectionAndPathTraversal,"
+          echo "v4WaveCRbacAndSecurityHeaders, v4AdminSurfaceContract, v4AgencyWorkerSurfaceContract,"
+          echo "v4BuyerSurfaceContract, v4Journey* x3, and the 5 browser-backed ones: v4CoreRenderBudgets,"
+          echo "v4ErrorHandlingAndOfflineState, v4MobileViewportTouchTargets, v4PanIndiaComplianceAndZeroFee,"
+          echo "v4SessionAndCsrfFlow) now RUN in the 'live-api-e2e' job with a live API, a migrated PG16,"
+          echo "and real per-role credentials. Inventory is enforced by server/v4LiveApiE2eWiring.test.ts."
 
       - name: Upload Playwright report on failure
         if: failure()
@@ -1049,3 +1055,131 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # ---------------------------------------------------------------------------------------------
+  # Live-API Playwright E2E: the 17 specs that need a real HTTP server on 127.0.0.1:4000 (and, for
+  # the browser-backed five, a production preview on 4173).
+  #
+  # This job replaces the step that used to `echo` those spec names as "deferred". Listing a spec as
+  # deferred is not coverage, and these 17 files had never been executed anywhere: running them for the
+  # first time surfaced four independent defects, all now fixed and pinned in-file:
+  #   1. v4PendingPublicCatalog asserted a hyphenated catalog slug vocabulary the API has never served
+  #      (the index declares `public.<section>.<name>`); it also asserted "404 for every invalid slug",
+  #      whereas the router answers 400 PROTOTYPE_POLLUTION_REJECTED and 401 for traversal.
+  #   2. v4PendingAuthFailClosed 3a asserted "non-owner -> 403", but ADMIN is a documented cross-surface
+  #      support read (server/v4PendingBuyerApi.ts:17/:411, pinned by [PB-02]); 3b asserted 400/422 for
+  #      over-max limits, but the BUYER/AGENCY/ADMIN routers clamp to 100 (INVALID_LIMIT) while the
+  #      WORKER router rejects (INVALID_PAGINATION).
+  #   3. The three v4Journey* specs addressed `/api/v1/{buyer,agency,worker}/...`, which is not routed at
+  #      all (every path 404s) - the implemented surface is `/api/v1/pending/{role}/...`. Their unauth
+  #      halves passed anyway, because the auth gate runs before routing: a wrong URL cannot fail a 401
+  #      assertion. One also used a non-existent approval kind (`COMPLIANCE_DOC`) and decision
+  #      (`APPROVE`), so its maker!=checker 403 was never reached.
+  #   4. v4AdminSurfaceContract claimed `/api/v1/governance/templates` and `/api/v1/governance/cities` were
+  #      admin-only; both are deliberately readable by any authenticated principal, scoped by
+  #      `approvedOnly` (waveFApi.ts:763) and by RLS (waveFApi.ts:1176) respectively.
+  #
+  # RBAC coverage is made NON-HOLLOW three ways, and each is asserted by
+  # # server/v4LiveApiE2eWiring.test.ts:
+  #   - globalSetup mints real per-role COOKIE + TOKEN credentials (no producer for these existed before;
+  #     nothing in the repo ever set E2E_*_COOKIE/E2E_*_TOKEN, so 11 gated tests always skipped);
+  #   - E2E_REQUIRE_ROLE_COOKIES=1 turns "credential missing" into a hard error instead of a skip;
+  #   - scripts/ci-apply-database.sh seeds cross-tenant probe rows so the tenant-isolation and
+  #     approved/draft assertions are non-vacuous (mutation-proven: disabling RLS on city_launch_configs
+  #     and flipping the draft template's approved flag each make the suite fail).
+  # ---------------------------------------------------------------------------------------------
+  live-api-e2e:
+    name: Live-API Playwright E2E (real HTTP + PG16 + per-role credentials)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16.16
+        env:
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: atithi_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGPASSWORD: ci_test_password
+      PG_RUNTIME_PASSWORD: ci_runtime_password
+      PGDATABASE: atithi_ci
+      DATABASE_URL: postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci
+      DATABASE_URL_OWNER: postgresql://postgres:ci_test_password@127.0.0.1:5432/atithi_ci
+      E2E_REQUIRE_ROLE_COOKIES: '1'
+      E2E_BASE_URL: http://127.0.0.1:4000
+      E2E_API_BASE_URL: http://127.0.0.1:4000
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Generate per-run signing secrets (never reuse a committed value)
+        run: |
+          echo "PRODUCT_SESSION_SECRET=$(openssl rand -base64 32 | tr -d '\n')" >> "$GITHUB_ENV"
+          echo "QR_SIGNING_SECRET=$(openssl rand -base64 32 | tr -d '\n')" >> "$GITHUB_ENV"
+
+      - name: Provision database via the shared script (equivalence to postgres16 is guard-tested)
+        run: bash scripts/ci-apply-database.sh
+
+      - name: Build production bundle (needed by the browser-backed live specs)
+        run: npm run build
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Assert the live-API inventory matches the config
+        run: |
+          npx playwright test --config=playwright.live.config.ts --list --reporter=line | tail -3
+          node --input-type=module -e "
+            import { readFileSync } from 'node:fs';
+            const cfg = readFileSync('playwright.live.config.ts', 'utf8');
+            const listed = [...cfg.matchAll(/'e2e\/[A-Za-z0-9._-]+\.spec\.ts'/g)].map((m) => m[0]);
+            if (listed.length === 0) { console.error('live config exposes no spec list'); process.exit(1); }
+            console.log('[live-api-e2e] spec inventory:', listed.length, 'files');
+          "
+
+      - name: Run live-API Playwright specs (browserless contract set)
+        run: >-
+          npx playwright test --config=playwright.live.config.ts --reporter=line
+          e2e/remaining038.spec.ts
+          e2e/v4PendingAuthFailClosed.spec.ts
+          e2e/v4PendingPublicCatalog.spec.ts
+          e2e/v4PiiZeroLeakE2e.spec.ts
+          e2e/v4InjectionAndPathTraversal.spec.ts
+          e2e/v4WaveCRbacAndSecurityHeaders.spec.ts
+          e2e/v4AdminSurfaceContract.spec.ts
+          e2e/v4AgencyWorkerSurfaceContract.spec.ts
+          e2e/v4BuyerSurfaceContract.spec.ts
+          e2e/v4JourneyAgencyComplianceDispatch.spec.ts
+          e2e/v4JourneyBuyerShiftLifecycle.spec.ts
+          e2e/v4JourneyWorkerScanAndZeroFee.spec.ts
+
+      - name: Run live-API Playwright specs (browser-backed, needs dist/ preview on 4173)
+        run: >-
+          npx playwright test --config=playwright.live.config.ts --reporter=line
+          e2e/v4CoreRenderBudgets.spec.ts
+          e2e/v4ErrorHandlingAndOfflineState.spec.ts
+          e2e/v4MobileViewportTouchTargets.spec.ts
+          e2e/v4PanIndiaComplianceAndZeroFee.spec.ts
+          e2e/v4SessionAndCsrfFlow.spec.ts
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-api-e2e-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7

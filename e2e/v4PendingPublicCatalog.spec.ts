@@ -4,7 +4,60 @@ const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4000';
 
 test.use({ baseURL: BASE_URL });
 
+/**
+ * The canonical public catalog vocabulary, `public.<section>.<name>`.
+ *
+ * This list previously held a hyphenated scheme (`home`, `hotels-overview`, ...) that the API has never
+ * served. That was a TEST defect, not an API defect, and it is why this spec could never pass: it was the
+ * only consumer of those names anywhere in the repository. Measured live against `server/index.ts` on
+ * :4000 backed by PG 16.16:
+ *   GET /api/v1/public/catalog/public.overview.home   -> 200
+ *   GET /api/v1/public/catalog/public.hotels.overview -> 200
+ *   GET /api/v1/public/catalog/home                   -> 404
+ *   GET /api/v1/public/catalog/hotels-overview        -> 404
+ * while the index response itself DECLARES its vocabulary as
+ *   data.slugs = ["public.overview.home", ... 9 entries] and data.catalogVersion = "v4-public-1".
+ * `grep -rn "public/catalog/<hyphen>"` finds no caller in src/ (the hyphenated strings in src/components/
+ * gm25/public/*.tsx are `data-testid` values such as "public-pricing-overview-panel", not URLs), and
+ * server/v4DeploymentSmokeCheck.ts probes the canonical index path only.
+ *
+ * The index test below now asserts SET EQUALITY against `data.slugs`, so this list cannot drift from the
+ * server's declared contract in either direction — renaming a slug on one side fails the gate instead of
+ * producing a 404-flood like this one.
+ */
 const PUBLIC_CATALOG_SLUGS = [
+  'public.overview.home',
+  'public.overview.cities',
+  'public.overview.zero-fee',
+  'public.hotels.overview',
+  'public.hotels.demo',
+  'public.agencies.overview',
+  'public.security.architecture',
+  'public.security.audit',
+  'public.pricing.overview',
+] as const;
+
+/**
+ * Inputs that must never resolve to a catalog destination.
+ *
+ * They are grouped by the status the API actually returns, because the OLD single expectation ("always
+ * 404") was a second, independent defect in this never-executed spec. Measured live on :4000 + PG16:
+ *   __proto__ / constructor / prototype -> 400 {"error":"PROTOTYPE_POLLUTION_REJECTED"}  (the guard fires
+ *       before route lookup, which is strictly better than a 404 — it names the rejection reason)
+ *   ../etc/passwd                       -> 401 {"error":"UNAUTHORIZED"} (the raw dot-segment rewrites the
+ *       path so it stops matching the public catalog prefix and is caught by the auth layer; still fail
+ *       closed, still zero traversal)
+ *   ..%2Fetc%2Fpasswd, unknown-slug, and the hyphen aliases -> 404
+ * Asserting the exact per-category contract is stronger than the old blanket 404: it proves the rejection
+ * REASON, and it fails if any of these ever start returning 200.
+ */
+const PROTOTYPE_POLLUTION_SLUGS = ['__proto__', 'constructor', 'prototype'] as const;
+const TRAVERSAL_SLUGS = ['../etc/passwd'] as const;
+const UNKNOWN_SLUGS = [
+  '..%2Fetc%2Fpasswd',
+  'unknown-slug',
+  // The hyphenated scheme from the old (never-implemented) expectation must stay fail-closed: nobody may
+  // start depending on an alias that the catalog does not define.
   'home',
   'cities',
   'zero-fee',
@@ -14,15 +67,6 @@ const PUBLIC_CATALOG_SLUGS = [
   'security-architecture',
   'security-audit',
   'pricing-overview',
-] as const;
-
-const INVALID_OR_MALICIOUS_SLUGS = [
-  '__proto__',
-  'constructor',
-  'prototype',
-  '../etc/passwd',
-  '..%2Fetc%2Fpasswd',
-  'unknown-slug',
 ] as const;
 
 const UNSAFE_HTTP_METHODS = ['POST', 'PUT', 'DELETE'] as const;
@@ -80,6 +124,17 @@ test.describe('Public Catalog API Contract (/api/v1/public/catalog)', () => {
       expect(serialized, `Catalog index must include slug "${slug}"`).toContain(slug);
     }
 
+    // Pin the contract in BOTH directions: the slugs the index DECLARES must be exactly the ones this spec
+    // exercises. `toContain` alone would pass on a superset and silently stop covering a removed slug.
+    const declared = (payload as { data?: { slugs?: unknown } }).data?.slugs;
+    expect(Array.isArray(declared), 'index must declare a data.slugs array').toBe(true);
+    expect([...(declared as string[])].sort(), 'declared catalog slugs drifted from the spec list').toEqual(
+      [...PUBLIC_CATALOG_SLUGS].sort()
+    );
+    expect((payload as { data?: { totalDestinations?: number } }).data?.totalDestinations).toBe(
+      PUBLIC_CATALOG_SLUGS.length
+    );
+
     expect(serialized).toMatch(/pan[- ]?india|bengaluru|hyderabad|mumbai|delhi|chennai/i);
     expect(serialized).toMatch(/₹\s*0|zero[- ]fee|"workerFeePaise"\s*:\s*"?0"?/i);
   });
@@ -103,29 +158,48 @@ test.describe('Public Catalog API Contract (/api/v1/public/catalog)', () => {
       expect(serialized).toContain(slug);
       expect(serialized.length).toBeGreaterThan(20);
 
-      if (slug === 'cities') {
+      if (slug === 'public.overview.cities') {
         expect(serialized).toMatch(/pan[- ]?india|mumbai|bengaluru|hyderabad|delhi|chennai/i);
       }
-      if (slug === 'zero-fee' || slug === 'home' || slug === 'pricing-overview') {
+      if (slug === 'public.overview.zero-fee' || slug === 'public.overview.home' || slug === 'public.pricing.overview') {
         expect(serialized).toMatch(/₹\s*0|zero[- ]fee|"workerFeePaise"\s*:\s*"?0"?/i);
       }
-      if (slug === 'security-architecture' || slug === 'security-audit') {
+      if (slug === 'public.security.architecture' || slug === 'public.security.audit') {
         expect(serialized).toMatch(/rls|tenant|audit|httponly|csrf|security/i);
       }
     });
   }
 
-  test('Rejects unknown, path-traversal, and prototype-pollution slugs with 404 fail-closed', async ({
+  test('Rejects unknown, path-traversal, and prototype-pollution slugs fail-closed with the exact contract', async ({
     request,
   }) => {
-    for (const badSlug of INVALID_OR_MALICIOUS_SLUGS) {
+    const rejectProbe = async (badSlug: string): Promise<{ status: number; body: string }> => {
       const res = await request.get(`/api/v1/public/catalog/${badSlug}`);
-      expect(res.status(), `Expected 404 for bad slug "${badSlug}"`).toBe(404);
+      const status = res.status();
+      // Nothing on this surface may ever answer 2xx or 5xx for a rejected slug.
+      expect([200, 204].includes(status), `bad slug "${badSlug}" resolved successfully: ${status}`).toBe(false);
+      expect(status < 500, `bad slug "${badSlug}" crashed the API: ${status}`).toBe(true);
       assertSecurityHeaders(res);
-
       const body = await res.text();
-      assertNoRawPiiOrSecrets(body, `404 ${badSlug}`);
+      assertNoRawPiiOrSecrets(body, `rejected ${badSlug}`);
       expect(body).not.toMatch(/node_modules|SyntaxError|TypeError|\/app\//i);
+      // Traversal input must never be echoed back resolved against a filesystem root.
+      expect(body).not.toMatch(/etc\/passwd/);
+      return { status, body };
+    };
+
+    for (const badSlug of PROTOTYPE_POLLUTION_SLUGS) {
+      const { status, body } = await rejectProbe(badSlug);
+      expect(status, `prototype-pollution slug "${badSlug}"`).toBe(400);
+      expect(JSON.parse(body).error).toBe('PROTOTYPE_POLLUTION_REJECTED');
+    }
+    for (const badSlug of TRAVERSAL_SLUGS) {
+      const { status } = await rejectProbe(badSlug);
+      expect([401, 404].includes(status), `traversal slug "${badSlug}" must be rejected, got ${status}`).toBe(true);
+    }
+    for (const badSlug of UNKNOWN_SLUGS) {
+      const { status } = await rejectProbe(badSlug);
+      expect(status, `Expected 404 for unknown slug "${badSlug}"`).toBe(404);
     }
   });
 
