@@ -733,6 +733,9 @@ jobs:
       # Run B evidence (DATABASE_URL=owner), same cluster:
       #   RC=0, suites 250, tests 2155, pass 2155, fail 0, skipped 0, ok:true, failureReasons: []
       #   summarySha256 c54f6b35c84b504e7597d837b092f6ab841d6edbf6904f200e99a1bb7340b033
+      - name: Build production bundle (needed by dist/ contract checks in GATE-A)
+        run: npm run build
+
       - name: Aggregate V4 contract gate - least-privilege app_runtime pass
         env:
           MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci

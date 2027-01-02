@@ -424,7 +424,7 @@ export function PrepaidExhaustedCard({
           <h3 className="font-semibold text-sm">{ft("appStates.prepaidExhaustedCard.heading", "Prepaid Balance Exhausted")}</h3>
           <p>
             {ft("appStates.prepaidExhaustedCard.availableBalance", "Available booking balance: {availableLabel}", { availableLabel })}
-            {requiredLabel ? ft("appStates.prepaidExhaustedCard.requiredToConfirm", " · Required to confirm: {requiredLabel}", { requiredLabel: String(requiredLabel) }) : ''}. {ft("appStates.prepaidExhaustedCard.hint", "Add prepaid credit before confirming new bookings.")}
+            {requiredLabel ? ft("appStates.prepaidExhaustedCard.requiredToConfirm", " · Required to confirm: {requiredLabel}", { requiredLabel: String(requiredLabel) }) : ''}. {ft("appStates.prepaidExhaustedCard.hint", "Add booking balance before confirming new bookings.")}
           </p>
         </div>
       </div>

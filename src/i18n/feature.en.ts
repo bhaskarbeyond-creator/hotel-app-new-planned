@@ -88,7 +88,7 @@ export const featureEn = {
   "appStates.prepaidExhaustedCard.availableBalance": "Available booking balance: {availableLabel}",
   "appStates.prepaidExhaustedCard.cta": "Add Prepaid Credit",
   "appStates.prepaidExhaustedCard.heading": "Prepaid Balance Exhausted",
-  "appStates.prepaidExhaustedCard.hint": "Add prepaid credit before confirming new bookings.",
+  "appStates.prepaidExhaustedCard.hint": "Add booking balance before confirming new bookings.",
   "appStates.prepaidExhaustedCard.requiredToConfirm": " · Required to confirm: {requiredLabel}",
   "appStates.rateLimitBanner.generic": "Too many requests (429). Please wait a moment before retrying.",
   "appStates.rateLimitBanner.withRetryAfter": "Too many requests (429). Please wait {retryAfterSec}s before retrying.",
