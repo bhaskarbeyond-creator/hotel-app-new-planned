@@ -6,10 +6,10 @@ import { Button, SurfaceCard } from '../../../ui';
 import { usePilotOpsResource } from '../../../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../../../domain/productApiClient';
 import {
-  complianceVaultResponseSchema,
-  fetchComplianceVault,
-  type ComplianceVaultItem,
-  type ComplianceVaultResponse,
+  fetchPendingAgencyVault,
+  pendingAgencyVaultPageSchema,
+  type PendingAgencyVaultItem,
+  type PendingAgencyVaultPage,
 } from '../../../domain/waveMClient';
 import {
   createSpecialistLicence,
@@ -62,12 +62,14 @@ export function AgencyVaultLicencesPanel({
   const isAllowed = authUser?.role === 'AGENCY' || authUser?.role === 'ADMIN';
   const canQuery = Boolean(authToken && isAllowed);
 
-  const vaultRes = usePilotOpsResource<ComplianceVaultResponse>({
+  const vaultRes = usePilotOpsResource<PendingAgencyVaultPage>({
     authToken: canQuery ? authToken : null,
     enabled: canQuery,
     resourceKey: `gm25-agency-vault-lic|${authUser?.tenantId ?? 'anon'}|${cursor ?? ''}`,
-    loader: (tok) => fetchComplianceVault(tok, { limit: 25, cursor, dir: 'desc' }),
-    schema: complianceVaultResponseSchema,
+    // Destination-scoped route: the licences doc_type allowlist is bound server-side, so no
+    // client-side filter (and no post-pagination truncation of real licences) is needed or allowed.
+    loader: (tok) => fetchPendingAgencyVault(tok, 'licences', { limit: 25, cursor }),
+    schema: pendingAgencyVaultPageSchema,
     previewData: null,
   });
 
@@ -80,10 +82,10 @@ export function AgencyVaultLicencesPanel({
     previewData: null,
   });
 
-  const statutoryLicences = useMemo(() => {
-    const items = vaultRes.status === 'live' && vaultRes.data ? vaultRes.data.items : [];
-    return items.filter((item) => item.docType !== 'INSURANCE');
-  }, [vaultRes.data, vaultRes.status]);
+  const statutoryLicences = useMemo(
+    () => (vaultRes.status === 'live' && vaultRes.data ? vaultRes.data.items : []),
+    [vaultRes.data, vaultRes.status]
+  );
 
   const specialistLicences = useMemo(
     () => (specialistRes.status === 'live' && specialistRes.data ? specialistRes.data.items : []),
@@ -146,7 +148,7 @@ export function AgencyVaultLicencesPanel({
     }
   };
 
-  const vaultCols = useMemo<ColumnDef<ComplianceVaultItem, unknown>[]>(
+  const vaultCols = useMemo<ColumnDef<PendingAgencyVaultItem, unknown>[]>(
     () => [
       {
         id: 'docType',

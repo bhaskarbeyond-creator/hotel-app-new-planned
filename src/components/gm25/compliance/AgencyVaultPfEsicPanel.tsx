@@ -6,10 +6,10 @@ import { Button, SurfaceCard } from '../../../ui';
 import { usePilotOpsResource } from '../../../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../../../domain/productApiClient';
 import {
-  complianceVaultResponseSchema,
-  fetchComplianceVault,
-  type ComplianceVaultItem,
-  type ComplianceVaultResponse,
+  fetchPendingAgencyVault,
+  pendingAgencyVaultPageSchema,
+  type PendingAgencyVaultItem,
+  type PendingAgencyVaultPage,
 } from '../../../domain/waveMClient';
 import {
   COMPLIANCE_LIVE_BADGE,
@@ -42,12 +42,14 @@ export function AgencyVaultPfEsicPanel({ authToken, authUser }: AgencyVaultPfEsi
   const isAllowed = authUser?.role === 'AGENCY' || authUser?.role === 'ADMIN';
   const canQuery = Boolean(authToken && isAllowed);
 
-  const vaultRes = usePilotOpsResource<ComplianceVaultResponse>({
+  const vaultRes = usePilotOpsResource<PendingAgencyVaultPage>({
     authToken: canQuery ? authToken : null,
     enabled: canQuery,
     resourceKey: `gm25-agency-pf-esic|${authUser?.tenantId ?? 'anon'}|${cursor ?? ''}`,
-    loader: (tok) => fetchComplianceVault(tok, { limit: 25, cursor, dir: 'desc' }),
-    schema: complianceVaultResponseSchema,
+    // Destination-scoped route: the PF/ESIC doc_type allowlist is bound server-side, so an empty
+    // bucket renders as an empty bucket instead of borrowing another bucket's documents.
+    loader: (tok) => fetchPendingAgencyVault(tok, 'pf-esic', { limit: 25, cursor }),
+    schema: pendingAgencyVaultPageSchema,
     previewData: null,
   });
 
@@ -78,7 +80,7 @@ export function AgencyVaultPfEsicPanel({ authToken, authUser }: AgencyVaultPfEsi
     setGuardMessage('Masked tail format verified locally. EPFO/ESIC challan verification remains PENDING backend integration.');
   };
 
-  const columns = useMemo<ColumnDef<ComplianceVaultItem, unknown>[]>(
+  const columns = useMemo<ColumnDef<PendingAgencyVaultItem, unknown>[]>(
     () => [
       {
         id: 'docType',
@@ -190,6 +192,18 @@ export function AgencyVaultPfEsicPanel({ authToken, authUser }: AgencyVaultPfEsi
             unverified until dedicated server verification routes are wired and CA-reviewed.
           </p>
         </div>
+
+        {vaultRes.status === 'live' && vaultItems.length === 0 && (
+          <div
+            role="status"
+            data-testid="agency-pf-esic-empty-state"
+            className="rounded-[var(--ao-radius-md)] border border-[var(--ao-warn-border)] bg-[var(--ao-warn-bg)] px-4 py-3 text-xs text-[var(--ao-warn-fg)]"
+          >
+            PF/ESIC verification pending — no live EPFO/ESIC feed connected. No PF/ESIC statutory
+            document types are wired into the agency vault, so this list is intentionally empty
+            rather than populated from labour-licence or GST records.
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <ComplianceSummaryCell

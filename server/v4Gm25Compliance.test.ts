@@ -168,3 +168,54 @@ test('[PACK-W113-05] Light Mode purity, zero weak PRNG, zero browser storage & z
     assert.equal(WINDOW_OPEN_RE.test(src), false, `${rel} must not invoke external popup navigation`);
   }
 });
+
+// [PF-ESIC-UI-CONTAINMENT] The SQL fix in server/v4PendingAgencyApi.ts is only half the leak: the
+// three agency vault panels were reading the GENERIC, unfiltered readiness-views endpoints and
+// filtering doc types CLIENT-SIDE, after server-side pagination. That both (a) let PF/ESIC chrome
+// render LABOUR_LICENSE / GST_REG rows and (b) made "no documents" a pagination artifact rather
+// than a fact. These panels must therefore bind to their own destination route, whose doc_type
+// allowlist is a BOUND SQL predicate server-side.
+test('[PACK-W113-06] Agency vault panels bind to destination-scoped /api/v1/pending/agency/vault/* routes, with honest empty states', () => {
+  const root = path.resolve(import.meta.dirname, '..');
+  const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
+
+  const bindings: Array<[string, string, string]> = [
+    ['src/components/gm25/compliance/AgencyVaultPfEsicPanel.tsx', 'pf-esic', 'agency.vault.pf-esic'],
+    ['src/components/gm25/compliance/AgencyVaultLicencesPanel.tsx', 'licences', 'agency.vault.licences'],
+    ['src/components/gm25/compliance/AgencyVaultInsurancePanel.tsx', 'insurance', 'agency.vault.insurance'],
+  ];
+
+  for (const [rel, bucket] of bindings) {
+    const src = read(rel);
+    assert.match(
+      src,
+      new RegExp(`fetchPendingAgencyVault\\(tok, '${bucket}'`),
+      `${rel} must fetch its own destination route bucket '${bucket}'`
+    );
+    // The generic unfiltered vault readers must be gone from these three panels entirely.
+    assert.equal(/fetchComplianceVault\s*\(/.test(src), false, `${rel} still calls the generic fetchComplianceVault`);
+    assert.equal(/fetchComplianceDocs\s*\(/.test(src), false, `${rel} still calls the generic fetchComplianceDocs`);
+    // And no client-side doc_type filter may remain to re-introduce post-pagination truncation.
+    // Only docType-based client-side filtering is the leak signature; istStatus/effectiveStatus
+    // summary counters over the destination-scoped page are legitimate and must stay allowed.
+    assert.equal(
+      /\.filter\(\s*\w+\s*=>[^)]*\.docType\s*(?:!==|===)/.test(src.replace(/\s+/g, ' ')),
+      false,
+      `${rel} still filters doc types client-side`
+    );
+    assert.match(src, /pendingAgencyVaultPageSchema/, `${rel} must validate the destination-scoped page schema`);
+  }
+
+  // PF/ESIC empty state is honest: pending, never "compliant"/"verified" proof.
+  const pf = read('src/components/gm25/compliance/AgencyVaultPfEsicPanel.tsx');
+  assert.match(pf, /data-testid="agency-pf-esic-empty-state"/);
+  assert.match(pf, /PF\/ESIC verification pending — no live EPFO\/ESIC feed connected/);
+  assert.equal(/isCurrentlyValid && \(?>?\s*['"]?(COMPLIANT|VERIFIED)/i.test(pf), false, 'a compliant/verified badge was minted from vault rows');
+
+  // The client refuses unknown buckets instead of degrading into an unfiltered read.
+  const client = read('src/domain/waveMClient.ts');
+  assert.match(client, /PENDING_AGENCY_VAULT_BUCKETS = \['pf-esic', 'licences', 'insurance'\]/);
+  assert.match(client, /`\/api\/v1\/pending\/agency\/vault\/\$\{bucket\}\$\{qs\}`/);
+  assert.match(client, /UNKNOWN_VAULT_BUCKET/);
+  assert.match(client, /d\.doc_type allowlist is a BOUND SQL predicate|BOUND SQL predicate/);
+});
