@@ -280,7 +280,7 @@ export function WorkerPayStatementsPanel({
         <div className="flex flex-wrap items-center gap-2">
           <span style={textStyle} className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold tabular-nums border rounded-full max-w-full min-w-0 bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]">
             <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {ft("workerPayStatements.workerFee000", "Worker Fee: ₹0.00")}
+            {ft("workerPayStatements.workerFee000", "WORKER FEE: ₹0.00")}
           </span>
           <span style={textStyle} className="inline-flex px-2.5 py-1 text-xs font-semibold border rounded-full max-w-full min-w-0 bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol)]">DIRECT_BANK_DBT</span>
           <Button style={textStyle}

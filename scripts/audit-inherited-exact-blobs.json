@@ -1031,7 +1031,7 @@
                   "e2e/v4Batch10WiredMount.spec.ts":  "88641b2a0f1dcb9a17fb662ceab76dcebfdb6ba2",
                   "e2e/v4Batch13WiredMount.spec.ts":  "704b86916e59b3cdc8bf9d8a2eb357cd34a59b48",
                   "e2e/v4Batch14WiredMount.spec.ts":  "754e04dc9f1991d2bfcf5e8c4924bf8fa115f3bc",
-                  "src/components/WorkerPayStatementsPanel.tsx":  "73205decaa4b60ce37a38ea6ae307414728d2312",
+                  "src/components/WorkerPayStatementsPanel.tsx":  "91924263c30a28aec5fec29201aa24b190d3da64",
                   "docs/SECURITY_HEADERS_AND_COOKIE_HARDENING_REFERENCE.md":  "3fa7d971140ff89f7a92731b429f28d234f74a38",
                   "src/components/V4WorkerShiftOpsPanel.tsx":  "e44fdf7ce644db1da934d89be35a435e54046faf",
                   "e2e/verify-core15.pg16.spec.ts":  "b7e6b3e4f55eacb2ef1d38642c834d7fe338f379",
