@@ -220,3 +220,17 @@ Recommendation, for Arena #3 or the lead to decide. Do not weaken BP-03 or `sele
 2. Keep the role gate as it is. The dock items come from `getVisibleRailModules('WORKER')`, so they cannot surface to other roles.
 3. Add a 375px Playwright check for WORKER that asserts every promoted WORKER destination is reachable, and each target is at least 44px. Run it once browser tooling is available in CI, since it is not available in this sandbox.
 4. Keep the fee rule: worker fee stays ₹0, with no new fee surfaces.
+
+## Batch 13 (2 promotions, Wave C 038 worker rights)
+
+Promoted: `worker.trust.conduct` and `worker.appeals.rights`, both `WIRED` / `UNVERIFIED`. They are backed by `ext038_ops_records` (FORCE RLS, `app_runtime` SELECT+INSERT only) and mounted through `BATCH13_WORKER_RIGHTS_ROLE` / `BATCH13_WORKER_RIGHTS_TAB` with `LazyV4ExtWorkerRightsPanel`. Both rows were C0 static copy. They moved out of the static set and the pending blueprint set, and out of `WAVE_C_STATIC_IDS`.
+
+Proof: `server/v4Batch13Proof.pg16.test.ts` on live PG16.16 as `app_runtime`, `engineering/blueprints/batch13-proof.json`, 9/9 PASS per destination, 0 skips, 0 vacuous. Checks include own-tenant POST 201 with the row in the DB, cross-tenant leak 0, worker2 sees 0 of worker1's record, `workerFeePaise` 100 rejected with 422, fee fields nonzero 0, and PII keys 0.
+
+Census after Batch 13: WIRED 202/288 (70.14%), NOT_AVAILABLE 43, INTEGRATION_PENDING 19, STATIC_LOCAL 24, VERIFIED 0. Promoted signature 130. Pending total 86.
+
+Reconciler: two `Batch13/038_` winner rules. 288/288 covered, 0 unresolved, 0 unexpected winners.
+
+Remaining WORKER STATIC_LOCAL rows, classified: `worker.shift.reporting`, `worker.scan.tips`, `worker.safety.guidelines`, `worker.safety.respect`. All four are C0 static copy with `approvalRef: PENDING_LEGAL_COPY_REVIEW`. Disposition: held on legal copy review. Not promotable by engineering. See `docs/REMAINING_88_CLOSURE_ROADMAP.md`.
+
+Correction to earlier notes: the census after Batch 13 is IP 19 and SL 24, not IP 17 and SL 26.

@@ -219,6 +219,7 @@ const LazyV4ExtAdminWorkforcePanel = lazy(() => import('../components/V4ExtAdmin
 const LazyV4ExtAgencyReliabilityPanel = lazy(() => import('../components/V4ExtAgencyReliabilityPanel'));
 const LazyV4ExtBuyerRelationsPanel = lazy(() => import('../components/V4ExtBuyerRelationsPanel'));
 const LazyV4ExtWorkerRightsPanel = lazy(() => import('../components/V4ExtWorkerRightsPanel'));
+import type { V4ExtWorkerRightsTab } from '../components/V4ExtWorkerRightsPanel';
 
 const LazyV4AdminCommandPanel = lazy(() => import('../components/V4AdminCommandPanel'));
 const LazyV4AgencyHomeOpsPanel = lazy(() => import('../components/V4AgencyHomeOpsPanel'));
@@ -473,6 +474,17 @@ const BATCH11_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1M
 
 // Batch 12: Wave C contract-driven destinations. Each one is backed by an existing Wave C binding
 // (/api/v1/wave-c-bindings/...) with RLS-enforced writes and is proven on PG16.16 app_runtime.
+// Batch 13: worker fairness rights & conduct. Owned by the 038_ slice (OWNED_BY_038 winner), backed by the
+// FORCE RLS ext038_ops_records table through /api/v1/ext-038/records. Same panel as worker.appeals.*, own tab.
+const BATCH13_WORKER_RIGHTS_ROLE = new Map<string, UserRole>([
+  ['worker.trust.conduct', 'WORKER'],
+  ['worker.appeals.rights', 'WORKER'],
+]);
+const BATCH13_WORKER_RIGHTS_TAB = new Map<string, V4ExtWorkerRightsTab>([
+  ['worker.trust.conduct', 'conduct'],
+  ['worker.appeals.rights', 'rights'],
+]);
+
 const BATCH12_WAVE_C_ROLE = new Map<string, UserRole>([
   ['admin.tenants.maintenance', 'ADMIN'],
   ['buyer.settings.integrations', 'BUYER'],
@@ -2706,7 +2718,16 @@ export function ProductShellView({
         )
       )
     : [];
-  const railItems = [...legacyRailItems, ...batch1RailItems, ...batch2RailItems, ...batch3RailItems, ...batch4RailItems, ...batch5RailItems, ...batch6RailItems, ...batch7RailItems, ...batch8RailItems, ...batch9RailItems, ...batch10RailItems, ...batch11RailItems, ...batch12RailItems];
+  const batch13RailItems: AppShellRailItem[] = standalone && user
+    ? getVisibleRailModules(user.role).flatMap((mod) =>
+        mod.destinations.flatMap((dest) =>
+          dest.legacyTabId === dest.id && BATCH13_WORKER_RIGHTS_ROLE.get(dest.id) === user.role
+            ? [{ id: dest.id, label: dest.label, group: mod.group, icon: <ClipboardList className="h-4 w-4" /> }]
+            : []
+        )
+      )
+    : [];
+  const railItems = [...legacyRailItems, ...batch1RailItems, ...batch2RailItems, ...batch3RailItems, ...batch4RailItems, ...batch5RailItems, ...batch6RailItems, ...batch7RailItems, ...batch8RailItems, ...batch9RailItems, ...batch10RailItems, ...batch11RailItems, ...batch12RailItems, ...batch13RailItems];
 
   const pendingCatalog = useMemo(
     () => (standalone && user?.role === 'ADMIN' ? getPendingDestinations() : []),
@@ -2759,6 +2780,9 @@ export function ProductShellView({
     : undefined;
   const batch10Mount = standalone && user && batch10RailItems.some((item) => item.id === effectiveNavId)
     ? BATCH10_MOUNTS.get(effectiveNavId)
+    : undefined;
+  const batch13Mount = standalone && user && batch13RailItems.some((item) => item.id === effectiveNavId)
+    ? BATCH13_WORKER_RIGHTS_ROLE.get(effectiveNavId)
     : undefined;
   const batch12Mount = standalone && user && batch12RailItems.some((item) => item.id === effectiveNavId)
     ? BATCH12_WAVE_C_ROLE.get(effectiveNavId)
@@ -3898,6 +3922,23 @@ export function ProductShellView({
               >
                 <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
                   {batch10Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
+                </Suspense>
+              </LazyDestinationErrorBoundary>
+            </div>
+          )}
+          {batch13Mount && batch13Mount === user.role && (
+            <div data-testid="batch13-live-destination" data-destination-id={effectiveNavId}
+              className="min-w-0 max-w-full overflow-x-auto [overflow-wrap:anywhere] [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:max-w-full [&_select]:max-w-full [&_[role=tab]]:max-w-full [&_[role=tab]]:whitespace-normal">
+              <LazyDestinationErrorBoundary
+                key={`${user.tenantId}:${user.sub}:${user.role}:${effectiveNavId}`}
+                resetKey={effectiveNavId}
+                onBack={() => handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role])}
+                backLabel={t('shell.error.backToOverview')}
+                fallbackMessage={t('shell.error.failedToLoad')}
+                hideErrorDetail
+              >
+                <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
+                  <LazyV4ExtWorkerRightsPanel authToken={token} authUser={user} onCurrentSessionRevoked={handleCurrentSessionRevoked} initialTab={BATCH13_WORKER_RIGHTS_TAB.get(effectiveNavId) ?? 'rights'} />
                 </Suspense>
               </LazyDestinationErrorBoundary>
             </div>

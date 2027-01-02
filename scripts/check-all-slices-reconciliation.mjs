@@ -109,6 +109,9 @@ export const HUB_OVERLAP_WINNER_RULES = Object.freeze([
   // Batch 12: buyer ERP references -> Base manifest row (Wave C booking-link binding, proven in v4Batch12Proof).
   // The 037_batch1 V4BuyerSettingsOpsPanel claim for this id is superseded by the wired Base row.
   { id: 'buyer.settings.integrations', preferredOwners: ['Base'], group: 'Batch12/037_batch1' },
+  // Batch 13: canonical OWNED_BY_038 (v4WiredChunkC V4_CHUNK_C_038_WINNER_OVERRIDES). 038_ is the real winner.
+  { id: 'worker.trust.conduct', preferredOwners: ['038_'], group: 'Batch13/038_' },
+  { id: 'worker.appeals.rights', preferredOwners: ['038_'], group: 'Batch13/038_' },
 ]);
 
 // Owner ruling: the dedicated PG reporting slice owns the scorecard aggregate, not the general partner panel.

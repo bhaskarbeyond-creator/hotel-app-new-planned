@@ -159,7 +159,7 @@
           "id": "C4-own-tenant-roster-applied",
           "pass": true,
           "status": 200,
-          "detail": "own roster POST 200; db rows=2 (WK-A1823,WK-B1823)"
+          "detail": "own roster POST 200; db rows=2 (WK-A72FE,WK-B72FE)"
         },
         {
           "id": "V1-duplicate-alias-409",

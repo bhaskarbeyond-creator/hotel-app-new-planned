@@ -41,7 +41,8 @@ const BATCH9_TOTAL = 3;
 const BATCH10_TOTAL = 1;
 const BATCH11_TOTAL = 3;
 const BATCH12_TOTAL = 3;
-const PROMOTED_TOTAL = BATCH1_TOTAL + BATCH2_TOTAL + BATCH3_TOTAL + BATCH4_TOTAL + BATCH5_TOTAL + BATCH6_TOTAL + BATCH7_TOTAL + BATCH8_TOTAL + BATCH9_TOTAL + BATCH10_TOTAL + BATCH11_TOTAL + BATCH12_TOTAL;
+const BATCH13_TOTAL = 2;
+const PROMOTED_TOTAL = BATCH1_TOTAL + BATCH2_TOTAL + BATCH3_TOTAL + BATCH4_TOTAL + BATCH5_TOTAL + BATCH6_TOTAL + BATCH7_TOTAL + BATCH8_TOTAL + BATCH9_TOTAL + BATCH10_TOTAL + BATCH11_TOTAL + BATCH12_TOTAL + BATCH13_TOTAL;
 
 const view = fs.readFileSync(path.join(ROOT, VIEW_REL), 'utf8');
 
@@ -105,9 +106,11 @@ const B10_IDS = new Set(B10.map((m) => m.id));
 const B11 = parseMounts('BATCH11_MOUNTS');
 const B12 = parseRoleMap('BATCH12_WAVE_C_ROLE');
 const B12_IDS = new Set(B12.map((m) => m.id));
+const B13 = parseRoleMap('BATCH13_WORKER_RIGHTS_ROLE');
+const B13_IDS = new Set(B13.map((m) => m.id));
 const B11_IDS = new Set(B11.map((m) => m.id));
 /** A shared panel's allowedTabs must expose only PROVEN destinations, which in general spans all batches. */
-const MOUNTED_IDS = new Set([...B1_IDS, ...B2_IDS, ...B3_IDS, ...B4_IDS, ...B5_IDS, ...B6_IDS, ...B7_IDS, ...B8_IDS, ...B9_IDS, ...B10_IDS, ...B11_IDS, ...new Set(B12.map((m) => m.id))]);
+const MOUNTED_IDS = new Set([...B1_IDS, ...B2_IDS, ...B3_IDS, ...B4_IDS, ...B5_IDS, ...B6_IDS, ...B7_IDS, ...B8_IDS, ...B9_IDS, ...B10_IDS, ...B11_IDS, ...new Set(B12.map((m) => m.id)), ...B13_IDS]);
 
 type Row = {
   id: string;
@@ -176,7 +179,7 @@ test('[V4-B2M-02] the maps partition the 128 promoted rows exactly, with no orph
   );
   assert.deepEqual(
     B2.map((m) => m.id).sort(),
-    PROMOTED.filter((r) => !B1_IDS.has(r.id) && !B3_IDS.has(r.id) && !B4_IDS.has(r.id) && !B5_IDS.has(r.id) && !B6_IDS.has(r.id) && !B7_IDS.has(r.id) && !B8_IDS.has(r.id) && !B9_IDS.has(r.id) && !B10_IDS.has(r.id) && !B11_IDS.has(r.id) && !B12_IDS.has(r.id)).map((r) => r.id).sort(),
+    PROMOTED.filter((r) => !B1_IDS.has(r.id) && !B3_IDS.has(r.id) && !B4_IDS.has(r.id) && !B5_IDS.has(r.id) && !B6_IDS.has(r.id) && !B7_IDS.has(r.id) && !B8_IDS.has(r.id) && !B9_IDS.has(r.id) && !B10_IDS.has(r.id) && !B11_IDS.has(r.id) && !B12_IDS.has(r.id) && !B13_IDS.has(r.id)).map((r) => r.id).sort(),
     'Batch 2 must be exactly the promoted rows neither Batch 1, 3 nor 4 owns',
   );
 });
@@ -194,7 +197,7 @@ test('[V4-B2M-03] every Batch 2 row is WIRED + API_READY + UNVERIFIED', () => {
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288);
-  assert.equal(census.get('WIRED'), 200, 'Batches 1-12 put WIRED at 200/288');
+  assert.equal(census.get('WIRED'), 202, 'Batches 1-12 put WIRED at 200/288');
   assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must fall to 43 after Batch 10');
   assert.equal(census.get('INTEGRATION_PENDING'), 19, 'INTEGRATION_PENDING must fall to 19');
 });
