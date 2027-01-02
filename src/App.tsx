@@ -115,7 +115,7 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
 }
 
 function AppShell() {
-  const { lang, setLang, t } = useI18n();
+  const { locale, setLang, t } = useI18n();
   const [route, setRoute] = useState<AppRoute>(() => parseAppRoute(location.pathname, location.search));
   const [section, setSection] = useState<TopSection>('executive');
   const [viewMode, setViewMode] = useState<AppViewMode>('product');
@@ -208,17 +208,18 @@ function AppShell() {
                   role="group"
                   aria-label={t('app.langSelectorLabel')}
                   data-testid="global-lang-toggle"
-                  className="hidden sm:inline-flex items-center rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-tonal)] p-0.5 shrink-0"
+                  className="hidden md:inline-flex items-center rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-tonal)] p-0.5 shrink-0"
                 >
                   {SUPPORTED_LANGUAGES.map((opt) => (
                     <button
                       key={opt.code}
                       type="button"
                       aria-label={`${opt.nativeLabel} — ${opt.ariaLabel}`}
-                      aria-pressed={lang === opt.code}
+                      lang={opt.code}
+                      aria-pressed={locale === opt.code}
                       onClick={() => setLang(opt.code)}
                       className={`ao-focus min-h-11 min-w-11 px-1.5 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
-                        lang === opt.code
+                        locale === opt.code
                           ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)]'
                           : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
                       }`}
@@ -237,7 +238,7 @@ function AppShell() {
                     <button
                       key={m}
                       type="button"
-                      aria-label={m === 'product' ? 'Product View' : 'Engineering View'}
+                      aria-label={t(m === 'product' ? 'header.mode.product' : 'header.mode.engineering')}
                       aria-pressed={viewMode === m}
                       onClick={() => setViewMode(m)}
                       className={`ao-focus min-h-11 px-2.5 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap shrink-0 ${
@@ -271,17 +272,18 @@ function AppShell() {
                 <div
                   role="group"
                   aria-label={t('app.langSelectorLabel')}
-                  className="grid grid-cols-3 gap-1.5 pb-2.5 mb-1 border-b border-[var(--ao-border)]"
+                  className="grid grid-cols-5 gap-1.5 pb-2.5 mb-1 border-b border-[var(--ao-border)]"
                 >
                   {SUPPORTED_LANGUAGES.map((opt) => (
                     <button
                       key={opt.code}
                       type="button"
                       aria-label={`${opt.nativeLabel} — ${opt.ariaLabel}`}
-                      aria-pressed={lang === opt.code}
+                      lang={opt.code}
+                      aria-pressed={locale === opt.code}
                       onClick={() => setLang(opt.code)}
-                      className={`ao-focus min-h-11 px-2 py-2 text-xs font-medium rounded-[var(--ao-radius-sm)] border transition-colors ${
-                        lang === opt.code
+                      className={`ao-focus min-h-11 min-w-11 px-2 py-2 text-xs leading-normal font-medium rounded-[var(--ao-radius-sm)] border transition-colors ${
+                        locale === opt.code
                           ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
                           : 'bg-[var(--ao-canvas)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)]'
                       }`}
@@ -299,7 +301,7 @@ function AppShell() {
                     <button
                       key={m}
                       type="button"
-                      aria-label={m === 'product' ? 'Product View' : 'Engineering View'}
+                      aria-label={t(m === 'product' ? 'header.mode.product' : 'header.mode.engineering')}
                       aria-pressed={viewMode === m}
                       onClick={() => setViewMode(m)}
                       className={`ao-focus min-h-11 px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-sm)] border transition-colors ${
@@ -348,7 +350,7 @@ function AppShell() {
 
           <footer className="border-t border-[var(--ao-border)] bg-[var(--ao-surface)]">
             <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--ao-muted)]">
-              <span>{lang === 'en' ? 'AtithiOps V14.21 · Pre-Production Engineering Baseline (Synthetic Data Only — Not Yet Live)' : t('footer.baseline')}</span>
+              <span>{t('footer.baseline')}</span>
               <span>{t('footer.gates')}</span>
             </div>
           </footer>
@@ -375,9 +377,26 @@ function AppShell() {
   );
 }
 
+function LocaleNotice() {
+  const { locale, pendingLocale, failedLocale } = useI18n();
+  const name = SUPPORTED_LANGUAGES.find(item => item.code === (failedLocale ?? pendingLocale ?? locale))?.ariaLabel;
+  const message = failedLocale
+    ? `Could not load ${name}. Current language retained. Choose the language again or reload to retry.`
+    : pendingLocale
+      ? `Loading ${name}… Current language remains available.`
+      : locale === 'ta' || locale === 'kn'
+        ? `${name} preview · Native review pending. Some older screens remain in English.`
+        : '';
+  return <div lang="en" role="status" aria-live="polite" className={message ? 'px-4 py-2 text-xs leading-relaxed text-[var(--ao-ink-soft)] bg-[var(--ao-tonal-soft)] break-words' : 'sr-only'}>{message}
+    {!failedLocale && !pendingLocale && locale === 'ta' && <span lang="ta"> தமிழ் முன்னோட்டம் · மொழிபெயர்ப்பு சரிபார்ப்பு நிலுவையில் உள்ளது.</span>}
+    {!failedLocale && !pendingLocale && locale === 'kn' && <span lang="kn"> ಕನ್ನಡ ಪೂರ್ವವೀಕ್ಷಣೆ · ಭಾಷಾ ಪರಿಶೀಲನೆ ಬಾಕಿಯಿದೆ.</span>}
+  </div>;
+}
+
 export default function App() {
   return (
     <I18nProvider>
+      <LocaleNotice />
       <AppShell />
     </I18nProvider>
   );

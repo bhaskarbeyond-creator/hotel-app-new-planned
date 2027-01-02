@@ -422,7 +422,7 @@ export function ProductShellView({
   onNavigate,
   initialRoleHint,
 }: ProductShellViewProps = {}) {
-  const { lang, setLang, t } = useI18n();
+  const { locale, setLang, t } = useI18n();
   const pilotCity = useMemo(() => getPilotCity(), []);
   const isAdminDeepLink = useMemo(
     () =>
@@ -938,6 +938,7 @@ export function ProductShellView({
       setReauthError(null);
       setBookings([]);
       setBookingsTotal(0);
+      setLastSyncedAt('');
       setNextCursor(null);
       setAvailableWorkers([]);
       selectedIdRef.current = null;
@@ -1985,6 +1986,10 @@ export function ProductShellView({
   const renderApiError = () => {
     if (!apiError) return null;
     const upperCode = apiError.code.toUpperCase();
+    if (upperCode === 'INVALID_RESPONSE_SCHEMA') {
+      return <ErrorBanner title={t('shell.error.failedToLoad')} message={t('shell.error.invalidResponse')}
+        onRetry={() => { setApiError(null); if (user) void loadBookings(); }} />;
+    }
     if (apiError.status === 401 || (apiError.status === 403 && upperCode === 'CSRF_INVALID')) {
       return (
         <div className="space-y-2" data-testid="reauth-session-banner">
@@ -2531,6 +2536,12 @@ export function ProductShellView({
   );
 
   const MainContainer = standalone ? 'main' : 'div';
+  const workerAssignmentUnknown = !detail?.assignments[0] && (
+    !online || !lastSyncedAt || loadingList || loadingDetail || Boolean(apiError) || bookingsTotal !== 0
+  );
+  const workerAssignmentMessage = workerAssignmentUnknown
+    ? (loadingList || loadingDetail ? t('shell.loading.generic') : t('shell.worker.assignmentUnavailable'))
+    : t('myShift.noActiveShift');
 
   return (
     <div className={standalone ? 'min-h-screen flex flex-col bg-[var(--ao-canvas)] text-[var(--ao-ink)]' : 'space-y-6'}>
@@ -2545,7 +2556,7 @@ export function ProductShellView({
             <span>AtithiOps</span>
           </button>
           <LanguageSelectorPill
-            value={lang}
+            value={locale}
             onChange={setLang}
             groupLabel={t('app.langSelectorLabel')}
           />
@@ -2679,7 +2690,7 @@ export function ProductShellView({
                   </>
                 )}
                 <LanguageSelectorPill
-                  value={lang}
+                  value={locale}
                   onChange={setLang}
                   groupLabel={t('app.langSelectorLabel')}
                 />
@@ -2718,7 +2729,7 @@ export function ProductShellView({
           </div>
           {user && user.role !== 'WORKER' && (
             <div className="sm:hidden flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-[var(--ao-surface)] border-b border-[var(--ao-border)]">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
                 {standalone && (
                   <>
                     <button
@@ -2757,7 +2768,7 @@ export function ProductShellView({
                   </>
                 )}
                 <LanguageSelectorPill
-                  value={lang}
+                  value={locale}
                   onChange={setLang}
                   groupLabel={t('app.langSelectorLabel')}
                 />
@@ -3673,17 +3684,18 @@ export function ProductShellView({
             renderLazyPanel(
               <LazyWorkerMyShiftPanel
                 authToken={token}
-                shiftCode={detail?.booking.id ?? 'UNASSIGNED'}
-                roleTitle={detail?.booking.roleCode ?? 'Hospitality Crew'}
-                venueName={detail?.booking.title ?? 'No active shift assigned yet'}
+                shiftCode={detail?.booking.id ?? '—'}
+                roleTitle={detail?.booking.roleCode ?? t('auth.role.WORKER')}
+                venueName={detail?.booking.title ?? t('myShift.title')}
                 reportingTime={
                   detail?.booking
                     ? `${detail.booking.status} · Shift ${detail.booking.id.slice(0, 8)}`
-                    : 'Contact your agency lead for your next shift'
+                    : workerAssignmentMessage
                 }
                 online={online}
                 pendingOfflineCount={pendingOfflineActions.length}
                 hasActiveAssignment={Boolean(detail?.assignments[0])}
+                unavailableAssignmentLabel={workerAssignmentMessage}
                 onScanQrClick={detail?.assignments[0] ? () => setActiveNavId('scan-qr') : undefined}
               />,
               t('shell.loading.generic')
@@ -3730,7 +3742,7 @@ export function ProductShellView({
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--ao-border)]">
                   <LanguageSelectorPill
-                    value={lang}
+                    value={locale}
                     onChange={setLang}
                     groupLabel={t('app.langSelectorLabel')}
                   />
@@ -3858,10 +3870,10 @@ export function ProductShellView({
               <QrCode className="h-10 w-10 text-[var(--ao-muted)] mx-auto" aria-hidden="true" />
               <div className="space-y-1">
                 <h2 className="text-base font-semibold text-[var(--ao-ink)]">
-                  Scan Check-In QR
+                  {t('myShift.scanCheckInQrBtn')}
                 </h2>
                 <p className="text-xs text-[var(--ao-muted)]">
-                  No active shift assigned yet — contact your agency lead
+                  {workerAssignmentMessage}
                 </p>
               </div>
               <Button
@@ -3870,7 +3882,7 @@ export function ProductShellView({
                 onClick={() => handleShellNavSelect('my-shift')}
                 className="min-h-11 text-xs font-semibold"
               >
-                Back to My Shift
+                {t('action.back')} · {t('myShift.title')}
               </Button>
             </SurfaceCard>
           )}
@@ -4768,6 +4780,20 @@ export function ProductShellView({
                 category: 'Language',
                 keywords: ['hi', 'hindi', 'language'],
                 onSelect: () => setLang('hi'),
+              },
+              {
+                id: 'lang-ta',
+                label: t('shell.palette.langSwitch') + ' தமிழ்',
+                category: 'Language',
+                keywords: ['ta', 'tamil', 'language'],
+                onSelect: () => setLang('ta'),
+              },
+              {
+                id: 'lang-kn',
+                label: t('shell.palette.langSwitch') + ' ಕನ್ನಡ',
+                category: 'Language',
+                keywords: ['kn', 'kannada', 'language'],
+                onSelect: () => setLang('kn'),
               },
               {
                 id: 'action-sign-out',

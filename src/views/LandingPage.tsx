@@ -77,8 +77,8 @@ const PILLARS: readonly { id: string; labelKey: LandingCopyKey; valueKey: Landin
 
 const LazyWaveCDestinationRoute = React.lazy(() => import('../components/waveC/WaveCDestinationRoute'));
 export function LandingPage({ onNavigate }: LandingPageProps) {
-  const { lang, setLang, t } = useI18n();
-  const lt = (key: LandingCopyKey) => translateLanding(lang, key);
+  const { locale, setLang, t } = useI18n();
+  const lt = (key: LandingCopyKey) => translateLanding(locale, key);
 
   const handleLink = (path: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -112,7 +112,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
           <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
             <div className="hidden sm:inline-flex">
               <LanguageSelectorPill
-                value={lang}
+                value={locale}
                 onChange={setLang}
                 groupLabel={t('app.langSelectorLabel')}
               />
@@ -125,21 +125,21 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       </header>
 
       <main className="flex-1 w-full">
-        <nav aria-label={lang === 'te' ? 'ప్లాట్‌ఫారమ్ సమాచారం' : lang === 'hi' ? 'प्लेटफॉर्म जानकारी' : 'Platform information'} className="max-w-[1320px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap gap-x-4 gap-y-1">
+        <nav aria-label={({ en: 'Platform information', te: 'ప్లాట్‌ఫారమ్ సమాచారం', hi: 'प्लेटफॉर्म जानकारी', ta: 'தளத் தகவல்', kn: 'ವೇದಿಕೆಯ ಮಾಹಿತಿ' })[locale]} className="max-w-[1320px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap gap-x-4 gap-y-1">
           {([
-            ['/platform', 'Platform', 'ప్లాట్‌ఫారమ్', 'प्लेटफॉर्म'],
-            ['/hotels', 'Hotels', 'హోటళ్లు', 'होटल'],
-            ['/hotels/demo', 'Request demo', 'డెమో కోరండి', 'डेमो माँगें'],
-            ['/agencies', 'Agencies', 'ఏజెన్సీలు', 'एजेंसियाँ'],
-            ['/zero-fee', '₹0 worker fee', '₹0 కార్మిక రుసుము', '₹0 श्रमिक शुल्क'],
-            ['/security/audit', 'Compliance', 'అనుసరణ', 'अनुपालन'],
-            ['/security/architecture', 'Security', 'భద్రత', 'सुरक्षा'],
-            ['/cities', 'Cities', 'నగరాలు', 'शहर'],
-            ['/support', 'Support', 'సహాయం', 'सहायता'],
-            ['/pricing', 'Pricing', 'ధరలు', 'मूल्य'],
-            ['/wave-c/public', 'Policy page previews', 'విధాన పేజీ ముసాయిదాలు', 'नीति पृष्ठ पूर्वावलोकन'],
-          ] as const).map(([href, en, te, hi]) => (
-            <a key={href} href={href} onClick={handleLink(href)} className="ao-focus inline-flex min-h-11 min-w-11 justify-center items-center text-sm font-medium text-[var(--ao-petrol)] underline">{lang === 'te' ? te : lang === 'hi' ? hi : en}</a>
+            ['/platform', 'Platform', 'ప్లాట్‌ఫారమ్', 'प्लेटफॉर्म', 'தளம்', 'ವೇದಿಕೆ'],
+            ['/hotels', 'Hotels', 'హోటళ్లు', 'होटल', 'ஹோட்டல்கள்', 'ಹೋಟೆಲ್‌ಗಳು'],
+            ['/hotels/demo', 'Request demo', 'డెమో కోరండి', 'डेमो माँगें', 'செயல்விளக்கம் கோருங்கள்', 'ಡೆಮೊ ವಿನಂತಿಸಿ'],
+            ['/agencies', 'Agencies', 'ఏజెన్సీలు', 'एजेंसियाँ', 'ஏஜென்சிகள்', 'ಏಜೆನ್ಸಿಗಳು'],
+            ['/zero-fee', '₹0 worker fee', '₹0 కార్మిక రుసుము', '₹0 श्रमिक शुल्क', '₹0 தொழிலாளர் கட்டணம்', '₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ'],
+            ['/security/audit', 'Compliance', 'అనుసరణ', 'अनुपालन', 'இணக்கம்', 'ಅನುಸರಣೆ'],
+            ['/security/architecture', 'Security', 'భద్రత', 'सुरक्षा', 'பாதுகாப்பு', 'ಭದ್ರತೆ'],
+            ['/cities', 'Cities', 'నగరాలు', 'शहर', 'நகரங்கள்', 'ನಗರಗಳು'],
+            ['/support', 'Support', 'సహాయం', 'सहायता', 'ஆதரவு', 'ಬೆಂಬಲ'],
+            ['/pricing', 'Pricing', 'ధరలు', 'मूल्य', 'விலை', 'ಬೆಲೆ'],
+            ['/wave-c/public', 'Policy page previews', 'విధాన పేజీ ముసాయిదాలు', 'नीति पृष्ठ पूर्वावलोकन', 'கொள்கை முன்னோட்டங்கள்', 'ನೀತಿ ಪೂರ್ವವೀಕ್ಷಣೆಗಳು'],
+          ] as const).map(([href, en, te, hi, ta, kn]) => (
+            <a key={href} href={href} onClick={handleLink(href)} className="ao-focus inline-flex min-h-11 min-w-11 justify-center items-center text-sm font-medium text-[var(--ao-petrol)] underline">{({ en, te, hi, ta, kn })[locale]}</a>
           ))}
         </nav>
 
@@ -201,7 +201,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               </nav>
               <div className="sm:hidden pt-1">
                 <LanguageSelectorPill
-                  value={lang}
+                  value={locale}
                   onChange={setLang}
                   groupLabel={t('app.langSelectorLabel')}
                 />

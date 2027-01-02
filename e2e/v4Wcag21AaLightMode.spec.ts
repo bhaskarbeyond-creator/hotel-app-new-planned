@@ -38,6 +38,7 @@ async function mockAuthenticatedRoleApi(page: Page, role: AuditRole) {
         contentType: 'application/json',
         body: JSON.stringify({
           items: [],
+          nextCursor: null,
           total: 0,
           limit: 20,
           offset: 0,
@@ -291,4 +292,54 @@ test.describe('Wave V4 Polishing Preflight — WCAG 2.1 AA & Light-Mode Contract
       await assertZeroCriticalAxe(page, ctx);
     }
   });
+});
+
+test.describe('Tamil and Kannada mobile shell regression (explicit synthetic API fixtures)', () => {
+  for (const locale of ['ta', 'kn'] as const) {
+    test(`${locale}: PUBLIC and four authenticated role shells at 375px`, async ({ page }, testInfo) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.addInitScript(code => localStorage.setItem('atithiops.lang', code), locale);
+      const routes: Array<{ path: string; role?: AuditRole }> = [
+        { path: '/' }, { path: '/admin', role: 'ADMIN' }, { path: '/buyer', role: 'BUYER' },
+        { path: '/agency', role: 'AGENCY' }, { path: '/worker', role: 'WORKER' },
+      ];
+      for (const { path, role } of routes) {
+        await page.unroute('**/api/v1/**');
+        if (role) await mockAuthenticatedRoleApi(page, role);
+        await page.goto(path);
+        await expect(page.locator('html')).toHaveAttribute('lang', locale);
+        await page.waitForLoadState('networkidle');
+        if (role === 'WORKER') {
+          await expect(page.getByTestId('worker-mobile-header')).toBeVisible();
+        } else if (role) {
+          await expect(page.getByText(`Preflight ${role}`, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+        } else {
+          await expect(page.locator('main')).toContainText(locale === 'ta' ? 'விருந்து' : 'ಕಾರ್ಯಾಚರಣೆ');
+        }
+        const context = `${role ?? 'PUBLIC'} ${locale} 375px`;
+        await assertLightModeAndZeroDarkClasses(page, context);
+        await assertUniqueNavAndMainLandmark(page, context);
+        await assertMobileNoOverflowAndTapTargets(page, context);
+        await assertZeroCriticalAxe(page, context);
+        const image = testInfo.outputPath(`${role ?? 'PUBLIC'}-${locale}-375.png`);
+        await page.screenshot({ path: image, fullPage: false, animations: 'disabled' });
+        await testInfo.attach(context, { path: image, contentType: 'image/png' });
+      }
+    });
+  }
+});
+
+test('WORKER: malformed booking response is unknown, not a confirmed no-assignment state', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockAuthenticatedRoleApi(page, 'WORKER');
+  await page.route('**/api/v1/bookings*', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], total: 0 }),
+  }));
+  await page.goto('/worker');
+  await expect(page.getByTestId('worker-my-shift-panel')).toContainText('Assignment details unavailable.');
+  await expect(page.getByTestId('worker-my-shift-panel')).not.toContainText('No active shift assigned yet');
+  await expect(page.getByTestId('worker-my-shift-panel')).not.toContainText('Guaranteed Base Pay');
+  await expect(page.locator('body')).not.toContainText('INVALID_RESPONSE_SCHEMA');
+  await expect(page.getByTestId('myshift-scan-qr-cta')).toHaveCount(0);
 });

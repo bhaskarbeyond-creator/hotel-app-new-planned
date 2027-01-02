@@ -18,8 +18,8 @@ const loadingCopy = {en:'Loading language content…',te:'భాషా కంట
 /** Authenticated principal scoping for in-memory locale-draft preservation (never persisted). */
 export interface WaveCDraftPrincipal {tenantId:string;userId:string;role:string}
 export default function WaveCDestinationRoute({navKey,surface,onBack,onNavigate,sessionsPanel,draftPrincipal}: {navKey:string;surface:AppSurface;onBack:()=>void;onNavigate?:(path:string)=>void;sessionsPanel?:ReactNode;draftPrincipal?:WaveCDraftPrincipal}) {
-  const {lang}=useI18n();
-  const [locale,setLocale]=useState<WaveCLocale>(lang);
+  const {locale:preferredLocale,pendingLocale}=useI18n();
+  const [locale,setLocale]=useState<WaveCLocale>(pendingLocale??preferredLocale);
   const [dictionary,setDictionary]=useState<WaveCDictionary|null>(null);
   const [failed,setFailed]=useState(false);
   const id=navKey.startsWith('wave-c:')?navKey.slice(7):'';

@@ -39,7 +39,7 @@ export function V4PublicDestinationPage({
   onNavigate,
   onSelectDestination,
 }: V4PublicDestinationPageProps) {
-  const { lang, setLang, t } = useI18n();
+  const { lang, locale, setLang, t } = useI18n();
   const publicLang: PublicLang = lang === 'te' || lang === 'hi' ? lang : 'en';
   const chrome = PUBLIC_CHROME_COPY[publicLang];
 
@@ -148,7 +148,7 @@ export function V4PublicDestinationPage({
           </a>
 
           <LanguageSelectorPill
-            value={lang}
+            value={locale}
             onChange={setLang}
             groupLabel={t('app.langSelectorLabel')}
           />

@@ -408,4 +408,6 @@ export const te: I18nDictionary = {
   'shell.palette.refreshBookings': 'బుకింగ్‌లను రిఫ్రెష్ చేయండి',
   'shell.palette.openNotifications': 'నోటిఫికేషన్లను ఓపెన్ చేయండి',
   'shell.palette.activeSessions': 'ఆక్టివ్ సెషన్లు',
+  "shell.error.invalidResponse": "ప్రతిస్పందనను ధృవీకరించలేకపోయాము. కొనసాగించే ముందు రిఫ్రెష్ చేయండి.",
+  "shell.worker.assignmentUnavailable": "అసైన్‌మెంట్ వివరాలు అందుబాటులో లేవు. హాజరయ్యే ముందు రిఫ్రెష్ చేయండి లేదా మీ ఏజెన్సీని సంప్రదించండి.",
 };

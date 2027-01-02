@@ -407,6 +407,8 @@ export const en = {
   'shell.palette.refreshBookings': 'Refresh Bookings',
   'shell.palette.openNotifications': 'Open Notifications',
   'shell.palette.activeSessions': 'Active Sessions',
+  "shell.error.invalidResponse": "The response could not be verified. Refresh before continuing.",
+  "shell.worker.assignmentUnavailable": "Assignment details unavailable. Refresh or contact your agency before reporting.",
 } as const;
 
 export type I18nKey = keyof typeof en;

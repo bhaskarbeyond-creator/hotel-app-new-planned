@@ -408,4 +408,6 @@ export const hi: I18nDictionary = {
   'shell.palette.refreshBookings': 'बुकिंग्स रीफ्रेश करें',
   'shell.palette.openNotifications': 'नोटिफिकेशन खोलें',
   'shell.palette.activeSessions': 'एक्टिव सेशन',
+  "shell.error.invalidResponse": "प्रतिक्रिया सत्यापित नहीं हो सकी। आगे बढ़ने से पहले रिफ्रेश करें।",
+  "shell.worker.assignmentUnavailable": "असाइनमेंट की जानकारी उपलब्ध नहीं है। रिपोर्ट करने से पहले रिफ्रेश करें या अपनी एजेंसी से संपर्क करें।",
 };

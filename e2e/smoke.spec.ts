@@ -1061,6 +1061,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           items: [],
+          nextCursor: null,
           total: 0,
           limit: 20,
           offset: 0,
