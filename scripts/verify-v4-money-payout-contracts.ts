@@ -155,11 +155,13 @@ const MONEY_RATCHET: Readonly<Record<'server' | 'src', { readonly total: number;
         UNSAFE_ZOD_PAISE_NUMBER: 26,
       },
     },
+    // 2027-01-02: lowered 145 -> 141 after V4 buyer/admin amount panels moved from Number.parseInt to
+    // strict parseStrictPaiseInput (removes 4 PARSE_FLOAT_OR_INT_PAISE). Lowering only; never raised.
     src: {
-      total: 145,
+      total: 141,
       byCode: {
         RAW_NUMBER_PAISE_CAST: 0,
-        PARSE_FLOAT_OR_INT_PAISE: 4,
+        PARSE_FLOAT_OR_INT_PAISE: 0,
         FORBIDDEN_BALANCE_FIELD: 0,
         NONZERO_WORKER_FEE_PAISE: 44,
         FLOAT_RUPEE_MATH: 26,
