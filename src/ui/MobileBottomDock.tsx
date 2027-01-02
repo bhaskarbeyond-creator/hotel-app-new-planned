@@ -68,7 +68,16 @@ export function MobileBottomDock({
                     </span>
                   )}
                 </span>
-                <span className="truncate w-full text-center">{item.label}</span>
+                {/*
+                  The dock label must never be clipped: at 375px a single row of five
+                  columns leaves ~58px of usable width, and the Indic te/hi/ta/kn
+                  labels expand well past that. `truncate` (nowrap + ellipsis) silently
+                  cut those labels, so the label wraps instead: `min-w-0` lets the
+                  flex item shrink, `break-words` breaks a long word rather than
+                  pushing the dock into horizontal overflow, and the line-height stays
+                  inherited so the Indic 1.55/1.6 rules from index.css still apply.
+                */}
+                <span className="w-full min-w-0 text-center break-words">{item.label}</span>
               </button>
               {describedBy && (
                 <span id={describedBy} className="sr-only">{`Badge: ${item.badgeCount}`}</span>

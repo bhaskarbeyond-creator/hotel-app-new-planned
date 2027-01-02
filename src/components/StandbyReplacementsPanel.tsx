@@ -774,11 +774,11 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     proposeSubtitle: 'Sends POST /api/v1/swap-requests. Incoming worker must consent before atomic apply.',
     proposeSubmit: 'Send Replacement Offer',
     proposeSuccessPrefix: 'Swap offer created',
-    bookingLabel: 'Booking UUID',
-    assignmentLabel: 'Original Assignment UUID',
-    workerLabel: 'Replacement Worker UUID',
-    standbyClaimLabel: 'Standby Claim UUID (optional)',
-    standbyPoolLabel: 'Standby Pool UUID (optional)',
+    bookingLabel: 'Booking',
+    assignmentLabel: 'Original Assignment',
+    workerLabel: 'Replacement Worker',
+    standbyClaimLabel: 'Standby Claim (optional)',
+    standbyPoolLabel: 'Standby Pool (optional)',
     reasonLabel: 'Operational reason (5–250 chars, no phone/PAN/GPS)',
     reasonPlaceholder: 'e.g. Confirmed replacement needed prior to gate briefing',
     bookingVersionLabel: 'Booking Row Version',
@@ -789,7 +789,7 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     quoteRouteLabel: 'Endpoint Mode',
     quoteRouteBooking: 'Booking-scoped (/bookings/:id/quotes)',
     quoteRouteRoot: 'Root quotes (/quotes)',
-    agencyUserLabel: 'Agency User UUID',
+    agencyUserLabel: 'Agency User',
     ratePaiseLabel: 'Quoted Rate (paise)',
     headcountLabel: 'Committed Headcount (1–500)',
     validUntilLabel: 'Valid Until (ISO timestamp, optional)',
@@ -849,11 +849,11 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     proposeSubtitle: 'కొత్త కార్మికుడు అంగీకరించిన తర్వాతే అటామిక్ అమలు సాధ్యమవుతుంది.',
     proposeSubmit: 'మార్పు ఆఫర్ పంపండి',
     proposeSuccessPrefix: 'మార్పు ఆఫర్ సృష్టించబడింది',
-    bookingLabel: 'బుకింగ్ UUID',
-    assignmentLabel: 'అసలు అసైన్‌మెంట్ UUID',
-    workerLabel: 'ప్రత్యామ్నాయ కార్మికుడి UUID',
-    standbyClaimLabel: 'స్టాండ్‌బై క్లెయిమ్ UUID (ఐచ్ఛికం)',
-    standbyPoolLabel: 'స్టాండ్‌బై పూల్ UUID (ఐచ్ఛికం)',
+    bookingLabel: 'బుకింగ్',
+    assignmentLabel: 'అసలు అసైన్‌మెంట్',
+    workerLabel: 'ప్రత్యామ్నాయ కార్మికుడి',
+    standbyClaimLabel: 'స్టాండ్‌బై క్లెయిమ్ (ఐచ్ఛికం)',
+    standbyPoolLabel: 'స్టాండ్‌బై పూల్ (ఐచ్ఛికం)',
     reasonLabel: 'కారణం (5–250 అక్షరాలు, ఫోన్/PAN/GPS వద్దు)',
     reasonPlaceholder: 'ఉదా: గేట్ బ్రీఫింగ్‌కు ముందు ధృవీకరించిన ప్రత్యామ్నాయం అవసరం',
     bookingVersionLabel: 'బుకింగ్ వెర్షన్',
@@ -864,7 +864,7 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     quoteRouteLabel: 'ఎండ్‌పాయింట్ మోడ్',
     quoteRouteBooking: 'బుకింగ్-ఆధారిత (/bookings/:id/quotes)',
     quoteRouteRoot: 'రూట్ కోట్‌లు (/quotes)',
-    agencyUserLabel: 'ఏజెన్సీ యూజర్ UUID',
+    agencyUserLabel: 'ఏజెన్సీ యూజర్',
     ratePaiseLabel: 'కోట్ రేటు (పైసలలో)',
     headcountLabel: 'సిబ్బంది సంఖ్య (1–500)',
     validUntilLabel: 'చెల్లుబాటు తేదీ (ISO, ఐచ్ఛికం)',
@@ -924,11 +924,11 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     proposeSubtitle: 'नए कर्मचारी की सहमति के बाद ही एटॉमिक बदलाव लागू किया जा सकता है।',
     proposeSubmit: 'प्रतिस्थापन प्रस्ताव भेजें',
     proposeSuccessPrefix: 'स्वैप प्रस्ताव बनाया गया',
-    bookingLabel: 'बुकिंग UUID',
-    assignmentLabel: 'मूल असाइनमेंट UUID',
-    workerLabel: 'प्रतिस्थापन कर्मचारी UUID',
-    standbyClaimLabel: 'स्टैंडबाय क्लेम UUID (वैकल्पिक)',
-    standbyPoolLabel: 'स्टैंडबाय पूल UUID (वैकल्पिक)',
+    bookingLabel: 'बुकिंग',
+    assignmentLabel: 'मूल असाइनमेंट',
+    workerLabel: 'प्रतिस्थापन कर्मचारी',
+    standbyClaimLabel: 'स्टैंडबाय क्लेम (वैकल्पिक)',
+    standbyPoolLabel: 'स्टैंडबाय पूल (वैकल्पिक)',
     reasonLabel: 'परिचालन कारण (5–250 अक्षर, फोन/PAN/GPS नहीं)',
     reasonPlaceholder: 'उदा: गेट ब्रीफिंग से पहले सत्यापित प्रतिस्थापन आवश्यक',
     bookingVersionLabel: 'बुकिंग पंक्ति संस्करण',
@@ -939,7 +939,7 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     quoteRouteLabel: 'एंडपॉइंट मोड',
     quoteRouteBooking: 'बुकिंग-आधारित (/bookings/:id/quotes)',
     quoteRouteRoot: 'रूट कोट (/quotes)',
-    agencyUserLabel: 'एजेंसी उपयोगकर्ता UUID',
+    agencyUserLabel: 'एजेंसी उपयोगकर्ता',
     ratePaiseLabel: 'कोट दर (पैसे में)',
     headcountLabel: 'कर्मचारी संख्या (1–500)',
     validUntilLabel: 'वैधता समय (ISO, वैकल्पिक)',
@@ -1003,6 +1003,23 @@ function formatIsoTime(iso: string | null | undefined, lang: UiLocale): string {
     }).format(new Date(ms));
   } catch {
     return iso.slice(0, 16).replace('T', ' ');
+  }
+}
+
+/**
+ * Compact day stamp for a picker option. A date keeps two same-titled bookings
+ * distinguishable without exposing a raw identifier.
+ */
+function formatOptionDay(iso: string | null | undefined, locale: UiLocale): string {
+  const ms = Date.parse(iso ?? '');
+  if (!Number.isFinite(ms)) return '—';
+  try {
+    return new Intl.DateTimeFormat(STANDBY_LOCALE_BY_LANG[locale] ?? 'en-IN', {
+      day: '2-digit',
+      month: 'short',
+    }).format(new Date(ms));
+  } catch {
+    return String(iso).slice(0, 10);
   }
 }
 
@@ -1101,7 +1118,9 @@ export function StandbyReplacementsPanel({
   } | null>(null);
 
   // Propose Swap form (POST /api/v1/swap-requests)
-  const defaultBookingId = detail?.booking.id ?? bookingId ?? bookings[0]?.id ?? '';
+  // Never pre-pick a booking the operator did not choose: `bookings[0]` used to
+  // look like a deliberate selection in the reference field.
+  const defaultBookingId = detail?.booking.id ?? bookingId ?? '';
   const defaultAssignment = useMemo(
     () =>
       detail?.assignments.find(
@@ -1112,13 +1131,13 @@ export function StandbyReplacementsPanel({
 
   const [propBookingId, setPropBookingId] = useState(defaultBookingId);
   const [propAssignmentId, setPropAssignmentId] = useState(defaultAssignment?.id ?? '');
-  const [propWorkerId, setPropWorkerId] = useState(availableWorkers[0]?.id ?? '');
+  // The roster worker stays unselected until the operator picks one, so a filled
+  // field can never be mistaken for a choice they made.
+  const [propWorkerId, setPropWorkerId] = useState('');
   const [propClaimId, setPropClaimId] = useState('');
   const [propPoolId, setPropPoolId] = useState('');
   const [propReason, setPropReason] = useState('');
-  const [propBookingVer, setPropBookingVer] = useState(
-    detail?.booking.rowVersion ?? bookings[0]?.rowVersion ?? 1
-  );
+  const [propBookingVer, setPropBookingVer] = useState(detail?.booking.rowVersion ?? 1);
   const [propAsgVer, setPropAsgVer] = useState(defaultAssignment?.rowVersion ?? 1);
   const [propExpiresMin, setPropExpiresMin] = useState(120);
 
@@ -2352,24 +2371,9 @@ export function StandbyReplacementsPanel({
             <form onSubmit={handleProposeSwap} className="space-y-3" data-testid="standby-propose-form">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="space-y-1 min-w-0">
-                  <label
-                    htmlFor={`${baseId}-prop-booking`}
-                    className="block text-[11px] font-medium text-[var(--ao-ink-soft)]"
-                  >
+                  <span className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
                     {copy.bookingLabel}
-                  </label>
-                  <input
-                    id={`${baseId}-prop-booking`}
-                    type="text"
-                    required
-                    value={propBookingId}
-                    onChange={(e) => {
-                      markDraftDirty('propBookingId');
-                      setPropBookingId(e.target.value);
-                    }}
-                    placeholder={ft("standbyReplacement.bookingLabel", "Booking UUID")}
-                    className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
-                  />
+                  </span>
                   {bookings.length > 0 && (
                     <select
                       aria-label={ft("standbyReplacement.quickSelectBookingAriaLabel", "Quick select booking")}
@@ -2382,37 +2386,51 @@ export function StandbyReplacementsPanel({
                         const match = bookings.find((b) => b.id === nextId);
                         if (match) setPropBookingVer(match.rowVersion);
                       }}
-                      className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink)]"
+                      className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                     >
                       <option value="">{ft("standbyReplacement.quickFillBookingOption", "Quick-fill from loaded bookings…")}</option>
+                      {propBookingId && !bookings.some((b) => b.id === propBookingId) && (
+                        <option value={propBookingId}>
+                          {ft("standbyReplacement.currentReferenceOption", "Current reference (not in the loaded list)")}
+                        </option>
+                      )}
                       {bookings.map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.title} (v{b.rowVersion})
+                          {b.title} · {b.roleCode} · {formatOptionDay(b.startsAt, locale)} (v{b.rowVersion})
                         </option>
                       ))}
                     </select>
                   )}
+                  <label
+                    htmlFor={`${baseId}-prop-booking`}
+                    className="block text-[10px] font-medium text-[var(--ao-muted)]"
+                  >
+                    {ft("standbyReplacement.referenceIdLabel", "Reference ID")}
+                  </label>
+                  <input
+                    id={`${baseId}-prop-booking`}
+                    type="text"
+                    required
+                    value={propBookingId}
+                    onChange={(e) => {
+                      markDraftDirty('propBookingId');
+                      setPropBookingId(e.target.value);
+                    }}
+                    placeholder={ft("standbyReplacement.bookingUuidPlaceholder", "Booking UUID")}
+                    aria-label={`${copy.bookingLabel} — ${ft("standbyReplacement.referenceIdLabel", "Reference ID")}`}
+                    className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                  />
+                  <p className="text-[10px] leading-snug text-[var(--ao-muted)]">
+                    {bookings.length > 0
+                      ? ft("standbyReplacement.pickFromListHint", "Choose a record by name from the list above; the reference ID fills in automatically. Paste a UUID only when the record is not listed.")
+                      : ft("standbyReplacement.noRecordsLoadedHint", "No records are loaded for this field yet. Paste a valid UUID, or leave it blank when the field is optional.")}
+                  </p>
                 </div>
 
                 <div className="space-y-1 min-w-0">
-                  <label
-                    htmlFor={`${baseId}-prop-asg`}
-                    className="block text-[11px] font-medium text-[var(--ao-ink-soft)]"
-                  >
+                  <span className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
                     {copy.assignmentLabel}
-                  </label>
-                  <input
-                    id={`${baseId}-prop-asg`}
-                    type="text"
-                    required
-                    value={propAssignmentId}
-                    onChange={(e) => {
-                      markDraftDirty('propAssignmentId');
-                      setPropAssignmentId(e.target.value);
-                    }}
-                    placeholder={ft("standbyReplacement.originalAssignmentPlaceholder", "Original assignment UUID")}
-                    className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
-                  />
+                  </span>
                   {detail && detail.assignments.length > 0 && (
                     <select
                       aria-label={ft("standbyReplacement.quickSelectAssignmentAriaLabel", "Quick select assignment")}
@@ -2425,9 +2443,14 @@ export function StandbyReplacementsPanel({
                         const match = detail.assignments.find((a) => a.id === nextAsgId);
                         if (match) setPropAsgVer(match.rowVersion);
                       }}
-                      className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink)]"
+                      className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                     >
                       <option value="">{ft("standbyReplacement.quickFillAssignmentOption", "Quick-fill from selected booking seats…")}</option>
+                      {propAssignmentId && !detail.assignments.some((a) => a.id === propAssignmentId) && (
+                        <option value={propAssignmentId}>
+                          {ft("standbyReplacement.currentReferenceOption", "Current reference (not in the loaded list)")}
+                        </option>
+                      )}
                       {detail.assignments
                         .filter((a) => a.status === 'OFFERED' || a.status === 'ACCEPTED')
                         .map((a) => (
@@ -2435,33 +2458,51 @@ export function StandbyReplacementsPanel({
                         ))}
                     </select>
                   )}
+                  <label
+                    htmlFor={`${baseId}-prop-asg`}
+                    className="block text-[10px] font-medium text-[var(--ao-muted)]"
+                  >
+                    {ft("standbyReplacement.referenceIdLabel", "Reference ID")}
+                  </label>
+                  <input
+                    id={`${baseId}-prop-asg`}
+                    type="text"
+                    required
+                    value={propAssignmentId}
+                    onChange={(e) => {
+                      markDraftDirty('propAssignmentId');
+                      setPropAssignmentId(e.target.value);
+                    }}
+                    placeholder={ft("standbyReplacement.originalAssignmentPlaceholder", "Original assignment UUID")}
+                    aria-label={`${copy.assignmentLabel} — ${ft("standbyReplacement.referenceIdLabel", "Reference ID")}`}
+                    className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                  />
+                  <p className="text-[10px] leading-snug text-[var(--ao-muted)]">
+                    {detail && detail.assignments.length > 0
+                      ? ft("standbyReplacement.pickFromListHint", "Choose a record by name from the list above; the reference ID fills in automatically. Paste a UUID only when the record is not listed.")
+                      : ft("standbyReplacement.noRecordsLoadedHint", "No records are loaded for this field yet. Paste a valid UUID, or leave it blank when the field is optional.")}
+                  </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div className="space-y-1 min-w-0">
-                  <label
-                    htmlFor={`${baseId}-prop-worker`}
-                    className="block text-[11px] font-medium text-[var(--ao-ink-soft)]"
-                  >
+                  <span className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
                     {copy.workerLabel}
-                  </label>
-                  <input
-                    id={`${baseId}-prop-worker`}
-                    type="text"
-                    value={propWorkerId}
-                    onChange={(e) => setPropWorkerId(e.target.value)}
-                    placeholder={ft("standbyReplacement.workerUuidPlaceholder", "Worker UUID")}
-                    className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
-                  />
+                  </span>
                   {availableWorkers.length > 0 && (
                     <select
                       aria-label={ft("standbyReplacement.quickSelectWorkerAriaLabel", "Quick select replacement worker")}
                       value={propWorkerId}
                       onChange={(e) => setPropWorkerId(e.target.value)}
-                      className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink)]"
+                      className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                     >
                       <option value="">{ft("standbyReplacement.selectRosterWorkerOption", "Select roster worker…")}</option>
+                      {propWorkerId && !availableWorkers.some((w) => w.id === propWorkerId) && (
+                        <option value={propWorkerId}>
+                          {ft("standbyReplacement.currentReferenceOption", "Current reference (not in the loaded list)")}
+                        </option>
+                      )}
                       {availableWorkers.map((w) => (
                         <option key={w.id} value={w.id}>
                           {w.displayName}
@@ -2469,40 +2510,74 @@ export function StandbyReplacementsPanel({
                       ))}
                     </select>
                   )}
+                  <label
+                    htmlFor={`${baseId}-prop-worker`}
+                    className="block text-[10px] font-medium text-[var(--ao-muted)]"
+                  >
+                    {ft("standbyReplacement.referenceIdLabel", "Reference ID")}
+                  </label>
+                  <input
+                    id={`${baseId}-prop-worker`}
+                    type="text"
+                    value={propWorkerId}
+                    onChange={(e) => setPropWorkerId(e.target.value)}
+                    placeholder={ft("standbyReplacement.workerUuidPlaceholder", "Worker UUID")}
+                    aria-label={`${copy.workerLabel} — ${ft("standbyReplacement.referenceIdLabel", "Reference ID")}`}
+                    className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                  />
+                  <p className="text-[10px] leading-snug text-[var(--ao-muted)]">
+                    {availableWorkers.length > 0
+                      ? ft("standbyReplacement.pickFromListHint", "Choose a record by name from the list above; the reference ID fills in automatically. Paste a UUID only when the record is not listed.")
+                      : ft("standbyReplacement.noRecordsLoadedHint", "No records are loaded for this field yet. Paste a valid UUID, or leave it blank when the field is optional.")}
+                  </p>
                 </div>
 
                 <div className="space-y-1 min-w-0">
+                  <span className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
+                    {copy.standbyClaimLabel}
+                  </span>
                   <label
                     htmlFor={`${baseId}-prop-claim`}
-                    className="block text-[11px] font-medium text-[var(--ao-ink-soft)]"
+                    className="block text-[10px] font-medium text-[var(--ao-muted)]"
                   >
-                    {copy.standbyClaimLabel}
+                    {ft("standbyReplacement.referenceIdLabel", "Reference ID")}
                   </label>
                   <input
                     id={`${baseId}-prop-claim`}
                     type="text"
                     value={propClaimId}
                     onChange={(e) => setPropClaimId(e.target.value)}
-                    placeholder={ft("standbyReplacement.optionalClaimPlaceholder", "Optional claim UUID")}
+                    placeholder={ft("standbyReplacement.emptyOptionalPlaceholder", "Optional — leave blank")}
+                    aria-label={`${copy.standbyClaimLabel} — ${ft("standbyReplacement.referenceIdLabel", "Reference ID")}`}
                     className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                   />
+                  <p className="text-[10px] leading-snug text-[var(--ao-muted)]">
+                    {ft("standbyReplacement.noRecordsLoadedHint", "No records are loaded for this field yet. Paste a valid UUID, or leave it blank when the field is optional.")}
+                  </p>
                 </div>
 
                 <div className="space-y-1 min-w-0">
+                  <span className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
+                    {copy.standbyPoolLabel}
+                  </span>
                   <label
                     htmlFor={`${baseId}-prop-pool`}
-                    className="block text-[11px] font-medium text-[var(--ao-ink-soft)]"
+                    className="block text-[10px] font-medium text-[var(--ao-muted)]"
                   >
-                    {copy.standbyPoolLabel}
+                    {ft("standbyReplacement.referenceIdLabel", "Reference ID")}
                   </label>
                   <input
                     id={`${baseId}-prop-pool`}
                     type="text"
                     value={propPoolId}
                     onChange={(e) => setPropPoolId(e.target.value)}
-                    placeholder={ft("standbyReplacement.optionalPoolPlaceholder", "Optional standby pool UUID")}
+                    placeholder={ft("standbyReplacement.emptyOptionalPlaceholder", "Optional — leave blank")}
+                    aria-label={`${copy.standbyPoolLabel} — ${ft("standbyReplacement.referenceIdLabel", "Reference ID")}`}
                     className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                   />
+                  <p className="text-[10px] leading-snug text-[var(--ao-muted)]">
+                    {ft("standbyReplacement.noRecordsLoadedHint", "No records are loaded for this field yet. Paste a valid UUID, or leave it blank when the field is optional.")}
+                  </p>
                 </div>
               </div>
 
@@ -2658,11 +2733,42 @@ export function StandbyReplacementsPanel({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="space-y-1 min-w-0">
+                  <span className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
+                    {copy.bookingLabel}
+                  </span>
+                  {bookings.length > 0 && (
+                    <select
+                      aria-label={ft("standbyReplacement.quickSelectBookingAriaLabel", "Quick select booking")}
+                      value={quoteBookingId}
+                      disabled={isQuoteLocked}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        const match = bookings.find((b) => b.id === nextId);
+                        applyQuoteFieldEdit(() => {
+                          setQuoteBookingId(nextId);
+                          if (match) setQuoteHeadcount(Math.min(500, Math.max(1, match.headcount)));
+                        }, 'quoteBookingId');
+                      }}
+                      className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] disabled:opacity-70"
+                    >
+                      <option value="">{ft("standbyReplacement.quickFillBookingOption", "Quick-fill from loaded bookings…")}</option>
+                      {quoteBookingId && !bookings.some((b) => b.id === quoteBookingId) && (
+                        <option value={quoteBookingId}>
+                          {ft("standbyReplacement.currentReferenceOption", "Current reference (not in the loaded list)")}
+                        </option>
+                      )}
+                      {bookings.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.title} · {b.roleCode} · {formatOptionDay(b.startsAt, locale)} (v{b.rowVersion})
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <label
                     htmlFor={`${baseId}-quote-booking`}
-                    className="block text-[11px] font-medium text-[var(--ao-ink-soft)]"
+                    className="block text-[10px] font-medium text-[var(--ao-muted)]"
                   >
-                    {copy.bookingLabel}
+                    {ft("standbyReplacement.referenceIdLabel", "Reference ID")}
                   </label>
                   <input
                     id={`${baseId}-quote-booking`}
@@ -2671,18 +2777,27 @@ export function StandbyReplacementsPanel({
                     disabled={isQuoteLocked}
                     value={quoteBookingId}
                     onChange={(e) => applyQuoteFieldEdit(() => setQuoteBookingId(e.target.value), 'quoteBookingId')}
-                    placeholder={ft("standbyReplacement.bookingLabel", "Booking UUID")}
+                    placeholder={ft("standbyReplacement.bookingUuidPlaceholder", "Booking UUID")}
+                    aria-label={`${copy.bookingLabel} — ${ft("standbyReplacement.referenceIdLabel", "Reference ID")}`}
                     className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] disabled:opacity-70"
                   />
+                  <p className="text-[10px] leading-snug text-[var(--ao-muted)]">
+                    {bookings.length > 0
+                      ? ft("standbyReplacement.pickFromListHint", "Choose a record by name from the list above; the reference ID fills in automatically. Paste a UUID only when the record is not listed.")
+                      : ft("standbyReplacement.noRecordsLoadedHint", "No records are loaded for this field yet. Paste a valid UUID, or leave it blank when the field is optional.")}
+                  </p>
                 </div>
 
                 {authUser?.role === 'ADMIN' && (
                   <div className="space-y-1 min-w-0">
+                    <span className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
+                      {copy.agencyUserLabel}
+                    </span>
                     <label
                       htmlFor={`${baseId}-quote-agency`}
-                      className="block text-[11px] font-medium text-[var(--ao-ink-soft)]"
+                      className="block text-[10px] font-medium text-[var(--ao-muted)]"
                     >
-                      {copy.agencyUserLabel}
+                      {ft("standbyReplacement.referenceIdLabel", "Reference ID")}
                     </label>
                     <input
                       id={`${baseId}-quote-agency`}
@@ -2692,8 +2807,12 @@ export function StandbyReplacementsPanel({
                       value={quoteAgencyId}
                       onChange={(e) => applyQuoteFieldEdit(() => setQuoteAgencyId(e.target.value))}
                       placeholder={ft("standbyReplacement.targetAgencyPlaceholder", "Target Agency user UUID")}
+                      aria-label={`${copy.agencyUserLabel} — ${ft("standbyReplacement.referenceIdLabel", "Reference ID")}`}
                       className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] disabled:opacity-70"
                     />
+                    <p className="text-[10px] leading-snug text-[var(--ao-muted)]">
+                      {ft("standbyReplacement.noRecordsLoadedHint", "No records are loaded for this field yet. Paste a valid UUID, or leave it blank when the field is optional.")}
+                    </p>
                   </div>
                 )}
               </div>
