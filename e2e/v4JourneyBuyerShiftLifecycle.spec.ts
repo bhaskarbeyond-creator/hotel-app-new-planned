@@ -1,5 +1,20 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
+/**
+ * ROUTE PREFIX CORRECTION ([V4-E2E-LIVE]).
+ *
+ * These three journey specs addressed the role surfaces as `/api/v1/{buyer,agency,worker}/...`, which the
+ * server does not route: measured live with four real sessions, every one of those paths returned 404
+ * (`/api/v1/buyer/today-shifts`, `/api/v1/worker/scan/offline-queue`, `/api/v1/agency/dispatch/board`, ...).
+ * Their unauthenticated halves still passed, because the auth gate runs before route resolution — which is
+ * exactly how a never-executed spec hides a wrong URL: 401 assertions go green against a dead route.
+ *
+ * The implemented surface for all of them is the INTEGRATION_PENDING adapter, `/api/v1/pending/{role}/...`,
+ * catalogued in `server/v4IntegrationPendingAdapterMap.ts`, enumerated by the 22-endpoint contract in
+ * `e2e/v4PendingAuthFailClosed.spec.ts`, and verified live in this run (owner role -> 200 for each of the 22).
+ * Each bare path in this file maps 1:1 onto a pending path, so the fix is the prefix — not the assertions.
+ */
+
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4000';
 const BUYER_COOKIE_RAW = (process.env.E2E_BUYER_COOKIE ?? '').trim();
 const BUYER_CSRF_ENV = (process.env.E2E_BUYER_CSRF ?? '').trim();
@@ -64,14 +79,14 @@ async function fetchAuthedJson(
 }
 
 const BUYER_JOURNEY_PATHS = [
-  '/api/v1/buyer/today-shifts',
-  '/api/v1/buyer/shift-feed',
+  '/api/v1/pending/buyer/today-shifts',
+  '/api/v1/pending/buyer/shift-feed',
   '/api/v1/bookings',
   '/api/v1/bookings/00000000-0000-4000-8000-000000000001/attendance-summary',
   '/api/v1/approvals/queue',
-  '/api/v1/buyer/gate/checkouts',
-  '/api/v1/buyer/invoices/payment-status',
-  '/api/v1/buyer/compliance/muster-archive',
+  '/api/v1/pending/buyer/gate/checkouts',
+  '/api/v1/pending/buyer/invoices/payment-status',
+  '/api/v1/pending/buyer/compliance/muster-archive',
 ] as const;
 
 test.describe('V4 Full User Journey — BUYER Shift Lifecycle', () => {
@@ -113,13 +128,13 @@ test.describe('V4 Full User Journey — BUYER Shift Lifecycle', () => {
       (typeof session.json.csrfToken === 'string' ? session.json.csrfToken : '');
 
     // 1. Today Shifts
-    const todayShifts = await fetchAuthedJson(request, '/api/v1/buyer/today-shifts', buyerCookie);
-    expect(todayShifts.status, 'GET /api/v1/buyer/today-shifts').toBe(200);
+    const todayShifts = await fetchAuthedJson(request, '/api/v1/pending/buyer/today-shifts', buyerCookie);
+    expect(todayShifts.status, 'GET /api/v1/pending/buyer/today-shifts').toBe(200);
     assertNoRawPiiKeys(todayShifts.json, 'today-shifts');
 
     // 2. Shift Feed
-    const shiftFeed = await fetchAuthedJson(request, '/api/v1/buyer/shift-feed', buyerCookie);
-    expect(shiftFeed.status, 'GET /api/v1/buyer/shift-feed').toBe(200);
+    const shiftFeed = await fetchAuthedJson(request, '/api/v1/pending/buyer/shift-feed', buyerCookie);
+    expect(shiftFeed.status, 'GET /api/v1/pending/buyer/shift-feed').toBe(200);
     assertNoRawPiiKeys(shiftFeed.json, 'shift-feed');
 
     // 3. Bookings list
@@ -160,17 +175,17 @@ test.describe('V4 Full User Journey — BUYER Shift Lifecycle', () => {
     assertNoRawPiiKeys(approvals.json, 'approvals/queue');
 
     // 6. Gate Checkouts
-    const checkouts = await fetchAuthedJson(request, '/api/v1/buyer/gate/checkouts', buyerCookie);
-    expect(checkouts.status, 'GET /api/v1/buyer/gate/checkouts').toBe(200);
+    const checkouts = await fetchAuthedJson(request, '/api/v1/pending/buyer/gate/checkouts', buyerCookie);
+    expect(checkouts.status, 'GET /api/v1/pending/buyer/gate/checkouts').toBe(200);
     assertNoRawPiiKeys(checkouts.json, 'gate/checkouts');
 
     // 7. Invoices Payment Status (zero worker wallet, Rs 0 worker fee)
     const paymentStatus = await fetchAuthedJson(
       request,
-      '/api/v1/buyer/invoices/payment-status',
+      '/api/v1/pending/buyer/invoices/payment-status',
       buyerCookie
     );
-    expect(paymentStatus.status, 'GET /api/v1/buyer/invoices/payment-status').toBe(200);
+    expect(paymentStatus.status, 'GET /api/v1/pending/buyer/invoices/payment-status').toBe(200);
     const paymentText = JSON.stringify(paymentStatus.json);
     expect(paymentText).not.toMatch(/"walletBalance"|"storedBalance"/i);
     assertNoRawPiiKeys(paymentStatus.json, 'invoices/payment-status');
@@ -178,10 +193,10 @@ test.describe('V4 Full User Journey — BUYER Shift Lifecycle', () => {
     // 8. Compliance Muster Archive
     const musterArchive = await fetchAuthedJson(
       request,
-      '/api/v1/buyer/compliance/muster-archive',
+      '/api/v1/pending/buyer/compliance/muster-archive',
       buyerCookie
     );
-    expect(musterArchive.status, 'GET /api/v1/buyer/compliance/muster-archive').toBe(200);
+    expect(musterArchive.status, 'GET /api/v1/pending/buyer/compliance/muster-archive').toBe(200);
     assertNoRawPiiKeys(musterArchive.json, 'compliance/muster-archive');
 
     // 9. Cross-role fail-closed checks when optional non-Buyer cookies are provided
@@ -189,7 +204,7 @@ test.describe('V4 Full User Journey — BUYER Shift Lifecycle', () => {
     if (workerCookie) {
       const workerBuyerRoute = await fetchAuthedJson(
         request,
-        '/api/v1/buyer/today-shifts',
+        '/api/v1/pending/buyer/today-shifts',
         workerCookie
       );
       expect(workerBuyerRoute.status, 'WORKER must receive 403 on buyer/today-shifts').toBe(403);
@@ -201,7 +216,7 @@ test.describe('V4 Full User Journey — BUYER Shift Lifecycle', () => {
     if (agencyCookie && csrfToken) {
       const agencyMuster = await fetchAuthedJson(
         request,
-        '/api/v1/buyer/compliance/muster-archive',
+        '/api/v1/pending/buyer/compliance/muster-archive',
         agencyCookie
       );
       expect(agencyMuster.status, 'AGENCY must receive 403 on buyer/compliance/muster-archive').toBe(

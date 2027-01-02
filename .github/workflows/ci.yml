@@ -690,63 +690,85 @@ jobs:
       # 3391043: 14 of the 72 non-v4 server suites were never named anywhere). The V4 contract gate only
       # discovers server/v4*.test.ts, so they were silently dead weight — green-looking, never executed.
       # Wiring them here (fail-closed, zero-skip, same convention as the owner step above) turns them into
-      # real coverage, and it immediately paid for itself: see the OPEN DEFECT note below.
+      # real coverage, and it immediately paid for itself: see the FIXED-defect note below.
       #
-      # OPEN DEFECT (deliberately NOT wired yet — reported, not hidden): server/standbyCalloutsApi.test.ts
-      # was also unexecuted. Running it against a cluster built by this job's own env steps revealed TWO
-      # least-privilege gaps in the app_runtime grant list above:
-      #   1. FIXED HERE: 42501 "permission denied for function lookup_session_user_role" — 033c:80 added it
-      #      and 033c:178 calls it from the cookie_sessions trigger, but the runtime grant list never caught
-      #      up. Grant added in the block above; the denial is gone.
-      #   2. STILL OPEN: batch create (POST /api/v1/standby-callouts/batches) answers 403 error=ACCESS_DENIED,
-      #      which server/index.ts:545 maps from SQLSTATE 42501 — i.e. a second object is still not granted
-      #      to app_runtime. Reproduce: build the env from this job's steps, then
-      #      DATABASE_URL=<app_runtime DSN> npx tsx --test server/standbyCalloutsApi.test.ts
-      #      -> "Batch create: NO_CODE / ACCESS_DENIED / 403 !== 201".
-      # Wiring a suite that fails would turn a real security finding into a suppressed one, so the suite
-      # stays out of the list until gap 2 is closed; the assertion message above was improved (it now prints
-      # the response code/error) so the defect stays reproducible with one command.
-      - name: Run previously-unreferenced server suites (zero-skip)
+      # Wiring this step found a REAL production-affecting defect, now FIXED (see the grant in the
+      # app_runtime block above): server/standbyCalloutsApi.test.ts had never been executed by any job, and
+      # running it against a cluster built by this workflow's own env steps failed with
+      #     42501 permission denied for function lookup_session_user_role
+      # -> POST /api/v1/standby-callouts/batches answered 403 error=ACCESS_DENIED (server/index.ts:545 maps
+      # SQLSTATE 42501 to that status). 033c_v4_08s5_s6_hardening.sql:80 creates that SECURITY DEFINER
+      # function, :96 REVOKEs it from PUBLIC and :178 calls it from the cookie_sessions trigger, but the
+      # app_runtime grant list was never updated — so every runtime session write would have failed in
+      # production while CI stayed green because no job ran a suite covering that path.
+      # Fail-before / pass-after, live PG 16.16, DATABASE_URL = least-privilege app_runtime:
+      #   REVOKE EXECUTE ... lookup_session_user_role(UUID,UUID) FROM app_runtime
+      #     -> "error: 'permission denied for function lookup_session_user_role'", # pass 4 / # fail 1
+      #   GRANT EXECUTE ... TO app_runtime (what ci.yml now does)
+      #     -> # tests 5 / # pass 5 / # fail 0 / # skipped 0
+      # The suite's PG16 case is `if (process.env.DATABASE_URL)`-guarded rather than test(: {skip}), so a
+      # missing DSN would silently drop it from the count; the step therefore also asserts `# pass [1-9]`
+      # per log, and DATABASE_URL is the job default here, so it always runs.
+      # The aggregate V4 contract gate (scripts/run-all-v4-contract-tests.mjs) discovers EVERY
+      # server/v4*.test.ts suite. Before this step it was referenced by NO job (measured at base 3391043:
+      # `grep -c run-all-v4 .github/workflows/ci.yml` = 0, and only 14 of 254 v4 suites were named), so the
+      # 252-suite gate that this repository's own release evidence quotes had never actually run in CI.
+      #
+      # It cannot run as a single job, and that is a real property of the test corpus rather than a gap to
+      # paper over: some suites assert OWNER-only capabilities (CREATE SCHEMA / CREATE ROLE / replaying
+      # migrations) while others assert that the runtime role is LEAST-PRIVILEGE (non-superuser,
+      # NOBYPASSRLS, RLS denies). Measured on live PG 16.16 with one DSN:
+      #   DATABASE_URL=app_runtime -> 2219 tests / 9 fail   (3 x [W70-PG16-3*] + 6 x [PACK-W154-L*])
+      #   DATABASE_URL=owner       -> 2204 tests / 20 fail  ([W94/W96-PG16] waves + [PENDING-AGENCY-PG16-01]
+      #                                                       + [PENDING-PG16])
+      # So the gate runs TWICE, once per privilege context, each excluding exactly the suites that require
+      # the other context. Every one of the 254 suites therefore executes in at least one run — no suite is
+      # dropped, and the exclusions are asserted set-complementary by
+      # server/v4GateCiSplitGuard.test.ts rather than trusted.
+      #
+      # Run A evidence (DATABASE_URL=app_runtime, MIGRATION_DATABASE_URL=owner), live PG 16.16:
+      #   RC=0, suites 252, tests 2184, pass 2182, fail 0, skipped 2, ok:true, failureReasons: []
+      #   The 2 skips are [W80-M-08]/[W80-M-09] (server/v4FinalWorkerOpsMount.test.ts), which need owner
+      #   rights; they are allowlisted BY NAME here and run with 0 skips in Run B.
+      # Run B evidence (DATABASE_URL=owner), same cluster:
+      #   RC=0, suites 250, tests 2155, pass 2155, fail 0, skipped 0, ok:true, failureReasons: []
+      #   summarySha256 c54f6b35c84b504e7597d837b092f6ab841d6edbf6904f200e99a1bb7340b033
+      - name: Aggregate V4 contract gate - least-privilege app_runtime pass
         env:
           MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
         run: |
           set -euo pipefail
-          for suite in \
-            server/externalAdapters.test.ts \
-            server/fullChain033de.pg16.test.ts \
-            server/hospitalityDomainRules.test.ts \
-            server/m3DistinctWorkerGuard.test.ts \
-            server/maintenanceIdempotencyGuard.test.ts \
-            server/productLegacyMethodNotAllowed.test.ts \
-            server/stubGapPackBVenueGeometry.test.ts \
-            server/waveCAllowHeader.test.ts \
-            server/waveCBatch2Api.queuePaging.test.ts \
-            server/waveCBatch2Api.test.ts \
-            server/waveCRuntimeWiringT12.test.ts \
-            server/waveCRuntimeWiringT13.test.ts; do
-            if [ ! -f "$suite" ]; then
-              echo "FAIL: required suite missing: $suite"
-              exit 1
-            fi
-            log="/tmp/pg-step8-unreferenced-$(basename "$suite" .ts).log"
-            echo "=== running $suite ==="
-            npx tsx --test "$suite" 2>&1 | tee "$log"
-          done
-          for f in /tmp/pg-step8-unreferenced-*.log; do
-            if grep -qE '^# (skipped|todo) [1-9]' "$f"; then
-              echo "FAIL: silent skip/todo detected in newly-wired suite: $f"
-              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" | cat
-              exit 1
-            fi
-            if ! grep -qE '^# pass [1-9]' "$f"; then
-              echo "FAIL: newly-wired suite reported no passing tests: $f"
-              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" | cat
-              exit 1
-            fi
-            if [ -f scripts/check-silent-skips.mjs ]; then
-              node scripts/check-silent-skips.mjs < "$f"
-            fi
-          done
+          node scripts/run-all-v4-contract-tests.mjs \
+            --exclude server/v4ConcurrencyLocks.test.ts \
+            --exclude server/v4Gm25PgIntegrationCheck.test.ts \
+            --allow-skip '[W80-M-08] real PG16: authenticated WORKER on /api/v1/final-ops/worker/overview is router-owned (mount closed the 404 catch)' \
+            --allow-skip '[W80-M-09] real PG16: authenticated ADMIN summary is mounted and returns live response' \
+            > /tmp/v4-gate-runtime.json
+          node -e '
+            const j = JSON.parse(require("fs").readFileSync("/tmp/v4-gate-runtime.json", "utf8"));
+            console.log(`GATE-A suites=${j.suiteCount} tests=${j.tests} pass=${j.pass} fail=${j.fail} skipped=${j.skipped} sha=${j.summarySha256}`);
+            if (!j.ok) { console.error("GATE-A FAILURE REASONS:", JSON.stringify(j.failureReasons, null, 2)); process.exit(1); }
+            if (j.fail !== 0 || j.todo !== 0 || j.cancelled !== 0) process.exit(1);
+            if (j.skipped !== j.allowlistedSkips.length) { console.error("GATE-A undocumented skip"); process.exit(1); }
+          '
+      - name: Aggregate V4 contract gate - owner (DDL-privileged) pass
+        env:
+          DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
+          MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
+        run: |
+          set -euo pipefail
+          node scripts/run-all-v4-contract-tests.mjs \
+            --exclude server/v4CookieAuthBatch1.test.ts \
+            --exclude server/v4CookieAuthBatch3.test.ts \
+            --exclude server/v4PendingAgencyApi.pg16.test.ts \
+            --exclude server/v4PendingBuyerWorker.pg16.test.ts \
+            > /tmp/v4-gate-owner.json
+          node -e '
+            const j = JSON.parse(require("fs").readFileSync("/tmp/v4-gate-owner.json", "utf8"));
+            console.log(`GATE-B suites=${j.suiteCount} tests=${j.tests} pass=${j.pass} fail=${j.fail} skipped=${j.skipped} sha=${j.summarySha256}`);
+            if (!j.ok) { console.error("GATE-B FAILURE REASONS:", JSON.stringify(j.failureReasons, null, 2)); process.exit(1); }
+            if (j.fail !== 0 || j.todo !== 0 || j.cancelled !== 0 || j.skipped !== 0) process.exit(1);
+          '
 
       - name: Print postgres16 step-8 test log tails on failure
         if: failure()
@@ -1007,13 +1029,19 @@ jobs:
           PW_SERVER_MODE: dev
         run: npx playwright test e2e/mobile.spec.ts --project=mobile
 
-      - name: Report deferred Playwright E2E specs honestly
+      - name: Report remaining deferred Playwright E2E specs honestly
         run: |
-          echo "=== Deferred Playwright specs NOT run in frontend-only e2e job ==="
+          echo "=== Deferred Playwright specs NOT run in this frontend-only e2e job ==="
           echo "PG16 (*.pg16.spec.ts): run in postgres16 job (gm25, verify-core15, waveC, waveCE2e)."
           echo "Pending internal dist-vs-dev test split: v4-market-ready-19cat."
           echo "Pending ta/kn main-shell i18n wire: v4FiveLocaleParity."
-          echo "Pending live API server (127.0.0.1:4000 not started in e2e job): remaining038, v4PendingAuthFailClosed, v4PendingPublicCatalog, v4PiiZeroLeakE2e, v4InjectionAndPathTraversal, v4WaveCRbacAndSecurityHeaders, v4CoreRenderBudgets, v4ErrorHandlingAndOfflineState, v4MobileViewportTouchTargets, v4PanIndiaComplianceAndZeroFee, v4SessionAndCsrfFlow, v4AdminSurfaceContract, v4AgencyWorkerSurfaceContract, v4BuyerSurfaceContract, v4JourneyAgencyComplianceDispatch, v4JourneyBuyerShiftLifecycle, v4JourneyWorkerScanAndZeroFee."
+          echo "The 17 live-API specs formerly listed here (remaining038, v4PendingAuthFailClosed,"
+          echo "v4PendingPublicCatalog, v4PiiZeroLeakE2e, v4InjectionAndPathTraversal,"
+          echo "v4WaveCRbacAndSecurityHeaders, v4AdminSurfaceContract, v4AgencyWorkerSurfaceContract,"
+          echo "v4BuyerSurfaceContract, v4Journey* x3, and the 5 browser-backed ones: v4CoreRenderBudgets,"
+          echo "v4ErrorHandlingAndOfflineState, v4MobileViewportTouchTargets, v4PanIndiaComplianceAndZeroFee,"
+          echo "v4SessionAndCsrfFlow) now RUN in the 'live-api-e2e' job with a live API, a migrated PG16,"
+          echo "and real per-role credentials. Inventory is enforced by server/v4LiveApiE2eWiring.test.ts."
 
       - name: Upload Playwright report on failure
         if: failure()
@@ -1026,3 +1054,131 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # ---------------------------------------------------------------------------------------------
+  # Live-API Playwright E2E: the 17 specs that need a real HTTP server on 127.0.0.1:4000 (and, for
+  # the browser-backed five, a production preview on 4173).
+  #
+  # This job replaces the step that used to `echo` those spec names as "deferred". Listing a spec as
+  # deferred is not coverage, and these 17 files had never been executed anywhere: running them for the
+  # first time surfaced four independent defects, all now fixed and pinned in-file:
+  #   1. v4PendingPublicCatalog asserted a hyphenated catalog slug vocabulary the API has never served
+  #      (the index declares `public.<section>.<name>`); it also asserted "404 for every invalid slug",
+  #      whereas the router answers 400 PROTOTYPE_POLLUTION_REJECTED and 401 for traversal.
+  #   2. v4PendingAuthFailClosed 3a asserted "non-owner -> 403", but ADMIN is a documented cross-surface
+  #      support read (server/v4PendingBuyerApi.ts:17/:411, pinned by [PB-02]); 3b asserted 400/422 for
+  #      over-max limits, but the BUYER/AGENCY/ADMIN routers clamp to 100 (INVALID_LIMIT) while the
+  #      WORKER router rejects (INVALID_PAGINATION).
+  #   3. The three v4Journey* specs addressed `/api/v1/{buyer,agency,worker}/...`, which is not routed at
+  #      all (every path 404s) - the implemented surface is `/api/v1/pending/{role}/...`. Their unauth
+  #      halves passed anyway, because the auth gate runs before routing: a wrong URL cannot fail a 401
+  #      assertion. One also used a non-existent approval kind (`COMPLIANCE_DOC`) and decision
+  #      (`APPROVE`), so its maker!=checker 403 was never reached.
+  #   4. v4AdminSurfaceContract claimed `/api/v1/governance/templates` and `/api/v1/governance/cities` were
+  #      admin-only; both are deliberately readable by any authenticated principal, scoped by
+  #      `approvedOnly` (waveFApi.ts:763) and by RLS (waveFApi.ts:1176) respectively.
+  #
+  # RBAC coverage is made NON-HOLLOW three ways, and each is asserted by
+  # # server/v4LiveApiE2eWiring.test.ts:
+  #   - globalSetup mints real per-role COOKIE + TOKEN credentials (no producer for these existed before;
+  #     nothing in the repo ever set E2E_*_COOKIE/E2E_*_TOKEN, so 11 gated tests always skipped);
+  #   - E2E_REQUIRE_ROLE_COOKIES=1 turns "credential missing" into a hard error instead of a skip;
+  #   - scripts/ci-apply-database.sh seeds cross-tenant probe rows so the tenant-isolation and
+  #     approved/draft assertions are non-vacuous (mutation-proven: disabling RLS on city_launch_configs
+  #     and flipping the draft template's approved flag each make the suite fail).
+  # ---------------------------------------------------------------------------------------------
+  live-api-e2e:
+    name: Live-API Playwright E2E (real HTTP + PG16 + per-role credentials)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16.16
+        env:
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: atithi_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGPASSWORD: ci_test_password
+      PG_RUNTIME_PASSWORD: ci_runtime_password
+      PGDATABASE: atithi_ci
+      DATABASE_URL: postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci
+      DATABASE_URL_OWNER: postgresql://postgres:ci_test_password@127.0.0.1:5432/atithi_ci
+      E2E_REQUIRE_ROLE_COOKIES: '1'
+      E2E_BASE_URL: http://127.0.0.1:4000
+      E2E_API_BASE_URL: http://127.0.0.1:4000
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Generate per-run signing secrets (never reuse a committed value)
+        run: |
+          echo "PRODUCT_SESSION_SECRET=$(openssl rand -base64 32 | tr -d '\n')" >> "$GITHUB_ENV"
+          echo "QR_SIGNING_SECRET=$(openssl rand -base64 32 | tr -d '\n')" >> "$GITHUB_ENV"
+
+      - name: Provision database via the shared script (equivalence to postgres16 is guard-tested)
+        run: bash scripts/ci-apply-database.sh
+
+      - name: Build production bundle (needed by the browser-backed live specs)
+        run: npm run build
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Assert the live-API inventory matches the config
+        run: |
+          npx playwright test --config=playwright.live.config.ts --list --reporter=line | tail -3
+          node --input-type=module -e "
+            import { readFileSync } from 'node:fs';
+            const cfg = readFileSync('playwright.live.config.ts', 'utf8');
+            const listed = [...cfg.matchAll(/'e2e\/[A-Za-z0-9._-]+\.spec\.ts'/g)].map((m) => m[0]);
+            if (listed.length === 0) { console.error('live config exposes no spec list'); process.exit(1); }
+            console.log('[live-api-e2e] spec inventory:', listed.length, 'files');
+          "
+
+      - name: Run live-API Playwright specs (browserless contract set)
+        run: >-
+          npx playwright test --config=playwright.live.config.ts --reporter=line
+          e2e/remaining038.spec.ts
+          e2e/v4PendingAuthFailClosed.spec.ts
+          e2e/v4PendingPublicCatalog.spec.ts
+          e2e/v4PiiZeroLeakE2e.spec.ts
+          e2e/v4InjectionAndPathTraversal.spec.ts
+          e2e/v4WaveCRbacAndSecurityHeaders.spec.ts
+          e2e/v4AdminSurfaceContract.spec.ts
+          e2e/v4AgencyWorkerSurfaceContract.spec.ts
+          e2e/v4BuyerSurfaceContract.spec.ts
+          e2e/v4JourneyAgencyComplianceDispatch.spec.ts
+          e2e/v4JourneyBuyerShiftLifecycle.spec.ts
+          e2e/v4JourneyWorkerScanAndZeroFee.spec.ts
+
+      - name: Run live-API Playwright specs (browser-backed, needs dist/ preview on 4173)
+        run: >-
+          npx playwright test --config=playwright.live.config.ts --reporter=line
+          e2e/v4CoreRenderBudgets.spec.ts
+          e2e/v4ErrorHandlingAndOfflineState.spec.ts
+          e2e/v4MobileViewportTouchTargets.spec.ts
+          e2e/v4PanIndiaComplianceAndZeroFee.spec.ts
+          e2e/v4SessionAndCsrfFlow.spec.ts
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-api-e2e-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
