@@ -11,11 +11,15 @@ import {
   type WorkerEarningsSummary,
 } from '../../../domain/waveKClient';
 import {
+  fetchWorkerEarningsStatus,
   fetchWorkerPayoutTracker,
   payoutTrackerListSchema,
+  sumWorkerEarningsStatusPaise,
+  workerEarningsStatusListSchema,
   type PayoutTrackerItem,
   type PayoutTrackerList,
 } from '../../../domain/waveSClient';
+import { useFeatureText } from '../../../i18n/useFeatureText';
 import {
   MaskedPaymentRefCell,
   PAYMENTS_LIVE_BADGE,
@@ -51,6 +55,7 @@ export function WorkerEarningsStatusPanel({
   authUser,
 }: WorkerEarningsStatusPanelProps) {
   const headingId = useId();
+  const ft = useFeatureText();
   const [cursor, setCursor] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<TrackerFilter>('ALL');
 
@@ -74,6 +79,24 @@ export function WorkerEarningsStatusPanel({
     schema: workerEarningsSummarySchema,
     previewData: null,
   });
+
+  // The real /api/v1/pending/worker/earnings/status binding. Session-generation fencing and stale-response
+  // discarding come from usePilotOpsResource (its sessionGenRef wipes prior-session data the moment authToken
+  // changes or clears), and previewData stays null so an offline, forbidden or schema-invalid answer can
+  // never render numbers.
+  const earningsStatusRes = usePilotOpsResource({
+    authToken: canQuery ? authToken : null,
+    enabled: canQuery,
+    resourceKey: `gm25-earnings-status|${authUser?.sub ?? 'anon'}`,
+    loader: (tok) => fetchWorkerEarningsStatus(tok, { limit: 25 }),
+    schema: workerEarningsStatusListSchema,
+    previewData: null,
+  });
+  const earningsStatusLive = earningsStatusRes.status === 'live';
+  const earningsStatusTotals = useMemo(
+    () => (earningsStatusLive ? sumWorkerEarningsStatusPaise(earningsStatusRes.data) : null),
+    [earningsStatusLive, earningsStatusRes.data]
+  );
 
   const liveSettlementEnabled = payoutRes.data?.liveSettlementEnabled ?? false;
 
@@ -209,6 +232,30 @@ export function WorkerEarningsStatusPanel({
               Destination: worker.earnings.status · Shift-close to bank transfer status · ₹0 worker
               fee forever · No wallet holding account.
             </p>
+            <p
+              className="text-xs text-[var(--ao-muted)]"
+              data-testid="worker-earnings-status-source"
+              data-live={earningsStatusLive ? 'true' : 'false'}
+            >
+              {earningsStatusLive
+                ? ft('earnings.status.sourceLive', 'Live route: GET /api/v1/pending/worker/earnings/status')
+                : ft(
+                    'earnings.status.sourceOffline',
+                    'Live route not confirmed — no totals are shown until the server answers.'
+                  )}
+            </p>
+            {earningsStatusLive && earningsStatusTotals ? (
+              <p
+                className="font-mono text-xs text-[var(--ao-ink-soft)]"
+                data-testid="worker-earnings-status-totals"
+              >
+                {ft('earnings.status.totalsLabel', 'Exact paise totals (BigInt)')} ·{' '}
+                {formatBigIntInrPaise(earningsStatusTotals.grossPaise)} ·{' '}
+                {formatBigIntInrPaise(earningsStatusTotals.bonusPaise)} ·{' '}
+                {formatBigIntInrPaise(earningsStatusTotals.netPayoutPaise)} ·{' '}
+                {ft('earnings.status.rails', 'No worker wallet · Direct bank DBT')}
+              </p>
+            ) : null}
           </div>
           <span
             data-testid="worker-status-live-state"

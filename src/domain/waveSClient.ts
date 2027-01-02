@@ -351,3 +351,81 @@ export function fetchConnectorWebhookEvents(
     fetchImpl,
   });
 }
+
+// --- worker.earnings.status: the real `/api/v1/pending/worker/earnings/status` binding ------------------
+//
+// Mirrors server/v4PendingWorkerApi.ts exactly (verified against its generic result shape): the envelope is
+// `{ ok: true, data }` (unwrapped by pilotOpsFetch), the money fields are UNSIGNED DECIMAL STRINGS because
+// paise is BigInt end to end (`9007199254740993` must survive a Number round-trip untouched), and the
+// invariants are literals, not heuristics: `worker_fee_paise: '0'`, `walletModel: 'NO_WORKER_WALLET'`,
+// `settlementRail: 'DIRECT_BANK_DBT'`. A response that disagrees with any of them is INVALID_RESPONSE_SCHEMA
+// - the client never re-labels, coerces, or substitutes fixture data. 401/403/503 come back as
+// `{ ok: false }` from pilotOpsFetch and the panel renders no numbers for them.
+export const WORKER_EARNINGS_STATUS_PATH = '/api/v1/pending/worker/earnings/status';
+
+const decimalPaiseString = z.string().check(z.regex(/^(?:0|[1-9]\d*)$/), z.maxLength(40));
+
+export const workerEarningsStatusItemSchema = z.object({
+  shiftCloseId: z.nullable(nonEmptyStr),
+  bankAccountMasked: nonEmptyStr,
+  upiHandleMasked: z.nullable(nonEmptyStr),
+  grossAmountPaise: decimalPaiseString,
+  bonusPaise: decimalPaiseString,
+  worker_fee_paise: z.literal('0'),
+  netPayoutPaise: decimalPaiseString,
+  status: nonEmptyStr,
+  utrMasked: z.nullable(nonEmptyStr),
+  createdAt: nonEmptyStr,
+  updatedAt: nonEmptyStr,
+});
+export type WorkerEarningsStatusItem = z.infer<typeof workerEarningsStatusItemSchema>;
+
+export const workerEarningsStatusListSchema = z.object({
+  destinationId: z.literal('worker.earnings.status'),
+  workerUserId: nonEmptyStr,
+  worker_fee_paise: z.literal('0'),
+  walletModel: z.literal('NO_WORKER_WALLET'),
+  settlementRail: z.literal('DIRECT_BANK_DBT'),
+  items: z.array(workerEarningsStatusItemSchema),
+  nextCursor: z.nullable(nonEmptyStr),
+  limit: nonNegInt,
+  defaultLimit: nonNegInt,
+  maxLimit: nonNegInt,
+});
+export type WorkerEarningsStatusList = z.infer<typeof workerEarningsStatusListSchema>;
+
+/** BigInt paise totals - never Number addition, so > 2^53 paise stays exact. */
+export function sumWorkerEarningsStatusPaise(list: WorkerEarningsStatusList | null): {
+  grossPaise: string;
+  bonusPaise: string;
+  workerFeePaise: string;
+  netPayoutPaise: string;
+} {
+  let gross = 0n;
+  let bonus = 0n;
+  for (const item of list?.items ?? []) {
+    gross += BigInt(item.grossAmountPaise);
+    bonus += BigInt(item.bonusPaise);
+    if (BigInt(item.worker_fee_paise) !== 0n) {
+      throw new Error('WORKER_FEE_INVARIANT_VIOLATION');
+    }
+  }
+  return {
+    grossPaise: gross.toString(10),
+    bonusPaise: bonus.toString(10),
+    workerFeePaise: '0',
+    netPayoutPaise: (gross + bonus).toString(10),
+  };
+}
+
+export async function fetchWorkerEarningsStatus(
+  authToken: string | null,
+  params: { limit?: number; cursor?: string | null } = {}
+): Promise<PilotOpsResult<WorkerEarningsStatusList>> {
+  // buildKeysetQueryString already emits the leading '?' and clamps limit to the shared 100-row ceiling.
+  const path = `${WORKER_EARNINGS_STATUS_PATH}${buildKeysetQueryString({
+    limit: params.limit,
+    cursor: params.cursor ?? null,
+  } as KeysetQueryParams)}`;
+  return pilotOpsFetch<WorkerEarningsStatusList>(path, workerEarningsStatusListSchema, { authToken });
+}

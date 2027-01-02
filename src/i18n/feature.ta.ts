@@ -1,5 +1,10 @@
 /** PENDING_NATIVE_QA — owner feature drafts with reviewed source alignment; verify with native speakers. */
 export const featureTa = {
+  "earnings.status.sourceLive": "நேரடி பாதை: GET /api/v1/pending/worker/earnings/status",
+  "earnings.status.sourceOffline": "நேரடி பாதை உறுதி செய்யப்படவில்லை — சேவையகம் பதிலும் வரை கூட்டல்கள் இல்லை.",
+  "earnings.status.totalsLabel": "துல்லியமான பைசா கூட்டல் (BigInt)",
+  "earnings.status.rails": "தொழிலாளர் பணப்பை இல்லை · நேரடி வங்கி DBT",
+
   "adminControls.accessRestrictedNotice": "அணுகல் கட்டுப்படுத்தப்பட்டுள்ளது: தற்போதைய பொறுப்பு {role}. ADMIN தேவை.",
   "adminControls.approveBlockedMakerButton": "ஒப்புதல் தடுக்கப்பட்டது (மேக்கர்)",
   "adminControls.approveButton": "ஒப்புதல் அளி",

@@ -1,5 +1,10 @@
 /** Phase 3B feature copy; source-aligned with the live panels. */
 export const featureTe = {
+  "earnings.status.sourceLive": "లైవ్ మార్గం: GET /api/v1/pending/worker/earnings/status",
+  "earnings.status.sourceOffline": "లైవ్ మార్గం నిర్ధారించబడలేదు — సర్వర్ స్పందించే వరకు మొత్తాలు చూపబడవు.",
+  "earnings.status.totalsLabel": "ఖచ్చితమైన పైసా మొత్తాలు (BigInt)",
+  "earnings.status.rails": "కార్మిక వాలెట్ లేదు · నేరుగా బ్యాంక్ DBT",
+
   "adminControls.accessRestrictedNotice": "యాక్సెస్ పరిమితం: ప్రస్తుత పాత్ర {role}. ADMIN అవసరం.",
   "adminControls.approveBlockedMakerButton": "ఆమోదం నిరోధించబడింది (మేకర్)",
   "adminControls.approveButton": "ఆమోదించండి",

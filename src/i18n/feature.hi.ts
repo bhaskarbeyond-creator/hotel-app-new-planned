@@ -1,5 +1,10 @@
 /** Phase 3B feature copy; source-aligned with the live panels. */
 export const featureHi = {
+  "earnings.status.sourceLive": "लाइव रूट: GET /api/v1/pending/worker/earnings/status",
+  "earnings.status.sourceOffline": "लाइव रूट की पुष्टि नहीं हुई — सर्वर के उत्तर तक जोड़ नहीं दिखाए जाएँगे।",
+  "earnings.status.totalsLabel": "सटीक पैसे जोड़ (BigInt)",
+  "earnings.status.rails": "कर्मचारी वॉलेट नहीं · सीधा बैंक DBT",
+
   "adminControls.accessRestrictedNotice": "पहुंच प्रतिबंधित: सक्रिय भूमिका {role} है। ADMIN आवश्यक है।",
   "adminControls.approveBlockedMakerButton": "स्वीकृति अवरुद्ध (मेकर)",
   "adminControls.approveButton": "स्वीकृत करें",

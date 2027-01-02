@@ -1,5 +1,10 @@
 /** PENDING_NATIVE_QA — owner feature drafts with reviewed source alignment; verify with native speakers. */
 export const featureKn = {
+  "earnings.status.sourceLive": "ಲೈವ್ ಮಾರ್ಗ: GET /api/v1/pending/worker/earnings/status",
+  "earnings.status.sourceOffline": "ಲೈವ್ ಮಾರ್ಗ ದೃಢೀಕರಿಸಿಲ್ಲ — ಸರ್ವರ್ ಉತ್ತರಿಸುವವರೆಗೆ ಮೊತ್ತಗಳನ್ನು ತೋರಿಸಲಾಗುವುದಿಲ್ಲ.",
+  "earnings.status.totalsLabel": "ನಿಖರವಾದ ಪೈಸಾ ಮೊತ್ತ (BigInt)",
+  "earnings.status.rails": "ಕಾರ್ಮಿಕ ವಾಲೆಟ್ ಇಲ್ಲ · ನೇರ ಬ್ಯಾಂಕ್ DBT",
+
   "adminControls.accessRestrictedNotice": "ಪ್ರವೇಶ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ: ಪ್ರಸ್ತುತ ಪಾತ್ರ {role}. ADMIN ಅಗತ್ಯವಿದೆ.",
   "adminControls.approveBlockedMakerButton": "ಅನುಮೋದನೆ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ (ಮೇಕರ್)",
   "adminControls.approveButton": "ಅನುಮೋದಿಸಿ",

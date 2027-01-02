@@ -1,5 +1,10 @@
 /** Phase 3B feature copy; source-aligned with the live panels. */
 export const featureEn = {
+  "earnings.status.sourceLive": "Live route: GET /api/v1/pending/worker/earnings/status",
+  "earnings.status.sourceOffline": "Live route not confirmed — no totals are shown until the server answers.",
+  "earnings.status.totalsLabel": "Exact paise totals (BigInt)",
+  "earnings.status.rails": "No worker wallet · Direct bank DBT",
+
   "adminControls.accessRestrictedNotice": "Access restricted: active role is {role}. ADMIN required.",
   "adminControls.approveBlockedMakerButton": "Approve Blocked (Maker)",
   "adminControls.approveButton": "Approve",
