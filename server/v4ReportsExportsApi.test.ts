@@ -259,6 +259,12 @@ test('[V4-09B-PRIVACY-01] M3 k>=5 band-only suppression enforces k>=5 floor and 
   assert.equal(containsCohortKeyPii('ravi@hotel.in'), true);
   assert.equal(containsCohortKeyPii('9876543210'), true);
   assert.equal(containsCohortKeyPii('HYD_BANQUET_WKND'), false);
+  const ownershipUuid = '123e4567-e89b-42d3-a456-426614174000';
+  assert.equal(containsCohortKeyPii(`BOM_STEWARD_prop:${ownershipUuid}`), false);
+  assert.equal(containsCohortKeyPii(`DEL_KH_agency:${ownershipUuid}`), false);
+  assert.equal(containsCohortKeyPii(`BOM_STEWARD_prop:${ownershipUuid}_9876543210`), true);
+  assert.equal(containsCohortKeyPii(`BOM_STEWARD_prop:${ownershipUuid}-ravi.kumar`), true);
+  assert.equal(containsCohortKeyPii('BOM_STEWARD_prop:not-a-uuid-9876543210'), true);
 
   const sanitized = sanitizeReportObservations([
     {
