@@ -166,8 +166,8 @@ test('[HARDENING-SQL-01] 037_batch3.sql is double-apply idempotent, blocks all 8
 });
 
 test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24 overlap rules, avoids export double-counting, rejects 3rd-party winners, fails --strict on missing slices, and prints all uncovered IDs', () => {
-  // Exact 40 canonical overlap rules: Base/H.2=4, Base/034_=2, Base/035_=4, 036_=11, 038_=9, Batch6/037_=6, Batch7/036_=2, Batch7/037_=2
-  assert.equal(HUB_OVERLAP_WINNER_RULES.length, 40);
+  // Exact 49 canonical overlap rules: Base/H.2=4, Base/034_=2, Base/035_=4, 036_=11, 038_=9, Batch6/037_=6, Batch7/036_=2, Batch7/037_=2, Batch8/037_=9
+  assert.equal(HUB_OVERLAP_WINNER_RULES.length, 49);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Base/H.2').length, 4);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Base/034_').length, 2);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Base/035_').length, 4);
@@ -176,6 +176,7 @@ test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Batch6/037_').length, 6);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Batch7/036_').length, 2);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Batch7/037_').length, 2);
+  assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Batch8/037_').length, 9);
 
   const realReport = reconcileAllSlices({ rootDir: ROOT });
   assert.equal(realReport.ok, true);
@@ -190,7 +191,7 @@ test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24
   assert.equal(bySlice['037_batch3'].uniqueCount, 27);
 
   // Canonical catalogs now cover the previous 33 uncovered IDs without promoting delivery status.
-  assert.equal(bySlice.Base.uniqueCount,83); // WIRED 181 - Batches 1-3 cohort 81 - H.2 17 = 83 (Batches 4-7 rows stay in Base and lose to their slice owners)
+  assert.equal(bySlice.Base.uniqueCount,92); // WIRED 190 - Batches 1-3 cohort 81 - H.2 17 = 92 (Batches 4-8 rows stay in Base raw and lose to their slice owners)
   assert.equal(bySlice['H.2'].uniqueCount,17);
   assert.equal(bySlice['034_'].uniqueCount,5);
   assert.equal(realReport.missingSlices.length,0);

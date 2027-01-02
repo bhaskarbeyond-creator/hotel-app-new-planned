@@ -93,6 +93,17 @@ export const HUB_OVERLAP_WINNER_RULES = Object.freeze([
   { id: 'agency.reliability.variance', preferredOwners: ['036_'], group: 'Batch7/036_' },
   { id: 'worker.shift.summary', preferredOwners: ['037_batch3'], group: 'Batch7/037_' },
   { id: 'worker.schedule.reminders', preferredOwners: ['037_batch3'], group: 'Batch7/037_' },
+  // Batch 8: worker shift captain/checklist/break-timer, schedule availability/cancellation and trust badges -> 037_batch3 worker slice.
+  { id: 'worker.shift.captain', preferredOwners: ['037_batch3'], group: 'Batch8/037_' },
+  { id: 'worker.shift.checklist', preferredOwners: ['037_batch3'], group: 'Batch8/037_' },
+  { id: 'worker.shift.break-timer', preferredOwners: ['037_batch3'], group: 'Batch8/037_' },
+  { id: 'worker.schedule.availability', preferredOwners: ['037_batch3'], group: 'Batch8/037_' },
+  { id: 'worker.schedule.cancellation', preferredOwners: ['037_batch3'], group: 'Batch8/037_' },
+  { id: 'worker.trust.badges', preferredOwners: ['037_batch3'], group: 'Batch8/037_' },
+  // Batch 8 (cont.): worker account language/profile/notifications -> 037_batch3 (the chunk C worker-account binding owner).
+  { id: 'worker.account.language', preferredOwners: ['037_batch3'], group: 'Batch8/037_' },
+  { id: 'worker.account.profile', preferredOwners: ['037_batch3'], group: 'Batch8/037_' },
+  { id: 'worker.account.notifications', preferredOwners: ['037_batch3'], group: 'Batch8/037_' },
 ]);
 
 // Owner ruling: the dedicated PG reporting slice owns the scorecard aggregate, not the general partner panel.
