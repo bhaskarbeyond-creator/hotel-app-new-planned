@@ -951,3 +951,122 @@ Also incoming from `bc52225` (Batch 7): WIRED **176 -> 181/288 = 62.85%**, NOT_A
 **104 -> 109**. Every pinned census/partition figure in section 16 and in `[V4-B6M-01]`,
 `[V4-LIVE-E2E-13]` (38 -> 39 specs) and `v4E2eSuiteManifest` (30 -> 31 discovered) must be re-derived at that
 merge; Batch 6's own 6 destinations and the WORKER mobile gap are unaffected by it.
+
+## 17. Batch 7 (`6a8750a`), a two-headed `if:` merge, and the mobile gap widening 7 -> 9
+
+### Merge arithmetic (re-derived, not copied)
+
+| figure | Batch 6 | Batch 7 (`bc52225`) |
+| --- | --- | --- |
+| WIRED | 176/288 = 61.11% | **181/288 = 62.85%** |
+| INTEGRATION_PENDING | 21 | 21 |
+| NOT_AVAILABLE | 65 | **60** |
+| STATIC_LOCAL | 26 | 26 |
+| VERIFIED | 0 | 0 |
+| promoted (`legacyTabId === id`) | 104 | **109 = 32 + 14 + 35 + 6 + 11 + 6 + 5** |
+| visible rail per role | 26 / 38 / 33 / 7 / 0 | **26 / 39 / 35 / 9 / 0** |
+| blueprint gate | 112/112 (176 excluded) | **107/107 (181 excluded)** |
+| mount specs | 6 (158 tests) | **7 (186 tests)** |
+| e2e inventory `[V4-LIVE-E2E-13]` | 38/38 | **39/39, `uncovered = []`, 7 mount steps** |
+
+### The `if:` annotation was fixed twice, in two different key orders — and the merge made both
+
+`9873968` (audit) and my Turn-12 commit (this branch) repaired the same orphan-`- if:` defect, one putting
+`if:` **after** `run:`, the other **before**. A textual merge therefore produced a step with **two** `if:` keys:
+
+```yaml
+      - name: Run Batch 1 shell mount click-through (built dist/)
+        if: ${{ !cancelled() }}        # mine
+        run: npx playwright test e2e/v4Batch1WiredMount.spec.ts
+        if: ${{ !cancelled() }}        # theirs
+```
+
+Duplicate mapping keys are a second, independent way to make GitHub reject the whole workflow (0 jobs again).
+Resolved by normalising all seven mount steps to upstream's order (`name` -> `run` -> `if`), verified with a real
+YAML parser (`jobs: 4`, 7 mount steps, each `{name, run, if}`) rather than by grep. Two defences remain:
+
+* `[V4-LIVE-E2E-14]` now also rejects **any repeated mapping key inside a step item**. Mutation-proved: injecting a
+  duplicate `if:` into the Batch 3 step turns the test red, restoring it turns it green.
+* `[V4-B5M-10]` / `[V4-B6M-10]` / `[V4-B7M-10]` accept `if:` before *or* after `run:`, so whichever order the audit
+  branch keeps, the contract still holds. `[V4-B6M-10]`'s step count was loosened to "every mount step is
+  annotated" and the exact count (7) moved to `[V4-B7M-10]` — one file per number, so merges stop breaking both.
+
+### Batch 7's mount shape: three roles, four panels, two vocabularies, zero callbacks
+
+`BATCH7_MOUNTS` (`src/views/ProductShellView.tsx:421-427`), region `batch7-live-destination` (`:3721-3734`):
+
+| destination | role | panel | `initialSection` | tab testid |
+| --- | --- | --- | --- | --- |
+| `buyer.disputes.patterns` (Recurring Issues) | BUYER | `V4BuyerReportsPanel` | full id | `buyer-report-tab-<id>` |
+| `agency.reliability.metrics` (SLA Dashboard) | AGENCY | `V4AgencyReportsPanel` | full id | `agency-report-tab-<id>` |
+| `agency.reliability.variance` (Variance Analysis) | AGENCY | `V4AgencyReportsPanel` | full id | `agency-report-tab-<id>` |
+| `worker.shift.summary` (Shift Summary) | WORKER | `V4WorkerShiftOpsPanel` | **`summary`** (bare token) | `shift-ops-tab-summary` |
+| `worker.schedule.reminders` (Arrival Reminders) | WORKER | `V4WorkerScheduleOpsPanel` | **`reminders`** (bare token) | `schedule-ops-tab-reminders` |
+
+* All five are token-style (`authToken={token} authUser={user}`); unlike Batch 6's BUYER rows none passes `user`.
+* **All five closures destructure exactly `{ user, token }`**, so `onSessionExpired` *and*
+  `onCurrentSessionRevoked` — both of which the shell does supply at `:3733` — are dropped, and no
+  `*PanelProps` interface declares either. `[V4-B7M-04]` pins the closure text verbatim, so a panel that starts
+  accepting a callback fails here until the map passes it. That is now the shell-wide pattern: Batches 5, 6 and 7
+  all leak the same way (Batch 1-3 panels take `onCurrentSessionRevoked` and do wire it).
+* `V4BuyerReportsPanel` is **shared with Batch 5**, which mounted the other 6 members of
+  `BuyerReportDestinationId`; Batch 7 completes the 7-member union. So `(panel, section)` uniqueness is asserted
+  across all seven maps (`[V4-B7M-06]`), and `B7-06` proves it in the browser: clicking Batch 7's id mounts the
+  batch7 region on `buyer.disputes.patterns`, clicking Batch 5's "Spend Dashboard" mounts the **batch5** region on
+  `buyer.analytics.spend`, and the two innerTexts must differ. A build that keyed both to one destination would
+  pass every other assertion.
+* Declared-but-unmounted sections stay unmounted: `WorkerShiftOpsSection` keeps 4 of 5 (`reporting`, `captain`,
+  `checklist`, `break-timer`), `WorkerScheduleOpsSection` keeps 3 of 4 (`availability`, `past`, `cancellation`) —
+  none of those rows is WIRED+promoted, which is exactly why they are absent.
+* Proof inputs are two files, not one: `batch7-reports-proof.json` (run 2653D3, 3 PASS, 16 checks each,
+  `proven: {pass: 3, fail: 0, vacuousIsolation: 0}`) and `batch7-worker-proof.json` (run 66EE74, 2 PASS, 7 checks
+  each). `[V4-B7M-02]` unions them, so Batch 7 may mount nothing that PG16 did not prove.
+
+### The mobile gap is now 9 of 9
+
+`getMobileDockItems('WORKER')` is unchanged (`my-shift`, `scan-qr`, `earnings`, `trust-kyc`; no `More`), so every
+promoted WORKER destination remains unreachable below 1024px and Batch 7 added two:
+
+`worker.scan.{offline-queue,receipts,fallback,history}` (Batch 6) · `worker.appeals.{resolved,evidence,sla}`
+(Batch 1) · **`worker.shift.summary`, `worker.schedule.reminders` (Batch 7)**.
+
+BUYER (1) and AGENCY (2) gained drawer-only destinations and stay at 100% mobile reachability, walked by `B7-03`.
+The section-16 recommendation is unchanged in shape and now covers 9 ids instead of 7: allow only
+`WIRED + API_READY` rows in WORKER overflow, add a fifth `isMore` dock spec, narrow BP-03 to "zero
+`NOT_AVAILABLE`/`STATIC_LOCAL` in the WORKER dock **and** drawer", move `__signout__` into the drawer. Still
+**zero new CSS** — `B7-04`/`[V4-B7M-07]`/`[V4-B6M-07]` are the pins that must change when it lands, and
+`initialCssGzBytes` must stay <= the frozen 9,724 B baseline (measured 9,532 B, 192 B headroom; do not raise it).
+
+### A Batch 6 bug this merge exposed: the session stub was the wrong shape
+
+`e2e/v4Batch6WiredMount.spec.ts` (Turn 12) answered `/api/v1/auth/session` with `{ ok: true, data: { sub, role:
+'buyer', ... } }`. The shell validates that response with `validateSessionProbeResponse` and requires
+`authenticated`, `csrfToken`, `audience`, `persistenceMode` and a `user` object with an **uppercase** role; only
+then does it call `setToken(COOKIE_SESSION_MARKER)` (`src/views/ProductShellView.tsx:1457-1490`), which is what
+makes the token-style panels fetch instead of rendering their `*-unauth` cards. My stub therefore produced **no
+session and no rail at all** — the Batch 6 spec would have gone red in its first real CI run. Fixed here by
+adopting the shape CI #610 proved green on Batch 1, plus `test.use({ serviceWorkers: 'block' })` and a
+`/api/v1/auth/logout` route, and `expectPanelLoaded` now rejects the unauthenticated placeholder text rather than
+accepting any visible heading. `B7-12` additionally asserts the walk hits `/api/v1/reports-exports/` and
+`/api/v1/final-ops/worker/`, so an unauthenticated render cannot pass silently.
+
+### Batch 7 left one upstream test stale (NOT caused by this branch, left for its owner)
+
+`server/v4ManifestPromotionDryRun.test.ts` still pins the pre-Batch-7 evidence arithmetic and fails 2/14:
+
+| assertion | pinned | actual | why |
+| --- | --- | --- | --- |
+| `counts.notAvailableCount` / `boundNotAvailableCount` | 65 | **60** | Batch 7 promoted 5 `NOT_AVAILABLE` rows to WIRED |
+| `counts.rlsVerifiedBindingCount` | 37 | **34** | 3 of those 5 rows were live-proven, attested bindings (`pg16-not-available-binding-evidence.json` has all 5 with `provenLive: true`) |
+| `provenRemainingIds.size - 37` (INVALID_PG16_BINDING gap) | 22 | recomputes with 37 | the file's own comment ties 37 = 59 − 22 of 70 |
+
+Verified independently: `git worktree` at `bc52225` (without this branch) fails the same two tests with the same
+`60 !== 65` / `34 !== 37`. It was last touched by `5c88af4` (Batch 5), not by `6a8750a`. I did not re-pin it: those
+three numbers are interlocked with `provenRemainingIds` and the "22 of the 70" prose, and guessing them in a
+fail-closed attestation test would risk weakening exactly the check that keeps `READY` unreachable without live
+tables. The `6 destinations lack live tables` prose is still correct (155 evidence rows, 149 `provenLive`).
+
+Also recorded from Batch 7's own proof file: **B7-F1** — `containsCohortKeyPii` (`server/v4ReportPrivacy.ts`)
+rejects valid buyer property-tagged cohort keys because its digit-run rule fires on the hyphens inside a random v4
+property UUID (`prop:<uuid>`), measured ~38% rejection per UUID. Not weakened upstream; needs a structured
+product fix.

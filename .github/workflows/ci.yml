@@ -1052,7 +1052,6 @@ jobs:
       # code-splits. Runs both projects, so 1280 and 375 are both measured. Session is installed with
       # page.route() because vite.config.ts declares no preview proxy for /api (see the spec header).
       - name: Run Batch 1 shell mount click-through (built dist/)
-        if: ${{ !cancelled() }}
         run: npx playwright test e2e/v4Batch1WiredMount.spec.ts
         if: ${{ !cancelled() }}
 
@@ -1061,7 +1060,6 @@ jobs:
       # Browser half: e2e/v4Batch2WiredMount.spec.ts. Static half: server/v4Batch2MountContract.test.ts.
       # Neither has run in the authoring sandbox (no Chromium can be downloaded there).
       - name: Run Batch 2 shell mount click-through (built dist/)
-        if: ${{ !cancelled() }}
         run: npx playwright test e2e/v4Batch2WiredMount.spec.ts
         if: ${{ !cancelled() }}
 
@@ -1070,7 +1068,6 @@ jobs:
       # Browser half: e2e/v4Batch3WiredMount.spec.ts. Static half: server/v4Batch3MountContract.test.ts.
       # Neither has run in the authoring sandbox (no Chromium can be downloaded there).
       - name: Run Batch 3 shell mount click-through (built dist/)
-        if: ${{ !cancelled() }}
         run: npx playwright test e2e/v4Batch3WiredMount.spec.ts
         if: ${{ !cancelled() }}
       # Batch 4 (669b677) promoted 6 finance/governance destinations (WIRED 153 -> 159/288 = 55.21%), and unlike
@@ -1079,7 +1076,6 @@ jobs:
       # drawer through e2e/fixtures/v4ShellNav.ts instead of assuming the rail. Browser half:
       # e2e/v4Batch4WiredMount.spec.ts. Static half: server/v4Batch4MountContract.test.ts.
       - name: Run Batch 4 shell mount click-through (built dist/)
-        if: ${{ !cancelled() }}
         run: npx playwright test e2e/v4Batch4WiredMount.spec.ts
         if: ${{ !cancelled() }}
       # Batch 5 (5c88af4) promoted 11 Chunk C reports-exports/analytics destinations, taking WIRED to
@@ -1088,7 +1084,6 @@ jobs:
       # aria-selected instead of inferring state from text. Static half:
       # server/v4Batch5MountContract.test.ts.
       - name: Run Batch 5 shell mount click-through (built dist/)
-        if: ${{ !cancelled() }}
         run: npx playwright test e2e/v4Batch5WiredMount.spec.ts
         if: ${{ !cancelled() }}
 
@@ -1100,8 +1095,17 @@ jobs:
       # (see docs/E2E_CONTRACT_MATRIX.md section 16). Browser half: e2e/v4Batch6WiredMount.spec.ts. Static half:
       # server/v4Batch6MountContract.test.ts.
       - name: Run Batch 6 shell mount click-through (built dist/)
-        if: ${{ !cancelled() }}
         run: npx playwright test e2e/v4Batch6WiredMount.spec.ts
+        if: ${{ !cancelled() }}
+      # Batch 7 (6a8750a) promoted 5 reports & worker-ops destinations across THREE roles (BUYER 1, AGENCY 2,
+      # WORKER 2), taking WIRED to 181/288 = 62.85% and the promoted cohort to 109 (32 + 14 + 35 + 6 + 11 + 6 + 5).
+      # It reuses V4BuyerReportsPanel (Batch 5 mounted 6 of its 7 sections), so a Batch 5 pass says nothing about
+      # Batch 7, and its WORKER rows widened the drawer-free mobile gap from 7 destinations to 9. Browser half:
+      # e2e/v4Batch7WiredMount.spec.ts (28 tests, both viewports). Static half: server/v4Batch7MountContract.test.ts.
+      # Not executed in the authoring sandbox: no Chromium can be downloaded there.
+      - name: Run Batch 7 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch7WiredMount.spec.ts
+        if: ${{ !cancelled() }}
 
       - name: Run dev-workbench (/dev) Playwright E2E & axe-core suite
         env:

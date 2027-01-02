@@ -367,10 +367,10 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
     .filter((f) => f.endsWith('.spec.ts'))
     .map((f) => `e2e/${f}`)
     .sort();
-  // Batch 1-3 added their mount specs, then Batches 4, 5 and 6 added theirs, so the whole-repo inventory is 38
+  // Batch 1-3 added their mount specs, then Batches 4, 5, 6 and 7 added theirs, so the whole-repo inventory is 39
   // files and every one of them must have an executor. Pinning the count is the point: a new spec that nobody runs would otherwise
   // only show up as a missing entry in the uncovered list, and a deleted spec would vanish silently.
-  assert.equal(onDisk.length, 38, `expected the full 38-spec e2e inventory, found ${onDisk.length}`);
+  assert.equal(onDisk.length, 39, `expected the full 39-spec e2e inventory, found ${onDisk.length}`);
 
   // Files named literally by some RUN step: comments and echo text are excluded by CI_EXECUTABLE.
   const literal = new Set([...CI_EXECUTABLE.matchAll(/(e2e\/[A-Za-z0-9._-]+\.spec\.ts)/g)].map((m) => m[1]));
@@ -467,6 +467,11 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
     /npx playwright test e2e\/v4Batch6WiredMount\.spec\.ts\n/,
     'e2e/v4Batch6WiredMount.spec.ts must be invoked against built dist/, not merely mentioned',
   );
+  assert.match(
+    CI_EXECUTABLE,
+    /npx playwright test e2e\/v4Batch7WiredMount\.spec\.ts\n/,
+    'e2e/v4Batch7WiredMount.spec.ts must be invoked against built dist/, not merely mentioned',
+  );
 
   // Which step a spec belongs to has to be read from the whole step, not from the line after `PW_SERVER_MODE:`,
   // because a folded `run: >-` scalar puts each spec name on its own line. A single-line regex silently misses
@@ -480,7 +485,7 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
       `viewport, 5-locale+19cat), found ${devSteps.length}: ${devSteps.map((b) => (b.match(/- name: (.*)/) ?? ['', '?'])[1]).join(' | ')}`,
   );
   for (const block of devSteps) {
-    for (const mountSpec of ['v4Batch1WiredMount', 'v4Batch2WiredMount', 'v4Batch3WiredMount', 'v4Batch4WiredMount', 'v4Batch5WiredMount', 'v4Batch6WiredMount']) {
+    for (const mountSpec of ['v4Batch1WiredMount', 'v4Batch2WiredMount', 'v4Batch3WiredMount', 'v4Batch4WiredMount', 'v4Batch5WiredMount', 'v4Batch6WiredMount', 'v4Batch7WiredMount']) {
       assert.equal(
         block.includes(`${mountSpec}.spec.ts`),
         false,
@@ -490,15 +495,15 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
   }
   assert.equal(
     stepBlocks.filter(
-      (b) => /- name: Run Batch [1-6] shell mount click-through/.test(b) && !/npx playwright test e2e\/v4Batch[1-6]WiredMount\.spec\.ts/.test(b),
+      (b) => /- name: Run Batch [1-7] shell mount click-through/.test(b) && !/npx playwright test e2e\/v4Batch[1-7]WiredMount\.spec\.ts/.test(b),
     ).length,
     0,
     'each Batch mount step must actually invoke its spec',
   );
   assert.equal(
-    stepBlocks.filter((b) => /- name: Run Batch [1-6] shell mount click-through/.test(b)).length,
-    6,
-    'all six Batch mount steps must exist (32 + 14 + 35 + 6 + 11 + 6 = 104 promoted destinations need executors)',
+    stepBlocks.filter((b) => /- name: Run Batch [1-7] shell mount click-through/.test(b)).length,
+    7,
+    'all seven Batch mount steps must exist (32 + 14 + 35 + 6 + 11 + 6 + 5 = 109 promoted destinations need executors)',
   );
 });
 
@@ -527,5 +532,23 @@ test('[V4-LIVE-E2E-14] every ci.yml step item is structurally valid and carries 
   );
   // The !cancelled() annotations must exist, and must live INSIDE their step.
   const annotated = items.filter((item) => /^        if: \$\{\{ !cancelled\(\) \}\}$/m.test(item.body));
-  assert.equal(annotated.length, 6, 'all six Batch mount steps must carry if: !cancelled() inside the step');
+  assert.equal(annotated.length, 7, 'all seven Batch mount steps must carry if: !cancelled() inside the step');
+
+  // Duplicate mapping keys are the OTHER way this file can be rejected: merging two branches that each added an
+  // `if:` (one before `run:`, one after) yields `- name:/if:/run:/if:`, which GitHub's parser refuses even though
+  // it is still valid-looking YAML to a line-based checker.
+  const duplicated: string[] = [];
+  for (const item of items) {
+    const keys = item.body
+      .split('\n')
+      .slice(1)
+      .map((line) => /^\s{8}([A-Za-z][A-Za-z0-9_-]*):/.exec(line)?.[1])
+      .filter((k): k is string => Boolean(k));
+    const seen = new Set<string>();
+    for (const key of keys) {
+      if (seen.has(key)) duplicated.push(`${item.body.split('\n')[0].trim().slice(0, 60)} :: ${key}`);
+      seen.add(key);
+    }
+  }
+  assert.deepEqual(duplicated, [], 'a step item must not repeat a mapping key (duplicate if:/run: breaks the parser)');
 });

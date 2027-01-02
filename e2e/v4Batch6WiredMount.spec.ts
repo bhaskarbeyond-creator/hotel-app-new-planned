@@ -58,8 +58,16 @@ const BATCH6_IDS = [
   'worker.scan.history',
 ] as const;
 
-/** Batch 1's promoted WORKER destinations: unreachable on mobile for the same structural reason. */
-const WORKER_BATCH1_IDS = ['worker.appeals.resolved', 'worker.appeals.evidence', 'worker.appeals.sla'] as const;
+/** Batch 1 + Batch 7 promoted WORKER destinations: unreachable on mobile for the same structural reason. */
+const WORKER_BATCH1_IDS = [
+  'worker.appeals.resolved',
+  'worker.appeals.evidence',
+  'worker.appeals.sla',
+  // Batch 7 (`6a8750a`) widened this set from 7 to 9; e2e/v4Batch7WiredMount.spec.ts B7-04 is the authoritative
+  // enumeration and [V4-B6M-07] pins the same 9 ids statically.
+  'worker.shift.summary',
+  'worker.schedule.reminders',
+] as const;
 
 /** The panel-internal section each WORKER destination mounts (`initialSection`, not the id tail by luck). */
 const SECTION_BY_WORKER_ID: Record<string, string> = {
@@ -72,16 +80,33 @@ const SECTION_BY_WORKER_ID: Record<string, string> = {
 const ROLE_BY_PREFIX: Record<string, Role> = { buyer: 'BUYER', worker: 'WORKER', admin: 'ADMIN', agency: 'AGENCY' };
 const ROUTE_BY_ROLE: Record<Role, string> = { ADMIN: '/admin', BUYER: '/buyer', AGENCY: '/agency', WORKER: '/worker' };
 
-type SessionProfile = { sub: string; tenantId: string; role: 'admin' | 'buyer' | 'agency' | 'worker'; label: string; propertyId?: number };
+type SessionProfile = { sub: string; tenantId: string; role: Role; displayName: string; propertyId: string | null };
 
+/** Batch 1's CI-proven probe shape: the shell validates it with validateSessionProbeResponse and then calls
+ *  setToken(COOKIE_SESSION_MARKER), which is what makes the token-style panels fetch. A payload without
+ *  `authenticated`/`csrfToken` yields NO session, and no rail at all. */
 const PROFILE_BY_ROLE: Record<Role, SessionProfile> = {
-  ADMIN: { sub: 'b6e-9401', tenantId: 'tenant-0001', role: 'admin', label: 'B6E Admin' },
-  BUYER: { sub: 'b6e-9402', tenantId: 'tenant-0002', role: 'buyer', label: 'B6E Buyer', propertyId: 4242 },
-  AGENCY: { sub: 'b6e-9403', tenantId: 'tenant-0003', role: 'agency', label: 'B6E Agency' },
-  WORKER: { sub: 'b6e-9404', tenantId: 'tenant-0004', role: 'worker', label: 'B6E Worker' },
+  ADMIN: { sub: 'usr_b6e_admin', tenantId: 'tnt_b6e', role: 'ADMIN', displayName: 'B6E Admin Operator', propertyId: null },
+  BUYER: { sub: 'usr_b6e_buyer', tenantId: 'tnt_b6e', role: 'BUYER', displayName: 'B6E Buyer Operator', propertyId: 'prop_b6e_1' },
+  AGENCY: { sub: 'usr_b6e_agency', tenantId: 'tnt_b6e', role: 'AGENCY', displayName: 'B6E Agency Operator', propertyId: null },
+  WORKER: { sub: 'usr_b6e_worker', tenantId: 'tnt_b6e', role: 'WORKER', displayName: 'B6E Worker Operator', propertyId: null },
 };
 
-const EMPTY_ENVELOPE = { items: [], nextCursor: null, total: 0 };
+function sessionProbe(role: Role): string {
+  const profile = PROFILE_BY_ROLE[role];
+  return JSON.stringify({
+    authenticated: true,
+    authMethod: 'cookie',
+    csrfToken: `e2e-batch6-csrf-${role.toLowerCase()}`,
+    audience: 'product-v1',
+    persistenceMode: 'memory',
+    expiresAt: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString(),
+    user: profile,
+  });
+}
+
+/** Every non-session endpoint answers this; `audience`/`persistenceMode` mirror the Batch 1 spec that ran green. */
+const GENERIC_PAYLOAD = { items: [], nextCursor: null, total: 0, audience: 'product-v1', persistenceMode: 'memory' } as const;
 
 async function fulfill(route: Route, status: number, body: unknown) {
   await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -89,17 +114,7 @@ async function fulfill(route: Route, status: number, body: unknown) {
 
 async function installSession(page: Page, role: Role): Promise<{ label: string; calls: string[] }> {
   const profile = PROFILE_BY_ROLE[role];
-  const label = `${profile.label} · ${profile.tenantId}`;
-  const session = {
-    ok: true,
-    data: {
-      sub: profile.sub,
-      tenantId: profile.tenantId,
-      role: profile.role,
-      label,
-      propertyId: profile.propertyId ?? null,
-    },
-  };
+  const label = `${profile.displayName} · ${profile.tenantId}`;
   const calls: string[] = [];
   await page.addInitScript(() => {
     try {
@@ -110,13 +125,17 @@ async function installSession(page: Page, role: Role): Promise<{ label: string; 
     }
   });
   await page.route('**/api/**', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === '/api/auth/session' || url.pathname === '/api/v1/auth/session') {
-      await fulfill(route, 200, session);
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === '/api/v1/auth/session') {
+      await fulfill(route, 200, JSON.parse(sessionProbe(role)));
       return;
     }
-    calls.push(url.pathname);
-    await fulfill(route, 200, EMPTY_ENVELOPE);
+    if (pathname === '/api/v1/auth/logout') {
+      await fulfill(route, 200, { loggedOut: true, persistenceMode: 'memory' });
+      return;
+    }
+    calls.push(pathname);
+    await fulfill(route, 200, GENERIC_PAYLOAD);
   });
   return { label, calls };
 }
@@ -240,6 +259,7 @@ function tabsOf(role: Role) {
 }
 
 test.describe('Batch 6 shell mounts in a real browser (desktop rail + mobile drawer + honest WORKER gap)', () => {
+  test.use({ serviceWorkers: 'block' });
   test('B6-01 desktop 1280: the 2 BUYER compliance tabs mount exactly, verified by aria-selected', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openShell(page, 'BUYER');
@@ -315,7 +335,7 @@ test.describe('Batch 6 shell mounts in a real browser (desktop rail + mobile dra
       ).toHaveCount(0);
       unreachable += 1;
     }
-    expect(unreachable, 'the gap must cover 4 Batch 6 + 3 Batch 1 WORKER destinations').toBe(7);
+    expect(unreachable, 'the gap must cover 4 Batch 6 + 3 Batch 1 + 2 Batch 7 WORKER destinations').toBe(9);
   });
 
   test('B6-05 role scoping: no Batch 6 destination renders for the wrong role', async ({ page }) => {
