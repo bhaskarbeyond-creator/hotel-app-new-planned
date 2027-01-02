@@ -3,7 +3,7 @@
     "baseCommit":  "5e29188d7360c474ee6d28c586437440b611f923",
     "auditBranch":  "audit/v4-isolated-slices",
     "note":  "Exact git blob SHAs refreshed after Batch 11 (admin.approvals.inbox, admin.approvals.history, worker.schedule.offers -\u003e WIRED 197/288 = 68.40%, NA 46, IP 19, VERIFIED=0). Also refreshes earlier-batch drift in frozen files. Batch 6-13 mount contracts added; Batch 1/2 PG16 proof markers made letter-encoded (deterministic vs the digit-stripping PII scanner). UI/UX polish refresh: StandbyReplacementsPanel reference-id pickers (human-readable selectors first, no prepopulated refs) + MobileBottomDock label wrap (no truncation at 375px) + the 5-locale feature dictionaries for the new picker copy. Only these edited files were re-hashed.",
-    "count":  1040,
+    "count":  1041,
     "blobs":  {
                   ".env.example":  "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
                   ".github/workflows/ci.yml":  "5847a87ff3f45b0dbebe24d6fb7c50965c3aa25e",
@@ -1043,7 +1043,8 @@
                   "server/v4ExternalAdapters.ts":  "352cfa1a19af527b819102a578f0dd56d21d3c7c",
                   "server/v4ExternalMockContracts.test.ts":  "5e1930d2091a6a4b1ea1fd1983d07a64cdd8585a",
                   "docs/P0D_034e_CLOSURE_PROOF.md":  "8c63f7952d0ca2b6512c3e11c362de2f4411a501",
+                  "docs/SENTINEL_PITR_DRILL_SPEC.md":  "9713082d23e9b8009b5f8addfa321205687e4ff2",
                   "docs/DLT_RAZORPAYX_TICKET_FILLIN.md":  "null",
-                  "docs/SENTINEL_PITR_DRILL_SPEC.md":  "9713082d23e9b8009b5f8addfa321205687e4ff2"
+                  "docs/NOT_AVAILABLE_43_TRIAGE.md":  "a764c454eadfcebd447c7cab8b81ff8ef9beb438"
               }
 }
