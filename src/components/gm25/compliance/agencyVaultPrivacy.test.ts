@@ -29,6 +29,8 @@ import {
   agencyVaultResourceKey,
   agencyVaultSessionResetSignature,
   agencyVaultSessionScope,
+  canonicalizeCompliancePiiCandidate,
+  detectRawAgencyVaultPii,
   evaluateMaskedRefInput,
 } from './agencyVaultPrivacy';
 import { detectRawCompliancePii } from './complianceShared';
@@ -210,6 +212,145 @@ test('[AGENCY-VAULT-P0-01b] the canonical PII guard blocks raw identifiers, incl
       null,
       `${cleanMasked} is a masked reference and must not be blocked`
     );
+  }
+});
+
+// ---------------------------------------------------------------------------
+// UNIT — Unicode-hardened raw PII detection
+// ---------------------------------------------------------------------------
+
+/**
+ * Every vector below carries a raw 10-digit phone / UAN / Aadhaar number that is
+ * hidden behind a compatibility form, a format character that renders no ink, a non-ASCII
+ * decimal digit set, or a grouped/prefixed digit run. None of them may ever reach
+ * a controlled input value.
+ */
+const UNICODE_PII_VECTORS: ReadonlyArray<{ label: string; raw: string }> = [
+  // NFKC: compatibility forms.
+  {
+    label: 'full-width digits',
+    raw: '\uFF19\uFF18\uFF17\uFF16\uFF15\uFF14\uFF13\uFF12\uFF11\uFF10',
+  },
+  {
+    label: 'full-width PAN',
+    raw: '\uFF21\uFF22\uFF23\uFF24\uFF25\uFF11\uFF12\uFF13\uFF14\uFF26',
+  },
+  // \p{Cf}: zero-width / format characters.
+  { label: 'zero-width space', raw: '98765\u200B43210' },
+  { label: 'zero-width non-joiner', raw: '987\u200C654\u200C3210' },
+  { label: 'zero-width joiner', raw: '98765\u200D43210' },
+  { label: 'byte order mark', raw: '98765\uFEFF43210' },
+  { label: 'soft hyphen', raw: '98765\u00AD43210' },
+  { label: 'word joiner', raw: '98765\u206043210' },
+  { label: 'left-to-right mark', raw: '98765\u200E43210' },
+  { label: 'right-to-left mark', raw: '98765\u200F43210' },
+  { label: 'bidi embedding', raw: '98765\u202A43210' },
+  // \p{Nd}: non-ASCII decimal digit sets.
+  {
+    label: 'Arabic-Indic digits',
+    raw: '\u0669\u0668\u0667\u0666\u0665\u0664\u0663\u0662\u0661\u0660',
+  },
+  {
+    label: 'Devanagari digits',
+    raw: '\u096F\u096E\u096D\u096C\u096B\u096A\u0969\u0968\u0967\u0966',
+  },
+  {
+    label: 'mathematical bold digits',
+    raw: '\u{1D7D7}\u{1D7D6}\u{1D7D5}\u{1D7D4}\u{1D7D3}\u{1D7D2}\u{1D7D1}\u{1D7D0}\u{1D7CF}\u{1D7CE}',
+  },
+  // Grouped digit runs: prefixed and underscore-adjacent.
+  { label: 'prefixed grouped digits', raw: 'uan=98765 43210' },
+  { label: 'labelled grouped digits', raw: 'ref:1234 5678 9012' },
+  { label: 'country-code prefixed grouped digits', raw: '+91 98765 43210' },
+  { label: 'underscore-joined digits', raw: '987_654_3210' },
+  { label: 'underscore-adjacent digits', raw: '98765_43210' },
+  { label: 'underscore-prefixed digits', raw: 'uan_9876543210' },
+  { label: 'digits glued to a prefix', raw: 'A9876543210' },
+];
+
+test('[AGENCY-VAULT-P0-01c] canonicalisation folds compatibility forms, strips format characters and folds decimal digits', () => {
+  assert.equal(
+    canonicalizeCompliancePiiCandidate('\uFF19\uFF18\uFF17\uFF16\uFF15\uFF14\uFF13\uFF12\uFF11\uFF10'),
+    '9876543210',
+    'full-width digits must fold to ASCII'
+  );
+  assert.equal(
+    canonicalizeCompliancePiiCandidate('98765\u200B43210'),
+    '9876543210',
+    'zero-width space must be stripped'
+  );
+  assert.equal(
+    canonicalizeCompliancePiiCandidate('98765\u200D43210'),
+    '9876543210',
+    'zero-width joiner must be stripped'
+  );
+  assert.equal(
+    canonicalizeCompliancePiiCandidate('98765\uFEFF43210'),
+    '9876543210',
+    'byte order mark must be stripped'
+  );
+  assert.equal(
+    canonicalizeCompliancePiiCandidate('\u0669\u0668\u0667\u0666\u0665\u0664\u0663\u0662\u0661\u0660'),
+    '9876543210',
+    'Arabic-Indic digits must fold to ASCII'
+  );
+  assert.equal(
+    canonicalizeCompliancePiiCandidate(
+      '\u{1D7D7}\u{1D7D6}\u{1D7D5}\u{1D7D4}\u{1D7D3}\u{1D7D2}\u{1D7D1}\u{1D7D0}\u{1D7CF}\u{1D7CE}'
+    ),
+    '9876543210',
+    'mathematical bold digits must fold to ASCII'
+  );
+  // A canonical form never carries a format character or a non-ASCII digit.
+  const canonical = canonicalizeCompliancePiiCandidate('U\u200BAN-1\uFF12B');
+  assert.doesNotMatch(canonical, /\p{Cf}/u, 'no format character may survive canonicalisation');
+  assert.doesNotMatch(canonical, /(?![0-9])\p{Nd}/u, 'no non-ASCII decimal digit may survive canonicalisation');
+});
+
+test('[AGENCY-VAULT-P0-01d] every obfuscated raw identifier is blocked and never reaches the controlled input value', () => {
+  for (const vector of UNICODE_PII_VECTORS) {
+    const guard = evaluateMaskedRefInput(vector.raw, {
+      formatPattern: MASKED_DOC_REF_RE,
+      formatErrorMessage: 'format error',
+    });
+    assert.equal(guard.piiBlocked, true, `${vector.label} must be blocked as raw PII`);
+    assert.equal(guard.value, '', `${vector.label} must never reach the controlled input value`);
+    assert.ok(guard.message && guard.message.length > 0, `${vector.label} must surface a block message`);
+    assert.notEqual(
+      detectRawAgencyVaultPii(vector.raw),
+      null,
+      `${vector.label} must be rejected by the AgencyVault raw PII guard`
+    );
+    // The blocked value must not leak the raw identifier in any form.
+    assert.ok(
+      !guard.value.includes(vector.raw),
+      `${vector.label} must not be echoed back into the controlled input`
+    );
+  }
+});
+
+test('[AGENCY-VAULT-P0-01e] masked references survive canonicalisation and the controlled value carries no format characters', () => {
+  const cases: ReadonlyArray<{ label: string; raw: string; expected: string }> = [
+    { label: 'plain masked reference', raw: 'UAN-1A2B', expected: 'UAN-1A2B' },
+    {
+      label: 'full-width masked reference',
+      raw: '\uFF35\uFF21\uFF2E\uFF0D\uFF11\uFF21\uFF12\uFF22',
+      expected: 'UAN-1A2B',
+    },
+    { label: 'zero-width inside a masked reference', raw: 'UAN-\u200B1A2B', expected: 'UAN-1A2B' },
+    { label: 'soft hyphen inside a masked reference', raw: 'UAN-1A2\u00ADB', expected: 'UAN-1A2B' },
+    { label: 'lowercase masked reference', raw: 'ins-4b8e', expected: 'INS-4B8E' },
+  ];
+
+  for (const { label, raw, expected } of cases) {
+    const guard = evaluateMaskedRefInput(raw, {
+      formatPattern: MASKED_DOC_REF_RE,
+      formatErrorMessage: 'format error',
+    });
+    assert.equal(guard.piiBlocked, false, `${label} must not be treated as raw PII`);
+    assert.equal(guard.value, expected, `${label} must be canonicalised to its masked form`);
+    assert.doesNotMatch(guard.value, /\p{Cf}/u, `${label} must not keep a format character`);
+    assert.doesNotMatch(guard.value, /(?![0-9])\p{Nd}/u, `${label} must not keep a non-ASCII decimal digit`);
   }
 });
 
