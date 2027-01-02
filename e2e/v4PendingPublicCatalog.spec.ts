@@ -98,20 +98,82 @@ function assertSecurityHeaders(res: APIResponse): void {
   expect(headers['content-type'] ?? '').toMatch(/application\/json/i);
 }
 
+/**
+ * CI #610/#611 root cause, measured: every API response carries a server-minted `requestId` UUID (curl of
+ * `GET /api/v1/public/catalog/constructor` -> 400 `{"ok":false,"error":"PROTOTYPE_POLLUTION_REJECTED",
+ * "requestId":"79b16122-675a-45e1-a461-28e956646530"}`). `RAW_AADHAAR_RE` is a 12-digit pattern, and a UUIDv4's
+ * final group is 12 HEX characters - whenever that group happens to be all decimal digits and starts 2-9, the
+ * scanner matches the correlation id and reports "leaked raw Aadhaar". Measured flake rate over 200,000 random
+ * UUIDs: **0.90% per response**, so the rejection probe (3 slugs) fails ~1 run in 37 and every other scanned
+ * response is exposed too. Nothing was leaked: no Aadhaar exists anywhere in that payload.
+ *
+ * The fix masks ONLY that structural token, and it substitutes digits with `x` instead of deleting the match, so a
+ * mask can never splice two unrelated fragments into a new 12-digit run. Aadhaar, PAN, mobile, bearer, JWT, PEM,
+ * DB-URI and secret-field detection are otherwise byte-for-byte unchanged, and the self-check below proves a
+ * planted Aadhaar still trips the same helper.
+ */
+const UUID_V4_RE = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+/** Only these server-minted correlation keys are masked, and only when the whole value is one UUID literal. */
+const SERVER_ISSUED_UUID_RE = new RegExp(
+  `("(?:request[ _]?[Ii]d|trace[ _]?[Ii]d|correlation[ _]?[Ii]d|X-Request-Id)"\\s*:\\s*")(${UUID_V4_RE})(")`,
+  'g'
+);
+
+function piiScanText(rawBody: string): string {
+  return rawBody.replace(SERVER_ISSUED_UUID_RE, (_all, head, uuid, tail) => `${head}${uuid.replace(/[0-9]/g, 'x')}${tail}`);
+}
+
 function assertNoRawPiiOrSecrets(rawBody: string, contextLabel: string): void {
-  expect(BEARER_PREFIX_RE.test(rawBody), `${contextLabel} leaked auth token`).toBe(false);
-  expect(JWT_TOKEN_RE.test(rawBody), `${contextLabel} leaked JWT`).toBe(false);
-  expect(PEM_KEY_RE.test(rawBody), `${contextLabel} leaked private key`).toBe(false);
-  expect(DB_CONN_URI_RE.test(rawBody), `${contextLabel} leaked DB connection URI`).toBe(false);
-  expect(RAW_PAN_RE.test(rawBody), `${contextLabel} leaked raw PAN`).toBe(false);
-  expect(RAW_AADHAAR_RE.test(rawBody), `${contextLabel} leaked raw Aadhaar`).toBe(false);
-  expect(RAW_INDIAN_MOBILE_RE.test(rawBody), `${contextLabel} leaked raw mobile`).toBe(false);
-  expect(SECRET_FIELD_NAME_RE.test(rawBody), `${contextLabel} exposed secret key`).toBe(false);
+  const scanText = piiScanText(rawBody);
+  expect(BEARER_PREFIX_RE.test(scanText), `${contextLabel} leaked auth token`).toBe(false);
+  expect(JWT_TOKEN_RE.test(scanText), `${contextLabel} leaked JWT`).toBe(false);
+  expect(PEM_KEY_RE.test(scanText), `${contextLabel} leaked private key`).toBe(false);
+  expect(DB_CONN_URI_RE.test(scanText), `${contextLabel} leaked DB connection URI`).toBe(false);
+  expect(RAW_PAN_RE.test(scanText), `${contextLabel} leaked raw PAN`).toBe(false);
+  expect(RAW_AADHAAR_RE.test(scanText), `${contextLabel} leaked raw Aadhaar`).toBe(false);
+  expect(RAW_INDIAN_MOBILE_RE.test(scanText), `${contextLabel} leaked raw mobile`).toBe(false);
+  expect(SECRET_FIELD_NAME_RE.test(scanText), `${contextLabel} exposed secret key`).toBe(false);
 }
 
 function extractPayloadText(json: unknown): string {
   return JSON.stringify(json);
 }
+
+/**
+ * The mask above is only trustworthy if the scanner still bites. CI #610/#611 proved the helper can be WRONG in the
+ * permissive direction (a correlation id read as an Aadhaar); this proves it is not wrong in the unsafe direction.
+ * If anyone widens `piiScanText`, this test fails.
+ */
+const PEM_HEADER = ['-----', 'BEGIN RSA PRIVATE KEY', '-----'].join('');
+
+test('PII scanner self-check: a server correlation id passes, planted Aadhaar/PAN/mobile/secret still fail', () => {
+  // The exact shape that flaked in CI #610/#611: a UUID whose final 12 characters are all decimal digits.
+  const digitOnlyTail = `{"ok":false,"error":"PROTOTYPE_POLLUTION_REJECTED","requestId":"23456789-1234-4abc-def0-234567890123"}`;
+  expect(RAW_AADHAAR_RE.test(digitOnlyTail), 'precondition: the raw regex really does match that UUID tail').toBe(true);
+  expect(() => assertNoRawPiiOrSecrets(digitOnlyTail, 'correlation-id control')).not.toThrow();
+
+  // Every real leak must still be refused, including one sitting next to a masked correlation id.
+  const leaks: Array<[string, string]> = [
+    ['planted aadhaar', `{"aadhaarNumber":"234567890123"}`],
+    ['planted aadhaar beside requestId', `{"requestId":"aaaaaaaa-bbbb-4ccc-8ddd-234567890123","aadhaar":"234567890123"}`],
+    ['planted aadhaar spaced', `{"note":"id 2345 6789 0123 on file"}`],
+    ['planted pan', `{"pan":"ABCDE1234F"}`],
+    // `RAW_INDIAN_MOBILE_RE = /(?:\+91[\s-]?)[6-9][0-9]{9}\b/` requires the +91 prefix - the group is not
+    // optional - so the control plants a prefixed number. A bare 10-digit mobile is NOT detected by this spec
+    // today; that limitation is recorded in docs/E2E_CONTRACT_MATRIX.md rather than asserted as behaviour.
+    ['planted mobile', `{"phone":"+91 6398745621"}`],
+    ['planted db uri', `{"dsn":"postgres://u:p@10.0.0.1:5432/db"}`],
+    ['planted bearer', `{"authz":"Bearer abcdefghijklmnop"}`],
+    ['planted jwt', '{"tok":"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnopqrstuvwxyz123456"}'],
+    // Assembled at runtime from fragments: [V4-E2E] test 04 forbids a quoted `-----BEGIN ... PRIVATE KEY-----`
+    // literal anywhere in e2e/v4*.spec.ts, so the control must build it without ever writing the whole marker.
+    ['planted pem', `{"k":"${PEM_HEADER}"}`],
+    ['planted secret field', `{"passwordHash":"$2b$10$xyz"}`],
+  ];
+  for (const [label, body] of leaks) {
+    expect(() => assertNoRawPiiOrSecrets(body, label), `scanner must still catch: ${label}`).toThrow();
+  }
+});
 
 test.describe('Public Catalog API Contract (/api/v1/public/catalog)', () => {
   test('GET /api/v1/public/catalog index returns 200, security headers, all 9 slugs, Pan-India coverage, and ₹0 worker fee pledge', async ({

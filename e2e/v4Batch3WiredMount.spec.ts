@@ -1,8 +1,9 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   expectNavSurface,
   expectNoAffordance,
   hasMoreDrawer,
+  installShellSession,
   tapThroughDrawer,
   trySelectDestination,
 } from './fixtures/v4ShellNav';
@@ -102,50 +103,16 @@ const PROFILE_BY_ROLE: Record<Role, SessionProfile> = {
   WORKER: { sub: 'b3e-9104', tenantId: 'tenant-0004', role: 'worker', label: 'B3E Worker' },
 };
 
-/** Empty-but-well-formed payloads, so a Batch 3 panel renders its loaded/empty state instead of throwing. */
-const EMPTY_ENVELOPE = { items: [], nextCursor: null, total: 0 };
-
-async function fulfill(route: Route, status: number, body: unknown) {
-  await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-}
-
 /**
  * Installs a browser session for `role` (see the header for why interception, not real auth) and returns the
  * shell's own session label plus every intercepted non-session API path, which is what makes the empty-state
  * reads honest: a panel that never called anything has not been shown an empty result.
  */
 async function installSession(page: Page, role: Role): Promise<{ label: string; calls: string[] }> {
-  const profile = PROFILE_BY_ROLE[role];
-  const label = `${profile.label} · ${profile.tenantId}`;
-  const session = {
-    ok: true,
-    data: {
-      sub: profile.sub,
-      tenantId: profile.tenantId,
-      role: profile.role,
-      label,
-      propertyId: profile.propertyId ?? null,
-    },
-  };
-  const calls: string[] = [];
-  await page.addInitScript(() => {
-    try {
-      window.localStorage.clear();
-      window.sessionStorage.clear();
-    } catch {
-      /* storage may be unavailable before commit; the session route is the source of truth */
-    }
-  });
-  await page.route('**/api/**', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === '/api/auth/session') {
-      await fulfill(route, 200, session);
-      return;
-    }
-    calls.push(url.pathname);
-    await fulfill(route, 200, EMPTY_ENVELOPE);
-  });
-  return { label, calls };
+  // CI #610/#611: this spec's own stub failed `authenticatedSessionProbeSchema`, so the shell never reached a
+  // session, never rendered a rail, and every nav assertion died with "element(s) not found". The probe is built by
+  // the shared fixture now, against the real schema.
+  return installShellSession(page, { ...PROFILE_BY_ROLE[role], displayName: PROFILE_BY_ROLE[role].label }, { csrfTag: 'e2e-batch3' });
 }
 
 const OWNER_BY_PREFIX: Record<string, Role> = { admin: 'ADMIN', buyer: 'BUYER', agency: 'AGENCY', worker: 'WORKER' };
