@@ -53,6 +53,9 @@ export const EXCLUDED_INACTIVE_CHUNK_C_IDS = [
   'worker.appeals.rights',
 ] as const;
 
+// Batch 5: buyer.analytics.spend, buyer.analytics.exports and buyer.agencies.scorecards were retired from the
+// legacy hub bindings (remaining038Bindings / v4Finance09aBindings above). Their canonical owner is
+// src/navigation/v4WiredChunkC.ts (V4BuyerReportsPanel), so first-wins precedence cannot mount a generic panel.
 const CHUNK_PRECEDENCE: readonly HubLazyChunkSource[] = [
   'remaining038Bindings',
   'v4Finance09aBindings',
@@ -197,18 +200,6 @@ export const v4Finance09aBindings: readonly HubChunkBindingInput[] = [
     loadComponent: () => import('../components/FinanceReportsPanel').then((m) => ({ default: m.FinanceReportsPanel })),
   },
   {
-    destinationId: 'buyer.analytics.spend',
-    surface: 'BUYER',
-    legacyTabId: 'portal-read-views',
-    loadComponent: () => import('../components/PortalReadViewsPanel').then((m) => ({ default: m.PortalReadViewsPanel })),
-  },
-  {
-    destinationId: 'buyer.analytics.exports',
-    surface: 'BUYER',
-    legacyTabId: 'finance-reports',
-    loadComponent: () => import('../components/FinanceReportsPanel').then((m) => ({ default: m.FinanceReportsPanel })),
-  },
-  {
     destinationId: 'agency.settlements.summary',
     surface: 'AGENCY',
     legacyTabId: 'finance-reports',
@@ -264,12 +255,6 @@ export const remaining038Bindings: readonly HubChunkBindingInput[] = [
     surface: 'BUYER',
     legacyTabId: 'user-directory',
     loadComponent: () => import('../components/UserDirectoryPanel'),
-  },
-  {
-    destinationId: 'buyer.agencies.scorecards',
-    surface: 'BUYER',
-    legacyTabId: 'readiness-views',
-    loadComponent: () => import('../components/ReadinessViewsPanel').then((m) => ({ default: m.ReadinessViewsPanel })),
   },
   {
     destinationId: 'buyer.agencies.agreements',
