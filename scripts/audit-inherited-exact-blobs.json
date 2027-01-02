@@ -2,11 +2,11 @@
   "schemaVersion": "1.0.0",
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
-  "note": "Exact git blob SHAs refreshed after Batch 1 STUB->WIRED promotion: 32 live-PG16 non-vacuous destinations mounted in ProductShellView & promoted in manifest.ts (WIRED 72->104/288 = 36.11%, NOT_AVAILABLE 155->123, VERIFIED=0).",
-  "count": 906,
+  "note": "Exact git blob SHAs refreshed after Arena #4 9a585e7 (Batch 3: 35/35 non-vacuous PG16 proofs -> grand total 81 proven!) and CI #588/#589 fixes (tsc :number, GATE-B exclude Batch 1-3 app_runtime suites, PW_SERVER_MODE dev guard).",
+  "count": 911,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
-    ".github/workflows/ci.yml": "aa5148e1a5f797228eefd48b46d2f33df0fbdb96",
+    ".github/workflows/ci.yml": "759dab58ce1ecbcf6e4e68c2fdbad42cc335b0d7",
     "db/migration-slices/035_v4_09a_finance_gst_tally.sql": "3d31cad566a14feb1d41904e05de1586fda2d6ef",
     "db/migration-slices/035c_v4_09a_closing_guards.sql": "1342d909fef3d58c481eb495e42a30df517da0ff",
     "db/migration-slices/036_v4_09b_reports_exports.sql": "c8de4f19bdd0d484d03c94593de68814fc9ec71f",
@@ -210,7 +210,7 @@
     "docs/i18n-drafts/worker_trust_5locales.json": "cbd978ac1de670ea056567f7fdfa3e12061ee899",
     "e2e/smoke.spec.ts": "e4201eb9d60233a39bc2d45f2241edef26e310ac",
     "e2e/v4-19cat-accessibility-compat.spec.ts": "11f20f3e93ef77f2839268911f9d851a10e2e642",
-    "e2e/v4-market-ready-19cat.spec.ts": "b7e27f604f4918797457df3d56c3d34b9b139759",
+    "e2e/v4-market-ready-19cat.spec.ts": "c63acd92a811f71d20c254d54ffa1b02530f1f66",
     "e2e/v4FinalBatch3.spec.ts": "2e4f36f6ae4efbd804a52007d1d415649058e247",
     "e2e/v4FiveLocaleParity.spec.ts": "e584d3c6a5bfaad803b07931423223d509e3620d",
     "e2e/v4Wcag21AaLightMode.spec.ts": "673dbbf44088e50b7d71bec33c071be08ea9fafd",
@@ -526,7 +526,7 @@
     "server/v4LogSanitizer.ts": "508d05762d9dfee15836c45be293e2bd983979ac",
     "server/v4MakerCheckerContract.test.ts": "cb4a04246202cef9f80637016fae3192cbbc5ea7",
     "server/v4MakerCheckerContract.ts": "d1c04d71f29046ebda83d7eb824c07bc1432cf69",
-    "server/v4ManifestPromotionDryRun.test.ts": "9e327fe27b4a6328cc11db61808eae42b1f2a196",
+    "server/v4ManifestPromotionDryRun.test.ts": "e13afa37b07620f1d3a6ae650f2a2bf1b8522c74",
     "server/v4ManifestPromotionDryRun.ts": "9fb91105d40cde8bcd2e1b0acb554844cef46e9d",
     "server/v4MarketplaceBuyerNullGuard.test.ts": "94e1ee98607e071253058baf6c04aaf1cbf869f0",
     "server/v4MethodAllowContract.test.ts": "9348d12b7b014ac53641392e3f9244a99cf98b9b",
@@ -910,6 +910,11 @@
     "src/navigation/manifest.test.ts": "db1923c4530d5e01de2609881d73f8b4caea5a78",
     "src/navigation/manifest.ts": "fbc5346463ffeae152dcfc9cdaded662f8e1ea8d",
     "src/navigation/pendingPublicCopy.ts": "d7bdcbd62e5e0d2defe05e2cd25d55261e22b1e3",
-    "src/navigation/waveC/waveC.test.ts": "3ea0bbaaffa4fbe6290275dae42e5f9c5ea5c7fe"
+    "src/navigation/waveC/waveC.test.ts": "3ea0bbaaffa4fbe6290275dae42e5f9c5ea5c7fe",
+    "docs/BATCH3_SHELL_MOUNT_SPEC.md": "25e97f2ab0859ad0fde72f551d7fe4e92533b8ae",
+    "engineering/blueprints/batch3-candidates.json": "a8adb8300411437a52be3e9ac67d3c4ba55a3b74",
+    "engineering/blueprints/batch3-proof-results.json": "11b77b444210329c82048ce4d8f647804e624533",
+    "engineering/blueprints/regen-batch3-candidates.ts": "5fbd7695f9bcfb8e3c085513aa9e4791dd54a9da",
+    "server/v4Batch3WiredProof.pg16.test.ts": "4ea7c545526387a5292147c001540c53fb1643ec"
   }
 }
