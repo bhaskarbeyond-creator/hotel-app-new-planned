@@ -470,7 +470,7 @@ const BUYER_MODULES: readonly NavModule[] = [
       planned('BUYER', 'buyer-invoices', 3, 'buyer.invoices.gst-downloads', 'GST Tax Downloads', 'Export GST-compliant tax invoice PDFs.'),
       planned('BUYER', 'buyer-invoices', 4, 'buyer.invoices.purchase-orders', 'PO & Cost Centres', 'Map shift bookings to banquet cost centres.'),
       planned('BUYER', 'buyer-invoices', 5, 'buyer.invoices.credit-notes', 'Adjustment Notes', 'Review applied credit and recovery notes.'),
-      planned('BUYER', 'buyer-invoices', 6, 'buyer.invoices.payment-status', 'Settlement Status', 'Track invoice verification and cleared dates.'),
+      wired('BUYER', 'buyer-invoices', 6, 'buyer.invoices.payment-status', 'Settlement Status', 'Track invoice verification and cleared dates.', 'buyer.invoices.payment-status', { shortLabel: 'Settlements' }),
     ],
   },
   {

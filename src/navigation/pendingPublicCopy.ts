@@ -566,7 +566,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.invoices.gst-downloads': entry('buyer-invoices', 'APPROVAL_REQUIRED'),
   'buyer.invoices.purchase-orders': entry('buyer-invoices', 'APPROVAL_REQUIRED'),
   'buyer.invoices.credit-notes': entry('buyer-invoices', 'APPROVAL_REQUIRED'),
-  'buyer.invoices.payment-status': entry('buyer-invoices', 'APPROVAL_REQUIRED'),
   'buyer.disputes.new-case': entry('buyer-disputes', 'APPROVAL_REQUIRED'),
   'buyer.disputes.sla-status': entry('buyer-disputes', 'APPROVAL_REQUIRED'),
   'buyer.disputes.outcomes': entry('buyer-disputes', 'APPROVAL_REQUIRED'),

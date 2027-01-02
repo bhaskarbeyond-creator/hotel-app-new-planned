@@ -75,7 +75,6 @@ export type PendingDestinationId =
   | 'buyer.invoices.gst-downloads'
   | 'buyer.invoices.purchase-orders'
   | 'buyer.invoices.credit-notes'
-  | 'buyer.invoices.payment-status'
   | 'buyer.disputes.new-case'
   | 'buyer.disputes.sla-status'
   | 'buyer.disputes.outcomes'
@@ -579,7 +578,6 @@ export const PENDING_BLUEPRINTS = {
   'buyer.invoices.gst-downloads': bp(COMMERCIAL_FINANCE_SPEC, 'buyer.invoices.gst-downloads'),
   'buyer.invoices.purchase-orders': bp(COMMERCIAL_FINANCE_SPEC, 'buyer.invoices.purchase-orders'),
   'buyer.invoices.credit-notes': bp(COMMERCIAL_FINANCE_SPEC, 'buyer.invoices.credit-notes'),
-  'buyer.invoices.payment-status': bp(PAYOUT_RAILS_GATED_SPEC, 'buyer.invoices.payment-status'),
 
   'buyer.disputes.new-case': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.disputes.new-case'),
   'buyer.disputes.sla-status': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.disputes.sla-status'),
