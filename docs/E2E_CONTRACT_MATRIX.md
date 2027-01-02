@@ -937,3 +937,17 @@ is **9532 B against a frozen baseline of 9724 B — 192 B of headroom, and the b
 change must reuse existing tokens (adding e.g. a new `grid-cols-1` or a bespoke wrapper class risks tripping the
 ratchet). `check-ui-rollout-gates.mjs` holds that line: run it after step 1-3 and expect `PASS` with
 `initialCssGzBytes` non-increasing.
+
+### Post-script: the same bug was fixed twice, in two different key orders
+
+Independent of this branch, `9873968` on `audit/v4-isolated-slices` repaired the identical orphan-`if:` defect and
+its CI runs #608/#609. It places `if: ${{ !cancelled() }}` **after** `run:`; this branch places it **before**. Both
+orders parse and behave the same, so `[V4-B5M-10]`/`[V4-B6M-10]` now accept either (verified against a spliced
+copy of upstream's file: 6/6 annotated steps, 0 orphan `- if:` items), and `[V4-LIVE-E2E-14]` counts by step block
+rather than by adjacency. The merge will still conflict textually in `ci.yml` — resolve by keeping one Batch 6 step
+in whichever order the surrounding steps use.
+
+Also incoming from `bc52225` (Batch 7): WIRED **176 -> 181/288 = 62.85%**, NOT_AVAILABLE 65 -> 60, promoted cohort
+**104 -> 109**. Every pinned census/partition figure in section 16 and in `[V4-B6M-01]`,
+`[V4-LIVE-E2E-13]` (38 -> 39 specs) and `v4E2eSuiteManifest` (30 -> 31 discovered) must be re-derived at that
+merge; Batch 6's own 6 destinations and the WORKER mobile gap are unaffected by it.

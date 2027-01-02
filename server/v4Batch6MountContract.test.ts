@@ -454,11 +454,14 @@ test('[V4-B6M-10] the Batch 6 spec is affordance-first, honest about WORKER mobi
   // this pins the exact shape of the Batch 6 step alongside it.
   assert.match(
     ci,
-    /- name: Run Batch 6 shell mount click-through \(built dist\/\)\n        if: \$\{\{ !cancelled\(\) \}\}\n        run: npx playwright test e2e\/v4Batch6WiredMount\.spec\.ts\n/,
+    /- name: Run Batch 6 shell mount click-through \(built dist\/\)\n        (?:(?:if: \$\{\{ !cancelled\(\) \}\}\n        run: npx playwright test e2e\/v4Batch6WiredMount\.spec\.ts\n)|(?:run: npx playwright test e2e\/v4Batch6WiredMount\.spec\.ts\n        if: \$\{\{ !cancelled\(\) \}\}\n))/,
     'ci.yml must run the Batch 6 spec against built dist/ with if: inside the same step'
   );
+  // Count by STEP BLOCK, not by adjacency: upstream's independent repair (9873968) placed `if:` after `run:`
+  // while this branch places it before, and both orders are valid. Only the orphan-`- if:` item is wrong.
+  const mountSteps = ci.split('\n').filter((line, i, all) => /^      - name: Run Batch \d shell mount click-through \(built dist\/\)$/.test(line) && all[i + 1] === '        if: ${{ !cancelled() }}' || /^      - name: Run Batch \d shell mount click-through \(built dist\/\)$/.test(line) && /!cancelled/.test(all[i + 2] ?? ''));
   assert.equal(
-    (ci.match(/- name: Run Batch \d shell mount click-through \(built dist\/\)\n        if: \$\{\{ !cancelled\(\) \}\}/g) ?? []).length,
+    mountSteps.length,
     6,
     'all six Batch mount steps must carry if: !cancelled() so one failure cannot hide the other verdicts'
   );

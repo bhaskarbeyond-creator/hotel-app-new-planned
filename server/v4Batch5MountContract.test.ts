@@ -415,9 +415,11 @@ test('[V4-B5M-10] the Batch 5 spec walks both surfaces, forbids the dead deep li
   assert.equal(getMobileDockItems('WORKER').some((item) => item.isMore), false, 'WORKER must keep a drawer-free dock');
 
   const ci = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+  // The annotation may sit BEFORE or AFTER `run:` (upstream's independent repair 9873968 chose after, this branch
+  // chose before). Both are valid YAML; only a standalone `- if:` item is not, and [V4-LIVE-E2E-14] catches that.
   assert.match(
     ci,
-    /- name: Run Batch 5 shell mount click-through \(built dist\/\)\n        if: \$\{\{ !cancelled\(\) \}\}\n        run: npx playwright test e2e\/v4Batch5WiredMount\.spec\.ts\n/,
+    /- name: Run Batch 5 shell mount click-through \(built dist\/\)\n        (?:(?:if: \$\{\{ !cancelled\(\) \}\}\n        run: npx playwright test e2e\/v4Batch5WiredMount\.spec\.ts\n)|(?:run: npx playwright test e2e\/v4Batch5WiredMount\.spec\.ts\n        if: \$\{\{ !cancelled\(\) \}\}\n))/,
     'ci.yml must run the Batch 5 spec against built dist/ with if: !cancelled() inside the same step'
   );
 });
