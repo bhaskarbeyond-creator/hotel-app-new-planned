@@ -193,11 +193,11 @@ const ADMIN_MODULES: readonly NavModule[] = [
     order: 1,
     destinations: [
       wired('ADMIN', 'admin-command', 1, 'admin.command.overview', 'Command Centre', 'Live operational overview, shift health, and exception-to-record links.', 'command-centre', { shortLabel: 'Command', mobilePrimary: true }),
-      planned('ADMIN', 'admin-command', 2, 'admin.command.city-board', 'City Pulse Board', 'City-by-city staffing fill summary across active venues.'),
-      planned('ADMIN', 'admin-command', 3, 'admin.command.sla-timers', 'SLA Watchlist', 'Open shifts approaching dispatch or check-in SLA cutoffs.'),
+      wired('ADMIN', 'admin-command', 2, 'admin.command.city-board', 'City Pulse Board', 'City-by-city staffing fill summary across active venues.', 'admin.command.city-board'),
+      wired('ADMIN', 'admin-command', 3, 'admin.command.sla-timers', 'SLA Watchlist', 'Open shifts approaching dispatch or check-in SLA cutoffs.', 'admin.command.sla-timers'),
       wired('ADMIN', 'admin-command', 4, 'admin.command.incidents', 'Incident Command', 'Active venue incidents, urgent worker SOS triage, and escalation timeline.', 'safety-incidents', { shortLabel: 'Incidents' }),
-      planned('ADMIN', 'admin-command', 5, 'admin.command.broadcasts', 'Operational Broadcasts', 'Targeted status notices for hotel and agency leads.'),
-      planned('ADMIN', 'admin-command', 6, 'admin.command.handover', 'Shift Handover Log', 'End-of-day operator desk handover notes.'),
+      wired('ADMIN', 'admin-command', 5, 'admin.command.broadcasts', 'Operational Broadcasts', 'Targeted status notices for hotel and agency leads.', 'admin.command.broadcasts'),
+      wired('ADMIN', 'admin-command', 6, 'admin.command.handover', 'Shift Handover Log', 'End-of-day operator desk handover notes.', 'admin.command.handover'),
     ],
   },
   {
@@ -377,11 +377,11 @@ const BUYER_MODULES: readonly NavModule[] = [
     order: 1,
     destinations: [
       wired('BUYER', 'buyer-home', 1, 'buyer.home.overview', 'Hotel Home', 'Property dashboard with today’s events, headcount, and pending actions.', 'hotel-command', { shortLabel: 'Home', mobilePrimary: true }),
-      planned('BUYER', 'buyer-home', 2, 'buyer.home.today-shifts', 'Today’s Shifts', 'Live shift roster across ballrooms and F&B outlets.'),
-      planned('BUYER', 'buyer-home', 3, 'buyer.home.alerts', 'Property Alerts', 'Shortfall, late check-in, and sign-off reminders.'),
+      wired('BUYER', 'buyer-home', 2, 'buyer.home.today-shifts', 'Today’s Shifts', 'Live shift roster across ballrooms and F&B outlets.', 'buyer.home.today-shifts'),
+      wired('BUYER', 'buyer-home', 3, 'buyer.home.alerts', 'Property Alerts', 'Shortfall, late check-in, and sign-off reminders.', 'buyer.home.alerts'),
       planned('BUYER', 'buyer-home', 4, 'buyer.home.quick-rebook', 'Quick Rebook', 'Clone recurring banquet staffing requests in seconds.'),
-      planned('BUYER', 'buyer-home', 5, 'buyer.home.shift-feed', 'Activity Timeline', 'Chronological shift confirmation and gate events.'),
-      planned('BUYER', 'buyer-home', 6, 'buyer.home.contacts', 'Duty Manager Contacts', 'On-duty escalation roster for active events.'),
+      wired('BUYER', 'buyer-home', 5, 'buyer.home.shift-feed', 'Activity Timeline', 'Chronological shift confirmation and gate events.', 'buyer.home.shift-feed'),
+      wired('BUYER', 'buyer-home', 6, 'buyer.home.contacts', 'Duty Manager Contacts', 'On-duty escalation roster for active events.', 'buyer.home.contacts'),
     ],
   },
   {
@@ -422,11 +422,11 @@ const BUYER_MODULES: readonly NavModule[] = [
     order: 4,
     destinations: [
       wired('BUYER', 'buyer-approvals', 1, 'buyer.approvals.ot', 'OT & Edits', 'Review overtime requests, time corrections, and shift close edits.', 'ot-corrections', { shortLabel: 'OT & Edits', mobilePrimary: true }),
-      planned('BUYER', 'buyer-approvals', 2, 'buyer.approvals.pending-reports', 'Shift Report Review', 'Review and decide pending property corrections, swaps, and quotes.'),
+      wired('BUYER', 'buyer-approvals', 2, 'buyer.approvals.pending-reports', 'Shift Report Review', 'Review and decide pending property corrections, swaps, and quotes.', 'buyer.approvals.pending-reports'),
       planned('BUYER', 'buyer-approvals', 3, 'buyer.approvals.early-release', 'Early Release Approvals', 'Authorize early checkout adjustments transparently.'),
       planned('BUYER', 'buyer-approvals', 4, 'buyer.approvals.break-rules', 'Meal Break Exceptions', 'Verify break deductions and shift compliance.'),
       planned('BUYER', 'buyer-approvals', 5, 'buyer.approvals.headcount-edits', 'Headcount Amendments', 'Log last-minute guest-count staffing changes.'),
-      planned('BUYER', 'buyer-approvals', 6, 'buyer.approvals.history', 'Decision History', 'Audit log of property approvals and maker-checker decisions.'),
+      wired('BUYER', 'buyer-approvals', 6, 'buyer.approvals.history', 'Decision History', 'Audit log of property approvals and maker-checker decisions.', 'buyer.approvals.history'),
     ],
   },
   {
@@ -559,11 +559,11 @@ const AGENCY_MODULES: readonly NavModule[] = [
     order: 1,
     destinations: [
       wired('AGENCY', 'agency-home', 1, 'agency.home.overview', 'Agency Home', 'Dispatch command view of open demands, crew fill, and alerts.', 'agency-command', { shortLabel: 'Home', mobilePrimary: true }),
-      planned('AGENCY', 'agency-home', 2, 'agency.home.urgent-fill', 'Urgent Gaps', 'Shifts starting within 24 hours needing confirmed crew.'),
-      planned('AGENCY', 'agency-home', 3, 'agency.home.check-in-live', 'Live Arrival Pulse', 'Real-time check-in tracking across active venues.'),
+      wired('AGENCY', 'agency-home', 2, 'agency.home.urgent-fill', 'Urgent Gaps', 'Shifts starting within 24 hours needing confirmed crew.', 'agency.home.urgent-fill'),
+      wired('AGENCY', 'agency-home', 3, 'agency.home.check-in-live', 'Live Arrival Pulse', 'Real-time check-in tracking across active venues.', 'agency.home.check-in-live'),
       wired('AGENCY', 'agency-home', 4, 'agency.home.sla-health', 'SLA Scorecard', 'Current punctuality and replacement speed standing.', 'agency-sla', { shortLabel: 'SLA' }),
-      planned('AGENCY', 'agency-home', 5, 'agency.home.notifications', 'Dispatch Feed', 'Hotel booking updates, edits, and approvals.'),
-      planned('AGENCY', 'agency-home', 6, 'agency.home.handover', 'Desk Handover', 'Night/day dispatcher shift notes.'),
+      wired('AGENCY', 'agency-home', 5, 'agency.home.notifications', 'Dispatch Feed', 'Hotel booking updates, edits, and approvals.', 'agency.home.notifications'),
+      wired('AGENCY', 'agency-home', 6, 'agency.home.handover', 'Desk Handover', 'Night/day dispatcher shift notes.', 'agency.home.handover'),
     ],
   },
   {

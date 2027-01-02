@@ -228,6 +228,7 @@ async function requestExt038<T>(opts: {
 
 export async function fetchExt038Records(opts: {
   domainKey: string;
+  destinationId?: string;
   cursor?: string | null;
   limit?: number;
   authToken?: string | null;
@@ -238,6 +239,7 @@ export async function fetchExt038Records(opts: {
     domainKey: opts.domainKey,
     limit: String(opts.limit ?? 25),
   });
+  if (opts.destinationId) qs.set('destinationId', opts.destinationId);
   if (opts.cursor) qs.set('cursor', opts.cursor);
   return requestExt038({
     url: `/api/v1/ext-038/records?${qs.toString()}`,

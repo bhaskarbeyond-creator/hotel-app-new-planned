@@ -238,12 +238,12 @@ test('[W64-01] Manifest evidence rejects weak non-SHA refs while live ADMIN mani
   assert.equal(shaOnly.verificationStatus, 'UNVERIFIED');
   assert.equal(shaOnly.evidenceRef, undefined);
 
-  // 2) Live manifest honesty: 12 ADMIN modules, 70 destinations, 30 WIRED, 40 PLANNED_BACKEND, 0 false VERIFIED.
+  // 2) Live manifest honesty: 12 ADMIN modules, 70 destinations, 34 WIRED, 36 PLANNED_BACKEND, 0 false VERIFIED.
   const counts = getManifestCounts();
   assert.equal(counts.bySurface.ADMIN.modules, 12);
   assert.equal(counts.bySurface.ADMIN.destinations, 70);
-  assert.equal(counts.bySurface.ADMIN.wiredDestinations, 30);
-  assert.equal(counts.bySurface.ADMIN.plannedDestinations, 40);
+  assert.equal(counts.bySurface.ADMIN.wiredDestinations, 34);
+  assert.equal(counts.bySurface.ADMIN.plannedDestinations, 36);
   assert.equal(counts.byVerification.VERIFIED, 0, 'Live manifest must not assert VERIFIED until SHA-bound evidence lands');
 
   const adminModules = NAVIGATION_MODULES_BY_SURFACE.ADMIN;

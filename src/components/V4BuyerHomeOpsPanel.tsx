@@ -132,6 +132,7 @@ export interface V4BuyerHomeOpsPanelProps {
   user: ClientSessionUser;
   onSessionExpired?: (msg: string) => void;
   activeDestinationId?: string;
+  allowedTabs?: readonly BuyerHomeDest[];
   propertyId?: string | null;
 }
 
@@ -139,6 +140,7 @@ export function V4BuyerHomeOpsPanel({
   user,
   onSessionExpired,
   activeDestinationId,
+  allowedTabs = DESTINATIONS,
   propertyId,
 }: V4BuyerHomeOpsPanelProps) {
   const { lang } = useI18n();
@@ -146,9 +148,9 @@ export function V4BuyerHomeOpsPanel({
   const effectivePropertyId = propertyId ?? user.propertyId ?? null;
 
   const [activeTab, setActiveTab] = useState<BuyerHomeDest>(() =>
-    DESTINATIONS.includes(activeDestinationId as BuyerHomeDest)
+    allowedTabs.includes(activeDestinationId as BuyerHomeDest)
       ? (activeDestinationId as BuyerHomeDest)
-      : 'buyer.home.today-shifts'
+      : allowedTabs[0] ?? 'buyer.home.today-shifts'
   );
   const [items, setItems] = useState<HomeItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -162,10 +164,10 @@ export function V4BuyerHomeOpsPanel({
   const [reason, setReason] = useState('');
 
   useEffect(() => {
-    if (DESTINATIONS.includes(activeDestinationId as BuyerHomeDest)) {
+    if (allowedTabs.includes(activeDestinationId as BuyerHomeDest)) {
       setActiveTab(activeDestinationId as BuyerHomeDest);
     }
-  }, [activeDestinationId]);
+  }, [activeDestinationId, allowedTabs]);
 
   const loadFeed = useCallback(
     async (cursorVal: string | null, append: boolean) => {
@@ -278,7 +280,7 @@ export function V4BuyerHomeOpsPanel({
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3" role="tablist">
-          {DESTINATIONS.map((dest) => (
+          {allowedTabs.map((dest) => (
             <button
               key={dest}
               type="button"

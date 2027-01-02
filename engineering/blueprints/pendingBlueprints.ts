@@ -51,11 +51,7 @@ export interface PendingBlueprint {
 }
 
 export type PendingDestinationId =
-  // ADMIN (40 pending)
-  | 'admin.command.city-board'
-  | 'admin.command.sla-timers'
-  | 'admin.command.broadcasts'
-  | 'admin.command.handover'
+  // ADMIN (36 pending)
   | 'admin.approvals.inbox'
   | 'admin.approvals.rate-cards'
   | 'admin.approvals.credit-limits'
@@ -92,23 +88,17 @@ export type PendingDestinationId =
   | 'admin.access.audit-stream'
   | 'admin.access.mfa-policy'
   | 'admin.access.ip-rules'
-  // BUYER (39 pending)
-  | 'buyer.home.today-shifts'
-  | 'buyer.home.alerts'
+  // BUYER (33 pending)
   | 'buyer.home.quick-rebook'
-  | 'buyer.home.shift-feed'
-  | 'buyer.home.contacts'
   | 'buyer.bookings.templates'
   | 'buyer.bookings.drafts'
   | 'buyer.bookings.quotes'
   | 'buyer.gate.checkouts'
   | 'buyer.gate.supervisor-pad'
   | 'buyer.gate.uniform-check'
-  | 'buyer.approvals.pending-reports'
   | 'buyer.approvals.early-release'
   | 'buyer.approvals.break-rules'
   | 'buyer.approvals.headcount-edits'
-  | 'buyer.approvals.history'
   | 'buyer.leads.briefing-notes'
   | 'buyer.invoices.fy-schedule'
   | 'buyer.invoices.gst-downloads'
@@ -132,11 +122,7 @@ export type PendingDestinationId =
   | 'buyer.compliance.muster-archive'
   | 'buyer.settings.integrations'
   | 'buyer.settings.sessions'
-  // AGENCY (36 pending)
-  | 'agency.home.urgent-fill'
-  | 'agency.home.check-in-live'
-  | 'agency.home.notifications'
-  | 'agency.home.handover'
+  // AGENCY (32 pending)
   | 'agency.jobs.open-bids'
   | 'agency.jobs.history'
   | 'agency.dispatch.board'
@@ -642,11 +628,7 @@ const PUBLIC_WEB_SPEC: BlueprintTemplateSpec = {
 };
 
 export const PENDING_BLUEPRINTS = {
-  // ── ADMIN (40 pending) ──
-  'admin.command.city-board': bp(OPS_COMMAND_SPEC, 'admin.command.city-board'),
-  'admin.command.sla-timers': bp(OPS_COMMAND_SPEC, 'admin.command.sla-timers'),
-  'admin.command.broadcasts': bp(OPS_COMMAND_SPEC, 'admin.command.broadcasts'),
-  'admin.command.handover': bp(OPS_COMMAND_SPEC, 'admin.command.handover'),
+  // ── ADMIN (36 pending) ──
 
   'admin.approvals.inbox': bp(OPS_COMMAND_SPEC, 'admin.approvals.inbox'),
   'admin.approvals.rate-cards': bp(COMMERCIAL_FINANCE_SPEC, 'admin.approvals.rate-cards'),
@@ -694,12 +676,8 @@ export const PENDING_BLUEPRINTS = {
   'admin.access.mfa-policy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.mfa-policy'),
   'admin.access.ip-rules': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.ip-rules'),
 
-  // ── BUYER (39 pending) ──
-  'buyer.home.today-shifts': bp(OPS_COMMAND_SPEC, 'buyer.home.today-shifts'),
-  'buyer.home.alerts': bp(OPS_COMMAND_SPEC, 'buyer.home.alerts'),
+  // ── BUYER (33 pending) ──
   'buyer.home.quick-rebook': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.home.quick-rebook'),
-  'buyer.home.shift-feed': bp(OPS_COMMAND_SPEC, 'buyer.home.shift-feed'),
-  'buyer.home.contacts': bp(OPS_COMMAND_SPEC, 'buyer.home.contacts'),
 
   'buyer.bookings.templates': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.bookings.templates'),
   'buyer.bookings.drafts': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.bookings.drafts'),
@@ -709,11 +687,9 @@ export const PENDING_BLUEPRINTS = {
   'buyer.gate.supervisor-pad': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.gate.supervisor-pad'),
   'buyer.gate.uniform-check': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.gate.uniform-check'),
 
-  'buyer.approvals.pending-reports': bp(OPS_COMMAND_SPEC, 'buyer.approvals.pending-reports'),
   'buyer.approvals.early-release': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.approvals.early-release'),
   'buyer.approvals.break-rules': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.approvals.break-rules'),
   'buyer.approvals.headcount-edits': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.approvals.headcount-edits'),
-  'buyer.approvals.history': bp(OPS_COMMAND_SPEC, 'buyer.approvals.history'),
 
 
   'buyer.leads.briefing-notes': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.leads.briefing-notes'),
@@ -746,11 +722,7 @@ export const PENDING_BLUEPRINTS = {
   'buyer.settings.integrations': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.integrations'),
   'buyer.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.sessions'),
 
-  // ── AGENCY (36 pending) ──
-  'agency.home.urgent-fill': bp(OPS_COMMAND_SPEC, 'agency.home.urgent-fill'),
-  'agency.home.check-in-live': bp(OPS_COMMAND_SPEC, 'agency.home.check-in-live'),
-  'agency.home.notifications': bp(OPS_COMMAND_SPEC, 'agency.home.notifications'),
-  'agency.home.handover': bp(OPS_COMMAND_SPEC, 'agency.home.handover'),
+  // ── AGENCY (32 pending) ──
 
   'agency.jobs.open-bids': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.jobs.open-bids'),
   'agency.jobs.history': bp(CREW_SCHEDULE_REPORTING_SPEC, 'agency.jobs.history'),
