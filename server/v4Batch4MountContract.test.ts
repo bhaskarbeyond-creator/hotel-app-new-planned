@@ -195,7 +195,8 @@ test('[V4-B4M-05] a wrong role never renders a Batch 4 tab, and all four batches
       railIdsFor(role, IDS.BATCH1_MOUNTS).length +
       railIdsFor(role, IDS.BATCH2_MOUNTS).length +
       railIdsFor(role, IDS.BATCH3_MOUNTS).length +
-      railIdsFor(role, IDS.BATCH4_MOUNTS).length;
+      railIdsFor(role, IDS.BATCH4_MOUNTS).length +
+      railIdsFor(role, IDS.BATCH5_MOUNTS).length;
   }
   assert.deepEqual(
     { ADMIN: combined.ADMIN, BUYER: combined.BUYER, AGENCY: combined.AGENCY, WORKER: combined.WORKER, PUBLIC: combined.PUBLIC },
