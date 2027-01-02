@@ -6,6 +6,7 @@
  * Zero fake governance records when offline — strictly `previewData: null`.
  * Notification outbox is queue + atomic claim state machine only (live WhatsApp dispatch pending).
  */
+import { useFeatureText } from '../i18n/useFeatureText';
 import React, { useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Bell, CheckSquare, FileText, Globe, ShieldCheck } from 'lucide-react';
@@ -97,6 +98,7 @@ const TEXTAREA_CLASS =
   'ao-focus w-full px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-xs text-[var(--ao-ink)]';
 
 export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelProps) {
+  const ft = useFeatureText();
   const [activeTab, setActiveTab] = useState<GovernanceTab>('dpdp');
   const [sortKey, setSortKey] = useState<string>('createdAt');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -392,28 +394,28 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
     () => [
       {
         id: 'id',
-        header: 'Request ID',
+        header: ft("governanceOps.requestId", "Request ID"),
         accessorKey: 'id',
         enableSorting: false,
         cell: ({ getValue }) => <span className="font-mono text-[11px]">{String(getValue()).slice(0, 8)}</span>,
       },
-      { id: 'requestKind', header: 'Kind', accessorKey: 'requestKind', enableSorting: false },
+      { id: 'requestKind', header: ft("governanceOps.kind", "Kind"), accessorKey: 'requestKind', enableSorting: false },
       {
         id: 'status',
-        header: 'Status',
+        header: ft("governanceOps.status", "Status"),
         accessorKey: 'status',
         cell: ({ getValue }) => <StatusBadge value={String(getValue())} />,
       },
       {
         id: 'legalHold',
-        header: 'Legal Hold',
+        header: ft("governanceOps.legalHold", "Legal Hold"),
         accessorKey: 'legalHold',
         enableSorting: false,
         cell: ({ getValue }) => (getValue() ? <StatusBadge value="BLOCKED_LEGAL_HOLD" /> : 'No'),
       },
       {
         id: 'statutoryRetentionUntil',
-        header: 'Retention Until',
+        header: ft("governanceOps.retentionUntil", "Retention Until"),
         accessorKey: 'statutoryRetentionUntil',
         enableSorting: false,
         cell: ({ getValue }) => (
@@ -422,30 +424,30 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
       },
       {
         id: 'rowVersion',
-        header: 'Ver',
+        header: ft("governanceOps.ver", "Ver"),
         accessorKey: 'rowVersion',
         enableSorting: false,
         cell: ({ getValue }) => <span className="tabular-nums font-mono text-[11px]">{String(getValue())}</span>,
       },
-      { id: 'reasonNote', header: 'Reason', accessorKey: 'reasonNote', enableSorting: false },
+      { id: 'reasonNote', header: ft("governanceOps.reason", "Reason"), accessorKey: 'reasonNote', enableSorting: false },
     ],
-    []
+    [ft]
   );
 
   const outboxCols = useMemo<ColumnDef<NotificationOutboxRecord, unknown>[]>(
     () => [
       { id: 'templateKey', header: 'Template', accessorKey: 'templateKey', enableSorting: false },
-      { id: 'purpose', header: 'Purpose', accessorKey: 'purpose', enableSorting: false },
-      { id: 'locale', header: 'Locale', accessorKey: 'locale', enableSorting: false },
+      { id: 'purpose', header: ft("governanceOps.purpose", "Purpose"), accessorKey: 'purpose', enableSorting: false },
+      { id: 'locale', header: ft("governanceOps.locale", "Locale"), accessorKey: 'locale', enableSorting: false },
       {
         id: 'status',
-        header: 'Status',
+        header: ft("governanceOps.status", "Status"),
         accessorKey: 'status',
         cell: ({ getValue }) => <StatusBadge value={String(getValue())} />,
       },
       {
         id: 'attempts',
-        header: 'Attempts',
+        header: ft("governanceOps.attempts", "Attempts"),
         accessorKey: 'attempts',
         enableSorting: false,
         cell: ({ row }) => (
@@ -456,20 +458,20 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
       },
       {
         id: 'claimedBy',
-        header: 'Claimed By',
+        header: ft("governanceOps.claimedBy", "Claimed By"),
         accessorKey: 'claimedBy',
         enableSorting: false,
         cell: ({ getValue }) => (getValue() ? String(getValue()) : '—'),
       },
     ],
-    []
+    [ft]
   );
 
   const templateCols = useMemo<ColumnDef<NotificationTemplateRecord, unknown>[]>(
     () => [
-      { id: 'templateKey', header: 'Template Key', accessorKey: 'templateKey' },
-      { id: 'purpose', header: 'Purpose', accessorKey: 'purpose', enableSorting: false },
-      { id: 'locale', header: 'Locale', accessorKey: 'locale', enableSorting: false },
+      { id: 'templateKey', header: ft("governanceOps.templateKey", "Template Key"), accessorKey: 'templateKey' },
+      { id: 'purpose', header: ft("governanceOps.purpose", "Purpose"), accessorKey: 'purpose', enableSorting: false },
+      { id: 'locale', header: ft("governanceOps.locale", "Locale"), accessorKey: 'locale', enableSorting: false },
       {
         id: 'approved',
         header: 'Approved',
@@ -477,32 +479,32 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
         enableSorting: false,
         cell: ({ getValue }) => <StatusBadge value={getValue() ? 'APPROVED' : 'PENDING'} />,
       },
-      { id: 'bodyTemplate', header: 'Body', accessorKey: 'bodyTemplate', enableSorting: false },
+      { id: 'bodyTemplate', header: ft("governanceOps.body", "Body"), accessorKey: 'bodyTemplate', enableSorting: false },
     ],
-    []
+    [ft]
   );
 
   const cityCols = useMemo<ColumnDef<CityLaunchConfigRecord, unknown>[]>(
     () => [
-      { id: 'cityCode', header: 'Code', accessorKey: 'cityCode' },
-      { id: 'cityName', header: 'City', accessorKey: 'cityName', enableSorting: false },
+      { id: 'cityCode', header: ft("governanceOps.code", "Code"), accessorKey: 'cityCode' },
+      { id: 'cityName', header: ft("governanceOps.city", "City"), accessorKey: 'cityName', enableSorting: false },
       {
         id: 'pilotTier',
-        header: 'Tier',
+        header: ft("governanceOps.tier", "Tier"),
         accessorKey: 'pilotTier',
         enableSorting: false,
         cell: ({ getValue }) => <StatusBadge value={String(getValue())} />,
       },
       {
         id: 'launchEnabled',
-        header: 'Launch Enabled',
+        header: ft("governanceOps.launchEnabled", "Launch Enabled"),
         accessorKey: 'launchEnabled',
         enableSorting: false,
         cell: ({ getValue }) => (getValue() ? 'Yes' : 'No (default-deny)'),
       },
       {
         id: 'updatedAt',
-        header: 'Updated (UTC)',
+        header: ft("governanceOps.updatedUtc", "Updated (UTC)"),
         accessorKey: 'updatedAt',
         cell: ({ getValue }) => (
           <span className="tabular-nums font-mono text-[11px]">
@@ -511,29 +513,29 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
         ),
       },
     ],
-    []
+    [ft]
   );
 
   const approvalCols = useMemo<ColumnDef<PolicyApprovalRecord, unknown>[]>(
     () => [
-      { id: 'policyKey', header: 'Policy Key', accessorKey: 'policyKey', enableSorting: false },
+      { id: 'policyKey', header: ft("governanceOps.policyKey", "Policy Key"), accessorKey: 'policyKey', enableSorting: false },
       {
         id: 'version',
-        header: 'Ver',
+        header: ft("governanceOps.ver", "Ver"),
         accessorKey: 'version',
         enableSorting: false,
         cell: ({ getValue }) => <span className="tabular-nums font-mono text-[11px]">{String(getValue())}</span>,
       },
       {
         id: 'decision',
-        header: 'Decision',
+        header: ft("governanceOps.decision", "Decision"),
         accessorKey: 'decision',
         enableSorting: false,
         cell: ({ getValue }) => <StatusBadge value={String(getValue())} />,
       },
       {
         id: 'effectiveDate',
-        header: 'Effective Date',
+        header: ft("governanceOps.effectiveDate", "Effective Date"),
         accessorKey: 'effectiveDate',
         cell: ({ getValue }) => <span className="tabular-nums font-mono text-[11px]">{String(getValue())}</span>,
       },
@@ -559,25 +561,25 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
         cell: ({ getValue }) => <span className="font-mono text-[11px]">{String(getValue()).slice(0, 12)}</span>,
       },
     ],
-    []
+    [ft]
   );
 
   const tabs: Array<{ id: GovernanceTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-    { id: 'dpdp', label: 'DPDP Requests', icon: ShieldCheck },
-    { id: 'outbox', label: 'Notification Outbox', icon: Bell },
-    { id: 'templates', label: 'Templates', icon: FileText },
-    { id: 'cities', label: 'Multi-City Launch', icon: Globe },
-    { id: 'approvals', label: 'Policy Approvals', icon: CheckSquare },
+    { id: 'dpdp', label: ft("governanceOps.dpdpRequests", "DPDP Requests"), icon: ShieldCheck },
+    { id: 'outbox', label: ft("governanceOps.notificationOutbox", "Notification Outbox"), icon: Bell },
+    { id: 'templates', label: ft("governanceOps.templates", "Templates"), icon: FileText },
+    { id: 'cities', label: ft("governanceOps.multiCityLaunch", "Multi-City Launch"), icon: Globe },
+    { id: 'approvals', label: ft("governanceOps.policyApprovals", "Policy Approvals"), icon: CheckSquare },
   ];
 
   const liveBadge = hasAuth ? GOVERNANCE_LIVE_BADGE : GOVERNANCE_OFFLINE_BADGE;
   const latestApproval = approvalsRes.status === 'live' ? approvalsRes.data?.items[0] ?? null : null;
 
   return (
-    <section className="space-y-4" data-testid="governance-ops-panel">
+    <section className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-4" data-testid="governance-ops-panel">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold text-[var(--ao-ink)]">Governance, DPDP &amp; Approvals</h2>
+          <h2 className="text-base font-semibold text-[var(--ao-ink)]">{ft("governanceOps.governanceDpdpApprovals", "Governance, DPDP & Approvals")}</h2>
           <p className="text-xs text-[var(--ao-ink-soft)]">
             DPDP Rule 14 export/erasure queue with legal hold &amp; statutory retention gates, consent-gated notification outbox, default-deny city launches, and maker-checker policy approvals.
           </p>
@@ -587,7 +589,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
         </span>
       </div>
 
-      <div role="tablist" aria-label="Governance operations sections" className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label={ft("governanceOps.governanceOperationsSections", "Governance operations sections")} className="flex flex-wrap gap-2">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -595,7 +597,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
             role="tab"
             aria-selected={activeTab === id}
             onClick={() => switchTab(id)}
-            className={`ao-focus min-h-11 inline-flex items-center gap-1.5 px-3 rounded-[var(--ao-radius-md)] border text-xs font-medium transition-colors ${
+            className={`ao-focus min-h-11 min-w-11 max-w-full whitespace-normal py-2 inline-flex items-center gap-1.5 px-3 rounded-[var(--ao-radius-md)] border text-xs font-medium transition-colors ${
               activeTab === id
                 ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
                 : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
@@ -640,7 +642,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
               <form onSubmit={handleCreateDpdp} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Request Kind</span>
+                    <span>{ft("governanceOps.requestKind", "Request Kind")}</span>
                     <select
                       value={dpdpKind}
                       onChange={(e) => setDpdpKind(e.target.value as DpdpRequestKind)}
@@ -654,14 +656,14 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     </select>
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1 sm:col-span-2">
-                    <span>Reason Note (no raw PII)</span>
+                    <span>{ft("governanceOps.reasonNoteNoRawPii", "Reason Note (no raw PII)")}</span>
                     <input
                       type="text"
                       maxLength={250}
                       required
                       value={dpdpReason}
                       onChange={(e) => setDpdpReason(e.target.value)}
-                      placeholder="e.g. DPDP Rule 14 self-service data export request"
+                      placeholder={ft("governanceOps.eGDpdpRule14SelfServiceData", "e.g. DPDP Rule 14 self-service data export request")}
                       className={FIELD_CLASS}
                     />
                   </label>
@@ -674,10 +676,10 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                         checked={dpdpLegalHold}
                         onChange={(e) => setDpdpLegalHold(e.target.checked)}
                       />
-                      <span>Apply Legal Hold</span>
+                      <span>{ft("governanceOps.applyLegalHold", "Apply Legal Hold")}</span>
                     </label>
                     <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                      <span>Statutory Retention Until (YYYY-MM-DD, optional)</span>
+                      <span>{ft("governanceOps.statutoryRetentionUntilYyyyMmDdOptional", "Statutory Retention Until (YYYY-MM-DD, optional)")}</span>
                       <input
                         type="text"
                         pattern="\d{4}-\d{2}-\d{2}"
@@ -690,7 +692,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                   </div>
                 )}
                 <Button type="submit" variant="primary" disabled={busy} className="text-xs">
-                  Submit DPDP Request
+                  {ft("governanceOps.submitDpdpRequest", "Submit DPDP Request")}
                 </Button>
               </form>
             </SurfaceCard>
@@ -699,10 +701,10 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
           {hasAuth && isAdmin && (
             <SurfaceCard elevation={1} padding="md">
               <form onSubmit={handlePatchDpdp} className="space-y-3">
-                <div className="text-xs font-semibold text-[var(--ao-ink)]">Admin: Review / Transition DPDP Request</div>
+                <div className="text-xs font-semibold text-[var(--ao-ink)]">{ft("governanceOps.adminReviewTransitionDpdpRequest", "Admin: Review / Transition DPDP Request")}</div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Request UUID</span>
+                    <span>{ft("governanceOps.requestUuid", "Request UUID")}</span>
                     <input
                       type="text"
                       required
@@ -712,7 +714,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Row Version</span>
+                    <span>{ft("governanceOps.rowVersion", "Row Version")}</span>
                     <input
                       type="number"
                       min={1}
@@ -724,7 +726,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Target Status</span>
+                    <span>{ft("governanceOps.targetStatus", "Target Status")}</span>
                     <select
                       value={patchStatus}
                       onChange={(e) => setPatchStatus(e.target.value as DpdpRequestStatus)}
@@ -745,21 +747,21 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                       checked={patchLegalHold}
                       onChange={(e) => setPatchLegalHold(e.target.checked)}
                     />
-                    <span>Legal Hold Active</span>
+                    <span>{ft("governanceOps.legalHoldActive", "Legal Hold Active")}</span>
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Retention Until (optional)</span>
+                    <span>{ft("governanceOps.retentionUntilOptional", "Retention Until (optional)")}</span>
                     <input
                       type="text"
                       pattern="\d{4}-\d{2}-\d{2}"
                       value={patchRetentionDate}
                       onChange={(e) => setPatchRetentionDate(e.target.value)}
-                      placeholder="leave blank to clear"
+                      placeholder={ft("governanceOps.leaveBlankToClear", "leave blank to clear")}
                       className={`${FIELD_CLASS} font-mono tabular-nums`}
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Outcome Summary (no raw PII)</span>
+                    <span>{ft("governanceOps.outcomeSummaryNoRawPii", "Outcome Summary (no raw PII)")}</span>
                     <input
                       type="text"
                       maxLength={250}
@@ -771,7 +773,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                   </label>
                 </div>
                 <Button type="submit" variant="primary" disabled={busy} className="text-xs">
-                  Update DPDP Status
+                  {ft("governanceOps.updateDpdpStatus", "Update DPDP Status")}
                 </Button>
               </form>
             </SurfaceCard>
@@ -784,7 +786,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
             columns={dpdpCols}
             loading={dpdpRes.status === 'loading'}
             error={dpdpRes.error}
-            emptyMessage={!hasAuth ? 'Sign in to submit or view live PG16 DPDP requests.' : 'No DPDP requests recorded yet.'}
+            emptyMessage={!hasAuth ? 'Sign in to submit or view live PG16 DPDP requests.' : ft("governanceOps.noDpdpRequestsRecordedYet", "No DPDP requests recorded yet.")}
             sortKey={sortKey}
             sortDir={sortDir}
             onSortChange={handleSort}
@@ -801,14 +803,14 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
             data-testid="outbox-pending-dispatch-note"
             className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] text-xs text-[var(--ao-petrol)]"
           >
-            <strong>Queue &amp; atomic claim state machine only — live WhatsApp dispatch is pending.</strong> Enqueueing requires the recipient&apos;s latest <code>dpdp_consents</code> row for the matching purpose to be granted.
+            <strong>{ft("governanceOps.queueAtomicClaimStateMachineOnlyLiveWhatsapp", "Queue & atomic claim state machine only — live WhatsApp dispatch is pending.")}</strong> Enqueueing requires the recipient&apos;s latest <code>dpdp_consents</code> row for the matching purpose to be granted.
           </div>
           {hasAuth && isAdmin && (
             <SurfaceCard elevation={1} padding="md">
               <form onSubmit={handleEnqueueOutbox} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Recipient User UUID</span>
+                    <span>{ft("governanceOps.recipientUserUuid", "Recipient User UUID")}</span>
                     <input
                       type="text"
                       required
@@ -818,7 +820,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Template Key</span>
+                    <span>{ft("governanceOps.templateKey", "Template Key")}</span>
                     <input
                       type="text"
                       required
@@ -828,7 +830,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Consent Purpose</span>
+                    <span>{ft("governanceOps.consentPurpose", "Consent Purpose")}</span>
                     <input
                       type="text"
                       required
@@ -838,7 +840,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Locale</span>
+                    <span>{ft("governanceOps.locale", "Locale")}</span>
                     <select
                       value={outboxLocale}
                       onChange={(e) => setOutboxLocale(e.target.value as GovernanceLocale)}
@@ -854,11 +856,11 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                   <Button type="submit" variant="primary" disabled={busy} className="text-xs">
-                    Enqueue Outbox Job
+                    {ft("governanceOps.enqueueOutboxJob", "Enqueue Outbox Job")}
                   </Button>
                   <input
                     type="text"
-                    aria-label="Outbox worker identifier"
+                    aria-label={ft("governanceOps.outboxWorkerIdentifier", "Outbox worker identifier")}
                     value={claimWorkerId}
                     onChange={(e) => setClaimWorkerId(e.target.value)}
                     className="ao-focus min-h-11 px-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-xs font-mono text-[var(--ao-ink)]"
@@ -870,7 +872,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     onClick={handleClaimOutbox}
                     className="text-xs"
                   >
-                    Claim Next Batch
+                    {ft("governanceOps.claimNextBatch", "Claim Next Batch")}
                   </Button>
                 </div>
               </form>
@@ -888,7 +890,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                 ? 'Sign in as an admin to inspect the live notification outbox.'
                 : !isAdmin
                   ? 'Notification outbox management is restricted to admins.'
-                  : 'No notification outbox jobs queued yet.'
+                  : ft("governanceOps.noNotificationOutboxJobsQueuedYet", "No notification outbox jobs queued yet.")
             }
             sortKey={sortKey}
             sortDir={sortDir}
@@ -901,9 +903,9 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
             <div className="space-y-3 pt-2 border-t border-[var(--ao-border)]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Dead-Letter Queue (FAILED)</h3>
+                  <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{ft("governanceOps.deadLetterQueueFailed", "Dead-Letter Queue (FAILED)")}</h3>
                   <p className="text-xs text-[var(--ao-ink-soft)]">
-                    Exhausted notification jobs whose lease expired at max attempts.
+                    {ft("governanceOps.exhaustedNotificationJobsWhoseLeaseExpiredAtMax", "Exhausted notification jobs whose lease expired at max attempts.")}
                   </p>
                 </div>
                 <span data-testid="outbox-dead-letter-count" className="inline-flex">
@@ -925,7 +927,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                 columns={outboxCols}
                 loading={deadLetterRes.status === 'loading'}
                 error={deadLetterRes.error}
-                emptyMessage="No dead-letter (FAILED) notification jobs."
+                emptyMessage={ft("governanceOps.noDeadLetterFailedNotificationJobs", "No dead-letter (FAILED) notification jobs.")}
                 sortKey="createdAt"
                 sortDir="desc"
                 onSortChange={() => {}}
@@ -943,14 +945,14 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
       {activeTab === 'templates' && (
         <div className="space-y-4">
           <p className="text-xs text-[var(--ao-ink-soft)]">
-            Localized notification templates (EN / తెలుగు / हिन्दी). Non-admin accounts only see approved templates.
+            {ft("governanceOps.localizedNotificationTemplatesEnNonAdminAccountsOnly", "Localized notification templates (EN / తెలుగు / हिन्दी). Non-admin accounts only see approved templates.")}
           </p>
           {hasAuth && isAdmin && (
             <SurfaceCard elevation={1} padding="md">
               <form onSubmit={handleUpsertTemplate} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Template Key</span>
+                    <span>{ft("governanceOps.templateKey", "Template Key")}</span>
                     <input
                       type="text"
                       required
@@ -961,7 +963,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Purpose</span>
+                    <span>{ft("governanceOps.purpose", "Purpose")}</span>
                     <input
                       type="text"
                       required
@@ -971,7 +973,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Locale</span>
+                    <span>{ft("governanceOps.locale", "Locale")}</span>
                     <select
                       value={tplLocale}
                       onChange={(e) => setTplLocale(e.target.value as GovernanceLocale)}
@@ -986,7 +988,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                   </label>
                 </div>
                 <label className="block text-xs text-[var(--ao-ink-soft)] space-y-1">
-                  <span>Body Template (no raw PII)</span>
+                  <span>{ft("governanceOps.bodyTemplateNoRawPii", "Body Template (no raw PII)")}</span>
                   <textarea
                     rows={2}
                     maxLength={500}
@@ -1002,11 +1004,11 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     checked={tplApproved}
                     onChange={(e) => setTplApproved(e.target.checked)}
                   />
-                  <span>Mark template approved</span>
+                  <span>{ft("governanceOps.markTemplateApproved", "Mark template approved")}</span>
                 </label>
                 <div>
                   <Button type="submit" variant="primary" disabled={busy} className="text-xs">
-                    Save Notification Template
+                    {ft("governanceOps.saveNotificationTemplate", "Save Notification Template")}
                   </Button>
                 </div>
               </form>
@@ -1019,7 +1021,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
             columns={templateCols}
             loading={templatesRes.status === 'loading'}
             error={templatesRes.error}
-            emptyMessage={!hasAuth ? 'Sign in to view approved notification templates.' : 'No notification templates found.'}
+            emptyMessage={!hasAuth ? 'Sign in to view approved notification templates.' : ft("governanceOps.noNotificationTemplatesFound", "No notification templates found.")}
             sortKey={sortKey}
             sortDir={sortDir}
             onSortChange={handleSort}
@@ -1036,14 +1038,14 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
             data-testid="city-default-deny-note"
             className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs text-[var(--ao-ink-soft)]"
           >
-            <strong>Default-deny city rollout:</strong> New cities default to <code>DARK</code> with <code>launch_enabled = false</code>. Enabling launch on a <code>DARK</code> city is rejected server-side.
+            <strong>{ft("governanceOps.defaultDenyCityRollout", "Default-deny city rollout:")}</strong> New cities default to <code>DARK</code> with <code>launch_enabled = false</code>. Enabling launch on a <code>DARK</code> city is rejected server-side.
           </div>
           {hasAuth && isAdmin && (
             <SurfaceCard elevation={1} padding="md">
               <form onSubmit={handleUpsertCity} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>City Code (A-Z)</span>
+                    <span>{ft("governanceOps.cityCodeAZ", "City Code (A-Z)")}</span>
                     <input
                       type="text"
                       maxLength={8}
@@ -1055,7 +1057,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>City Name</span>
+                    <span>{ft("governanceOps.cityName", "City Name")}</span>
                     <input
                       type="text"
                       maxLength={80}
@@ -1067,7 +1069,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Pilot Tier</span>
+                    <span>{ft("governanceOps.pilotTier", "Pilot Tier")}</span>
                     <select
                       value={cityTier}
                       onChange={(e) => setCityTier(e.target.value as PilotTier)}
@@ -1086,11 +1088,11 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                       checked={cityEnabled}
                       onChange={(e) => setCityEnabled(e.target.checked)}
                     />
-                    <span>Launch Enabled</span>
+                    <span>{ft("governanceOps.launchEnabled", "Launch Enabled")}</span>
                   </label>
                 </div>
                 <Button type="submit" variant="primary" disabled={busy} className="text-xs">
-                  Save City Launch Config
+                  {ft("governanceOps.saveCityLaunchConfig", "Save City Launch Config")}
                 </Button>
               </form>
             </SurfaceCard>
@@ -1102,7 +1104,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
             columns={cityCols}
             loading={citiesRes.status === 'loading'}
             error={citiesRes.error}
-            emptyMessage={!hasAuth ? 'Sign in to inspect city launch flags.' : 'No city launch configurations recorded yet.'}
+            emptyMessage={!hasAuth ? 'Sign in to inspect city launch flags.' : ft("governanceOps.noCityLaunchConfigurationsRecordedYet", "No city launch configurations recorded yet.")}
             sortKey={sortKey}
             sortDir={sortDir}
             onSortChange={handleSort}
@@ -1147,7 +1149,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
               ]}
               footer={
                 <MaskedIdentifierChip
-                  label="Policy SHA-256"
+                  label={ft("governanceOps.policySha256", "Policy SHA-256")}
                   maskedValue={`${latestApproval.policySha256.slice(0, 10)}…${latestApproval.policySha256.slice(-6)}`}
                 />
               }
@@ -1158,7 +1160,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
               <form onSubmit={handleCreatePolicyApproval} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Policy Key</span>
+                    <span>{ft("governanceOps.policyKey", "Policy Key")}</span>
                     <input
                       type="text"
                       required
@@ -1169,7 +1171,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Version</span>
+                    <span>{ft("governanceOps.version", "Version")}</span>
                     <input
                       type="number"
                       min={1}
@@ -1181,7 +1183,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Decision</span>
+                    <span>{ft("governanceOps.decision", "Decision")}</span>
                     <select
                       value={polDecision}
                       onChange={(e) => setPolDecision(e.target.value as PolicyDecision)}
@@ -1197,7 +1199,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Maker User UUID</span>
+                    <span>{ft("governanceOps.makerUserUuid", "Maker User UUID")}</span>
                     <input
                       type="text"
                       required
@@ -1207,7 +1209,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Effective Date (YYYY-MM-DD)</span>
+                    <span>{ft("governanceOps.effectiveDateYyyyMmDd", "Effective Date (YYYY-MM-DD)")}</span>
                     <input
                       type="text"
                       pattern="\d{4}-\d{2}-\d{2}"
@@ -1218,7 +1220,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Policy SHA-256 (64 hex)</span>
+                    <span>{ft("governanceOps.policySha25664Hex", "Policy SHA-256 (64 hex)")}</span>
                     <input
                       type="text"
                       pattern="[0-9a-fA-F]{64}"
@@ -1230,7 +1232,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                   </label>
                 </div>
                 <Button type="submit" variant="primary" disabled={busy} className="text-xs">
-                  Record Policy Decision
+                  {ft("governanceOps.recordPolicyDecision", "Record Policy Decision")}
                 </Button>
               </form>
             </SurfaceCard>
@@ -1242,7 +1244,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
             columns={approvalCols}
             loading={approvalsRes.status === 'loading'}
             error={approvalsRes.error}
-            emptyMessage={!hasAuth ? 'Sign in to inspect policy approval records.' : 'No policy approvals recorded yet.'}
+            emptyMessage={!hasAuth ? 'Sign in to inspect policy approval records.' : ft("governanceOps.noPolicyApprovalsRecordedYet", "No policy approvals recorded yet.")}
             sortKey={sortKey}
             sortDir={sortDir}
             onSortChange={handleSort}

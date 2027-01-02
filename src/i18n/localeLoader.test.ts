@@ -80,3 +80,40 @@ test('feature packs are complete, lazy, source-keyed and placeholder-safe in all
   assert.equal(featureText('en', 'missing.key', 'Unknown {value}'), 'Unknown —');
   assert.equal(featureText('en', 'missing.key', 'Data unavailable'), 'Data unavailable');
 });
+
+test('Phase 3C panel feature calls resolve to the same English reference and five-locale packs', async () => {
+  const { featureEn } = await import('./feature.en');
+  const { featureText, loadedFeatureDictionary } = await import('./featureLocales');
+  const panels = [
+    'CityReadinessPanel', 'AgencyCsvImportPanel', 'ActiveSessionsPanel',
+    'AdminFinanceControlsPanel', 'AgencySettlementControlsPanel', 'BuyerInvoiceControlsPanel',
+    'DisputesOpsPanel', 'CommercialOpsPanel', 'CoreOpsPanel', 'GovernanceOpsPanel',
+    'DayOneOpsPanel', 'WorkerPayStatementsPanel',
+  ] as const;
+  for (const locale of ['te', 'hi', 'ta', 'kn'] as const) await loadLocale(locale);
+  for (const panel of panels) {
+    const source = readFileSync(new URL(`../components/${panel}.tsx`, import.meta.url), 'utf8');
+    const calls = [...source.matchAll(/\bft\(("(?:[^"\\]|\\.)*"),\s*("(?:[^"\\]|\\.)*")/g)];
+    assert.ok(calls.length > 0, `${panel} has no feature calls`);
+    for (const [, rawKey, rawEnglish] of calls) {
+      const key = JSON.parse(rawKey) as keyof typeof featureEn;
+      const fallback = JSON.parse(rawEnglish) as string;
+      assert.equal(featureEn[key], fallback, `${panel}:${key} English fallback drift`);
+      for (const locale of ['te', 'hi', 'ta', 'kn'] as const) {
+        assert.ok(loadedFeatureDictionary(locale)?.[key], `${panel}:${locale}:${key} missing`);
+      }
+    }
+    // Typed legacy dictionaries keep API locale compatibility; TA/KN use lazy overlays.
+    const overlay = source.match(/useFeatureCopy\('([^']+)'/);
+    if (overlay) {
+      for (const locale of ['ta', 'kn'] as const) {
+        const dictionary = loadedFeatureDictionary(locale);
+        assert.ok(dictionary?.[`${overlay[1]}.title`]);
+        assert.ok(dictionary?.[`${overlay[1]}.loadingLabel`]);
+      }
+    }
+  }
+  for (const locale of ['en', 'te', 'hi', 'ta', 'kn'] as const) {
+    assert.match(featureText(locale, 'cityReadiness.plannedOrder', 'Planned #{order}', { order: 17 }), /17/);
+  }
+});

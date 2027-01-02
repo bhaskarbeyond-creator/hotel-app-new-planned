@@ -10,6 +10,7 @@
  *   - ZERO worker wallet balances, ZERO wallet top-ups/withdrawals, ZERO fake masked defaults.
  *   - EN / TE / HI localized copy via `useI18n()`.
  */
+import { useFeatureText, useFeatureCopy } from '../i18n/useFeatureText';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Calendar, Clock, Receipt, RefreshCw, ShieldCheck } from 'lucide-react';
 import * as z from 'zod/mini';
@@ -169,8 +170,9 @@ export function WorkerPayStatementsPanel({
   initialTab = 'statements',
   onCurrentSessionRevoked,
 }: WorkerPayStatementsPanelProps) {
+  const ft = useFeatureText();
   const { lang } = useI18n();
-  const copy = COPY[lang] ?? COPY.en;
+  const copy = useFeatureCopy('workerPayStatements.copy', COPY[lang] ?? COPY.en);
 
   const [activeTab, setActiveTab] = useState<WorkerPayStatementsTab>(initialTab);
   const [data, setData] = useState<z.infer<typeof workerStatementsResponseSchema> | null>(null);
@@ -244,7 +246,7 @@ export function WorkerPayStatementsPanel({
 
   if (!isAuthorized) {
     return (
-      <SurfaceCard elevation={1} padding="lg" className="space-y-2">
+      <SurfaceCard elevation={1} padding="lg" className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-2">
         <div className="flex items-center gap-2 text-[var(--ao-ink)]">
           <AlertTriangle className="h-5 w-5 text-[var(--ao-warn-fg)]" aria-hidden="true" />
           <h2 className="text-lg font-semibold">{copy.authTitle}</h2>
@@ -258,7 +260,7 @@ export function WorkerPayStatementsPanel({
   const overtimeItems = items.filter((s) => s.approvedOvertimeMinutes > 0 || BigInt(s.overtimePaise) > 0n);
 
   return (
-    <SurfaceCard elevation={1} padding="md" className="space-y-4">
+    <SurfaceCard elevation={1} padding="md" className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h2 className="text-lg font-semibold text-[var(--ao-ink)]">{copy.title}</h2>
@@ -300,7 +302,7 @@ export function WorkerPayStatementsPanel({
               role="tab"
               aria-selected={selected}
               onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-11 rounded-[var(--ao-radius-button)] text-sm font-medium border whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-11 min-w-11 max-w-full rounded-[var(--ao-radius-button)] text-sm font-medium border whitespace-normal ${
                 selected
                   ? 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol)]'
                   : 'bg-[var(--ao-surface)] border-[var(--ao-border)] text-[var(--ao-ink-soft)]'
@@ -322,8 +324,8 @@ export function WorkerPayStatementsPanel({
         </div>
       )}
 
-      {loading && !data ? (
-        <p className="text-sm text-[var(--ao-ink-muted)] py-6">{copy.loadingLabel}</p>
+      {errorMsg && !data ? null : loading && !data ? (
+        <p role="status" aria-live="polite" className="text-sm text-[var(--ao-ink-muted)] py-6">{copy.loadingLabel}</p>
       ) : activeTab === 'zero-fee' ? (
         <div className="p-4 rounded-[var(--ao-radius-card)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] space-y-2">
           <div className="flex items-center gap-2 font-semibold text-[var(--ao-ink)]">
@@ -332,22 +334,22 @@ export function WorkerPayStatementsPanel({
           </div>
           <p className="text-sm text-[var(--ao-ink-soft)]">{copy.guaranteeBody}</p>
           <div className="flex flex-wrap gap-2 pt-1">
-            <StatusPill tone="success" label="WORKER FEE: ₹0.00" mono />
-            <StatusPill tone="petrol" label="CHANNEL: DIRECT_BANK_DBT" mono />
+            <StatusPill tone="success" label={ft("workerPayStatements.workerFee000", "WORKER FEE: ₹0.00")} mono />
+            <StatusPill tone="petrol" label={ft("workerPayStatements.channelDirectBankDbt", "CHANNEL: DIRECT_BANK_DBT")} mono />
           </div>
         </div>
       ) : activeTab === 'overtime' ? (
         overtimeItems.length === 0 ? (
           <p className="text-sm text-[var(--ao-ink-muted)] py-4">{copy.emptyOvertime}</p>
         ) : (
-          <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+          <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
             <table className="w-full text-left text-sm">
               <thead className="bg-[var(--ao-tonal)] text-[var(--ao-ink-soft)]">
                 <tr>
-                  <th className="px-3 py-2.5 font-medium">Period</th>
-                  <th className="px-3 py-2.5 font-medium">Approved Extra Minutes</th>
-                  <th className="px-3 py-2.5 font-medium">Overtime Pay</th>
-                  <th className="px-3 py-2.5 font-medium">Worker Fee</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.period", "Period")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.approvedExtraMinutes", "Approved Extra Minutes")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.overtimePay", "Overtime Pay")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.workerFee", "Worker Fee")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--ao-border)]">
@@ -367,14 +369,14 @@ export function WorkerPayStatementsPanel({
         (data?.monthlySummary.length ?? 0) === 0 ? (
           <p className="text-sm text-[var(--ao-ink-muted)] py-4">{copy.emptyStatements}</p>
         ) : (
-          <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+          <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
             <table className="w-full text-left text-sm">
               <thead className="bg-[var(--ao-tonal)] text-[var(--ao-ink-soft)]">
                 <tr>
-                  <th className="px-3 py-2.5 font-medium">Month</th>
-                  <th className="px-3 py-2.5 font-medium">Shifts</th>
-                  <th className="px-3 py-2.5 font-medium">Gross DBT Pay</th>
-                  <th className="px-3 py-2.5 font-medium">Fee Deduction</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.month", "Month")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.shifts", "Shifts")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.grossDbtPay", "Gross DBT Pay")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.feeDeduction", "Fee Deduction")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--ao-border)]">
@@ -393,14 +395,14 @@ export function WorkerPayStatementsPanel({
       ) : items.length === 0 ? (
         <p className="text-sm text-[var(--ao-ink-muted)] py-4">{copy.emptyStatements}</p>
       ) : (
-        <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+        <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
           <table className="w-full text-left text-sm">
             <thead className="bg-[var(--ao-tonal)] text-[var(--ao-ink-soft)]">
               <tr>
-                <th className="px-3 py-2.5 font-medium">Period / Ref</th>
-                <th className="px-3 py-2.5 font-medium">Base + OT + Bonus</th>
-                <th className="px-3 py-2.5 font-medium">Fee</th>
-                <th className="px-3 py-2.5 font-medium">Net Direct Bank DBT</th>
+                <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.periodRef", "Period / Ref")}</th>
+                <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.baseOtBonus", "Base + OT + Bonus")}</th>
+                <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.fee", "Fee")}</th>
+                <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.netDirectBankDbt", "Net Direct Bank DBT")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--ao-border)]">
@@ -408,7 +410,7 @@ export function WorkerPayStatementsPanel({
                 <tr key={s.id}>
                   <td className="px-3 py-2.5 space-y-1">
                     <div className="ao-tabular font-medium text-[var(--ao-ink)]">{s.periodMonth}</div>
-                    {s.bankRefMasked && <MaskedIdentifierChip label="Bank" maskedValue={s.bankRefMasked} />}
+                    {s.bankRefMasked && <MaskedIdentifierChip label={ft("workerPayStatements.bank", "Bank")} maskedValue={s.bankRefMasked} />}
                   </td>
                   <td className="px-3 py-2.5 ao-tabular text-[var(--ao-ink-soft)]">
                     {formatBigIntPaise(s.basePayPaise)} + {formatBigIntPaise(s.overtimePaise)} + {formatBigIntPaise(s.bonusPaise)}

@@ -6,6 +6,7 @@
  * Approved Ad Slots, Referral Attribution.
  * Zero fake revenue/credit numbers when offline — strictly `previewData: null`.
  */
+import { useFeatureText } from '../i18n/useFeatureText';
 import React, { useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Coins, FileMinus2, FileSpreadsheet, Megaphone, UserPlus } from 'lucide-react';
@@ -117,6 +118,7 @@ export function formatCommercialReadError<T>(
 }
 
 export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelProps) {
+  const ft = useFeatureText();
   const [activeTab, setActiveTab] = useState<CommercialTab>('invoices');
   const [sortKey, setSortKey] = useState<string>('createdAt');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -383,7 +385,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
     () => [
       {
         id: 'invoiceNumber',
-        header: 'Rule 46 Serial',
+        header: ft("commercialOps.rule46Serial", "Rule 46 Serial"),
         accessorKey: 'invoiceNumber',
         enableSorting: false,
         cell: ({ getValue }) => <span className="font-mono tabular-nums">{String(getValue())}</span>,
@@ -404,13 +406,13 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
       },
       {
         id: 'issueDate',
-        header: 'Issue Date',
+        header: ft("commercialOps.issueDate", "Issue Date"),
         accessorKey: 'issueDate',
         cell: ({ getValue }) => <span className="font-mono tabular-nums">{String(getValue())}</span>,
       },
       {
         id: 'taxablePaise',
-        header: 'Taxable',
+        header: ft("commercialOps.taxable", "Taxable"),
         accessorKey: 'taxablePaise',
         enableSorting: false,
         cell: ({ getValue }) => <span className="font-mono tabular-nums">{formatPaiseInr(Number(getValue()))}</span>,
@@ -424,28 +426,28 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
       },
       {
         id: 'totalPaise',
-        header: 'Total',
+        header: ft("commercialOps.total", "Total"),
         accessorKey: 'totalPaise',
         cell: ({ getValue }) => (
           <span className="font-mono font-semibold tabular-nums">{formatPaiseInr(Number(getValue()))}</span>
         ),
       },
     ],
-    []
+    [ft]
   );
 
   const noteCols = useMemo<ColumnDef<GstAdjustmentNoteRecord, unknown>[]>(
     () => [
       {
         id: 'noteNumber',
-        header: 'Note Serial',
+        header: ft("commercialOps.noteSerial", "Note Serial"),
         accessorKey: 'noteNumber',
         enableSorting: false,
         cell: ({ getValue }) => <span className="font-mono tabular-nums">{String(getValue())}</span>,
       },
       {
         id: 'noteKind',
-        header: 'Kind',
+        header: ft("commercialOps.kind", "Kind"),
         accessorKey: 'noteKind',
         enableSorting: false,
         cell: ({ getValue }) => <CommercialBadge value={String(getValue())} />,
@@ -459,40 +461,40 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
       },
       {
         id: 'issueDate',
-        header: 'Issue Date',
+        header: ft("commercialOps.issueDate", "Issue Date"),
         accessorKey: 'issueDate',
         cell: ({ getValue }) => <span className="font-mono tabular-nums">{String(getValue())}</span>,
       },
       {
         id: 'amountPaise',
-        header: 'Amount',
+        header: ft("commercialOps.amount", "Amount"),
         accessorKey: 'amountPaise',
         cell: ({ getValue }) => <span className="font-mono tabular-nums">{formatPaiseInr(Number(getValue()))}</span>,
       },
-      { id: 'reason', header: 'Reason', accessorKey: 'reason', enableSorting: false },
+      { id: 'reason', header: ft("commercialOps.reason", "Reason"), accessorKey: 'reason', enableSorting: false },
     ],
-    []
+    [ft]
   );
 
   const creditCols = useMemo<ColumnDef<ServiceCreditEntryRecord, unknown>[]>(
     () => [
       {
         id: 'entryKind',
-        header: 'Type',
+        header: ft("commercialOps.type", "Type"),
         accessorKey: 'entryKind',
         enableSorting: false,
         cell: ({ getValue }) => <CommercialBadge value={String(getValue())} />,
       },
       {
         id: 'deltaPaise',
-        header: 'Delta',
+        header: ft("commercialOps.delta", "Delta"),
         accessorKey: 'deltaPaise',
         cell: ({ getValue }) => <span className="font-mono tabular-nums">{formatPaiseInr(Number(getValue()))}</span>,
       },
       { id: 'referenceNote', header: 'Reference', accessorKey: 'referenceNote', enableSorting: false },
       {
         id: 'createdAt',
-        header: 'Logged (UTC)',
+        header: ft("commercialOps.loggedUtc", "Logged (UTC)"),
         accessorKey: 'createdAt',
         cell: ({ getValue }) => (
           <span className="font-mono tabular-nums text-[var(--ao-muted)]">
@@ -501,14 +503,14 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         ),
       },
     ],
-    []
+    [ft]
   );
 
   const adSlotCols = useMemo<ColumnDef<ApprovedAdSlotRecord, unknown>[]>(
     () => [
       {
         id: 'slotType',
-        header: 'Approved Type',
+        header: ft("commercialOps.approvedType", "Approved Type"),
         accessorKey: 'slotType',
         enableSorting: false,
         cell: ({ getValue }) => <CommercialBadge value={String(getValue())} />,
@@ -523,7 +525,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
       },
       {
         id: 'startsAt',
-        header: 'Starts (UTC)',
+        header: ft("commercialOps.startsUtc", "Starts (UTC)"),
         accessorKey: 'startsAt',
         cell: ({ getValue }) => (
           <span className="font-mono tabular-nums text-[var(--ao-muted)]">
@@ -533,7 +535,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
       },
       {
         id: 'endsAt',
-        header: 'Ends (UTC)',
+        header: ft("commercialOps.endsUtc", "Ends (UTC)"),
         accessorKey: 'endsAt',
         cell: ({ getValue }) => (
           <span className="font-mono tabular-nums text-[var(--ao-muted)]">
@@ -542,15 +544,15 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         ),
       },
     ],
-    []
+    [ft]
   );
 
   const referralCols = useMemo<ColumnDef<ReferralAttributionRecord, unknown>[]>(
     () => [
-      { id: 'attributionCode', header: 'Code', accessorKey: 'attributionCode', enableSorting: false },
+      { id: 'attributionCode', header: ft("commercialOps.code", "Code"), accessorKey: 'attributionCode', enableSorting: false },
       {
         id: 'referrerUserId',
-        header: 'Referrer',
+        header: ft("commercialOps.referrer", "Referrer"),
         accessorKey: 'referrerUserId',
         enableSorting: false,
         cell: ({ getValue }) => (
@@ -559,7 +561,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
       },
       {
         id: 'referredUserId',
-        header: 'Referred',
+        header: ft("commercialOps.referred", "Referred"),
         accessorKey: 'referredUserId',
         enableSorting: false,
         cell: ({ getValue }) => (
@@ -568,7 +570,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
       },
       {
         id: 'createdAt',
-        header: 'Attributed (UTC)',
+        header: ft("commercialOps.attributedUtc", "Attributed (UTC)"),
         accessorKey: 'createdAt',
         cell: ({ getValue }) => (
           <span className="font-mono tabular-nums text-[var(--ao-muted)]">
@@ -577,17 +579,17 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         ),
       },
     ],
-    []
+    [ft]
   );
 
   const tabs: Array<{ id: CommercialTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-    { id: 'invoices', label: 'GST Invoices', icon: FileSpreadsheet },
-    { id: 'notes', label: 'Credit/Debit Notes', icon: FileMinus2 },
-    { id: 'credits', label: 'Service Credits (Non-Cash)', icon: Coins },
+    { id: 'invoices', label: ft("commercialOps.gstInvoices", "GST Invoices"), icon: FileSpreadsheet },
+    { id: 'notes', label: ft("commercialOps.creditDebitNotes", "Credit/Debit Notes"), icon: FileMinus2 },
+    { id: 'credits', label: ft("commercialOps.serviceCreditsNonCash", "Service Credits (Non-Cash)"), icon: Coins },
     ...(showMarketplaceTabs
       ? [
-          { id: 'ads' as const, label: 'Approved Ad Slots', icon: Megaphone },
-          { id: 'referrals' as const, label: 'Referral Attribution', icon: UserPlus },
+          { id: 'ads' as const, label: ft("commercialOps.approvedAdSlots", "Approved Ad Slots"), icon: Megaphone },
+          { id: 'referrals' as const, label: ft("commercialOps.referralAttribution", "Referral Attribution"), icon: UserPlus },
         ]
       : []),
   ];
@@ -627,14 +629,14 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
   const liveBadge = hasAuth && !activeReadError ? COMMERCIAL_LIVE_BADGE : COMMERCIAL_OFFLINE_BADGE;
 
   return (
-    <section className="space-y-4" data-testid="commercial-ops-panel">
+    <section className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-4" data-testid="commercial-ops-panel">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
         <div className="space-y-1">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
-            Finance &amp; GST · Rule 46 Ledger &amp; Credits
+            {ft("commercialOps.financeGstRule46LedgerCredits", "Finance & GST · Rule 46 Ledger & Credits")}
           </span>
           <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
-            Commercial &amp; GST Ledger
+            {ft("commercialOps.commercialGstLedger", "Commercial & GST Ledger")}
           </h2>
           <p className="text-xs text-[var(--ao-muted)]">
             {!showMarketplaceTabs
@@ -643,14 +645,14 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <StatusPill tone="success" label="Worker fee: ₹0" mono />
+          <StatusPill tone="success" label={ft("commercialOps.workerFee0", "Worker fee: ₹0")} mono />
           <span data-testid="commercial-source-badge" className="inline-flex w-fit">
             <StatusPill tone={hasAuth && !activeReadError ? 'success' : 'warn'} label={liveBadge} showDot mono />
           </span>
         </div>
       </div>
 
-      <div role="tablist" aria-label="Commercial operations sections" className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label={ft("commercialOps.commercialOperationsSections", "Commercial operations sections")} className="flex flex-wrap gap-2">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -658,7 +660,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
             role="tab"
             aria-selected={effectiveTab === id}
             onClick={() => switchTab(id)}
-            className={`ao-focus min-h-11 inline-flex items-center gap-1.5 px-3 rounded-[var(--ao-radius-md)] border text-xs font-medium transition-colors ${
+            className={`ao-focus min-h-11 min-w-11 max-w-full whitespace-normal py-2 inline-flex items-center gap-1.5 px-3 rounded-[var(--ao-radius-md)] border text-xs font-medium transition-colors ${
               effectiveTab === id
                 ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
                 : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
@@ -675,7 +677,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
           role="status"
           className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-warn-border)] bg-[var(--ao-warn-bg)] text-xs text-[var(--ao-warn-fg)]"
         >
-          Sign in with a verified business or admin account to load live PG16 GST invoices, notes, and service credits. Zero sample rows are substituted offline.
+          {ft("commercialOps.signInWithAVerifiedBusinessOrAdmin", "Sign in with a verified business or admin account to load live PG16 GST invoices, notes, and service credits. Zero sample rows are substituted offline.")}
         </div>
       )}
       {activeReadError && (
@@ -693,7 +695,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
             disabled={activeReadLoading}
             className="min-h-11 text-xs shrink-0"
           >
-            Retry
+            {ft("commercialOps.retry", "Retry")}
           </Button>
         </div>
       )}
@@ -721,7 +723,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
               SAC classifications (e.g. 998513/998514/998519/998596/998315) remain pending external CA sign-off. Issued invoices are immutable.
             </span>
             <span className="font-mono text-[11px] font-semibold text-[var(--ao-petrol)]">
-              Formula-safe Tally CSV export in Day-One Ops
+              {ft("commercialOps.formulaSafeTallyCsvExportInDayOne", "Formula-safe Tally CSV export in Day-One Ops")}
             </span>
           </div>
           {hasAuth && isAdmin && (
@@ -729,7 +731,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
               <form onSubmit={handleIssueInvoice} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Org User UUID</span>
+                    <span>{ft("commercialOps.orgUserUuid", "Org User UUID")}</span>
                     <input
                       type="text"
                       required
@@ -740,7 +742,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Taxable (paise)</span>
+                    <span>{ft("commercialOps.taxablePaise", "Taxable (paise)")}</span>
                     <input
                       type="number"
                       min={0}
@@ -752,7 +754,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>GST (paise)</span>
+                    <span>{ft("commercialOps.gstPaise", "GST (paise)")}</span>
                     <input
                       type="number"
                       min={0}
@@ -766,7 +768,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>SAC Code (6 digits)</span>
+                    <span>{ft("commercialOps.sacCode6Digits", "SAC Code (6 digits)")}</span>
                     <input
                       type="text"
                       pattern="[0-9]{6}"
@@ -778,7 +780,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Issue Date (YYYY-MM-DD)</span>
+                    <span>{ft("commercialOps.issueDateYyyyMmDd", "Issue Date (YYYY-MM-DD)")}</span>
                     <input
                       type="text"
                       pattern="\d{4}-\d{2}-\d{2}"
@@ -790,14 +792,14 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                   </label>
                 </div>
                 <Button type="submit" variant="primary" disabled={busy} className="text-xs">
-                  Issue Rule 46 GST Invoice
+                  {ft("commercialOps.issueRule46GstInvoice", "Issue Rule 46 GST Invoice")}
                 </Button>
                 {Number.isSafeInteger(Number(invTaxable)) &&
                   Number(invTaxable) >= 0 &&
                   Number.isSafeInteger(Number(invGst)) &&
                   Number(invGst) >= 0 && (
                     <GstSplitDonut
-                      label="Draft invoice GST preview (CA sign-off pending)"
+                      label={ft("commercialOps.draftInvoiceGstPreviewCaSignOffPending", "Draft invoice GST preview (CA sign-off pending)")}
                       taxableAmountPaise={Number(invTaxable)}
                       gstRateBps={
                         Number(invTaxable) > 0
@@ -820,32 +822,32 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
               <div className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
-                    <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Page Taxable</p>
+                    <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">{ft("commercialOps.pageTaxable", "Page Taxable")}</p>
                     <p className="text-lg font-semibold text-[var(--ao-ink)] mt-0.5 font-mono tabular-nums">{formatPaiseInr(taxablePaise)}</p>
                   </div>
                   <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
-                    <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Page GST</p>
+                    <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">{ft("commercialOps.pageGst", "Page GST")}</p>
                     <p className="text-lg font-semibold text-[var(--ao-ink)] mt-0.5 font-mono tabular-nums">{formatPaiseInr(gstPaise)}</p>
                   </div>
                   <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
-                    <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Page Total</p>
+                    <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">{ft("commercialOps.pageTotal", "Page Total")}</p>
                     <p className="text-lg font-semibold text-[var(--ao-ink)] mt-0.5 font-mono tabular-nums">{formatPaiseInr(grossPaise)}</p>
                   </div>
                   <div className="border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-success-bg)]">
-                    <p className="text-[11px] font-mono text-[var(--ao-success-fg)] uppercase">Worker Fee Lock</p>
+                    <p className="text-[11px] font-mono text-[var(--ao-success-fg)] uppercase">{ft("commercialOps.workerFeeLock", "Worker Fee Lock")}</p>
                     <p className="text-lg font-semibold text-[var(--ao-success-fg)] mt-0.5 font-mono tabular-nums">₹0.00</p>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   <SettlementWaterfall
                     mode="invoice"
-                    title="Loaded page Invoice Value Bridge (₹0 worker fee separate)"
+                    title={ft("commercialOps.loadedPageInvoiceValueBridge0WorkerFee", "Loaded page Invoice Value Bridge (₹0 worker fee separate)")}
                     basePayoutPaise={taxablePaise}
                     gstPaise={gstPaise}
                     workerFeePaise={0}
                   />
                   <GstSplitDonut
-                    label="Loaded page GST split (illustrative 9% / 9% split)"
+                    label={ft("commercialOps.loadedPageGstSplitIllustrative99Split", "Loaded page GST split (illustrative 9% / 9% split)")}
                     illustrative
                     taxableAmountPaise={taxablePaise}
                     gstRateBps={gstRateBps}
@@ -868,7 +870,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                   ? 'Sign in with a business or admin account to view live PG16 GST invoices.'
                   : isWorker
                     ? 'GST invoices are restricted to business and admin accounts.'
-                    : 'No GST invoices issued yet.'
+                    : ft("commercialOps.noGstInvoicesIssuedYet", "No GST invoices issued yet.")
             }
             sortKey={sortKey}
             sortDir={sortDir}
@@ -890,7 +892,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
               <form onSubmit={handleIssueNote} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Invoice UUID</span>
+                    <span>{ft("commercialOps.invoiceUuid", "Invoice UUID")}</span>
                     <input
                       type="text"
                       required
@@ -900,18 +902,18 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Note Kind</span>
+                    <span>{ft("commercialOps.noteKind", "Note Kind")}</span>
                     <select
                       value={noteKind}
                       onChange={(e) => setNoteKind(e.target.value as 'CN' | 'DN')}
                       className={FIELD_CLASS}
                     >
-                      <option value="CN">CN (Credit Note)</option>
-                      <option value="DN">DN (Debit Note)</option>
+                      <option value="CN">{ft("commercialOps.cnCreditNote", "CN (Credit Note)")}</option>
+                      <option value="DN">{ft("commercialOps.dnDebitNote", "DN (Debit Note)")}</option>
                     </select>
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Amount (paise)</span>
+                    <span>{ft("commercialOps.amountPaise", "Amount (paise)")}</span>
                     <input
                       type="number"
                       min={1}
@@ -925,7 +927,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Reason (no raw PII)</span>
+                    <span>{ft("commercialOps.reasonNoRawPii", "Reason (no raw PII)")}</span>
                     <input
                       type="text"
                       maxLength={200}
@@ -936,7 +938,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Issue Date (YYYY-MM-DD)</span>
+                    <span>{ft("commercialOps.issueDateYyyyMmDd", "Issue Date (YYYY-MM-DD)")}</span>
                     <input
                       type="text"
                       pattern="\d{4}-\d{2}-\d{2}"
@@ -948,7 +950,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                   </label>
                 </div>
                 <Button type="submit" variant="primary" disabled={busy} className="text-xs">
-                  Issue Adjustment Note
+                  {ft("commercialOps.issueAdjustmentNote", "Issue Adjustment Note")}
                 </Button>
               </form>
             </SurfaceCard>
@@ -967,7 +969,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                   ? 'Sign in with a business or admin account to view credit and debit notes.'
                   : isWorker
                     ? 'Adjustment notes are restricted to business and admin accounts.'
-                    : 'No adjustment notes issued yet.'
+                    : ft("commercialOps.noAdjustmentNotesIssuedYet", "No adjustment notes issued yet.")
             }
             sortKey={sortKey}
             sortDir={sortDir}
@@ -985,32 +987,32 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
             data-testid="non-cash-credits-notice"
             className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] text-xs text-[var(--ao-petrol-dark)]"
           >
-            <strong>Closed-system non-cash service credits only.</strong> Non-transferable, non-withdrawable, and redeemable solely for platform service fees — not a cash wallet or PPI.
+            <strong>{ft("commercialOps.closedSystemNonCashServiceCreditsOnly", "Closed-system non-cash service credits only.")}</strong> Non-transferable, non-withdrawable, and redeemable solely for platform service fees — not a cash wallet or PPI.
           </div>
 
           {canReadCommercial && (
             <SurfaceCard padding="sm" elevation={1} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <div className="text-[11px] text-[var(--ao-muted)]">Current Live Service Credit Balance</div>
+                <div className="text-[11px] text-[var(--ao-muted)]">{ft("commercialOps.currentLiveServiceCreditBalance", "Current Live Service Credit Balance")}</div>
                 <div className="text-lg font-semibold font-mono text-[var(--ao-ink)] tabular-nums">
                   {balanceEnabled
                     ? balanceRes.status === 'loading'
-                      ? 'Loading…'
+                      ? ft("commercialOps.loading", "Loading…")
                       : balanceRes.status === 'error'
-                        ? 'Unavailable — retry above'
+                        ? ft("commercialOps.unavailableRetryAbove", "Unavailable — retry above")
                         : balanceRes.data
                           ? formatPaiseInr(balanceRes.data.balancePaise)
                           : '—'
-                    : 'Enter org UUID to inspect'}
+                    : ft("commercialOps.enterOrgUuidToInspect", "Enter org UUID to inspect")}
                 </div>
               </div>
               {isAdmin && (
                 <input
                   type="text"
-                  aria-label="Organization user UUID for balance lookup"
+                  aria-label={ft("commercialOps.organizationUserUuidForBalanceLookup", "Organization user UUID for balance lookup")}
                   value={balanceOrgLookup}
                   onChange={(e) => setBalanceOrgLookup(e.target.value)}
-                  placeholder="Org UUID to check balance"
+                  placeholder={ft("commercialOps.orgUuidToCheckBalance", "Org UUID to check balance")}
                   className="ao-focus sm:w-80 min-h-11 px-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-xs font-mono text-[var(--ao-ink)]"
                 />
               )}
@@ -1023,7 +1025,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {isAdmin && (
                     <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                      <span>Org User UUID</span>
+                      <span>{ft("commercialOps.orgUserUuid", "Org User UUID")}</span>
                       <input
                         type="text"
                         required
@@ -1034,20 +1036,20 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                     </label>
                   )}
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Entry Kind</span>
+                    <span>{ft("commercialOps.entryKind", "Entry Kind")}</span>
                     <select
                       value={isAdmin ? creditKind : 'CONSUME'}
                       disabled={!isAdmin}
                       onChange={(e) => setCreditKind(e.target.value as 'GRANT' | 'CONSUME' | 'EXPIRE')}
                       className={`${FIELD_CLASS} disabled:opacity-60`}
                     >
-                      {isAdmin && <option value="GRANT">GRANT (+)</option>}
-                      <option value="CONSUME">CONSUME (-)</option>
-                      {isAdmin && <option value="EXPIRE">EXPIRE (-)</option>}
+                      {isAdmin && <option value="GRANT">{ft("commercialOps.grant", "GRANT (+)")}</option>}
+                      <option value="CONSUME">{ft("commercialOps.consume", "CONSUME (-)")}</option>
+                      {isAdmin && <option value="EXPIRE">{ft("commercialOps.expire", "EXPIRE (-)")}</option>}
                     </select>
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Amount (positive paise)</span>
+                    <span>{ft("commercialOps.amountPositivePaise", "Amount (positive paise)")}</span>
                     <input
                       type="number"
                       min={1}
@@ -1060,19 +1062,19 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                   </label>
                 </div>
                 <label className="block text-xs text-[var(--ao-ink-soft)] space-y-1">
-                  <span>Reference Note (no raw PII)</span>
+                  <span>{ft("commercialOps.referenceNoteNoRawPii", "Reference Note (no raw PII)")}</span>
                   <input
                     type="text"
                     maxLength={200}
                     required
                     value={creditNote}
                     onChange={(e) => setCreditNote(e.target.value)}
-                    placeholder="e.g. Shift booking fee redemption"
+                    placeholder={ft("commercialOps.eGShiftBookingFeeRedemption", "e.g. Shift booking fee redemption")}
                     className={FIELD_CLASS}
                   />
                 </label>
                 <Button type="submit" variant="primary" disabled={busy} className="text-xs">
-                  Post Credit Entry
+                  {ft("commercialOps.postCreditEntry", "Post Credit Entry")}
                 </Button>
               </form>
             </SurfaceCard>
@@ -1092,7 +1094,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                   ? 'Sign in with a business or admin account to view live service credit entries.'
                   : isWorker
                     ? 'Business service credits are not available to worker accounts.'
-                    : 'No service credit entries recorded yet.'
+                    : ft("commercialOps.noServiceCreditEntriesRecordedYet", "No service credit entries recorded yet.")
             }
             sortKey={sortKey}
             sortDir={sortDir}
@@ -1117,7 +1119,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
               <form onSubmit={handleCreateAdSlot} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Approved Slot Type</span>
+                    <span>{ft("commercialOps.approvedSlotType", "Approved Slot Type")}</span>
                     <select
                       value={slotType}
                       onChange={(e) => setSlotType(e.target.value as ApprovedAdSlotType)}
@@ -1131,7 +1133,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                     </select>
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Sponsor User UUID</span>
+                    <span>{ft("commercialOps.sponsorUserUuid", "Sponsor User UUID")}</span>
                     <input
                       type="text"
                       required
@@ -1141,7 +1143,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Title (no raw PII)</span>
+                    <span>{ft("commercialOps.titleNoRawPii", "Title (no raw PII)")}</span>
                     <input
                       type="text"
                       maxLength={120}
@@ -1154,7 +1156,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Starts At (ISO UTC)</span>
+                    <span>{ft("commercialOps.startsAtIsoUtc", "Starts At (ISO UTC)")}</span>
                     <input
                       type="text"
                       required
@@ -1164,7 +1166,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Ends At (ISO UTC)</span>
+                    <span>{ft("commercialOps.endsAtIsoUtc", "Ends At (ISO UTC)")}</span>
                     <input
                       type="text"
                       required
@@ -1175,7 +1177,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                   </label>
                 </div>
                 <Button type="submit" variant="primary" disabled={busy} className="text-xs">
-                  Publish Approved Ad Slot
+                  {ft("commercialOps.publishApprovedAdSlot", "Publish Approved Ad Slot")}
                 </Button>
               </form>
             </SurfaceCard>
@@ -1192,7 +1194,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                 ? 'Unable to load approved ad slots — use Retry above.'
                 : !hasAuth
                   ? 'Sign in to view active approved B2B ad slots.'
-                  : 'No approved ad slots published yet.'
+                  : ft("commercialOps.noApprovedAdSlotsPublishedYet", "No approved ad slots published yet.")
             }
             sortKey={sortKey}
             sortDir={sortDir}
@@ -1215,7 +1217,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {isAdmin && (
                     <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                      <span>Referrer UUID</span>
+                      <span>{ft("commercialOps.referrerUuid", "Referrer UUID")}</span>
                       <input
                         type="text"
                         required
@@ -1226,7 +1228,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                     </label>
                   )}
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Referred Business UUID</span>
+                    <span>{ft("commercialOps.referredBusinessUuid", "Referred Business UUID")}</span>
                     <input
                       type="text"
                       required
@@ -1236,7 +1238,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                     />
                   </label>
                   <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                    <span>Attribution Code (A-Z0-9-)</span>
+                    <span>{ft("commercialOps.attributionCodeAZ09", "Attribution Code (A-Z0-9-)")}</span>
                     <input
                       type="text"
                       pattern="[A-Za-z0-9-]{4,32}"
@@ -1250,7 +1252,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                   </label>
                 </div>
                 <Button type="submit" variant="primary" disabled={busy} className="text-xs">
-                  Log First-Intro Attribution
+                  {ft("commercialOps.logFirstIntroAttribution", "Log First-Intro Attribution")}
                 </Button>
               </form>
             </SurfaceCard>
@@ -1267,7 +1269,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                 ? 'Unable to load referral attributions — use Retry above.'
                 : !hasAuth
                   ? 'Sign in to view referral attributions.'
-                  : 'No referral attributions recorded yet.'
+                  : ft("commercialOps.noReferralAttributionsRecordedYet", "No referral attributions recorded yet.")
             }
             sortKey={sortKey}
             sortDir={sortDir}

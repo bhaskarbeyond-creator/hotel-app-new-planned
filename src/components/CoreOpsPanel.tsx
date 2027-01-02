@@ -7,6 +7,7 @@
  * formula-safe `papaparse` (`escapeFormulae: true`) CSV preview & import for `A-02`.
  * Zero raw Aadhaar/PAN/OTP/phone/email/exact GPS.
  */
+import { useFeatureText } from '../i18n/useFeatureText';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import Papa from 'papaparse';
@@ -117,6 +118,7 @@ export function formatCoreOpsReadError<T>(
 }
 
 export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
+  const ft = useFeatureText();
   const visibleTabs = useMemo(() => {
     const role = authUser?.role;
     if (!role) return TABS;
@@ -507,7 +509,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
     () => [
       { header: 'Booking', accessorFn: (r) => r.bookingId.slice(0, 8) },
       {
-        header: 'Extra (m)',
+        header: ft("coreOps.extraM", "Extra (m)"),
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-[var(--ao-ink)]">
             {row.original.extraMinutes}
@@ -515,22 +517,22 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
         ),
       },
       {
-        header: 'Break (m)',
+        header: ft("coreOps.breakM", "Break (m)"),
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-[var(--ao-ink-soft)]">
             {row.original.breakMinutes}
           </span>
         ),
       },
-      { header: 'Reason', accessorKey: 'reason' },
+      { header: ft("coreOps.reason", "Reason"), accessorKey: 'reason' },
       {
-        header: 'Status',
+        header: ft("coreOps.status", "Status"),
         cell: ({ row }) => (
           <StatusPill tone={statusPillTone(row.original.status)} label={row.original.status} />
         ),
       },
       {
-        header: 'Action',
+        header: ft("coreOps.action", "Action"),
         cell: ({ row }) => {
           const item = row.original;
           const canDecide =
@@ -546,7 +548,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 onClick={() => void handleDecideOvertime(item, 'APPROVED')}
                 className="text-xs"
               >
-                Approve
+                {ft("coreOps.approve", "Approve")}
               </Button>
               <Button
                 variant="danger"
@@ -554,30 +556,30 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 onClick={() => void handleDecideOvertime(item, 'REJECTED')}
                 className="text-xs"
               >
-                Reject
+                {ft("coreOps.reject", "Reject")}
               </Button>
             </div>
           );
         },
       },
     ],
-    [authUser?.sub, authUser?.role, saving]
+    [ft, authUser?.sub, authUser?.role, saving]
   );
 
   const correctionCols = useMemo<ColumnDef<CorrectionItem>[]>(
     () => [
       { header: 'Booking', accessorFn: (r) => r.bookingId.slice(0, 8) },
-      { header: 'Field', accessorKey: 'fieldName' },
-      { header: 'Proposed', accessorKey: 'proposedValue' },
-      { header: 'Reason', accessorKey: 'reason' },
+      { header: ft("coreOps.field", "Field"), accessorKey: 'fieldName' },
+      { header: ft("coreOps.proposed", "Proposed"), accessorKey: 'proposedValue' },
+      { header: ft("coreOps.reason", "Reason"), accessorKey: 'reason' },
       {
-        header: 'Status',
+        header: ft("coreOps.status", "Status"),
         cell: ({ row }) => (
           <StatusPill tone={statusPillTone(row.original.status)} label={row.original.status} />
         ),
       },
       {
-        header: 'Maker-Checker',
+        header: ft("coreOps.makerChecker", "Maker-Checker"),
         cell: ({ row }) => {
           const item = row.original;
           if (item.status !== 'SUBMITTED' || item.requestedByUserId === authUser?.sub) {
@@ -591,7 +593,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 onClick={() => void handleDecideCorrection(item, 'APPROVED')}
                 className="text-xs"
               >
-                Approve
+                {ft("coreOps.approve", "Approve")}
               </Button>
               <Button
                 variant="danger"
@@ -599,21 +601,21 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 onClick={() => void handleDecideCorrection(item, 'REJECTED')}
                 className="text-xs"
               >
-                Reject
+                {ft("coreOps.reject", "Reject")}
               </Button>
             </div>
           );
         },
       },
     ],
-    [authUser?.sub, saving]
+    [ft, authUser?.sub, saving]
   );
 
   const rosterCols = useMemo<ColumnDef<RosterBatch>[]>(
     () => [
-      { header: 'Batch', accessorFn: (r) => r.id.slice(0, 8) },
+      { header: ft("coreOps.batch", "Batch"), accessorFn: (r) => r.id.slice(0, 8) },
       {
-        header: 'Total',
+        header: ft("coreOps.total", "Total"),
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-[var(--ao-ink)]">
             {row.original.totalRows}
@@ -621,7 +623,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
         ),
       },
       {
-        header: 'Accepted',
+        header: ft("coreOps.accepted", "Accepted"),
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-[var(--ao-success-fg)]">
             {row.original.acceptedRows}
@@ -629,7 +631,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
         ),
       },
       {
-        header: 'Rejected',
+        header: ft("coreOps.rejected", "Rejected"),
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-[var(--ao-danger-fg)]">
             {row.original.rejectedRows}
@@ -637,13 +639,13 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
         ),
       },
       {
-        header: 'Status',
+        header: ft("coreOps.status", "Status"),
         cell: ({ row }) => (
           <StatusPill tone={statusPillTone(row.original.status)} label={row.original.status} />
         ),
       },
       {
-        header: 'Created',
+        header: ft("coreOps.created", "Created"),
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-[var(--ao-ink-soft)]">
             {row.original.createdAt.slice(0, 19)}
@@ -651,16 +653,16 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
         ),
       },
     ],
-    []
+    [ft]
   );
 
   const delegationCols = useMemo<ColumnDef<BuyerDelegationItem>[]>(
     () => [
-      { header: 'Delegate', accessorKey: 'delegateLabelMasked' },
-      { header: 'Scope', accessorKey: 'permissionScope' },
-      { header: 'Active', accessorFn: (r) => (r.active ? 'YES' : 'NO') },
+      { header: ft("coreOps.delegate", "Delegate"), accessorKey: 'delegateLabelMasked' },
+      { header: ft("coreOps.scope", "Scope"), accessorKey: 'permissionScope' },
+      { header: ft("coreOps.active", "Active"), accessorFn: (r) => (r.active ? 'YES' : 'NO') },
       {
-        header: 'Ver',
+        header: ft("coreOps.ver", "Ver"),
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-[var(--ao-ink-soft)]">
             {row.original.rowVersion}
@@ -668,7 +670,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
         ),
       },
       {
-        header: 'Toggle',
+        header: ft("coreOps.toggle", "Toggle"),
         cell: ({ row }) => (
           <Button
             variant="secondary"
@@ -676,21 +678,21 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
             onClick={() => void handleToggleDelegation(row.original)}
             className="text-xs"
           >
-            {row.original.active ? 'Revoke' : 'Activate'}
+            {row.original.active ? ft("coreOps.revoke", "Revoke") : ft("coreOps.activate", "Activate")}
           </Button>
         ),
       },
     ],
-    [saving]
+    [ft, saving]
   );
 
   const agencyPermCols = useMemo<ColumnDef<AgencyPermissionItem>[]>(
     () => [
-      { header: 'Staff Alias', accessorKey: 'staffLabelMasked' },
-      { header: 'Scope', accessorKey: 'permissionScope' },
-      { header: 'Active', accessorFn: (r) => (r.active ? 'YES' : 'NO') },
+      { header: ft("coreOps.staffAlias", "Staff Alias"), accessorKey: 'staffLabelMasked' },
+      { header: ft("coreOps.scope", "Scope"), accessorKey: 'permissionScope' },
+      { header: ft("coreOps.active", "Active"), accessorFn: (r) => (r.active ? 'YES' : 'NO') },
       {
-        header: 'Ver',
+        header: ft("coreOps.ver", "Ver"),
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-[var(--ao-ink-soft)]">
             {row.original.rowVersion}
@@ -698,7 +700,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
         ),
       },
       {
-        header: 'Toggle',
+        header: ft("coreOps.toggle", "Toggle"),
         cell: ({ row }) => (
           <Button
             variant="secondary"
@@ -706,12 +708,12 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
             onClick={() => void handleToggleAgencyPerm(row.original)}
             className="text-xs"
           >
-            {row.original.active ? 'Revoke' : 'Activate'}
+            {row.original.active ? ft("coreOps.revoke", "Revoke") : ft("coreOps.activate", "Activate")}
           </Button>
         ),
       },
     ],
-    [saving]
+    [ft, saving]
   );
 
   const fieldClass =
@@ -720,22 +722,22 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
   if (visibleTabs.length === 0) {
     return (
       <SurfaceCard elevation={1} className="text-center text-xs text-[var(--ao-ink-soft)]">
-        Core operating workflows are scoped to BUYER, AGENCY, and ADMIN accounts. Worker fees remain ₹0 forever.
+        {ft("coreOps.coreOperatingWorkflowsAreScopedToBuyerAgency", "Core operating workflows are scoped to BUYER, AGENCY, and ADMIN accounts. Worker fees remain ₹0 forever.")}
       </SurfaceCard>
     );
   }
 
   return (
-    <section className="space-y-4">
+    <section className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-4">
       <SurfaceCard elevation={1} padding="md" className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
-            Buyer &amp; Agency Operations
+            {ft("coreOps.buyerAgencyOperations", "Buyer & Agency Operations")}
           </p>
           <div className="flex items-center gap-2">
             <Briefcase className="w-5 h-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
             <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
-              Bookings, Overtime &amp; Approvals
+              {ft("coreOps.bookingsOvertimeApprovals", "Bookings, Overtime & Approvals")}
             </h2>
           </div>
         </div>
@@ -746,7 +748,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
         />
       </SurfaceCard>
 
-      <div role="tablist" aria-label="Core operating loop tabs" className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label={ft("coreOps.coreOperatingLoopTabs", "Core operating loop tabs")} className="flex flex-wrap gap-2">
         {visibleTabs.map((t) => (
           <button
             key={t.id}
@@ -760,7 +762,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
             }`}
           >
-            {t.label}
+            {t.label === "Post Event" ? ft("coreOps.postEvent", "Post Event") : t.label === "Overtime" ? ft("coreOps.overtime", "Overtime") : t.label === "Corrections" ? ft("coreOps.corrections", "Corrections") : t.label === "Roster CSV" ? ft("coreOps.rosterCsv", "Roster CSV") : t.label === "Delegations" ? ft("coreOps.delegations", "Delegations") : t.label === "Staff Scopes" ? ft("coreOps.staffScopes", "Staff Scopes") : t.label}
           </button>
         ))}
       </div>
@@ -770,7 +772,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
           role="status"
           className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] text-xs rounded-[var(--ao-radius-md)] p-3"
         >
-          Sign in with a verified product session to load live PG16 records and submit core operations. Zero sample rows are substituted offline.
+          {ft("coreOps.signInWithAVerifiedProductSessionTo", "Sign in with a verified product session to load live PG16 records and submit core operations. Zero sample rows are substituted offline.")}
         </div>
       )}
       {activeReadError && activeReadRes && (
@@ -788,7 +790,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
             disabled={activeReadLoading}
             className="min-h-11 text-xs shrink-0"
           >
-            Retry
+            {ft("coreOps.retry", "Retry")}
           </Button>
         </div>
       )}
@@ -816,31 +818,31 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
           <SurfaceCard elevation={1} padding="md">
             <form onSubmit={(e) => void handleCreateBooking(e)} className="space-y-5">
               <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Create Shift Booking</h3>
+                <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{ft("coreOps.createShiftBooking", "Create Shift Booking")}</h3>
                 <p className="text-xs text-[var(--ao-ink-soft)]">
-                  Publish an open shift requirement directly to PG16. Buyer property scope is enforced server-side.
+                  {ft("coreOps.publishAnOpenShiftRequirementDirectlyToPg16", "Publish an open shift requirement directly to PG16. Buyer property scope is enforced server-side.")}
                 </p>
               </div>
 
               <div className="rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 space-y-3">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
-                  01. Event &amp; Crew Role
+                  {ft("coreOps.01EventCrewRole", "01. Event & Crew Role")}
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
-                    <span>Event Title (3–120 chars)</span>
+                    <span>{ft("coreOps.eventTitle3120Chars", "Event Title (3–120 chars)")}</span>
                     <input
                       required
                       minLength={3}
                       maxLength={120}
                       value={bkTitle}
                       onChange={(e) => setBkTitle(e.target.value)}
-                      placeholder="Grand Ballroom Reception"
+                      placeholder={ft("coreOps.grandBallroomReception", "Grand Ballroom Reception")}
                       className={`${fieldClass} w-full`}
                     />
                   </label>
                   <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
-                    <span>Role Code</span>
+                    <span>{ft("coreOps.roleCode", "Role Code")}</span>
                     <input
                       required
                       value={bkRoleCode}
@@ -850,7 +852,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                     />
                   </label>
                   <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
-                    <span>Headcount (1–500)</span>
+                    <span>{ft("coreOps.headcount1500", "Headcount (1–500)")}</span>
                     <input
                       required
                       type="number"
@@ -863,7 +865,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                     />
                     {invalidHeadcount && (
                       <span className="block text-[11px] text-[var(--ao-danger-fg)]">
-                        Enter a whole number between 1 and 500.
+                        {ft("coreOps.enterAWholeNumberBetween1And500", "Enter a whole number between 1 and 500.")}
                       </span>
                     )}
                   </label>
@@ -872,11 +874,11 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
 
               <div className="rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 space-y-3">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
-                  02. Schedule &amp; Property Scope
+                  {ft("coreOps.02SchedulePropertyScope", "02. Schedule & Property Scope")}
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
-                    <span>Start Time (ISO)</span>
+                    <span>{ft("coreOps.startTimeIso", "Start Time (ISO)")}</span>
                     <input
                       required
                       value={bkStartsAt}
@@ -886,7 +888,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                     />
                   </label>
                   <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
-                    <span>End Time (ISO)</span>
+                    <span>{ft("coreOps.endTimeIso", "End Time (ISO)")}</span>
                     <input
                       required
                       value={bkEndsAt}
@@ -896,16 +898,16 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                     />
                     {invalidTimeOrder && (
                       <span className="block text-[11px] text-[var(--ao-danger-fg)]">
-                        End time must be after start time.
+                        {ft("coreOps.endTimeMustBeAfterStartTime", "End time must be after start time.")}
                       </span>
                     )}
                   </label>
                   <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
-                    <span>Property UUID (optional)</span>
+                    <span>{ft("coreOps.propertyUuidOptional", "Property UUID (optional)")}</span>
                     <input
                       value={bkPropertyId}
                       onChange={(e) => setBkPropertyId(e.target.value)}
-                      placeholder="Bound buyer default"
+                      placeholder={ft("coreOps.boundBuyerDefault", "Bound buyer default")}
                       className={`${fieldClass} w-full font-mono`}
                     />
                   </label>
@@ -914,7 +916,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <span className="text-xs text-[var(--ao-muted)] font-mono tabular-nums">
-                  Last created: {lastBookingId ? lastBookingId : '—'}
+                  {ft("coreOps.lastCreated", "Last created:")} {lastBookingId ? lastBookingId : '—'}
                 </span>
                 <Button
                   type="submit"
@@ -922,7 +924,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                   disabled={!authToken || saving || invalidTimeOrder || invalidHeadcount}
                   className="text-xs"
                 >
-                  {saving ? 'Saving…' : 'Create OPEN Booking'}
+                  {saving ? ft("coreOps.saving", "Saving…") : ft("coreOps.createOpenBooking", "Create OPEN Booking")}
                 </Button>
               </div>
             </form>
@@ -938,17 +940,17 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
           >
             <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
-              <strong>Maker-Checker Control:</strong> Requesters cannot approve their own overtime entries. Final sign-off requires an authorized Buyer or Admin reviewer.
+              <strong>{ft("coreOps.makerCheckerControl", "Maker-Checker Control:")}</strong> {ft("coreOps.requestersCannotApproveTheirOwnOvertimeEntriesFinal", "Requesters cannot approve their own overtime entries. Final sign-off requires an authorized Buyer or Admin reviewer.")}
             </span>
           </div>
           <SurfaceCard elevation={1} padding="md" className="space-y-3">
-            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Request Overtime Adjustment</h3>
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{ft("coreOps.requestOvertimeAdjustment", "Request Overtime Adjustment")}</h3>
             <form onSubmit={(e) => void handleCreateOvertime(e)} className="grid grid-cols-1 md:grid-cols-5 gap-3">
               <input
                 required
                 value={otBookingId}
                 onChange={(e) => setOtBookingId(e.target.value)}
-                placeholder="Booking UUID"
+                placeholder={ft("coreOps.bookingUuid", "Booking UUID")}
                 className={`${fieldClass} font-mono`}
               />
               <input
@@ -958,7 +960,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 max={480}
                 value={otExtraMin}
                 onChange={(e) => setOtExtraMin(e.target.value)}
-                placeholder="Extra min (1–480)"
+                placeholder={ft("coreOps.extraMin1480", "Extra min (1–480)")}
                 className={`${fieldClass} font-mono tabular-nums`}
               />
               <input
@@ -968,7 +970,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 max={120}
                 value={otBreakMin}
                 onChange={(e) => setOtBreakMin(e.target.value)}
-                placeholder="Break min (0–120)"
+                placeholder={ft("coreOps.breakMin0120", "Break min (0–120)")}
                 className={`${fieldClass} font-mono tabular-nums`}
               />
               <input
@@ -976,7 +978,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 maxLength={250}
                 value={otReason}
                 onChange={(e) => setOtReason(e.target.value)}
-                placeholder="Reason (no raw PII)"
+                placeholder={ft("coreOps.reasonNoRawPii", "Reason (no raw PII)")}
                 className={fieldClass}
               />
               <Button
@@ -985,7 +987,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 disabled={!authToken || saving}
                 className="text-xs"
               >
-                Request OT
+                {ft("coreOps.requestOt", "Request OT")}
               </Button>
             </form>
           </SurfaceCard>
@@ -1000,7 +1002,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 ? 'Unable to load overtime adjustments — use Retry above.'
                 : !authToken
                   ? 'Sign in with a verified product session to view overtime adjustments.'
-                  : 'No overtime adjustments yet.'
+                  : ft("coreOps.noOvertimeAdjustmentsYet", "No overtime adjustments yet.")
             }
             onRefresh={overtimeRes.reload}
           />
@@ -1015,17 +1017,17 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
           >
             <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
-              <strong>Maker-Checker Review:</strong> Submitted corrections create an immutable audit record. A separate authorized reviewer must approve or reject.
+              <strong>{ft("coreOps.makerCheckerReview", "Maker-Checker Review:")}</strong> {ft("coreOps.submittedCorrectionsCreateAnImmutableAuditRecordA", "Submitted corrections create an immutable audit record. A separate authorized reviewer must approve or reject.")}
             </span>
           </div>
           <SurfaceCard elevation={1} padding="md" className="space-y-3">
-            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Submit Shift Correction</h3>
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{ft("coreOps.submitShiftCorrection", "Submit Shift Correction")}</h3>
             <form onSubmit={(e) => void handleCreateCorrection(e)} className="grid grid-cols-1 md:grid-cols-5 gap-3">
               <input
                 required
                 value={crBookingId}
                 onChange={(e) => setCrBookingId(e.target.value)}
-                placeholder="Booking UUID"
+                placeholder={ft("coreOps.bookingUuid", "Booking UUID")}
                 className={`${fieldClass} font-mono`}
               />
               <select
@@ -1043,7 +1045,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 maxLength={120}
                 value={crValue}
                 onChange={(e) => setCrValue(e.target.value)}
-                placeholder="Proposed value"
+                placeholder={ft("coreOps.proposedValue", "Proposed value")}
                 className={fieldClass}
               />
               <input
@@ -1051,7 +1053,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 maxLength={250}
                 value={crReason}
                 onChange={(e) => setCrReason(e.target.value)}
-                placeholder="Reason (no raw PII)"
+                placeholder={ft("coreOps.reasonNoRawPii", "Reason (no raw PII)")}
                 className={fieldClass}
               />
               <Button
@@ -1060,7 +1062,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 disabled={!authToken || saving}
                 className="text-xs"
               >
-                Submit v2
+                {ft("coreOps.submitV2", "Submit v2")}
               </Button>
             </form>
           </SurfaceCard>
@@ -1075,7 +1077,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 ? 'Unable to load booking corrections — use Retry above.'
                 : !authToken
                   ? 'Sign in with a verified product session to view booking corrections.'
-                  : 'No booking corrections yet.'
+                  : ft("coreOps.noBookingCorrectionsYet", "No booking corrections yet.")
             }
             onRefresh={correctionsRes.reload}
           />
@@ -1087,7 +1089,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
           <SurfaceCard elevation={1} padding="md" className="space-y-4">
             <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
               <li className="rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] px-3 py-2 font-medium text-[var(--ao-ink)]">
-                1. Download Template
+                {ft("coreOps.1DownloadTemplate", "1. Download Template")}
               </li>
               <li
                 className={`rounded-[var(--ao-radius-md)] border px-3 py-2 font-medium ${
@@ -1096,7 +1098,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                     : 'border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink)]'
                 }`}
               >
-                2. Validate Masked CSV
+                {ft("coreOps.2ValidateMaskedCsv", "2. Validate Masked CSV")}
               </li>
               <li
                 className={`rounded-[var(--ao-radius-md)] border px-3 py-2 font-medium ${
@@ -1105,7 +1107,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                     : 'border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)]'
                 }`}
               >
-                3. Submit Roster
+                {ft("coreOps.3SubmitRoster", "3. Submit Roster")}
               </li>
             </ol>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1113,7 +1115,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 Masked aliases only (<code>^[A-Z]&#123;2,4&#125;-[0-9A-F]&#123;4,6&#125;$</code>). Raw phone/Aadhaar/PAN/names are rejected automatically.
               </p>
               <Button variant="secondary" onClick={handleDownloadTemplate} className="text-xs">
-                Download Formula-Safe Template
+                {ft("coreOps.downloadFormulaSafeTemplate", "Download Formula-Safe Template")}
               </Button>
             </div>
             <textarea
@@ -1124,7 +1126,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
             />
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" onClick={handlePreviewCsv} className="text-xs">
-                Preview CSV Rows
+                {ft("coreOps.previewCsvRows", "Preview CSV Rows")}
               </Button>
               <Button
                 variant="primary"
@@ -1147,7 +1149,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 ? 'Unable to load roster import batches — use Retry above.'
                 : !authToken
                   ? 'Sign in with a verified product session to view roster import batches.'
-                  : 'No roster import batches yet.'
+                  : ft("coreOps.noRosterImportBatchesYet", "No roster import batches yet.")
             }
             onRefresh={rosterRes.reload}
           />
@@ -1162,7 +1164,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 required
                 value={delLabel}
                 onChange={(e) => setDelLabel(e.target.value)}
-                placeholder="Masked alias (e.g. MGR-10A2)"
+                placeholder={ft("coreOps.maskedAliasEGMgr10a2", "Masked alias (e.g. MGR-10A2)")}
                 className={`${fieldClass} font-mono`}
               />
               <select
@@ -1181,7 +1183,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 disabled={!authToken || saving}
                 className="text-xs"
               >
-                Add Delegation
+                {ft("coreOps.addDelegation", "Add Delegation")}
               </Button>
             </form>
           </SurfaceCard>
@@ -1196,7 +1198,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 ? 'Unable to load buyer delegations — use Retry above.'
                 : !authToken
                   ? 'Sign in with a verified product session to view buyer delegations.'
-                  : 'No delegations configured.'
+                  : ft("coreOps.noDelegationsConfigured", "No delegations configured.")
             }
             onRefresh={delegationsRes.reload}
           />
@@ -1211,7 +1213,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 required
                 value={agLabel}
                 onChange={(e) => setAgLabel(e.target.value)}
-                placeholder="Masked alias (e.g. SUP-44F0)"
+                placeholder={ft("coreOps.maskedAliasEGSup44f0", "Masked alias (e.g. SUP-44F0)")}
                 className={`${fieldClass} font-mono`}
               />
               <select
@@ -1230,7 +1232,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 disabled={!authToken || saving}
                 className="text-xs"
               >
-                Add Scope
+                {ft("coreOps.addScope", "Add Scope")}
               </Button>
             </form>
           </SurfaceCard>
@@ -1245,7 +1247,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
                 ? 'Unable to load supervisor scopes — use Retry above.'
                 : !authToken
                   ? 'Sign in with a verified product session to view supervisor scopes.'
-                  : 'No supervisor scopes configured.'
+                  : ft("coreOps.noSupervisorScopesConfigured", "No supervisor scopes configured.")
             }
             onRefresh={agencyPermRes.reload}
           />

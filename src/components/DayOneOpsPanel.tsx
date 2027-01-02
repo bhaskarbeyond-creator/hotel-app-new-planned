@@ -7,6 +7,7 @@
  * formula-safe `papaparse` (`escapeFormulae: true`) CSV export for `I3`.
  * Zero raw Aadhaar/PAN/OTP/phone/email/exact GPS. ₹0 worker fee forever.
  */
+import { useFeatureText } from '../i18n/useFeatureText';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import Papa from 'papaparse';
@@ -71,6 +72,7 @@ function formatPaiseInr(paise: number): string {
 }
 
 export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayOneOpsPanelProps) {
+  const ft = useFeatureText();
   const role = (authUser?.role ?? 'WORKER') as RoleCode;
   const currentUserId = authUser?.sub?.toLowerCase() ?? '';
   const visibleTabs = useMemo(
@@ -295,9 +297,9 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
           </span>
         ),
       },
-      { header: 'Reason', accessorKey: 'reason' },
+      { header: ft("dayOneOps.reason", "Reason"), accessorKey: 'reason' },
       {
-        header: 'Created',
+        header: ft("dayOneOps.created", "Created"),
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-[11px] text-[var(--ao-muted)]">
             {row.original.createdAt.slice(0, 19).replace('T', ' ')}
@@ -305,18 +307,18 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
         ),
       },
     ],
-    []
+    [ft]
   );
 
   const notifColumns = useMemo<ColumnDef<NotificationItem, unknown>[]>(
     () => [
       {
-        header: 'Kind',
+        header: ft("dayOneOps.kind", "Kind"),
         accessorKey: 'itemKind',
       },
       { header: 'Title', accessorKey: 'title' },
       {
-        header: 'Severity',
+        header: ft("dayOneOps.severity", "Severity"),
         cell: ({ row }) => (
           <StatusPill
             tone={severityPillTone(row.original.severity)}
@@ -325,12 +327,12 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
           />
         ),
       },
-      { header: 'Status', accessorKey: 'status' },
+      { header: ft("dayOneOps.status", "Status"), accessorKey: 'status' },
       {
         header: 'Read State',
         cell: ({ row }) =>
           row.original.read ? (
-            <span className="text-xs text-[var(--ao-muted)]">Read</span>
+            <span className="text-xs text-[var(--ao-muted)]">{ft("dayOneOps.read", "Read")}</span>
           ) : (
             <Button
               type="button"
@@ -338,12 +340,12 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
               disabled={saving || !authToken}
               onClick={() => void handleMarkRead(row.original)}
             >
-              Mark read
+              {ft("dayOneOps.markRead", "Mark read")}
             </Button>
           ),
       },
     ],
-    [saving, authToken]
+    [ft, saving, authToken]
   );
 
   const ratingColumns = useMemo<ColumnDef<ShiftRatingItem, unknown>[]>(
@@ -371,7 +373,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
       },
       { header: 'Note', accessorFn: (r) => r.note ?? '—' },
       {
-        header: 'Created',
+        header: ft("dayOneOps.created", "Created"),
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-[11px] text-[var(--ao-muted)]">
             {row.original.createdAt.slice(0, 19).replace('T', ' ')}
@@ -379,12 +381,12 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
         ),
       },
     ],
-    [currentUserId]
+    [ft, currentUserId]
   );
 
   const tallyColumns = useMemo<ColumnDef<AccountingExportRow, unknown>[]>(
     () => [
-      { header: 'Type', accessorKey: 'docKind' },
+      { header: ft("dayOneOps.type", "Type"), accessorKey: 'docKind' },
       {
         header: 'FY',
         cell: ({ row }) => (
@@ -402,7 +404,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
         ),
       },
       {
-        header: 'Issue Date',
+        header: ft("dayOneOps.issueDate", "Issue Date"),
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">
             {row.original.issueDate}
@@ -418,7 +420,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
         ),
       },
       {
-        header: 'Taxable',
+        header: ft("dayOneOps.taxable", "Taxable"),
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
             {formatPaiseInr(row.original.taxablePaise)}
@@ -434,7 +436,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
         ),
       },
       {
-        header: 'Total',
+        header: ft("dayOneOps.total", "Total"),
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-xs font-semibold text-[var(--ao-ink)]">
             {formatPaiseInr(row.original.totalPaise)}
@@ -450,7 +452,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
         ),
       },
     ],
-    []
+    [ft]
   );
 
   return (
@@ -458,16 +460,16 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
       as="section"
       elevation={1}
       padding="md"
-      aria-label="Day-One Operations"
+      aria-label={ft("dayOneOps.dayOneOperations", "Day-One Operations")}
       className="space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ao-border)] pb-4">
         <div className="space-y-1">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
-            {role === 'AGENCY' ? 'Agency Command' : 'Day-One Operations'}
+            {role === 'AGENCY' ? ft("dayOneOps.agencyCommand", "Agency Command") : ft("dayOneOps.dayOneOperations", "Day-One Operations")}
           </p>
           <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
-            {role === 'AGENCY' ? 'Crew Operations & Compliance' : 'Day-One Operations'}
+            {role === 'AGENCY' ? ft("dayOneOps.crewOperationsCompliance", "Crew Operations & Compliance") : ft("dayOneOps.dayOneOperations", "Day-One Operations")}
           </h2>
           <p className="text-xs text-[var(--ao-muted)]">
             Atomic shift swaps, caller-scoped notification bell, mutual ratings, and Tally-compatible CSV export (live API sync pending). ₹0 worker fee forever.
@@ -484,19 +486,19 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
       {/* KPI Summary Strip — strictly live counts or honest "—" */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3.5">
-          <p className="text-xs text-[var(--ao-ink-soft)]">Shift Swaps Logged</p>
+          <p className="text-xs text-[var(--ao-ink-soft)]">{ft("dayOneOps.shiftSwapsLogged", "Shift Swaps Logged")}</p>
           <p className="font-display text-2xl font-semibold tabular-nums text-[var(--ao-ink)] mt-0.5">
             {swapsRes.status === 'live' && swapsRes.data ? swapsRes.data.items.length : '—'}
           </p>
         </div>
         <div className="rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3.5">
-          <p className="text-xs text-[var(--ao-ink-soft)]">Unread Notifications</p>
+          <p className="text-xs text-[var(--ao-ink-soft)]">{ft("dayOneOps.unreadNotifications", "Unread Notifications")}</p>
           <p className="font-display text-2xl font-semibold tabular-nums text-[var(--ao-ink)] mt-0.5">
             {unreadCountDisplay}
           </p>
         </div>
         <div className="rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3.5">
-          <p className="text-xs text-[var(--ao-ink-soft)]">Mutual Ratings</p>
+          <p className="text-xs text-[var(--ao-ink-soft)]">{ft("dayOneOps.mutualRatings", "Mutual Ratings")}</p>
           <p className="font-display text-2xl font-semibold tabular-nums text-[var(--ao-ink)] mt-0.5">
             {ratingsRes.status === 'live' && ratingsRes.data ? ratingsRes.data.items.length : '—'}
           </p>
@@ -506,7 +508,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
       {/* 2-Column Agency Command Overview: StepDropFunnel + Compliance Countdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
         <StepDropFunnel
-          title="Live Activity Funnel (Loaded Records)"
+          title={ft("dayOneOps.liveActivityFunnelLoadedRecords", "Live Activity Funnel (Loaded Records)")}
           ariaLabel="Live activity step-drop summary"
           stages={[
             {
@@ -536,35 +538,35 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-[var(--ao-ink)] flex items-center gap-1.5">
               <ShieldCheck className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-              <span>Compliance Countdown</span>
+              <span>{ft("dayOneOps.complianceCountdown", "Compliance Countdown")}</span>
             </h3>
             <StatusPill
               tone="warn"
-              label={authToken ? 'Check Vault' : 'Sign-in required'}
+              label={authToken ? ft("dayOneOps.checkVault", "Check Vault") : ft("dayOneOps.signInRequired", "Sign-in required")}
               showDot={false}
             />
           </div>
           <ul className="divide-y divide-[var(--ao-border)] text-xs">
             <li className="py-2.5 flex items-center justify-between gap-2">
-              <span className="font-medium text-[var(--ao-ink)]">GST Registration</span>
-              <span className="font-mono text-[var(--ao-muted)] tabular-nums">Verify in Vault</span>
+              <span className="font-medium text-[var(--ao-ink)]">{ft("dayOneOps.gstRegistration", "GST Registration")}</span>
+              <span className="font-mono text-[var(--ao-muted)] tabular-nums">{ft("dayOneOps.verifyInVault", "Verify in Vault")}</span>
             </li>
             <li className="py-2.5 flex items-center justify-between gap-2">
-              <span className="font-medium text-[var(--ao-ink)]">CLRA Labour Licence</span>
-              <span className="font-mono text-[var(--ao-muted)] tabular-nums">Verify in Vault</span>
+              <span className="font-medium text-[var(--ao-ink)]">{ft("dayOneOps.clraLabourLicence", "CLRA Labour Licence")}</span>
+              <span className="font-mono text-[var(--ao-muted)] tabular-nums">{ft("dayOneOps.verifyInVault", "Verify in Vault")}</span>
             </li>
             <li className="py-2.5 flex items-center justify-between gap-2">
-              <span className="font-medium text-[var(--ao-ink)]">Statutory Docs (PF / ESIC)</span>
-              <span className="font-mono text-[var(--ao-muted)] tabular-nums">Verify in Vault</span>
+              <span className="font-medium text-[var(--ao-ink)]">{ft("dayOneOps.statutoryDocsPfEsic", "Statutory Docs (PF / ESIC)")}</span>
+              <span className="font-mono text-[var(--ao-muted)] tabular-nums">{ft("dayOneOps.verifyInVault", "Verify in Vault")}</span>
             </li>
           </ul>
           <p className="text-[11px] text-[var(--ao-muted)]">
-            Expiry dates load exclusively from verified Vault records — zero simulated countdowns shown.
+            {ft("dayOneOps.expiryDatesLoadExclusivelyFromVerifiedVaultRecords", "Expiry dates load exclusively from verified Vault records — zero simulated countdowns shown.")}
           </p>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Day-One sections">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label={ft("dayOneOps.dayOneSections", "Day-One sections")}>
         {visibleTabs.map((t) => {
           const active = activeTab === t.id;
           return (
@@ -584,7 +586,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
               {t.id === 'notifications' && <Bell className="h-3.5 w-3.5" aria-hidden="true" />}
               {t.id === 'ratings' && <Star className="h-3.5 w-3.5" aria-hidden="true" />}
               {t.id === 'tally-export' && <Download className="h-3.5 w-3.5" aria-hidden="true" />}
-              {t.label}
+              {t.label === "Shift Swaps" ? ft("dayOneOps.shiftSwaps", "Shift Swaps") : t.label === "Notifications" ? ft("dayOneOps.notifications", "Notifications") : t.label === "Mutual Ratings" ? ft("dayOneOps.mutualRatings", "Mutual Ratings") : t.label === "Tally CSV" ? ft("dayOneOps.tallyCsv", "Tally CSV") : t.label}
               {t.id === 'notifications' && activeTab === 'notifications' && (
                 <span className="ml-1 rounded bg-[var(--ao-surface)] px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-[var(--ao-petrol)]">
                   {unreadCountDisplay}
@@ -614,7 +616,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
 
       {!authToken && (
         <div className="rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-4 text-xs text-[var(--ao-muted)]">
-          Sign in with a verified session to load live records or submit updates. No synthetic rows are shown.
+          {ft("dayOneOps.signInWithAVerifiedSessionToLoad", "Sign in with a verified session to load live records or submit updates. No synthetic rows are shown.")}
         </div>
       )}
 
@@ -625,7 +627,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
             className="grid grid-cols-1 gap-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-4 sm:grid-cols-3"
           >
             <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-              Released Assignment UUID
+              {ft("dayOneOps.releasedAssignmentUuid", "Released Assignment UUID")}
               <input
                 type="text"
                 required
@@ -636,7 +638,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
               />
             </label>
             <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-              Replacement Worker UUID
+              {ft("dayOneOps.replacementWorkerUuid", "Replacement Worker UUID")}
               <input
                 type="text"
                 required
@@ -647,23 +649,23 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
               />
             </label>
             <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-              Reason (masked — no PII)
+              {ft("dayOneOps.reasonMaskedNoPii", "Reason (masked — no PII)")}
               <input
                 type="text"
                 required
                 maxLength={250}
                 value={swapReason}
                 onChange={(e) => setSwapReason(e.target.value)}
-                placeholder="Shift handover due to transit delay"
+                placeholder={ft("dayOneOps.shiftHandoverDueToTransitDelay", "Shift handover due to transit delay")}
                 className="ao-focus mt-1 min-h-11 w-full rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-3 text-xs text-[var(--ao-ink)]"
               />
             </label>
             <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-2">
               <p className="text-[11px] text-[var(--ao-muted)]">
-                Runs atomically: if the replacement worker overlaps another shift, the original assignment remains active.
+                {ft("dayOneOps.runsAtomicallyIfTheReplacementWorkerOverlapsAnother", "Runs atomically: if the replacement worker overlaps another shift, the original assignment remains active.")}
               </p>
               <Button type="submit" variant="primary" disabled={saving || !authToken}>
-                {saving ? 'Swapping…' : 'Execute Atomic Swap'}
+                {saving ? ft("dayOneOps.swapping", "Swapping…") : ft("dayOneOps.executeAtomicSwap", "Execute Atomic Swap")}
               </Button>
             </div>
           </form>
@@ -674,7 +676,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
             columns={swapColumns}
             loading={swapsRes.status === 'loading'}
             error={swapsRes.status === 'error' ? swapsRes.error : null}
-            emptyMessage="No shift swaps recorded yet."
+            emptyMessage={ft("dayOneOps.noShiftSwapsRecordedYet", "No shift swaps recorded yet.")}
             nextCursor={swapsRes.data?.nextCursor ?? null}
             onNextPage={() => {
               if (swapsRes.data?.nextCursor) setCursor(swapsRes.data.nextCursor);
@@ -689,16 +691,16 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3">
             <div className="flex flex-wrap items-center gap-3">
               <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--ao-ink-soft)]">
-                Source
+                {ft("dayOneOps.source", "Source")}
                 <select
                   value={notifKindFilter}
                   onChange={(e) => setNotifKindFilter(e.target.value as 'ALL' | NotificationKind)}
                   className="ao-focus min-h-11 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-2.5 text-xs text-[var(--ao-ink)]"
                 >
-                  <option value="ALL">All</option>
-                  <option value="SHIFT_ALERT">Shift Alerts</option>
-                  <option value="OUTBOX">Outbox</option>
-                  <option value="DPDP_REQUEST">Privacy Requests</option>
+                  <option value="ALL">{ft("dayOneOps.all", "All")}</option>
+                  <option value="SHIFT_ALERT">{ft("dayOneOps.shiftAlerts", "Shift Alerts")}</option>
+                  <option value="OUTBOX">{ft("dayOneOps.outbox", "Outbox")}</option>
+                  <option value="DPDP_REQUEST">{ft("dayOneOps.privacyRequests", "Privacy Requests")}</option>
                 </select>
               </label>
               <label className="inline-flex min-h-11 items-center gap-2 text-xs text-[var(--ao-ink-soft)]">
@@ -707,11 +709,11 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
                   checked={unreadOnly}
                   onChange={(e) => setUnreadOnly(e.target.checked)}
                 />
-                Unread only
+                {ft("dayOneOps.unreadOnly", "Unread only")}
               </label>
             </div>
             <div className="text-xs font-medium text-[var(--ao-ink)]">
-              Unread: <span className="font-mono tabular-nums font-semibold">{unreadCountDisplay}</span>
+              {ft("dayOneOps.unread", "Unread:")} <span className="font-mono tabular-nums font-semibold">{unreadCountDisplay}</span>
             </div>
           </div>
 
@@ -721,7 +723,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
             columns={notifColumns}
             loading={notifRes.status === 'loading'}
             error={notifRes.status === 'error' ? notifRes.error : null}
-            emptyMessage="No notifications found for your account."
+            emptyMessage={ft("dayOneOps.noNotificationsFoundForYourAccount", "No notifications found for your account.")}
             onRefresh={() => notifRes.reload()}
           />
         </div>
@@ -734,7 +736,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
             className="grid grid-cols-1 gap-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-4 sm:grid-cols-4"
           >
             <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-              Booking UUID
+              {ft("dayOneOps.bookingUuid", "Booking UUID")}
               <input
                 type="text"
                 required
@@ -745,7 +747,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
               />
             </label>
             <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-              Ratee User UUID
+              {ft("dayOneOps.rateeUserUuid", "Ratee User UUID")}
               <input
                 type="text"
                 required
@@ -756,27 +758,27 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
               />
             </label>
             <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-              Score (1–5)
+              {ft("dayOneOps.score15", "Score (1–5)")}
               <select
                 value={ratingScore}
                 onChange={(e) => setRatingScore(e.target.value)}
                 className="ao-focus mt-1 min-h-11 w-full rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-3 text-xs text-[var(--ao-ink)]"
               >
-                <option value="5">5 — Excellent</option>
-                <option value="4">4 — Good</option>
-                <option value="3">3 — Satisfactory</option>
-                <option value="2">2 — Needs Improvement</option>
-                <option value="1">1 — Issue Reported</option>
+                <option value="5">{ft("dayOneOps.5Excellent", "5 — Excellent")}</option>
+                <option value="4">{ft("dayOneOps.4Good", "4 — Good")}</option>
+                <option value="3">{ft("dayOneOps.3Satisfactory", "3 — Satisfactory")}</option>
+                <option value="2">{ft("dayOneOps.2NeedsImprovement", "2 — Needs Improvement")}</option>
+                <option value="1">{ft("dayOneOps.1IssueReported", "1 — Issue Reported")}</option>
               </select>
             </label>
             <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-              Note (optional, no PII)
+              {ft("dayOneOps.noteOptionalNoPii", "Note (optional, no PII)")}
               <input
                 type="text"
                 maxLength={200}
                 value={ratingNote}
                 onChange={(e) => setRatingNote(e.target.value)}
-                placeholder="Punctual handover"
+                placeholder={ft("dayOneOps.punctualHandover", "Punctual handover")}
                 className="ao-focus mt-1 min-h-11 w-full rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-3 text-xs text-[var(--ao-ink)]"
               />
             </label>
@@ -785,7 +787,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
                 Ratings are append-only. Self-ratings and duplicate ratings per booking are blocked by the database.
               </p>
               <Button type="submit" variant="primary" disabled={saving || !authToken}>
-                {saving ? 'Submitting…' : 'Submit Rating'}
+                {saving ? ft("dayOneOps.submitting", "Submitting…") : ft("dayOneOps.submitRating", "Submit Rating")}
               </Button>
             </div>
           </form>
@@ -796,7 +798,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
             columns={ratingColumns}
             loading={ratingsRes.status === 'loading'}
             error={ratingsRes.status === 'error' ? ratingsRes.error : null}
-            emptyMessage="No ratings recorded yet."
+            emptyMessage={ft("dayOneOps.noRatingsRecordedYet", "No ratings recorded yet.")}
             nextCursor={ratingsRes.data?.nextCursor ?? null}
             onNextPage={() => {
               if (ratingsRes.data?.nextCursor) setCursor(ratingsRes.data.nextCursor);
@@ -811,7 +813,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
           <div className="flex flex-wrap items-end justify-between gap-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-4">
             <div className="flex flex-wrap items-end gap-3">
               <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-                Financial Year (optional, NN-NN)
+                {ft("dayOneOps.financialYearOptionalNnNn", "Financial Year (optional, NN-NN)")}
                 <input
                   type="text"
                   value={fyCodeFilter}
@@ -826,12 +828,12 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
                 variant="secondary"
                 onClick={() => setAppliedFyCode(fyCodeFilter.trim())}
               >
-                Apply Filter
+                {ft("dayOneOps.applyFilter", "Apply Filter")}
               </Button>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-xs text-[var(--ao-muted)]">
-                Rows: <strong className="font-mono tabular-nums text-[var(--ao-ink)]">{tallyRowCountDisplay}</strong>
+                {ft("dayOneOps.rows", "Rows:")} <strong className="font-mono tabular-nums text-[var(--ao-ink)]">{tallyRowCountDisplay}</strong>
               </span>
               <Button
                 type="button"
@@ -840,7 +842,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
                 onClick={handleExportCsv}
                 leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
               >
-                Export Formula-Safe CSV
+                {ft("dayOneOps.exportFormulaSafeCsv", "Export Formula-Safe CSV")}
               </Button>
             </div>
           </div>
@@ -855,7 +857,7 @@ export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayO
             columns={tallyColumns}
             loading={tallyRes.status === 'loading'}
             error={tallyRes.status === 'error' ? tallyRes.error : null}
-            emptyMessage="No invoice or adjustment note rows match this filter."
+            emptyMessage={ft("dayOneOps.noInvoiceOrAdjustmentNoteRowsMatchThis", "No invoice or adjustment note rows match this filter.")}
             onRefresh={() => tallyRes.reload()}
           />
         </div>

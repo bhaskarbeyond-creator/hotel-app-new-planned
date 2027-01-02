@@ -17,6 +17,7 @@ import {
 } from '../data/policyPacks';
 import { getPolicyPackBlockers } from '../domain/policyPack';
 import { useI18n } from '../i18n';
+import { useFeatureText } from '../i18n/useFeatureText';
 
 const LazyVenueGeofenceCard = lazy(() => import('./VenueGeofenceCard'));
 
@@ -114,6 +115,7 @@ export function evaluateCityGates(city: CityLaunchConfig): CityActivationGate[] 
 
 export function CityReadinessPanel() {
   const { t } = useI18n();
+  const ft = useFeatureText();
   const cities = useMemo(() => listLaunchCities(), []);
   const [selectedCode, setSelectedCode] = useState<string>(cities[0]?.code ?? 'VIZ');
   const [showMap, setShowMap] = useState(false);
@@ -149,7 +151,7 @@ export function CityReadinessPanel() {
   return (
     <section
       aria-label={t('city.ariaPanel')}
-      className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-5"
+      className="min-w-0 max-w-full [overflow-wrap:anywhere] bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-5"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--ao-border)] pb-4">
         <div className="space-y-1">
@@ -200,7 +202,7 @@ export function CityReadinessPanel() {
               <span className="font-mono font-semibold">{city.code}</span>
               <span className="ml-1.5">
                 {city.name.split(' ')[0]}
-                {isPilot ? ' · Pilot #001' : ''}
+                {isPilot ? ' · ' + ft("cityReadiness.pilot001", "Pilot #001") : ''}
               </span>
             </button>
           );
@@ -215,7 +217,7 @@ export function CityReadinessPanel() {
               <div className="text-sm font-semibold text-[var(--ao-ink)]">
                 {selectedCity.name} ({selectedCity.code}){' '}
                 <span className="font-mono text-xs font-normal text-[var(--ao-muted)]">
-                  · {selectedCity.launchStatus === 'PILOT' ? 'Pilot #001' : `Planned #${selectedCity.launchOrder}`}
+                  · {selectedCity.launchStatus === 'PILOT' ? ft("cityReadiness.pilot001", "Pilot #001") : ft("cityReadiness.plannedOrder", "Planned #{order}", { order: selectedCity.launchOrder })}
                 </span>
               </div>
               <div className="text-[var(--ao-muted)]">
@@ -242,7 +244,7 @@ export function CityReadinessPanel() {
                 </div>
               )}
               <div className="text-xs font-mono text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] px-2.5 py-1.5 rounded w-fit">
-                {readyCount} / {selectedGates.length} {t('city.readyLabel')} · {pendingCount} {t('city.pendingLabel')} · ACTIVATION BLOCKED
+                {readyCount} / {selectedGates.length} {t('city.readyLabel')} · {pendingCount} {t('city.pendingLabel')} · {t('city.activationBlocked')}
               </div>
             </div>
           </div>
@@ -302,7 +304,7 @@ export function CityReadinessPanel() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-[var(--ao-ink)]">
-                    {idx + 1}. {gate.label}
+                    {idx + 1}. {({ "Config": ft("cityReadiness.config", "Config"), "CA Tax/Invoice": ft("cityReadiness.caTaxInvoice", "CA Tax/Invoice"), "Legal Labour/DPDP": ft("cityReadiness.legalLabourDpdp", "Legal Labour/DPDP"), "Verified Agencies": ft("cityReadiness.verifiedAgencies", "Verified Agencies"), "Paying Hotels": ft("cityReadiness.payingHotels", "Paying Hotels"), "E2E Test": ft("cityReadiness.e2eTest", "E2E Test"), "Unit Economics": ft("cityReadiness.unitEconomics", "Unit Economics"), "Ops Sign-Off": ft("cityReadiness.opsSignOff", "Ops Sign-Off") } as Record<string, string>)[gate.label] ?? gate.label}
                   </span>
                   {gate.status === 'READY' ? (
                     <CheckCircle2 className="h-4 w-4 text-[var(--ao-success-fg)] shrink-0" aria-hidden="true" />
@@ -311,9 +313,9 @@ export function CityReadinessPanel() {
                   )}
                 </div>
                 <div className="font-mono text-[10px] font-semibold">
-                  {gate.status}
+                  {({ READY: ft("cityReadiness.ready", "READY"), PENDING: ft("cityReadiness.pending", "PENDING"), BLOCKED: ft("cityReadiness.blocked", "BLOCKED") })[gate.status]}
                 </div>
-                <p className="text-[11px] text-[var(--ao-muted)]">{gate.detail}</p>
+                <p className="text-[11px] text-[var(--ao-muted)]">{({ "Queued behind Active City pilot readiness in Multi-City Rollout": ft("cityReadiness.queuedBehindActiveCityPilotReadinessInMulti", "Queued behind Active City pilot readiness in Multi-City Rollout"), "Target: signed pilot hotel/banquet venues with prepaid readiness": ft("cityReadiness.targetSignedPilotHotelBanquetVenuesWithPrepaid", "Target: signed pilot hotel/banquet venues with prepaid readiness"), "Database-backed E2E + mobile gate QR field rehearsal required before launch": ft("cityReadiness.databaseBackedE2eMobileGateQrFieldRehearsal", "Database-backed E2E + mobile gate QR field rehearsal required before launch"), "Margin floor verification on real completed shifts pending": ft("cityReadiness.marginFloorVerificationOnRealCompletedShiftsPending", "Margin floor verification on real completed shifts pending"), "Written operator go-live sign-off required to unlock city": ft("cityReadiness.writtenOperatorGoLiveSignOffRequiredTo", "Written operator go-live sign-off required to unlock city") } as Record<string, string>)[gate.detail] ?? gate.detail}</p>
               </div>
             ))}
           </div>
@@ -321,7 +323,7 @@ export function CityReadinessPanel() {
       )}
 
       {/* Compact All-Cities Summary Table */}
-      <div className="overflow-x-auto border border-[var(--ao-border)] rounded-lg">
+      <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-lg">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] text-[var(--ao-muted)] uppercase tracking-wider text-[11px]">
@@ -351,7 +353,7 @@ export function CityReadinessPanel() {
                     {city.name} <span className="font-mono text-[var(--ao-muted)]">({city.code})</span>
                   </td>
                   <td className="py-2.5 px-3 font-mono whitespace-nowrap text-[var(--ao-ink-soft)]">
-                    {city.launchStatus === 'PILOT' ? 'PILOT #001' : `PLANNED #${city.launchOrder}`}
+                    {city.launchStatus === 'PILOT' ? ft("cityReadiness.pilot001", "Pilot #001") : ft("cityReadiness.plannedOrder", "Planned #{order}", { order: city.launchOrder })}
                   </td>
                   <td className="py-2.5 px-3 font-mono whitespace-nowrap text-[var(--ao-warn-fg)]">
                     {city.stateGstCodePlaceholder}

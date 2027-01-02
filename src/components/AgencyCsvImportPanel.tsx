@@ -7,6 +7,7 @@
  * Honest contract: Preview & normalize locally — bulk server import endpoint pending pilot activation.
  * Zero fake DB writes.
  */
+import { useFeatureText } from '../i18n/useFeatureText';
 import React, { useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
 import {
@@ -42,6 +43,7 @@ const PASTE_PLACEHOLDER =
 const CANONICAL_FIELDS: ReadonlyArray<CsvCanonicalField> = ['name', 'phone', 'role', 'city'];
 
 export default function AgencyCsvImportPanel() {
+  const ft = useFeatureText();
   const { t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const readGenRef = useRef(0);
@@ -200,7 +202,7 @@ export default function AgencyCsvImportPanel() {
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[var(--ao-border)] pb-4">
         <div className="space-y-1">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
-            Agency Roster Onboarding
+            {ft("agencyCsvImport.agencyRosterOnboarding", "Agency Roster Onboarding")}
           </p>
           <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)] flex items-center gap-2">
             <FileSpreadsheet className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
@@ -221,7 +223,7 @@ export default function AgencyCsvImportPanel() {
       <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
         <li className="rounded-[var(--ao-radius-md)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] px-3.5 py-2.5 flex items-center gap-2 font-medium text-[var(--ao-petrol)]">
           <span className="font-mono font-semibold tabular-nums">1.</span>
-          <span>Download Template</span>
+          <span>{ft("agencyCsvImport.downloadTemplate", "Download Template")}</span>
         </li>
         <li
           className={`rounded-[var(--ao-radius-md)] border px-3.5 py-2.5 flex items-center gap-2 font-medium ${
@@ -231,7 +233,7 @@ export default function AgencyCsvImportPanel() {
           }`}
         >
           <span className="font-mono font-semibold tabular-nums">2.</span>
-          <span>Validate Masked CSV</span>
+          <span>{ft("agencyCsvImport.validateMaskedCsv", "Validate Masked CSV")}</span>
         </li>
         <li
           className={`rounded-[var(--ao-radius-md)] border px-3.5 py-2.5 flex items-center gap-2 font-medium ${
@@ -241,7 +243,7 @@ export default function AgencyCsvImportPanel() {
           }`}
         >
           <span className="font-mono font-semibold tabular-nums">3.</span>
-          <span>Submit Roster</span>
+          <span>{ft("agencyCsvImport.submitRoster", "Submit Roster")}</span>
         </li>
       </ol>
 
@@ -277,7 +279,7 @@ export default function AgencyCsvImportPanel() {
           onClick={handleDownloadTemplate}
           className="text-xs"
         >
-          Download Template
+          {ft("agencyCsvImport.downloadTemplate", "Download Template")}
         </Button>
         <Button
           variant="secondary"
@@ -433,7 +435,7 @@ export default function AgencyCsvImportPanel() {
               <h3 className="text-xs font-semibold text-[var(--ao-danger-fg)] uppercase tracking-wider">
                 {t('csv.errorRowsHeading')} ({result.invalidRows.length})
               </h3>
-              <div className="overflow-x-auto border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)]">
+              <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-[var(--ao-danger-bg)] border-b border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] text-xs uppercase">
@@ -464,7 +466,7 @@ export default function AgencyCsvImportPanel() {
               <h3 className="text-xs font-semibold text-[var(--ao-ink)] uppercase tracking-wider">
                 {t('csv.validRowsHeading')}
               </h3>
-              <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
+              <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] text-[var(--ao-ink-soft)] text-xs uppercase">

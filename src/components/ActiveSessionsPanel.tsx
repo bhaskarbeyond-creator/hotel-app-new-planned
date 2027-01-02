@@ -8,6 +8,7 @@
  *   - Honest unavailable / error / loading / empty states (zero synthetic placeholder session rows).
  *   - WCAG 2.1 AA: `min-h-11` (44px) interactive touch targets, inline confirmations (NO `window.confirm`), `role="status"` / `role="alert"`.
  */
+import { useFeatureText } from '../i18n/useFeatureText';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -80,6 +81,7 @@ export default function ActiveSessionsPanel({
   compact = false,
   onCurrentSessionRevoked,
 }: ActiveSessionsPanelProps) {
+  const ft = useFeatureText();
   const isAdminWithTenantView = Boolean(authUser?.role === 'ADMIN' && allowTenantScope);
   const [scope, setScope] = useState<ClientActiveSessionScope>(() =>
     isAdminWithTenantView ? 'tenant' : 'self'
@@ -303,31 +305,31 @@ export default function ActiveSessionsPanel({
   return (
     <section
       data-testid="active-sessions-panel"
-      aria-label="Active sessions and selective revoke"
-      className="space-y-4"
+      aria-label={ft("activeSessions.activeSessionsAndSelectiveRevoke", "Active sessions and selective revoke")}
+      className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-4"
     >
       <SurfaceCard elevation={1} padding={compact ? 'sm' : 'md'} className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-              <h2 className="ao-editorial-h1 text-lg text-[var(--ao-ink)]">Active Sessions</h2>
+              <h2 className="ao-editorial-h1 text-lg text-[var(--ao-ink)]">{ft("activeSessions.activeSessions", "Active Sessions")}</h2>
               <StatusPill
                 tone="petrol"
-                label={effectiveScope === 'tenant' ? 'Tenant Scope' : 'My Sessions'}
+                label={effectiveScope === 'tenant' ? ft("activeSessions.tenantScope", "Tenant Scope") : ft("activeSessions.mySessions", "My Sessions")}
                 showDot={false}
               />
             </div>
             <p className="text-xs text-[var(--ao-ink-soft)]">
-              HttpOnly cookie sessions stored as SHA-256 digests only. Sliding idle timer (15m Admin / 30m standard) and strict 8h ceiling.
+              {ft("activeSessions.httponlyCookieSessionsStoredAsSha256Digests", "HttpOnly cookie sessions stored as SHA-256 digests only. Sliding idle timer (15m Admin / 30m standard) and strict 8h ceiling.")}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {isAdminWithTenantView && (
               <div
                 role="group"
-                aria-label="Session scope filter"
-                className="inline-flex rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-1"
+                aria-label={ft("activeSessions.sessionScopeFilter", "Session scope filter")}
+                className="flex flex-wrap max-w-full rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-1"
               >
                 <button
                   type="button"
@@ -338,13 +340,13 @@ export default function ActiveSessionsPanel({
                     setConfirmRevokeOthers(false);
                     setScope('tenant');
                   }}
-                  className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors ${
+                  className={`ao-focus min-h-11 min-w-11 max-w-full whitespace-normal px-3 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors ${
                     scope === 'tenant'
                       ? 'bg-[var(--ao-surface)] text-[var(--ao-ink)] shadow-[var(--ao-elevation-1)]'
                       : 'text-[var(--ao-muted)] hover:text-[var(--ao-ink)]'
                   }`}
                 >
-                  All Tenant
+                  {ft("activeSessions.allTenant", "All Tenant")}
                 </button>
                 <button
                   type="button"
@@ -355,13 +357,13 @@ export default function ActiveSessionsPanel({
                     setConfirmRevokeOthers(false);
                     setScope('self');
                   }}
-                  className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors ${
+                  className={`ao-focus min-h-11 min-w-11 max-w-full whitespace-normal px-3 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors ${
                     scope === 'self'
                       ? 'bg-[var(--ao-surface)] text-[var(--ao-ink)] shadow-[var(--ao-elevation-1)]'
                       : 'text-[var(--ao-muted)] hover:text-[var(--ao-ink)]'
                   }`}
                 >
-                  My Sessions
+                  {ft("activeSessions.mySessions", "My Sessions")}
                 </button>
               </div>
             )}
@@ -378,7 +380,7 @@ export default function ActiveSessionsPanel({
               }
               className="text-xs"
             >
-              Refresh
+              {ft("activeSessions.refresh", "Refresh")}
             </Button>
           </div>
         </div>
@@ -387,12 +389,12 @@ export default function ActiveSessionsPanel({
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <span className="text-[var(--ao-ink)] font-semibold ao-tabular">
               {unavailableError
-                ? 'Active sessions: —'
-                : `${sessions.length} active ${sessions.length === 1 ? 'session' : 'sessions'}`}
+                ? ft("activeSessions.activeSessions2", "Active sessions: —")
+                : ft("activeSessions.countActiveSessions", "{count} active sessions", { count: sessions.length })}
             </span>
             {!unavailableError && authUser && (
               <span className="text-[var(--ao-muted)] ao-tabular">
-                Other sessions on your account: {ownOtherSessionsCount}
+                {ft("activeSessions.otherSessionsOnYourAccount", "Other sessions on your account:")} {ownOtherSessionsCount}
               </span>
             )}
           </div>
@@ -409,7 +411,7 @@ export default function ActiveSessionsPanel({
               leftIcon={<LogOut className="h-4 w-4" aria-hidden="true" />}
               className="text-xs"
             >
-              Sign out all other sessions
+              {ft("activeSessions.signOutAllOtherSessions", "Sign out all other sessions")}
             </Button>
           ) : (
             <div
@@ -417,8 +419,7 @@ export default function ActiveSessionsPanel({
               className="flex flex-wrap items-center gap-2"
             >
               <span className="text-xs font-medium text-[var(--ao-warn-fg)]">
-                Revoke {ownOtherSessionsCount} other{' '}
-                {ownOtherSessionsCount === 1 ? 'session' : 'sessions'}?
+                {ft("activeSessions.revokeCountOtherSessions", "Revoke {count} other sessions?", { count: ownOtherSessionsCount })}
               </span>
               <Button
                 type="button"
@@ -428,7 +429,7 @@ export default function ActiveSessionsPanel({
                 onClick={() => void handleConfirmRevokeOthers()}
                 className="text-xs"
               >
-                Confirm Sign Out Others
+                {ft("activeSessions.confirmSignOutOthers", "Confirm Sign Out Others")}
               </Button>
               <Button
                 type="button"
@@ -437,7 +438,7 @@ export default function ActiveSessionsPanel({
                 onClick={() => setConfirmRevokeOthers(false)}
                 className="text-xs"
               >
-                Cancel
+                {ft("activeSessions.cancel", "Cancel")}
               </Button>
             </div>
           )}
@@ -462,7 +463,7 @@ export default function ActiveSessionsPanel({
           >
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <div className="space-y-1">
-              <div className="font-semibold">Data unavailable</div>
+              <div className="font-semibold">{ft("activeSessions.dataUnavailable", "Data unavailable")}</div>
               <div>{unavailableError}</div>
             </div>
           </div>
@@ -472,7 +473,7 @@ export default function ActiveSessionsPanel({
           <div
             role="status"
             className="space-y-3"
-            aria-label="Loading active sessions"
+            aria-label={ft("activeSessions.loadingActiveSessions", "Loading active sessions")}
           >
             {[0, 1].map((idx) => (
               <div
@@ -483,9 +484,9 @@ export default function ActiveSessionsPanel({
           </div>
         ) : !unavailableError && sessions.length === 0 ? (
           <div className="p-6 text-center rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] space-y-1">
-            <p className="text-sm font-medium text-[var(--ao-ink)]">No active cookie sessions</p>
+            <p className="text-sm font-medium text-[var(--ao-ink)]">{ft("activeSessions.noActiveCookieSessions", "No active cookie sessions")}</p>
             <p className="text-xs text-[var(--ao-muted)]">
-              No unexpired browser sessions exist in this scope.
+              {ft("activeSessions.noUnexpiredBrowserSessionsExistInThisScope", "No unexpired browser sessions exist in this scope.")}
             </p>
           </div>
         ) : (
@@ -522,7 +523,7 @@ export default function ActiveSessionsPanel({
                         {item.isCurrent && (
                           <StatusPill
                             tone="petrol"
-                            label="Current device"
+                            label={ft("activeSessions.currentDevice", "Current device")}
                             showDot
                           />
                         )}
@@ -538,7 +539,7 @@ export default function ActiveSessionsPanel({
                         )}
                         <span className="inline-flex items-center gap-1 ao-tabular">
                           <Clock className="h-4 w-4 text-[var(--ao-muted)]" aria-hidden="true" />
-                          Last seen {formatSessionTime(item.lastSeenAt)}
+                          {ft("activeSessions.lastSeen", "Last seen")} {formatSessionTime(item.lastSeenAt)}
                         </span>
                       </div>
                     </div>
@@ -556,7 +557,7 @@ export default function ActiveSessionsPanel({
                           }}
                           className="text-xs text-[var(--ao-danger-fg)] border-[var(--ao-danger-border)]"
                         >
-                          Revoke
+                          {ft("activeSessions.revoke", "Revoke")}
                         </Button>
                       ) : (
                         <div className="flex flex-wrap items-center gap-2">
@@ -568,7 +569,7 @@ export default function ActiveSessionsPanel({
                             onClick={() => void handleConfirmRevokeSingle(item.sessionRef)}
                             className="text-xs"
                           >
-                            {item.isCurrent ? 'Revoke Current & Sign Out' : 'Confirm Revoke'}
+                            {item.isCurrent ? ft("activeSessions.revokeCurrentSignOut", "Revoke Current & Sign Out") : ft("activeSessions.confirmRevoke", "Confirm Revoke")}
                           </Button>
                           <Button
                             type="button"
@@ -577,7 +578,7 @@ export default function ActiveSessionsPanel({
                             onClick={() => setConfirmRevokeRef(null)}
                             className="text-xs"
                           >
-                            Cancel
+                            {ft("activeSessions.cancel", "Cancel")}
                           </Button>
                         </div>
                       )}
@@ -586,19 +587,19 @@ export default function ActiveSessionsPanel({
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-[var(--ao-border)] text-xs text-[var(--ao-muted)]">
                     <div className="ao-tabular">
-                      Started:{' '}
+                      {ft("activeSessions.started", "Started:")}{' '}
                       <span className="font-mono text-[var(--ao-ink-soft)]">
                         {formatSessionTime(item.createdAt)}
                       </span>
                     </div>
                     <div className="ao-tabular">
-                      Idle expiry:{' '}
+                      {ft("activeSessions.idleExpiry", "Idle expiry:")}{' '}
                       <span className="font-mono text-[var(--ao-ink-soft)]">
                         {formatSessionTime(item.idleExpiresAt)} ({formatRemainingWindow(item.idleExpiresAt)})
                       </span>
                     </div>
                     <div className="ao-tabular">
-                      8h cap:{' '}
+                      {ft("activeSessions.8hCap", "8h cap:")}{' '}
                       <span className="font-mono text-[var(--ao-ink-soft)]">
                         {formatSessionTime(item.absoluteExpiresAt)}
                       </span>

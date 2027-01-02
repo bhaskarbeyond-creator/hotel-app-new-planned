@@ -8,6 +8,7 @@
  *   - Strictly ADMIN role; zero fake data when offline or 503; honest NOT_CONFIGURED IRP/RazorpayX status.
  *   - Maker != Checker + 5-min MFA step-up token on close/reopen/CN/DN/TDS/export sign-off.
  */
+import { useFeatureText, useFeatureCopy } from '../i18n/useFeatureText';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, Download, FileCheck2, Landmark, Lock, RefreshCw, Scale } from 'lucide-react';
 import * as z from 'zod/mini';
@@ -311,8 +312,9 @@ export function AdminFinanceControlsPanel({
   initialTab = 'credit-notes',
   onCurrentSessionRevoked,
 }: AdminFinanceControlsPanelProps) {
+  const ft = useFeatureText();
   const { lang } = useI18n();
-  const copy = COPY[lang] ?? COPY.en;
+  const copy = useFeatureCopy('adminFinanceControls.copy', COPY[lang] ?? COPY.en);
 
   const fyInputId = useId();
   const periodInputId = useId();
@@ -529,7 +531,7 @@ export function AdminFinanceControlsPanel({
 
   if (!isAuthorized) {
     return (
-      <SurfaceCard elevation={1} padding="lg" className="space-y-2">
+      <SurfaceCard elevation={1} padding="lg" className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-2">
         <div className="flex items-center gap-2 text-[var(--ao-ink)]">
           <AlertTriangle className="h-5 w-5 text-[var(--ao-warn-fg)]" aria-hidden="true" />
           <h2 className="text-lg font-semibold">{copy.authTitle}</h2>
@@ -540,7 +542,7 @@ export function AdminFinanceControlsPanel({
   }
 
   return (
-    <SurfaceCard elevation={1} padding="md" className="space-y-4">
+    <SurfaceCard elevation={1} padding="md" className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h2 className="text-lg font-semibold text-[var(--ao-ink)]">{copy.title}</h2>
@@ -581,7 +583,7 @@ export function AdminFinanceControlsPanel({
               role="tab"
               aria-selected={selected}
               onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-11 rounded-[var(--ao-radius-button)] text-sm font-medium border whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-11 min-w-11 max-w-full rounded-[var(--ao-radius-button)] text-sm font-medium border whitespace-normal ${
                 selected
                   ? 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol)]'
                   : 'bg-[var(--ao-surface)] border-[var(--ao-border)] text-[var(--ao-ink-soft)]'
@@ -627,8 +629,8 @@ export function AdminFinanceControlsPanel({
         </div>
       )}
 
-      {loading && !data ? (
-        <p className="text-sm text-[var(--ao-ink-muted)] py-6">{copy.loadingLabel}</p>
+      {errorMsg && !data ? null : loading && !data ? (
+        <p role="status" aria-live="polite" className="text-sm text-[var(--ao-ink-muted)] py-6">{copy.loadingLabel}</p>
       ) : (
         <div className="space-y-4">
           {activeTab === 'credit-notes' && (
@@ -636,15 +638,15 @@ export function AdminFinanceControlsPanel({
               {(data?.creditDebitNotes.length ?? 0) === 0 ? (
                 <p className="text-sm text-[var(--ao-ink-muted)]">{copy.emptyNotes}</p>
               ) : (
-                <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+                <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
                   <table className="w-full text-left text-sm">
                     <thead className="bg-[var(--ao-tonal)] text-[var(--ao-ink-soft)]">
                       <tr>
-                        <th className="px-3 py-2.5 font-medium">Note No</th>
-                        <th className="px-3 py-2.5 font-medium">Invoice</th>
-                        <th className="px-3 py-2.5 font-medium">Kind</th>
-                        <th className="px-3 py-2.5 font-medium">Amount</th>
-                        <th className="px-3 py-2.5 font-medium">Reason</th>
+                        <th className="px-3 py-2.5 font-medium">{ft("adminFinanceControls.noteNo", "Note No")}</th>
+                        <th className="px-3 py-2.5 font-medium">{ft("adminFinanceControls.invoice", "Invoice")}</th>
+                        <th className="px-3 py-2.5 font-medium">{ft("adminFinanceControls.kind", "Kind")}</th>
+                        <th className="px-3 py-2.5 font-medium">{ft("adminFinanceControls.amount", "Amount")}</th>
+                        <th className="px-3 py-2.5 font-medium">{ft("adminFinanceControls.reason", "Reason")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--ao-border)]">
@@ -671,15 +673,15 @@ export function AdminFinanceControlsPanel({
               {(data?.tdsEntries.length ?? 0) === 0 ? (
                 <p className="text-sm text-[var(--ao-ink-muted)]">{copy.emptyTds}</p>
               ) : (
-                <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+                <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
                   <table className="w-full text-left text-sm">
                     <thead className="bg-[var(--ao-tonal)] text-[var(--ao-ink-soft)]">
                       <tr>
-                        <th className="px-3 py-2.5 font-medium">Period / Qtr</th>
-                        <th className="px-3 py-2.5 font-medium">Section</th>
-                        <th className="px-3 py-2.5 font-medium">Masked Tax Ref</th>
-                        <th className="px-3 py-2.5 font-medium">Gross / TDS</th>
-                        <th className="px-3 py-2.5 font-medium">Status</th>
+                        <th className="px-3 py-2.5 font-medium">{ft("adminFinanceControls.periodQtr", "Period / Qtr")}</th>
+                        <th className="px-3 py-2.5 font-medium">{ft("adminFinanceControls.section", "Section")}</th>
+                        <th className="px-3 py-2.5 font-medium">{ft("adminFinanceControls.maskedTaxRef", "Masked Tax Ref")}</th>
+                        <th className="px-3 py-2.5 font-medium">{ft("adminFinanceControls.grossTds", "Gross / TDS")}</th>
+                        <th className="px-3 py-2.5 font-medium">{ft("adminFinanceControls.status", "Status")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--ao-border)]">
@@ -687,7 +689,7 @@ export function AdminFinanceControlsPanel({
                         <tr key={t.id}>
                           <td className="px-3 py-2.5 ao-tabular">{t.periodMonth} · {t.quarterCode}</td>
                           <td className="px-3 py-2.5 ao-tabular font-medium">{t.sectionCode}</td>
-                          <td className="px-3 py-2.5"><MaskedIdentifierChip label="Tax" maskedValue={t.taxRefMasked} /></td>
+                          <td className="px-3 py-2.5"><MaskedIdentifierChip label={ft("adminFinanceControls.tax", "Tax")} maskedValue={t.taxRefMasked} /></td>
                           <td className="px-3 py-2.5 ao-tabular">
                             {formatBigIntPaise(t.grossPaise)} · TDS {formatBigIntPaise(t.tdsPaise)}
                           </td>

@@ -8,6 +8,7 @@
  *   - Zero browser web-storage; React state only.
  *   - Strictly AGENCY own-scope + ADMIN; exact BIGINT paise strings; EN / TE / HI copy.
  */
+import { useFeatureText, useFeatureCopy } from '../i18n/useFeatureText';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Download, FileText, Landmark, PauseCircle, RefreshCw } from 'lucide-react';
 import * as z from 'zod/mini';
@@ -182,14 +183,16 @@ export function AgencySettlementControlsPanel({
   initialTab = 'invoices',
   onCurrentSessionRevoked,
 }: AgencySettlementControlsPanelProps) {
+  const ft = useFeatureText();
   const { lang } = useI18n();
-  const copy = COPY[lang] ?? COPY.en;
+  const copy = useFeatureCopy('agencySettlementControls.copy', COPY[lang] ?? COPY.en);
 
   const [activeTab, setActiveTab] = useState<AgencySettlementControlsTab>(initialTab);
   const [invoices, setInvoices] = useState<z.infer<typeof invoiceSchema>[]>([]);
   const [holds, setHolds] = useState<z.infer<typeof holdSchema>[]>([]);
   const [tdsRows, setTdsRows] = useState<z.infer<typeof tdsSchema>[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -256,6 +259,7 @@ export function AgencySettlementControlsPanel({
       setInvoices(pInv.data.items);
       setHolds(pHolds.data.items);
       setTdsRows(pTds.data.items);
+      setHasLoaded(true);
     } catch (e) {
       if (!mountedRef.current) return;
       if (e instanceof Error && e.name === 'AbortError') return;
@@ -325,7 +329,7 @@ export function AgencySettlementControlsPanel({
 
   if (!isAuthorized) {
     return (
-      <SurfaceCard elevation={1} padding="lg" className="space-y-2">
+      <SurfaceCard elevation={1} padding="lg" className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-2">
         <div className="flex items-center gap-2 text-[var(--ao-ink)]">
           <AlertTriangle className="h-5 w-5 text-[var(--ao-warn-fg)]" aria-hidden="true" />
           <h2 className="text-lg font-semibold">{copy.authTitle}</h2>
@@ -336,7 +340,7 @@ export function AgencySettlementControlsPanel({
   }
 
   return (
-    <SurfaceCard elevation={1} padding="md" className="space-y-4">
+    <SurfaceCard elevation={1} padding="md" className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h2 className="text-lg font-semibold text-[var(--ao-ink)]">{copy.title}</h2>
@@ -378,7 +382,7 @@ export function AgencySettlementControlsPanel({
               role="tab"
               aria-selected={selected}
               onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-11 rounded-[var(--ao-radius-button)] text-sm font-medium border whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-11 min-w-11 max-w-full rounded-[var(--ao-radius-button)] text-sm font-medium border whitespace-normal ${
                 selected
                   ? 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol)]'
                   : 'bg-[var(--ao-surface)] border-[var(--ao-border)] text-[var(--ao-ink-soft)]'
@@ -408,20 +412,20 @@ export function AgencySettlementControlsPanel({
         </div>
       )}
 
-      {loading && invoices.length === 0 ? (
-        <p className="text-sm text-[var(--ao-ink-muted)] py-6">{copy.loadingLabel}</p>
+      {errorMsg && !hasLoaded ? null : loading && !hasLoaded ? (
+        <p role="status" aria-live="polite" className="text-sm text-[var(--ao-ink-muted)] py-6">{copy.loadingLabel}</p>
       ) : activeTab === 'invoices' ? (
         invoices.length === 0 ? (
           <p className="text-sm text-[var(--ao-ink-muted)] py-4">{copy.emptyInvoices}</p>
         ) : (
-          <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+          <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
             <table className="w-full text-left text-sm">
               <thead className="bg-[var(--ao-tonal)] text-[var(--ao-ink-soft)]">
                 <tr>
-                  <th className="px-3 py-2.5 font-medium">Invoice No</th>
-                  <th className="px-3 py-2.5 font-medium">Taxable</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("agencySettlementControls.invoiceNo", "Invoice No")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("agencySettlementControls.taxable", "Taxable")}</th>
                   <th className="px-3 py-2.5 font-medium">GST</th>
-                  <th className="px-3 py-2.5 font-medium">Total</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("agencySettlementControls.total", "Total")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--ao-border)]">
@@ -441,14 +445,14 @@ export function AgencySettlementControlsPanel({
         holds.length === 0 ? (
           <p className="text-sm text-[var(--ao-ink-muted)] py-4">{copy.emptyHolds}</p>
         ) : (
-          <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+          <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
             <table className="w-full text-left text-sm">
               <thead className="bg-[var(--ao-tonal)] text-[var(--ao-ink-soft)]">
                 <tr>
-                  <th className="px-3 py-2.5 font-medium">Period / Kind</th>
-                  <th className="px-3 py-2.5 font-medium">Expected vs Recorded</th>
-                  <th className="px-3 py-2.5 font-medium">Variance</th>
-                  <th className="px-3 py-2.5 font-medium">Status</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("agencySettlementControls.periodKind", "Period / Kind")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("agencySettlementControls.expectedVsRecorded", "Expected vs Recorded")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("agencySettlementControls.variance", "Variance")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("agencySettlementControls.status", "Status")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--ao-border)]">
@@ -472,15 +476,15 @@ export function AgencySettlementControlsPanel({
         tdsRows.length === 0 ? (
           <p className="text-sm text-[var(--ao-ink-muted)] py-4">{copy.emptyTds}</p>
         ) : (
-          <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+          <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
             <table className="w-full text-left text-sm">
               <thead className="bg-[var(--ao-tonal)] text-[var(--ao-ink-soft)]">
                 <tr>
-                  <th className="px-3 py-2.5 font-medium">Period / Quarter</th>
-                  <th className="px-3 py-2.5 font-medium">Section</th>
-                  <th className="px-3 py-2.5 font-medium">Tax Ref</th>
-                  <th className="px-3 py-2.5 font-medium">TDS Deducted</th>
-                  <th className="px-3 py-2.5 font-medium">Net</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("agencySettlementControls.periodQuarter", "Period / Quarter")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("agencySettlementControls.section", "Section")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("agencySettlementControls.taxRef", "Tax Ref")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("agencySettlementControls.tdsDeducted", "TDS Deducted")}</th>
+                  <th className="px-3 py-2.5 font-medium">{ft("agencySettlementControls.net", "Net")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--ao-border)]">
@@ -488,7 +492,7 @@ export function AgencySettlementControlsPanel({
                   <tr key={t.id}>
                     <td className="px-3 py-2.5 ao-tabular">{t.periodMonth} · {t.quarterCode}</td>
                     <td className="px-3 py-2.5 ao-tabular font-medium">{t.sectionCode}</td>
-                    <td className="px-3 py-2.5"><MaskedIdentifierChip label="Tax" maskedValue={t.taxRefMasked} /></td>
+                    <td className="px-3 py-2.5"><MaskedIdentifierChip label={ft("agencySettlementControls.tax", "Tax")} maskedValue={t.taxRefMasked} /></td>
                     <td className="px-3 py-2.5 ao-tabular">{formatBigIntPaise(t.tdsPaise)}</td>
                     <td className="px-3 py-2.5 ao-tabular font-semibold">{formatBigIntPaise(t.netAfterTdsPaise)}</td>
                   </tr>
