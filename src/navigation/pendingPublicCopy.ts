@@ -601,7 +601,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'worker.trust.documents': entry('worker-trust', 'COMING_SOON'),
   'worker.trust.support': entry('worker-trust', 'COMING_SOON'),
   'worker.schedule.offers': destEntry('worker.schedule.offers', 'COMING_SOON'),
-  'worker.schedule.past': entry('worker-schedule', 'COMING_SOON'),
   'worker.appeals.rights': entry('worker-appeals', 'APPROVAL_REQUIRED'),
   'worker.safety.emergency': entry('worker-safety', 'COMING_SOON'),
   'worker.safety.guidelines': entry('worker-safety', 'COMING_SOON'),

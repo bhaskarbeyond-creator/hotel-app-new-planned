@@ -13,7 +13,7 @@ const manifest=NAVIGATION_MANIFEST.flatMap(m=>m.destinations);
 assert.equal(manifest.length,288);assert.equal(new Set(manifest.map(d=>d.id)).size,288);
 assert.equal(WAVE_C_REGISTRY.length,181);assert.equal(new Set(WAVE_C_REGISTRY.map(d=>d.id)).size,181);
 for(const [phase,count] of Object.entries({C0:26,C1:15,C2:23,RESIDUAL:117}))assert.equal(WAVE_C_REGISTRY.filter(c=>c.phase===phase).length,count);
-for(const [status,count] of Object.entries({WIRED:193,INTEGRATION_PENDING:21,STATIC_LOCAL:26,NOT_AVAILABLE:48}))assert.equal(manifest.filter(d=>d.deliveryStatus===status).length,count);
+for(const [status,count] of Object.entries({WIRED:194,INTEGRATION_PENDING:21,STATIC_LOCAL:26,NOT_AVAILABLE:47}))assert.equal(manifest.filter(d=>d.deliveryStatus===status).length,count);
 // Historical Wave C bindings remain for coverage, but exactly the Batch 1/2/3
 // candidates now route through their real, role-scoped shell tabs.
 const batch1Ids=new Set(JSON.parse(fs.readFileSync('engineering/blueprints/batch1-candidates.json','utf8')).candidates.map(c=>c.destinationId));
@@ -42,11 +42,14 @@ const batch8Ids=new Set(JSON.parse(fs.readFileSync('engineering/blueprints/batch
 assert.equal(batch8Ids.size,9);
 const batch9Ids=new Set(JSON.parse(fs.readFileSync('engineering/blueprints/batch9-sessions-proof.json','utf8')).results.filter(r=>r.verdict==='PASS').map(r=>r.destinationId));
 assert.equal(batch9Ids.size,3);
+const batch10Ids=new Set(JSON.parse(fs.readFileSync('engineering/blueprints/batch10-past-proof.json','utf8')).results.filter(r=>r.verdict==='PASS').map(r=>r.destinationId));
+assert.equal(batch10Ids.size,1);
+assert.equal([...batch10Ids].filter(id=>batch1Ids.has(id)||batch2Ids.has(id)||batch3Ids.has(id)||batch4Ids.has(id)||batch5Ids.has(id)||batch6Ids.has(id)||batch7Ids.has(id)||batch8Ids.has(id)||batch9Ids.has(id)).length,0);
 assert.equal([...batch8Ids].filter(id=>batch1Ids.has(id)||batch2Ids.has(id)||batch3Ids.has(id)||batch4Ids.has(id)||batch5Ids.has(id)||batch6Ids.has(id)||batch7Ids.has(id)).length,0);
 assert.equal([...batch2Ids].filter(id=>batch1Ids.has(id)).length,0);
 for(const c of WAVE_C_REGISTRY){
  const d=manifest.find(d=>d.id===c.id);assert.ok(d&&d.surface===c.surface&&d.verificationStatus==='UNVERIFIED'&&!d.evidenceRef);
- const mountedAny=batch1Ids.has(c.id)||batch2Ids.has(c.id)||batch3Ids.has(c.id)||batch4Ids.has(c.id)||batch5Ids.has(c.id)||batch6Ids.has(c.id)||batch7Ids.has(c.id)||batch8Ids.has(c.id)||batch9Ids.has(c.id);
+ const mountedAny=batch1Ids.has(c.id)||batch2Ids.has(c.id)||batch3Ids.has(c.id)||batch4Ids.has(c.id)||batch5Ids.has(c.id)||batch6Ids.has(c.id)||batch7Ids.has(c.id)||batch8Ids.has(c.id)||batch9Ids.has(c.id)||batch10Ids.has(c.id);
  assert.equal(d.deliveryStatus,c.phase==='C0'?'STATIC_LOCAL':mountedAny?'WIRED':'NOT_AVAILABLE');
  if(mountedAny)assert.equal(d.legacyTabId,c.id);
  if(c.phase==='C0')assert.ok(c.approvalRef==='PENDING_LEGAL_COPY_REVIEW'&&/^[0-9a-f]{64}$/.test(c.contentHash)&&c.signature);

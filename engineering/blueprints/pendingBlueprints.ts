@@ -108,7 +108,6 @@ export type PendingDestinationId =
   | 'worker.trust.documents'
   | 'worker.trust.support'
   | 'worker.schedule.offers'
-  | 'worker.schedule.past'
   | 'worker.appeals.rights'
   | 'worker.safety.emergency'
   | 'worker.safety.guidelines'
@@ -642,7 +641,6 @@ export const PENDING_BLUEPRINTS = {
   'worker.trust.support': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.trust.support'),
 
   'worker.schedule.offers': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.offers'),
-  'worker.schedule.past': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.past'),
 
   'worker.appeals.rights': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.rights'),
 

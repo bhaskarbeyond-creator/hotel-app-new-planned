@@ -804,7 +804,7 @@ const WORKER_MODULES: readonly NavModule[] = [
       planned('WORKER', 'worker-schedule', 1, 'worker.schedule.offers', 'Shift Offers', 'Accept or decline incoming hospitality shift invitations.'),
       wired('WORKER', 'worker-schedule', 2, 'worker.schedule.upcoming', 'Upcoming Shifts', 'Accepted events sorted chronologically.', 'schedule-calendar', { shortLabel: 'Schedule' }),
       wired('WORKER', 'worker-schedule', 3, 'worker.schedule.availability', 'My Availability', 'Set preferred days, shift windows, and zones.', 'worker.schedule.availability'),
-      planned('WORKER', 'worker-schedule', 4, 'worker.schedule.past', 'Past Shifts', 'Completed assignments and verified hours.'),
+      wired('WORKER', 'worker-schedule', 4, 'worker.schedule.past', 'Past Shifts', 'Completed assignments and verified hours.', 'worker.schedule.past'),
       wired('WORKER', 'worker-schedule', 5, 'worker.schedule.reminders', 'Arrival Reminders', 'Manage pre-shift reporting reminders.', 'worker.schedule.reminders'),
       wired('WORKER', 'worker-schedule', 6, 'worker.schedule.cancellation', 'Cancellation Notice', 'Transparent notice rules if plans change.', 'worker.schedule.cancellation'),
     ],
