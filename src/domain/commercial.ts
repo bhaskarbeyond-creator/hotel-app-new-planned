@@ -4,9 +4,11 @@
  * to eliminate IEEE-754 floating-point drift across invoices, splits, and taxes.
  */
 
+import { rupeesToPaiseRounded, shiftDecimalRounded } from './decimalShift';
+
 export type Paise = number;
 
-export const INR = (rupees: number): Paise => Math.round(rupees * 100);
+export const INR = (rupees: number): Paise => rupeesToPaiseRounded(rupees);
 
 function formatIndianRupeesDigits(rupees: bigint): string {
   const digits = rupees.toString();
@@ -608,7 +610,7 @@ export function optimizeZeroRecoveryMargin(
     if (!spec) continue;
     const adoptionPctInt = Math.max(0, Math.min(100, Math.round(svcState.adoptionPct)));
     const gross = Math.floor((svcState.monthlyPricePaise * accounts * adoptionPctInt) / 100);
-    const refundBps = Math.round(spec.refundReserveRatePct * 100);
+    const refundBps = shiftDecimalRounded(spec.refundReserveRatePct, 2);
     const refundReserve = Math.floor((gross * refundBps + 9999) / 10000);
     const unitVarCost =
       spec.directCostPaise + spec.supportCostPaise + spec.infraCostPaise + spec.amortizedCacPaise;
@@ -625,7 +627,7 @@ export function optimizeZeroRecoveryMargin(
     supplementaryCostsPaise;
 
   const preTaxProfitPaise = totalRevenueZeroRecoveryPaise - totalDirectAndSupportCostPaise;
-  const taxBps = Math.round(input.corporateTaxRatePct * 100);
+  const taxBps = shiftDecimalRounded(input.corporateTaxRatePct, 2);
   const taxPaise =
     preTaxProfitPaise > 0
       ? Math.floor((preTaxProfitPaise * taxBps + 9999) / 10000)

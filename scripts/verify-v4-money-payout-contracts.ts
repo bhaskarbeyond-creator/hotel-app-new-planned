@@ -157,14 +157,18 @@ const MONEY_RATCHET: Readonly<Record<'server' | 'src', { readonly total: number;
     },
     // 2027-01-02: lowered 145 -> 141 after V4 buyer/admin amount panels moved from Number.parseInt to
     // strict parseStrictPaiseInput (removes 4 PARSE_FLOAT_OR_INT_PAISE). Lowering only; never raised.
+    // 2027-01-02 (turn 2): lowered 141 -> 126 and FLOAT_RUPEE_MATH 26 -> 11. Rupee->paise now goes through
+    // src/domain/decimalShift.ts (exact, half-up, BigInt-backed) in v13Engine, commercial, paymentProvider,
+    // DisputesOpsPanel, TeamLeadOpsPanel. Remaining FLOAT: src/views/CommercialView.tsx (owned by another
+    // lane, untouched), plus comparison-only sites in v13Engine.ts and testSuite.ts. Lowering only.
     src: {
-      total: 141,
+      total: 126,
       byCode: {
         RAW_NUMBER_PAISE_CAST: 0,
         PARSE_FLOAT_OR_INT_PAISE: 0,
         FORBIDDEN_BALANCE_FIELD: 0,
         NONZERO_WORKER_FEE_PAISE: 44,
-        FLOAT_RUPEE_MATH: 26,
+        FLOAT_RUPEE_MATH: 11,
         UNSAFE_ZOD_PAISE_NUMBER: 71,
       },
     },

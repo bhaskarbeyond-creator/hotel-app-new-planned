@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { buildCookieRequestHeaders, type ClientSessionUser } from '../domain/productApiClient';
 import { Button, StatusPill, SurfaceCard, ZeroFeeTrustShield } from '../ui';
+import { rupeesToPaiseRounded } from '../domain/decimalShift';
 
 export type TeamLeadTabId = 'rotation' | 'attestations' | 'bonus';
 
@@ -276,8 +277,8 @@ export default function TeamLeadOpsPanel({
     setBusy(true);
     setErrorMsg(null);
     setStatusMsg(null);
-    const stipendPaise = Math.max(0, Math.round(Number(stipendRupees || '0') * 100));
-    const boosterPaise = Math.max(0, Math.round(Number(boosterRupees || '0') * 100));
+    const stipendPaise = Math.max(0, rupeesToPaiseRounded(Number(stipendRupees || '0')));
+    const boosterPaise = Math.max(0, rupeesToPaiseRounded(Number(boosterRupees || '0')));
     const res = await apiJson<{ status: string; lead: TeamLeadRecord | null }>(
       '/api/wave-x/team-leads/nominate',
       authToken,
@@ -393,7 +394,7 @@ export default function TeamLeadOpsPanel({
   const handleApplyBonus = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!authToken || !canSetBonus) return;
-    const bonusPaise = Math.round(Number(bonusRupees || '0') * 100);
+    const bonusPaise = rupeesToPaiseRounded(Number(bonusRupees || '0'));
     if (!Number.isFinite(bonusPaise) || bonusPaise < 0 || bonusPaise > 500_000) {
       setErrorMsg('Bonus must be between ₹0 and ₹5,000 per shift.');
       return;

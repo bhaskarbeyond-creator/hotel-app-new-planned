@@ -5,6 +5,7 @@
  * ZERO floating-point currency math. ZERO fake recovery assumptions.
  */
 
+import { rupeesToPaiseRounded } from './decimalShift';
 export type Paise = number;
 
 function assertNonNegInt(...values: number[]): void {
@@ -621,7 +622,7 @@ export function v14HardenedSaasModel(params: V14HardenedSaasParams): V14Economic
   const afterTax = preTax - tax;
 
   // Day-1 cash flow per newly signed hotel (first month + setup fee - upfront CAC)
-  const day1CashDeltaPerHotelPaise = arpuPaise + setupFeePaise - cacPerPropRupees * 100;
+  const day1CashDeltaPerHotelPaise = arpuPaise + setupFeePaise - rupeesToPaiseRounded(cacPerPropRupees);
 
   return {
     grossRevenuePaise: grossRev,
@@ -745,7 +746,7 @@ export function v14AnnualContractModel(params: V14AnnualContractParams): V14Econ
     amortizedSetupRevPaise,
     badDebtAndRefundPaise,
     complianceOverheadPaise,
-    day1CashDeltaPerHotelPaise: annualPricePaise + setupFeePaise - cacPerPropRupees * 100,
+    day1CashDeltaPerHotelPaise: annualPricePaise + setupFeePaise - rupeesToPaiseRounded(cacPerPropRupees),
   };
 }
 
@@ -774,7 +775,7 @@ export function v14FindMinimumAnnualPriceRupees(
   for (let yr = 40000; yr <= 200000; yr += 10) {
     const r = v14AnnualContractModel({
       properties,
-      annualPricePaise: yr * 100,
+      annualPricePaise: rupeesToPaiseRounded(yr),
       setupFeePaise,
       badDebtBps,
       founderEngPaise,
@@ -819,7 +820,7 @@ export function v14FourPricingTracks(founderEngPaise: Paise = 6000000): {
 
   const t4At35 = v14AnnualContractModel({
     properties: 35,
-    annualPricePaise: (min30Rec ?? 86070) * 100,
+    annualPricePaise: rupeesToPaiseRounded(min30Rec ?? 86070),
     setupFeePaise: 0,
     badDebtBps: 0,
     founderEngPaise,
@@ -864,9 +865,9 @@ export function v14FourPricingTracks(founderEngPaise: Paise = 6000000): {
         id: 'annual-min-price-30',
         label: `Track 4: Min Annual Price @ 35 Hotels (${min30Rec ? `₹${min30Rec.toLocaleString('en-IN')}/yr ex-GST` : '—'})`,
         billingBasis: `30% recurring-only floor · 35% needs ₹${(min35Rec ?? 0).toLocaleString('en-IN')}/yr ex-GST`,
-        breakEvenProps: v14FindAnnualMilestones({ annualPricePaise: (min30Rec ?? 86070) * 100, setupFeePaise: 0, badDebtBps: 0, founderEngPaise }).breakEvenProps,
+        breakEvenProps: v14FindAnnualMilestones({ annualPricePaise: rupeesToPaiseRounded(min30Rec ?? 86070), setupFeePaise: 0, badDebtBps: 0, founderEngPaise }).breakEvenProps,
         target30Props: 35,
-        target35Props: v14FindAnnualMilestones({ annualPricePaise: (min30Rec ?? 86070) * 100, setupFeePaise: 0, badDebtBps: 0, founderEngPaise }).target35Props,
+        target35Props: v14FindAnnualMilestones({ annualPricePaise: rupeesToPaiseRounded(min30Rec ?? 86070), setupFeePaise: 0, badDebtBps: 0, founderEngPaise }).target35Props,
         at35ProfitPaise: t4At35.afterTaxProfitPaise,
         at35MarginPct: t4At35.marginPct ?? 0,
         note: `With setup + bad debt: 30% @ ₹${(min30Setup ?? 0).toLocaleString('en-IN')}/yr, 35% @ ₹${(min35Setup ?? 0).toLocaleString('en-IN')}/yr ex-GST.`,
@@ -925,7 +926,7 @@ export function v14CashFlowValley(params?: {
   closingUnrestrictedOperatingCashPaise: Paise;
 } {
   const newHotelsPerMonth = params?.newHotelsPerMonth ?? [2, 2, 3, 3, 3, 3, 2, 2, 2, 3, 3, 2]; // 30 hotels in Year 1
-  const cacPaise = (params?.cacPerPropRupees ?? 10000) * 100;
+  const cacPaise = rupeesToPaiseRounded(params?.cacPerPropRupees ?? 10000);
   const fixedPaise = params?.monthlyFixedCashPaise ?? 8400000; // ₹12k infra + ₹12k compliance + ₹60k draw
   const varPaise = params?.varPerPropPaise ?? 95000;
   const annualPrepayPaise = params?.annualPrepayPaise ?? 5999000; // ₹59,990/yr upfront

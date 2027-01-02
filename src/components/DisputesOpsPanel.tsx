@@ -53,6 +53,7 @@ import {
   type WorkerAppeal,
 } from '../domain/waveIClient';
 import type { KeysetPage } from '../domain/waveCClient';
+import { rupeesToPaiseRounded } from '../domain/decimalShift';
 
 export interface DisputesOpsPanelProps {
   authToken?: string | null;
@@ -227,7 +228,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
     try {
       const res = await createDisputeCase(authToken, {
         disputeKind: newKind,
-        claimedPaise: Math.round(parsedInr * 100),
+        claimedPaise: rupeesToPaiseRounded(parsedInr),
         workerFeeDeductionPaise: 0,
         evidenceSha256: shaTrim || null,
         summary: newSummary.trim(),
