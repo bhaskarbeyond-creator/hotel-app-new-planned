@@ -11,7 +11,7 @@
  *   - EN / TE / HI localized copy via `useI18n()`.
  */
 import { useFeatureText, useFeatureCopy } from '../i18n/useFeatureText';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, Calendar, Clock, Receipt, RefreshCw, ShieldCheck } from 'lucide-react';
 import * as z from 'zod/mini';
 import {
@@ -21,7 +21,7 @@ import {
   type ClientSessionUser,
 } from '../domain/productApiClient';
 import { useI18n, type SupportedLang } from '../i18n';
-import { Button, MaskedIdentifierChip, StatusPill, SurfaceCard, ZeroFeeTrustShield } from '../ui';
+import { Button, MaskedIdentifierChip, StatusPill, SurfaceCard } from '../ui';
 
 const nonEmptyStr = z.string().check(z.minLength(1));
 const bigintPaiseStr = z.string().check(z.regex(/^[0-9]+$/));
@@ -171,13 +171,24 @@ export function WorkerPayStatementsPanel({
   onCurrentSessionRevoked,
 }: WorkerPayStatementsPanelProps) {
   const ft = useFeatureText();
-  const { lang } = useI18n();
+  const { lang, locale } = useI18n();
+  const textStyle = { lineHeight: locale === 'en' ? 1.45 : locale === 'hi' ? 1.55 : 1.6, overflowWrap: 'anywhere' } as const;
   const copy = useFeatureCopy('workerPayStatements.copy', COPY[lang] ?? COPY.en);
 
+  const loadErrorLabel = {
+    en: 'Unable to load pay statements. Refresh to try again.',
+    te: 'వేతన వివరాలు లోడ్ కాలేదు. మళ్లీ ప్రయత్నించడానికి రిఫ్రెష్ చేయండి.',
+    hi: 'वेतन विवरण लोड नहीं हो सके। फिर कोशिश करने के लिए रीफ्रेश करें।',
+    ta: 'ஊதிய அறிக்கைகளை ஏற்ற முடியவில்லை. மீண்டும் முயற்சிக்க புதுப்பிக்கவும்.',
+    kn: 'ವೇತನ ವಿವರಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಲು ರಿಫ್ರೆಶ್ ಮಾಡಿ.',
+  }[locale];
+  const uid = useId();
+  const tabs = ['statements', 'overtime', 'zero-fee', 'history'] as const;
   const [activeTab, setActiveTab] = useState<WorkerPayStatementsTab>(initialTab);
   const [data, setData] = useState<z.infer<typeof workerStatementsResponseSchema> | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const safeErrorCode = errorMsg?.match(/^(?:HTTP_[45]\d\d|INVALID_RESPONSE|NETWORK_ERROR|DB_UNAVAILABLE|NOT_CONFIGURED|FORBIDDEN|UNAUTHORIZED|SESSION_REVOKED)(?=:|$)/)?.[0];
 
   const mountedRef = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
@@ -212,7 +223,7 @@ export function WorkerPayStatementsPanel({
         signal: ctrl.signal,
       });
       const json: unknown = await res.json().catch(() => null);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || abortRef.current !== ctrl || ctrl.signal.aborted) return;
       if (!res.ok) {
         const err = readErr(json, res.status);
         if (shouldClearSessionForAuthError(res.status, err.code)) {
@@ -232,11 +243,11 @@ export function WorkerPayStatementsPanel({
       }
       setData(parsed.data);
     } catch (e) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || abortRef.current !== ctrl || ctrl.signal.aborted) return;
       if (e instanceof Error && e.name === 'AbortError') return;
       setErrorMsg('NETWORK_ERROR: Failed to fetch worker pay statements');
     } finally {
-      if (mountedRef.current) setLoading(false);
+      if (mountedRef.current && abortRef.current === ctrl && !ctrl.signal.aborted) setLoading(false);
     }
   }, [authToken, isAuthorized, onCurrentSessionRevoked]);
 
@@ -246,12 +257,12 @@ export function WorkerPayStatementsPanel({
 
   if (!isAuthorized) {
     return (
-      <SurfaceCard elevation={1} padding="lg" className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-2">
+      <SurfaceCard elevation={1} padding="lg" className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-2" lang={locale} style={textStyle}>
         <div className="flex items-center gap-2 text-[var(--ao-ink)]">
           <AlertTriangle className="h-5 w-5 text-[var(--ao-warn-fg)]" aria-hidden="true" />
-          <h2 className="text-lg font-semibold">{copy.authTitle}</h2>
+          <h2 style={textStyle} className="text-lg font-semibold">{copy.authTitle}</h2>
         </div>
-        <p className="text-sm text-[var(--ao-ink-muted)]">{copy.authBody}</p>
+        <p style={textStyle} className="text-sm text-[var(--ao-muted)]">{copy.authBody}</p>
       </SurfaceCard>
     );
   }
@@ -260,22 +271,27 @@ export function WorkerPayStatementsPanel({
   const overtimeItems = items.filter((s) => s.approvedOvertimeMinutes > 0 || BigInt(s.overtimePaise) > 0n);
 
   return (
-    <SurfaceCard elevation={1} padding="md" className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-4">
+    <SurfaceCard elevation={2} padding="md" className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-4" lang={locale} style={textStyle}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h2 className="text-lg font-semibold text-[var(--ao-ink)]">{copy.title}</h2>
-          <p className="text-sm text-[var(--ao-ink-muted)]">{copy.subtitle}</p>
+        <div className="space-y-1 min-w-0">
+          <h2 style={textStyle} className="text-lg font-semibold text-[var(--ao-ink)]">{copy.title}</h2>
+          <p style={textStyle} className="text-sm text-[var(--ao-muted)]">{copy.subtitle}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <ZeroFeeTrustShield label={copy.zeroFeeLabel} compact />
-          <Button
+          <span style={textStyle} className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold tabular-nums border rounded-full max-w-full min-w-0 bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]">
+            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {ft("workerPayStatements.workerFee000", "Worker Fee: ₹0.00")}
+          </span>
+          <span style={textStyle} className="inline-flex px-2.5 py-1 text-xs font-semibold border rounded-full max-w-full min-w-0 bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol)]">DIRECT_BANK_DBT</span>
+          <Button style={textStyle}
             variant="secondary"
             size="md"
             className="min-h-11"
             onClick={() => void loadData()}
+            loading={loading}
             disabled={loading}
+            leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
           >
-            <RefreshCw className="h-4 w-4 mr-1.5" aria-hidden="true" />
             {copy.refreshBtn}
           </Button>
         </div>
@@ -284,6 +300,16 @@ export function WorkerPayStatementsPanel({
       <div
         role="tablist"
         aria-label={copy.title}
+        onKeyDown={(event) => {
+          const index = tabs.indexOf(activeTab);
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
+            event.key === 'ArrowRight' ? (index + 1) % tabs.length :
+            event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : -1;
+          if (next < 0) return;
+          event.preventDefault();
+          setActiveTab(tabs[next]);
+          event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+        }}
         className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3"
       >
         {(
@@ -296,20 +322,23 @@ export function WorkerPayStatementsPanel({
         ).map((t) => {
           const selected = activeTab === t.id;
           return (
-            <button
+            <button style={textStyle}
               key={t.id}
               type="button"
               role="tab"
               aria-selected={selected}
+              id={`${uid}-tab-${t.id}`}
+              aria-controls={`${uid}-panel`}
+              tabIndex={selected ? 0 : -1}
               onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-11 min-w-11 max-w-full rounded-[var(--ao-radius-button)] text-sm font-medium border whitespace-normal ${
+              className={`ao-focus inline-flex items-center gap-1.5 px-3.5 py-2 min-h-11 min-w-11 max-w-full rounded-[var(--ao-radius-md)] text-sm font-medium border whitespace-normal ${
                 selected
-                  ? 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol)]'
-                  : 'bg-[var(--ao-surface)] border-[var(--ao-border)] text-[var(--ao-ink-soft)]'
+                  ? 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol)] text-[var(--ao-petrol)] font-semibold'
+                  : 'bg-[var(--ao-surface)] border-[var(--ao-border-control)] text-[var(--ao-ink-soft)]'
               }`}
             >
               <span aria-hidden="true">{t.icon}</span>
-              <span>{t.label}</span>
+              <span style={textStyle} className="min-w-0">{t.label}</span>
             </button>
           );
         })}
@@ -317,48 +346,50 @@ export function WorkerPayStatementsPanel({
 
       {errorMsg && (
         <div
+          style={textStyle}
           role="alert"
           className="p-3 rounded-[var(--ao-radius-card)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)] text-sm"
         >
-          {errorMsg}
+          {loadErrorLabel}{safeErrorCode ? ` (${safeErrorCode})` : null}
         </div>
       )}
 
-      {errorMsg && !data ? null : loading && !data ? (
-        <p role="status" aria-live="polite" className="text-sm text-[var(--ao-ink-muted)] py-6">{copy.loadingLabel}</p>
+      <div role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-tab-${activeTab}`} className="min-w-0">
+      {errorMsg ? null : loading || !data ? (
+        <p style={textStyle} role="status" aria-live="polite" className="text-sm text-[var(--ao-muted)] py-6">{copy.loadingLabel}</p>
       ) : activeTab === 'zero-fee' ? (
         <div className="p-4 rounded-[var(--ao-radius-card)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] space-y-2">
           <div className="flex items-center gap-2 font-semibold text-[var(--ao-ink)]">
             <ShieldCheck className="h-5 w-5 text-[var(--ao-petrol)]" aria-hidden="true" />
             <span>{copy.guaranteeHeadline}</span>
           </div>
-          <p className="text-sm text-[var(--ao-ink-soft)]">{copy.guaranteeBody}</p>
+          <p style={textStyle} className="text-sm text-[var(--ao-ink-soft)]">{copy.guaranteeBody}</p>
           <div className="flex flex-wrap gap-2 pt-1">
-            <StatusPill tone="success" label={ft("workerPayStatements.workerFee000", "WORKER FEE: ₹0.00")} mono />
-            <StatusPill tone="petrol" label={ft("workerPayStatements.channelDirectBankDbt", "CHANNEL: DIRECT_BANK_DBT")} mono />
+            <StatusPill tone="success" label={ft("workerPayStatements.workerFee000", "WORKER FEE: ₹0.00")} />
+            <StatusPill tone="petrol" label={ft("workerPayStatements.channelDirectBankDbt", "CHANNEL: DIRECT_BANK_DBT")} />
           </div>
         </div>
       ) : activeTab === 'overtime' ? (
         overtimeItems.length === 0 ? (
-          <p className="text-sm text-[var(--ao-ink-muted)] py-4">{copy.emptyOvertime}</p>
+          <p style={textStyle} className="text-sm text-[var(--ao-muted)] py-4">{copy.emptyOvertime}</p>
         ) : (
-          <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+          <div role="region" aria-label={copy.tabOvertime} tabIndex={0} className="ao-focus min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
             <table className="w-full text-left text-sm">
               <thead className="bg-[var(--ao-tonal)] text-[var(--ao-ink-soft)]">
                 <tr>
-                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.period", "Period")}</th>
-                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.approvedExtraMinutes", "Approved Extra Minutes")}</th>
-                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.overtimePay", "Overtime Pay")}</th>
-                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.workerFee", "Worker Fee")}</th>
+                  <th scope="col" style={textStyle} className="px-3 py-2.5 font-medium">{ft("workerPayStatements.period", "Period")}</th>
+                  <th scope="col" style={textStyle} className="px-3 py-2.5 font-medium">{ft("workerPayStatements.approvedExtraMinutes", "Approved Extra Minutes")}</th>
+                  <th scope="col" style={textStyle} className="px-3 py-2.5 font-medium">{ft("workerPayStatements.overtimePay", "Overtime Pay")}</th>
+                  <th scope="col" style={textStyle} className="px-3 py-2.5 font-medium">{ft("workerPayStatements.workerFee", "Worker Fee")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--ao-border)]">
                 {overtimeItems.map((s) => (
                   <tr key={s.id}>
-                    <td className="px-3 py-2.5 ao-tabular font-medium">{s.periodMonth}</td>
-                    <td className="px-3 py-2.5 ao-tabular">{s.approvedOvertimeMinutes} min</td>
-                    <td className="px-3 py-2.5 ao-tabular font-semibold">{formatBigIntPaise(s.overtimePaise)}</td>
-                    <td className="px-3 py-2.5 ao-tabular">₹0.00</td>
+                    <td style={textStyle} className="px-3 py-2.5 tabular-nums font-medium">{s.periodMonth}</td>
+                    <td style={textStyle} className="px-3 py-2.5 tabular-nums">{s.approvedOvertimeMinutes} min</td>
+                    <td style={textStyle} className="px-3 py-2.5 tabular-nums font-semibold">{formatBigIntPaise(s.overtimePaise)}</td>
+                    <td style={textStyle} className="px-3 py-2.5 tabular-nums">₹0.00</td>
                   </tr>
                 ))}
               </tbody>
@@ -367,25 +398,25 @@ export function WorkerPayStatementsPanel({
         )
       ) : activeTab === 'history' ? (
         (data?.monthlySummary.length ?? 0) === 0 ? (
-          <p className="text-sm text-[var(--ao-ink-muted)] py-4">{copy.emptyStatements}</p>
+          <p style={textStyle} className="text-sm text-[var(--ao-muted)] py-4">{copy.emptyStatements}</p>
         ) : (
-          <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+          <div role="region" aria-label={copy.tabHistory} tabIndex={0} className="ao-focus min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
             <table className="w-full text-left text-sm">
               <thead className="bg-[var(--ao-tonal)] text-[var(--ao-ink-soft)]">
                 <tr>
-                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.month", "Month")}</th>
-                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.shifts", "Shifts")}</th>
-                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.grossDbtPay", "Gross DBT Pay")}</th>
-                  <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.feeDeduction", "Fee Deduction")}</th>
+                  <th scope="col" style={textStyle} className="px-3 py-2.5 font-medium">{ft("workerPayStatements.month", "Month")}</th>
+                  <th scope="col" style={textStyle} className="px-3 py-2.5 font-medium">{ft("workerPayStatements.shifts", "Shifts")}</th>
+                  <th scope="col" style={textStyle} className="px-3 py-2.5 font-medium">{ft("workerPayStatements.grossDbtPay", "Gross DBT Pay")}</th>
+                  <th scope="col" style={textStyle} className="px-3 py-2.5 font-medium">{ft("workerPayStatements.feeDeduction", "Fee Deduction")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--ao-border)]">
                 {data?.monthlySummary.map((m) => (
                   <tr key={m.periodMonth}>
-                    <td className="px-3 py-2.5 ao-tabular font-medium">{m.periodMonth}</td>
-                    <td className="px-3 py-2.5 ao-tabular">{m.shiftCount}</td>
-                    <td className="px-3 py-2.5 ao-tabular font-semibold">{formatBigIntPaise(m.grossPayablePaise)}</td>
-                    <td className="px-3 py-2.5 ao-tabular">₹0.00</td>
+                    <td style={textStyle} className="px-3 py-2.5 tabular-nums font-medium">{m.periodMonth}</td>
+                    <td style={textStyle} className="px-3 py-2.5 tabular-nums">{m.shiftCount}</td>
+                    <td style={textStyle} className="px-3 py-2.5 tabular-nums font-semibold">{formatBigIntPaise(m.grossPayablePaise)}</td>
+                    <td style={textStyle} className="px-3 py-2.5 tabular-nums">₹0.00</td>
                   </tr>
                 ))}
               </tbody>
@@ -393,38 +424,39 @@ export function WorkerPayStatementsPanel({
           </div>
         )
       ) : items.length === 0 ? (
-        <p className="text-sm text-[var(--ao-ink-muted)] py-4">{copy.emptyStatements}</p>
+        <p style={textStyle} className="text-sm text-[var(--ao-muted)] py-4">{copy.emptyStatements}</p>
       ) : (
-        <div className="min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+        <div role="region" aria-label={copy.tabStatements} tabIndex={0} className="ao-focus min-w-0 max-w-full overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
           <table className="w-full text-left text-sm">
             <thead className="bg-[var(--ao-tonal)] text-[var(--ao-ink-soft)]">
               <tr>
-                <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.periodRef", "Period / Ref")}</th>
-                <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.baseOtBonus", "Base + OT + Bonus")}</th>
-                <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.fee", "Fee")}</th>
-                <th className="px-3 py-2.5 font-medium">{ft("workerPayStatements.netDirectBankDbt", "Net Direct Bank DBT")}</th>
+                <th scope="col" style={textStyle} className="px-3 py-2.5 font-medium">{ft("workerPayStatements.netDirectBankDbt", "Net Direct Bank DBT")}</th>
+                <th scope="col" style={textStyle} className="px-3 py-2.5 font-medium">{ft("workerPayStatements.periodRef", "Period / Ref")}</th>
+                <th scope="col" style={textStyle} className="px-3 py-2.5 font-medium">{ft("workerPayStatements.baseOtBonus", "Base + OT + Bonus")}</th>
+                <th scope="col" style={textStyle} className="px-3 py-2.5 font-medium">{ft("workerPayStatements.fee", "Fee")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--ao-border)]">
               {items.map((s) => (
                 <tr key={s.id}>
-                  <td className="px-3 py-2.5 space-y-1">
-                    <div className="ao-tabular font-medium text-[var(--ao-ink)]">{s.periodMonth}</div>
-                    {s.bankRefMasked && <MaskedIdentifierChip label={ft("workerPayStatements.bank", "Bank")} maskedValue={s.bankRefMasked} />}
-                  </td>
-                  <td className="px-3 py-2.5 ao-tabular text-[var(--ao-ink-soft)]">
-                    {formatBigIntPaise(s.basePayPaise)} + {formatBigIntPaise(s.overtimePaise)} + {formatBigIntPaise(s.bonusPaise)}
-                  </td>
-                  <td className="px-3 py-2.5 ao-tabular">₹0.00</td>
-                  <td className="px-3 py-2.5 ao-tabular font-semibold text-[var(--ao-ink)]">
+                  <td style={textStyle} className="px-3 py-2.5 tabular-nums text-base font-semibold text-[var(--ao-ink)]">
                     {formatBigIntPaise(s.netDbtPaise)}
                   </td>
+                  <td style={textStyle} className="px-3 py-2.5 space-y-1">
+                    <div className="tabular-nums font-medium text-[var(--ao-ink)]">{s.periodMonth}</div>
+                    {s.bankRefMasked && <MaskedIdentifierChip label={ft("workerPayStatements.bank", "Bank")} maskedValue={s.bankRefMasked} />}
+                  </td>
+                  <td style={textStyle} className="px-3 py-2.5 tabular-nums text-[var(--ao-ink-soft)]">
+                    {formatBigIntPaise(s.basePayPaise)} + {formatBigIntPaise(s.overtimePaise)} + {formatBigIntPaise(s.bonusPaise)}
+                  </td>
+                  <td style={textStyle} className="px-3 py-2.5 tabular-nums">₹0.00</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      </div>
     </SurfaceCard>
   );
 }

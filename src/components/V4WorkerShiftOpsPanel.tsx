@@ -9,7 +9,6 @@
  */
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircle2,
   ClipboardCheck,
   Clock,
   Coffee,
@@ -18,9 +17,9 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
-import { useI18n, type SupportedLang } from '../i18n';
+import { useI18n, type UiLocale } from '../i18n';
 import { buildCookieRequestHeaders, type ClientSessionUser } from '../domain/productApiClient';
-import { Button, StatusPill, SurfaceCard, ZeroFeeTrustShield } from '../ui';
+import { Button, StatusPill, SurfaceCard } from '../ui';
 
 export type WorkerShiftOpsSection =
   | 'reporting'
@@ -135,7 +134,7 @@ export function resetShiftIdempotencyState(state: ShiftOpsIdempotencyState): voi
 }
 
 const COPY: Record<
-  SupportedLang,
+  UiLocale,
   {
     title: string;
     subtitle: string;
@@ -166,12 +165,14 @@ const COPY: Record<
     recentEventsTitle: string;
     noEvents: string;
     savedPrefix: string;
+    loadingLabel: string;
+    errorLabel: string;
   }
 > = {
   en: {
     title: 'Shift Operations & Guide',
     subtitle: 'Gate reporting guide, masked team lead escalation, pre-shift checks, breaks, and summary.',
-    zeroFeeBadge: '₹0 Worker Fee · No Wallet · Direct Bank DBT',
+    zeroFeeBadge: '₹0 Worker Fee',
     unauthMsg: 'Sign in with a verified WORKER session to record live shift events.',
     dbUnavailable: 'PostgreSQL persistence is currently unavailable (503 DB_UNAVAILABLE). No fake confirmation recorded.',
     refreshBtn: 'Refresh Log',
@@ -204,11 +205,13 @@ const COPY: Record<
     recentEventsTitle: 'Recorded Shift Execution Events',
     noEvents: 'No shift execution events logged yet.',
     savedPrefix: 'Recorded live event',
+    loadingLabel: 'Loading shift events…',
+    errorLabel: 'Unable to load or record shift events. Refresh the log before retrying.',
   },
   te: {
     title: 'షిఫ్ట్ కార్యకలాపాలు & గైడ్',
     subtitle: 'గేట్ రిపోర్టింగ్, మాస్క్ చేసిన కెప్టెన్ సహాయం, చెక్‌లిస్ట్, బ్రేక్ లాగ్ మరియు షిఫ్ట్ సారాంశం.',
-    zeroFeeBadge: '₹0 కార్మిక రుసుము · వాలెట్ లేదు · నేరుగా బ్యాంక్ DBT',
+    zeroFeeBadge: '₹0 కార్మిక రుసుము',
     unauthMsg: 'లైవ్ షిఫ్ట్ ఈవెంట్‌లను నమోదు చేయడానికి WORKER ఖాతాతో సైన్ ఇన్ చేయండి.',
     dbUnavailable: 'PostgreSQL డేటాబేస్ అందుబాటులో లేదు (503 DB_UNAVAILABLE). నకిలీ నిర్ధారణ చేయబడదు.',
     refreshBtn: 'రిఫ్రెష్ చేయండి',
@@ -241,11 +244,13 @@ const COPY: Record<
     recentEventsTitle: 'నమోదు చేసిన షిఫ్ట్ ఈవెంట్లు',
     noEvents: 'ఇంకా షిఫ్ట్ ఈవెంట్లు నమోదు కాలేదు.',
     savedPrefix: 'లైవ్ ఈవెంట్ నమోదైంది',
+    loadingLabel: 'షిఫ్ట్ ఈవెంట్‌లు లోడ్ అవుతున్నాయి…',
+    errorLabel: 'షిఫ్ట్ వివరాలను లోడ్ చేయడం లేదా నమోదు చేయడం సాధ్యపడలేదు. మళ్లీ ప్రయత్నించే ముందు లాగ్‌ను రిఫ్రెష్ చేయండి.',
   },
   hi: {
     title: 'शिफ्ट संचालन और मार्गदर्शिका',
     subtitle: 'गेट रिपोर्टिंग गाइड, मास्क्ड टीम लीड संपर्क, चेकलिस्ट, ब्रेक लॉग और शिफ्ट सारांश।',
-    zeroFeeBadge: '₹0 वर्कर शुल्क · कोई वॉलेट नहीं · सीधा बैंक DBT',
+    zeroFeeBadge: '₹0 वर्कर शुल्क',
     unauthMsg: 'लाइव शिफ्ट इवेंट दर्ज करने के लिए अपने WORKER खाते से साइन इन करें।',
     dbUnavailable: 'PostgreSQL डेटाबेस अभी उपलब्ध नहीं है (503 DB_UNAVAILABLE)। कोई नकली पुष्टि नहीं की गई।',
     refreshBtn: 'लॉग रीफ्रेश करें',
@@ -278,6 +283,74 @@ const COPY: Record<
     recentEventsTitle: 'दर्ज शिफ्ट संचालन इवेंट',
     noEvents: 'अभी तक कोई शिफ्ट इवेंट दर्ज नहीं हुआ है।',
     savedPrefix: 'लाइव इवेंट दर्ज हुआ',
+    loadingLabel: 'शिफ्ट इवेंट लोड हो रहे हैं…',
+    errorLabel: 'शिफ्ट इवेंट लोड या दर्ज नहीं हो सके। फिर कोशिश करने से पहले लॉग रीफ्रेश करें.',
+  },
+  ta: {
+    title: 'பணி செயல்பாடுகள் மற்றும் வழிகாட்டி',
+    subtitle: 'வாயில் வழிகாட்டி, மறைக்கப்பட்ட குழுத் தலைவர் தொடர்பு, சரிபார்ப்பு, இடைவேளை மற்றும் பணி சுருக்கம்.',
+    zeroFeeBadge: '₹0 பணியாளர் கட்டணம்',
+    unauthMsg: 'நேரடி பணி நிகழ்வுகளைப் பதிவு செய்ய சரிபார்க்கப்பட்ட WORKER கணக்கில் உள்நுழையவும்.',
+    dbUnavailable: 'தரவுத்தளம் கிடைக்கவில்லை (503 DB_UNAVAILABLE). போலியான உறுதிப்படுத்தல் பதிவு செய்யப்படவில்லை.',
+    refreshBtn: 'பதிவைப் புதுப்பி',
+    tabs: { reporting: 'வருகை வழிகாட்டி', captain: 'குழுத் தலைவர் தொடர்பு', checklist: 'பணி சரிபார்ப்பு', 'break-timer': 'இடைவேளை பதிவு', summary: 'பணி சுருக்கம்' },
+    reportingTitle: 'வாயில் மற்றும் சீருடை வழிகாட்டி',
+    reportingDesc: 'பணி தொடங்குவதற்கு 20 நிமிடங்களுக்கு முன் சுத்தமான கருப்பு கால்சட்டை, வெள்ளை சட்டை, மூடிய காலணிகளுடன் வரவும்.',
+    reportingGateLabel: 'வளாக வாயில் / பகுதி',
+    reportingNoteLabel: 'பாதுகாப்பான வருகைக் குறிப்பு (PII/GPS வேண்டாம்)',
+    reportingAckBtn: 'வருகை வழிமுறைகளை உறுதிப்படுத்து',
+    captainTitle: 'மறைக்கப்பட்ட குழுத் தலைவர் உதவி',
+    captainDesc: 'தனிப்பட்ட தொலைபேசி எண்களை வெளிப்படுத்தாமல் பாதுகாப்பான செய்தியை அனுப்பவும்.',
+    captainNoteLabel: 'குழுத் தலைவருக்கான பொருள் (PII வேண்டாம்)',
+    captainPingBtn: 'குழுத் தலைவருக்கு செய்தி அனுப்பு',
+    checklistTitle: 'பணிக்கு முன் பாதுகாப்பு மற்றும் சீருடை சரிபார்ப்பு',
+    checklistDesc: 'பணிக்கு முன் சுகாதாரம், காலணி மற்றும் வாயில் வழிமுறைகளை உறுதிப்படுத்தவும்.',
+    checklistBtn: 'சரிபார்ப்பு முடிந்ததைப் பதிவு செய்',
+    breakTitle: 'இடைவேளை நேரப் பதிவு',
+    breakDesc: 'உணவு மற்றும் ஓய்வு இடைவேளைகளை சேவையக நேரத்துடன் பதிவு செய்யவும்.',
+    breakStartBtn: 'இடைவேளை தொடக்கம்',
+    breakEndBtn: 'இடைவேளை முடிவு',
+    summaryTitle: 'பணி முடிவு உறுதிப்படுத்தல்',
+    summaryDesc: 'சரிபார்க்கப்பட்ட நேரத்திற்கான ஊதியம் நேரடி வங்கி DBT வழியாக — ₹0 கட்டணம், வாலெட் இல்லை.',
+    summaryConfirmBtn: 'பணி சுருக்கத்தை உறுதிப்படுத்து',
+    recentEventsTitle: 'பதிவான பணி நிகழ்வுகள்',
+    noEvents: 'இதுவரை பணி நிகழ்வுகள் பதிவாகவில்லை.',
+    savedPrefix: 'நேரடி நிகழ்வு பதிவானது',
+    loadingLabel: 'பணி நிகழ்வுகள் ஏற்றப்படுகின்றன…',
+    errorLabel: 'பணி நிகழ்வுகளை ஏற்ற அல்லது பதிவு செய்ய முடியவில்லை. மீண்டும் முயற்சிக்கும் முன் பதிவைப் புதுப்பிக்கவும்.',
+  },
+  kn: {
+    title: 'ಶಿಫ್ಟ್ ಕಾರ್ಯಾಚರಣೆ ಮತ್ತು ಮಾರ್ಗದರ್ಶಿ',
+    subtitle: 'ಗೇಟ್ ಮಾರ್ಗದರ್ಶಿ, ಮರೆಮಾಡಿದ ತಂಡದ ನಾಯಕನ ಸಂಪರ್ಕ, ಪರಿಶೀಲನೆ, ವಿರಾಮ ಮತ್ತು ಶಿಫ್ಟ್ ಸಾರಾಂಶ.',
+    zeroFeeBadge: '₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ',
+    unauthMsg: 'ನೇರ ಶಿಫ್ಟ್ ಘಟನೆಗಳನ್ನು ದಾಖಲಿಸಲು ಪರಿಶೀಲಿತ WORKER ಖಾತೆಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.',
+    dbUnavailable: 'ಡೇಟಾಬೇಸ್ ಲಭ್ಯವಿಲ್ಲ (503 DB_UNAVAILABLE). ನಕಲಿ ದೃಢೀಕರಣ ದಾಖಲಾಗಿಲ್ಲ.',
+    refreshBtn: 'ದಾಖಲೆ ರಿಫ್ರೆಶ್ ಮಾಡಿ',
+    tabs: { reporting: 'ವರದಿ ಮಾರ್ಗದರ್ಶಿ', captain: 'ತಂಡದ ನಾಯಕನ ಸಂಪರ್ಕ', checklist: 'ಶಿಫ್ಟ್ ಪರಿಶೀಲನೆ', 'break-timer': 'ವಿರಾಮ ದಾಖಲೆ', summary: 'ಶಿಫ್ಟ್ ಸಾರಾಂಶ' },
+    reportingTitle: 'ಸ್ಥಳದ ಗೇಟ್ ಮತ್ತು ಸಮವಸ್ತ್ರ ಮಾರ್ಗದರ್ಶಿ',
+    reportingDesc: 'ಶಿಫ್ಟ್ ಆರಂಭಕ್ಕೆ 20 ನಿಮಿಷ ಮುಂಚೆ ಸ್ವಚ್ಛ ಕಪ್ಪು ಪ್ಯಾಂಟ್, ಬಿಳಿ ಅಂಗಿ ಮತ್ತು ಮುಚ್ಚಿದ ಪಾದರಕ್ಷೆಗಳೊಂದಿಗೆ ಬನ್ನಿ.',
+    reportingGateLabel: 'ಸ್ಥಳದ ಗೇಟ್ / ವಲಯ',
+    reportingNoteLabel: 'ಸುರಕ್ಷಿತ ಆಗಮನ ಟಿಪ್ಪಣಿ (PII/GPS ಬೇಡ)',
+    reportingAckBtn: 'ವರದಿ ಸೂಚನೆಗಳನ್ನು ದೃಢೀಕರಿಸಿ',
+    captainTitle: 'ಮರೆಮಾಡಿದ ತಂಡದ ನಾಯಕನ ಸಹಾಯ',
+    captainDesc: 'ವೈಯಕ್ತಿಕ ದೂರವಾಣಿ ಸಂಖ್ಯೆಗಳಿಲ್ಲದೆ ಸುರಕ್ಷಿತ ಸಂದೇಶ ಕಳುಹಿಸಿ.',
+    captainNoteLabel: 'ತಂಡದ ನಾಯಕನಿಗೆ ವಿಷಯ (PII ಬೇಡ)',
+    captainPingBtn: 'ನಾಯಕನಿಗೆ ಸಂದೇಶ ಕಳುಹಿಸಿ',
+    checklistTitle: 'ಶಿಫ್ಟ್ ಪೂರ್ವ ಸುರಕ್ಷತೆ ಮತ್ತು ಸಮವಸ್ತ್ರ ಪರಿಶೀಲನೆ',
+    checklistDesc: 'ಶಿಫ್ಟ್ ಮುಂಚೆ ಸ್ವಚ್ಛತೆ, ಪಾದರಕ್ಷೆ ಮತ್ತು ಗೇಟ್ ಸೂಚನೆಗಳನ್ನು ದೃಢೀಕರಿಸಿ.',
+    checklistBtn: 'ಪರಿಶೀಲನೆ ಪೂರ್ಣ ದಾಖಲಿಸಿ',
+    breakTitle: 'ವಿರಾಮ ಸಮಯದ ದಾಖಲೆ',
+    breakDesc: 'ಊಟ ಮತ್ತು ವಿಶ್ರಾಂತಿ ವಿರಾಮಗಳನ್ನು ಸರ್ವರ್ ಸಮಯದೊಂದಿಗೆ ದಾಖಲಿಸಿ.',
+    breakStartBtn: 'ವಿರಾಮ ಪ್ರಾರಂಭ',
+    breakEndBtn: 'ವಿರಾಮ ಅಂತ್ಯ',
+    summaryTitle: 'ಶಿಫ್ಟ್ ಮುಕ್ತಾಯ ದೃಢೀಕರಣ',
+    summaryDesc: 'ದೃಢೀಕೃತ ಗಂಟೆಗಳ ಪಾವತಿ ನೇರ ಬ್ಯಾಂಕ್ DBT ಮೂಲಕ — ₹0 ಶುಲ್ಕ, ವಾಲೆಟ್ ಇಲ್ಲ.',
+    summaryConfirmBtn: 'ಶಿಫ್ಟ್ ಸಾರಾಂಶ ದೃಢೀಕರಿಸಿ',
+    recentEventsTitle: 'ದಾಖಲಾದ ಶಿಫ್ಟ್ ಘಟನೆಗಳು',
+    noEvents: 'ಇನ್ನೂ ಯಾವುದೇ ಶಿಫ್ಟ್ ಘಟನೆ ದಾಖಲಾಗಿಲ್ಲ.',
+    savedPrefix: 'ನೇರ ಘಟನೆ ದಾಖಲಾಗಿದೆ',
+    loadingLabel: 'ಶಿಫ್ಟ್ ಘಟನೆಗಳು ಲೋಡ್ ಆಗುತ್ತಿವೆ…',
+    errorLabel: 'ಶಿಫ್ಟ್ ಘಟನೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಅಥವಾ ದಾಖಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸುವ ಮುನ್ನ ದಾಖಲೆಯನ್ನು ರಿಫ್ರೆಶ್ ಮಾಡಿ.',
   },
 };
 
@@ -288,12 +361,14 @@ export function V4WorkerShiftOpsPanel({
   bookingId = null,
   assignmentId = null,
 }: V4WorkerShiftOpsPanelProps) {
-  const { lang } = useI18n();
-  const copy = COPY[lang];
+  const { locale } = useI18n();
+  const copy = COPY[locale];
+  const textStyle = { lineHeight: locale === 'en' ? 1.45 : locale === 'hi' ? 1.55 : 1.6, overflowWrap: 'anywhere' } as const;
   const uid = useId();
   const [section, setSection] = useState<WorkerShiftOpsSection>(initialSection);
   const [items, setItems] = useState<ShiftOpEventItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [hasLoadedEvents, setHasLoadedEvents] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
@@ -345,13 +420,18 @@ export function V4WorkerShiftOpsPanel({
         setErrorMsg(data?.error ?? `Unable to load shift ops (${res.status})`);
         return;
       }
-      setItems(Array.isArray(data.items) ? data.items : []);
+      if (!Array.isArray(data.items)) {
+        setErrorMsg(copy.errorLabel);
+        return;
+      }
+      setItems(data.items);
+      setHasLoadedEvents(true);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Network error loading shift ops');
     } finally {
       setLoading(false);
     }
-  }, [buildHeaders, copy.dbUnavailable, isAuthorized]);
+  }, [buildHeaders, copy.dbUnavailable, copy.errorLabel, isAuthorized]);
 
   useEffect(() => {
     void loadEvents();
@@ -418,32 +498,37 @@ export function V4WorkerShiftOpsPanel({
 
   if (!isAuthorized) {
     return (
-      <SurfaceCard elevation={1} padding="md" data-testid="v4-worker-shift-ops-unauth">
-        <p className="text-sm text-[var(--ao-muted)]">{copy.unauthMsg}</p>
+      <SurfaceCard elevation={1} padding="md" lang={locale} style={textStyle} data-testid="v4-worker-shift-ops-unauth">
+        <p style={textStyle} className="text-sm text-[var(--ao-muted)]">{copy.unauthMsg}</p>
       </SurfaceCard>
     );
   }
 
   return (
-    <div className="space-y-4 min-w-0" data-testid="v4-worker-shift-ops-panel">
-      <SurfaceCard elevation={1} padding="md" className="space-y-3">
+    <div lang={locale} style={textStyle} className="space-y-4 min-w-0" data-testid="v4-worker-shift-ops-panel">
+      <SurfaceCard elevation={2} padding="md" className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <Clock className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-              <h2 className="ao-editorial-h1 text-lg text-[var(--ao-ink)]">{copy.title}</h2>
+              <h2 style={textStyle} className="ao-editorial-h1 text-lg text-[var(--ao-ink)]">{copy.title}</h2>
             </div>
-            <p className="text-xs text-[var(--ao-muted)]">{copy.subtitle}</p>
+            <p style={textStyle} className="text-sm text-[var(--ao-muted)]">{copy.subtitle}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <ZeroFeeTrustShield compact label={copy.zeroFeeBadge} />
-            <Button
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span style={textStyle} className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold tabular-nums border rounded-full max-w-full min-w-0 bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]">
+              <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {copy.zeroFeeBadge}
+            </span>
+            <span style={textStyle} className="inline-flex px-2.5 py-1 text-xs font-semibold border rounded-full max-w-full min-w-0 bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol)]">DIRECT_BANK_DBT</span>
+            <Button style={textStyle}
               type="button"
               variant="secondary"
+              loading={loading}
               disabled={loading}
               onClick={() => void loadEvents()}
               leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />}
-              className="min-h-11 text-xs"
+              className="min-h-11 text-sm"
             >
               {copy.refreshBtn}
             </Button>
@@ -453,26 +538,40 @@ export function V4WorkerShiftOpsPanel({
         <div
           role="tablist"
           aria-label={copy.title}
+          onKeyDown={(event) => {
+            const index = SECTIONS.indexOf(section);
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? SECTIONS.length - 1 :
+              event.key === 'ArrowRight' ? (index + 1) % SECTIONS.length :
+              event.key === 'ArrowLeft' ? (index + SECTIONS.length - 1) % SECTIONS.length : -1;
+            if (next < 0) return;
+            event.preventDefault();
+            resetShiftIdempotencyState(idempotencyStateRef.current);
+            setSection(SECTIONS[next]);
+            event.currentTarget.querySelectorAll<HTMLButtonElement>("[role='tab']")[next]?.focus();
+          }}
           className="flex flex-wrap gap-2 border-t border-[var(--ao-border)] pt-3"
         >
           {SECTIONS.map((sec) => {
             const active = section === sec;
             return (
-              <button
+              <button style={textStyle}
                 key={sec}
                 type="button"
                 role="tab"
+                className={`ao-focus min-h-11 min-w-11 max-w-full px-3 py-2 text-sm font-semibold rounded-[var(--ao-radius-md)] border transition-colors ${
+                  active
+                    ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                    : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
+                }`}
                 aria-selected={active}
+                id={`${uid}-tab-${sec}`}
+                aria-controls={`${uid}-panel`}
+                tabIndex={active ? 0 : -1}
                 data-testid={`shift-ops-tab-${sec}`}
                 onClick={() => {
                   resetShiftIdempotencyState(idempotencyStateRef.current);
                   setSection(sec);
                 }}
-                className={`ao-focus min-h-11 px-3 py-2 text-xs font-semibold rounded-[var(--ao-radius-md)] border transition-colors ${
-                  active
-                    ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
-                    : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-strong)] hover:bg-[var(--ao-hover-tint)]'
-                }`}
               >
                 {copy.tabs[sec]}
               </button>
@@ -483,16 +582,18 @@ export function V4WorkerShiftOpsPanel({
 
       {errorMsg && (
         <div
+          style={textStyle}
           role="alert"
           data-testid="shift-ops-error"
           className="rounded-[var(--ao-radius-md)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] px-4 py-3 text-xs text-[var(--ao-danger-fg)]"
         >
-          {errorMsg}
+          {errorMsg === copy.dbUnavailable ? copy.dbUnavailable : copy.errorLabel}
         </div>
       )}
 
-      {noticeMsg && (
+      {noticeMsg && !errorMsg && (
         <div
+          style={textStyle}
           role="status"
           data-testid="shift-ops-notice"
           className="rounded-[var(--ao-radius-md)] border border-[var(--ao-success-border)] bg-[var(--ao-success-bg)] px-4 py-3 text-xs text-[var(--ao-success-fg)]"
@@ -502,18 +603,18 @@ export function V4WorkerShiftOpsPanel({
       )}
 
       {section === 'reporting' && (
-        <SurfaceCard elevation={1} padding="md" className="space-y-3" data-testid="shift-section-reporting">
+        <SurfaceCard elevation={1} padding="md" className="space-y-3" role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-tab-${section}`} data-testid="shift-section-reporting">
           <div className="flex items-center gap-2">
             <MapPin className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.reportingTitle}</h3>
+            <h3 style={textStyle} className="text-lg font-semibold text-[var(--ao-ink)]">{copy.reportingTitle}</h3>
           </div>
-          <p className="text-xs text-[var(--ao-muted)]">{copy.reportingDesc}</p>
+          <p style={textStyle} className="text-sm text-[var(--ao-muted)]">{copy.reportingDesc}</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label htmlFor={`${uid}-zone`} className="block text-xs font-medium text-[var(--ao-ink-soft)]">
+              <label style={textStyle} htmlFor={`${uid}-zone`} className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 {copy.reportingGateLabel}
               </label>
-              <input
+              <input style={textStyle}
                 id={`${uid}-zone`}
                 type="text"
                 value={coarseZone}
@@ -521,14 +622,14 @@ export function V4WorkerShiftOpsPanel({
                   resetShiftIdempotencyState(idempotencyStateRef.current);
                   setCoarseZone(e.target.value);
                 }}
-                className="ao-focus w-full min-h-11 px-3 text-xs border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                className="ao-focus w-full min-h-11 px-3 py-2 text-base border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor={`${uid}-note`} className="block text-xs font-medium text-[var(--ao-ink-soft)]">
+              <label style={textStyle} htmlFor={`${uid}-note`} className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 {copy.reportingNoteLabel}
               </label>
-              <input
+              <input style={textStyle}
                 id={`${uid}-note`}
                 type="text"
                 value={safeNote}
@@ -536,13 +637,14 @@ export function V4WorkerShiftOpsPanel({
                   resetShiftIdempotencyState(idempotencyStateRef.current);
                   setSafeNote(e.target.value);
                 }}
-                className="ao-focus w-full min-h-11 px-3 text-xs border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                className="ao-focus w-full min-h-11 px-3 py-2 text-base border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
               />
             </div>
           </div>
-          <Button
+          <Button style={textStyle}
             type="button"
             variant="primary"
+            fullWidth
             disabled={busy}
             onClick={() =>
               void submitEvent({
@@ -553,7 +655,7 @@ export function V4WorkerShiftOpsPanel({
                 safeNote,
               })
             }
-            className="min-h-11 text-xs"
+            className="min-h-11 text-sm"
           >
             {copy.reportingAckBtn}
           </Button>
@@ -561,17 +663,17 @@ export function V4WorkerShiftOpsPanel({
       )}
 
       {section === 'captain' && (
-        <SurfaceCard elevation={1} padding="md" className="space-y-3" data-testid="shift-section-captain">
+        <SurfaceCard elevation={1} padding="md" className="space-y-3" role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-tab-${section}`} data-testid="shift-section-captain">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.captainTitle}</h3>
+            <h3 style={textStyle} className="text-lg font-semibold text-[var(--ao-ink)]">{copy.captainTitle}</h3>
           </div>
-          <p className="text-xs text-[var(--ao-muted)]">{copy.captainDesc}</p>
+          <p style={textStyle} className="text-sm text-[var(--ao-muted)]">{copy.captainDesc}</p>
           <div className="space-y-1">
-            <label htmlFor={`${uid}-captain`} className="block text-xs font-medium text-[var(--ao-ink-soft)]">
+            <label style={textStyle} htmlFor={`${uid}-captain`} className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               {copy.captainNoteLabel}
             </label>
-            <input
+            <input style={textStyle}
               id={`${uid}-captain`}
               type="text"
               value={captainNote}
@@ -579,12 +681,13 @@ export function V4WorkerShiftOpsPanel({
                 resetShiftIdempotencyState(idempotencyStateRef.current);
                 setCaptainNote(e.target.value);
               }}
-              className="ao-focus w-full min-h-11 px-3 text-xs border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+              className="ao-focus w-full min-h-11 px-3 py-2 text-base border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
             />
           </div>
-          <Button
+          <Button style={textStyle}
             type="button"
             variant="primary"
+            fullWidth
             disabled={busy}
             onClick={() =>
               void submitEvent({
@@ -595,7 +698,7 @@ export function V4WorkerShiftOpsPanel({
                 safeNote: captainNote,
               })
             }
-            className="min-h-11 text-xs"
+            className="min-h-11 text-sm"
           >
             {copy.captainPingBtn}
           </Button>
@@ -603,15 +706,16 @@ export function V4WorkerShiftOpsPanel({
       )}
 
       {section === 'checklist' && (
-        <SurfaceCard elevation={1} padding="md" className="space-y-3" data-testid="shift-section-checklist">
+        <SurfaceCard elevation={1} padding="md" className="space-y-3" role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-tab-${section}`} data-testid="shift-section-checklist">
           <div className="flex items-center gap-2">
             <ClipboardCheck className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.checklistTitle}</h3>
+            <h3 style={textStyle} className="text-lg font-semibold text-[var(--ao-ink)]">{copy.checklistTitle}</h3>
           </div>
-          <p className="text-xs text-[var(--ao-muted)]">{copy.checklistDesc}</p>
-          <Button
+          <p style={textStyle} className="text-sm text-[var(--ao-muted)]">{copy.checklistDesc}</p>
+          <Button style={textStyle}
             type="button"
             variant="primary"
+            fullWidth
             disabled={busy}
             onClick={() =>
               void submitEvent({
@@ -621,7 +725,7 @@ export function V4WorkerShiftOpsPanel({
                 coarseZone,
               })
             }
-            className="min-h-11 text-xs"
+            className="min-h-11 text-sm"
           >
             {copy.checklistBtn}
           </Button>
@@ -629,14 +733,14 @@ export function V4WorkerShiftOpsPanel({
       )}
 
       {section === 'break-timer' && (
-        <SurfaceCard elevation={1} padding="md" className="space-y-3" data-testid="shift-section-break-timer">
+        <SurfaceCard elevation={1} padding="md" className="space-y-3" role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-tab-${section}`} data-testid="shift-section-break-timer">
           <div className="flex items-center gap-2">
             <Coffee className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.breakTitle}</h3>
+            <h3 style={textStyle} className="text-lg font-semibold text-[var(--ao-ink)]">{copy.breakTitle}</h3>
           </div>
-          <p className="text-xs text-[var(--ao-muted)]">{copy.breakDesc}</p>
+          <p style={textStyle} className="text-sm text-[var(--ao-muted)]">{copy.breakDesc}</p>
           <div className="flex flex-wrap gap-2">
-            <Button
+            <Button style={textStyle}
               type="button"
               variant="secondary"
               disabled={busy}
@@ -647,11 +751,11 @@ export function V4WorkerShiftOpsPanel({
                   statusTag: 'LOGGED',
                 })
               }
-              className="min-h-11 text-xs"
+              className="min-h-11 text-sm"
             >
               {copy.breakStartBtn}
             </Button>
-            <Button
+            <Button style={textStyle}
               type="button"
               variant="primary"
               disabled={busy}
@@ -662,7 +766,7 @@ export function V4WorkerShiftOpsPanel({
                   statusTag: 'VERIFIED',
                 })
               }
-              className="min-h-11 text-xs"
+              className="min-h-11 text-sm"
             >
               {copy.breakEndBtn}
             </Button>
@@ -671,15 +775,16 @@ export function V4WorkerShiftOpsPanel({
       )}
 
       {section === 'summary' && (
-        <SurfaceCard elevation={1} padding="md" className="space-y-3" data-testid="shift-section-summary">
+        <SurfaceCard elevation={1} padding="md" className="space-y-3" role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-tab-${section}`} data-testid="shift-section-summary">
           <div className="flex items-center gap-2">
             <FileCheck2 className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.summaryTitle}</h3>
+            <h3 style={textStyle} className="text-lg font-semibold text-[var(--ao-ink)]">{copy.summaryTitle}</h3>
           </div>
-          <p className="text-xs text-[var(--ao-muted)]">{copy.summaryDesc}</p>
-          <Button
+          <p style={textStyle} className="text-sm text-[var(--ao-muted)]">{copy.summaryDesc}</p>
+          <Button style={textStyle}
             type="button"
             variant="primary"
+            fullWidth
             disabled={busy}
             onClick={() =>
               void submitEvent({
@@ -688,7 +793,7 @@ export function V4WorkerShiftOpsPanel({
                 statusTag: 'VERIFIED',
               })
             }
-            className="min-h-11 text-xs"
+            className="min-h-11 text-sm"
           >
             {copy.summaryConfirmBtn}
           </Button>
@@ -696,19 +801,25 @@ export function V4WorkerShiftOpsPanel({
       )}
 
       <SurfaceCard elevation={1} padding="md" className="space-y-2">
-        <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.recentEventsTitle}</h3>
-        {renderedItems.length === 0 ? (
-          <p className="text-xs text-[var(--ao-muted)]">{copy.noEvents}</p>
+        <h3 style={textStyle} className="text-lg font-semibold text-[var(--ao-ink)]">{copy.recentEventsTitle}</h3>
+        {loading ? (
+          <p role="status" style={textStyle} className="text-sm text-[var(--ao-muted)]">{copy.loadingLabel}</p>
+        ) : errorMsg || (!hasLoadedEvents && renderedItems.length === 0) ? (
+          null
+        ) : renderedItems.length === 0 ? (
+          <p style={textStyle} className="text-sm text-[var(--ao-muted)]">{copy.noEvents}</p>
         ) : (
           <ul className="divide-y divide-[var(--ao-border)]">
             {renderedItems.map((item) => (
               <li key={item.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[var(--ao-success-fg)] shrink-0" aria-hidden="true" />
-                  <span className="font-mono font-medium text-[var(--ao-ink)]">{item.eventKind}</span>
-                  {item.coarseZone && <span className="text-[var(--ao-muted)]">· {item.coarseZone}</span>}
+                  <span style={textStyle} className="font-medium text-[var(--ao-ink)] min-w-0">{item.eventKind}</span>
+                  {item.coarseZone && <span style={textStyle} className="text-[var(--ao-muted)]">{item.coarseZone}</span>}
                 </div>
-                <StatusPill tone="neutral" label={item.statusTag} mono showDot={false} />
+                <StatusPill tone="neutral" label={item.statusTag} showDot={false} />
+                {typeof item.createdAt === 'string' && Number.isFinite(Date.parse(item.createdAt)) && (
+                  <time style={textStyle} dateTime={item.createdAt} className="tabular-nums text-[var(--ao-muted)]">{item.createdAt}</time>
+                )}
               </li>
             ))}
           </ul>
