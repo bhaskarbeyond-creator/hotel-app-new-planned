@@ -127,7 +127,10 @@ test('Batch 13 proof: worker rights & conduct records on live PG16 (non-vacuous)
     const src = (b?.item ?? (b?.data as Record<string, unknown> | undefined)?.item ?? null) as unknown;
     return src && typeof src === 'object' ? (src as Record<string, unknown>) : null;
   };
-  const uniqueRef = () => 'WR' + crypto.randomBytes(3).toString('hex').toUpperCase();
+  // Letter-only ref (hex digit -> A-P, injective): targetRef is scanned by the digit-stripping
+  // ext-038 PII check, so it must never carry raw hex digits that could collapse into a
+  // phone/Aadhaar digit run. Uniqueness is unchanged (same 24-bit run space).
+  const uniqueRef = () => 'WR' + [...crypto.randomBytes(3).toString('hex').toUpperCase()].map((c) => String.fromCharCode(65 + Number.parseInt(c, 16))).join('');
   // Letters-only key: the route's PII guard rejects any 12-digit run across the whole string (a UUID trips it).
   const uniqueKey = () => 'b13' + Array.from(crypto.randomBytes(24), (b) => 'abcdefghijklmnopqrstuvwxyz'[b % 26]).join('');
 

@@ -34,6 +34,13 @@ import {
 
 const ROOT = process.cwd();
 const RUN = crypto.randomBytes(3).toString('hex');
+/**
+ * Letter-only encoding of RUN (hex digit -> a-p, injective) for every marker that flows
+ * into an audit `reason` or the masked tax ref: raw hex digits in those fields can
+ * randomly collapse into phone/Aadhaar digit runs rejected by assertSafeAuditReason().
+ * Letters keep the same uniqueness with zero digit budget. Scanners untouched.
+ */
+const RUN_LETTERS = [...RUN].map((c) => String.fromCharCode(97 + Number.parseInt(c, 16))).join('');
 const SECRET_KEYS = new Set(['password', 'passwordhash', 'password_hash', 'secret', 'secretbase32', 'apikey', 'api_key',
   'sessiontoken', 'refreshtoken', 'token', 'wallet', 'walletbalance', 'accountnumber', 'account_number', 'aadhaar', 'pan',
   'recoverycodes', 'enrollmenttoken']);
@@ -70,8 +77,8 @@ interface CandidateResult {
 type Resp = { status: number; text: string; json: unknown };
 type Role = 'ADMIN' | 'AGENCY' | 'BUYER';
 
-const tdsMarker = (label: 'A' | 'B') => `t4${label.toLowerCase()}${RUN.slice(0, 4)}`;
-const markerFor = (label: 'A' | 'B') => `t4${label.toLowerCase()}${RUN.slice(0, 4)}`; // masked-ref safe
+const tdsMarker = (label: 'A' | 'B') => `t4${label.toLowerCase()}${RUN_LETTERS.slice(0, 4)}`;
+const markerFor = (label: 'A' | 'B') => `t4${label.toLowerCase()}${RUN_LETTERS.slice(0, 4)}`; // masked-ref safe
 const parseJson = (t: string): unknown => { try { return JSON.parse(t); } catch { return null; } };
 
 /** True when any string/number value in the object graph equals the wanted value. */
@@ -241,7 +248,7 @@ test('Batch 4 finance & governance proof (PG16, app_runtime, HTTP, real maker-ch
     const maker = await session(label, 'ADMIN');
     const fyCode = '26-27'; const periodMonth = '2026-11';
     const adv = (toState: string, extra: Record<string, unknown> = {}) => postAs(label, 'ADMIN', '/api/v1/finance-controls/periods/advance', {
-      fyCode, periodMonth, toState, reason: `Batch4 period ${toState} ${label}${RUN}`,
+      fyCode, periodMonth, toState, reason: `Batch4 period ${toState} ${label}${RUN_LETTERS}`,
       idempotencyKey: `b4p-${toState.toLowerCase()}-${label}-${RUN}`, ...extra,
     });
     const draft = await adv('DRAFT');
@@ -249,12 +256,12 @@ test('Batch 4 finance & governance proof (PG16, app_runtime, HTTP, real maker-ch
     const recon = await adv('RECONCILED', { reconciliationLine: { lineKind: 'ADJUSTMENT_NET', expectedPaise: '0', recordedPaise: '0', matchStatus: 'MATCHED' } });
     assert.ok(recon.status === 200 || recon.status === 201, `period RECONCILED must advance (got ${recon.status} ${recon.text.slice(0, 160)})`);
     const pr = await postAs(label, 'ADMIN', '/api/v1/finance-controls/proposals', {
-      proposalKind: 'PERIOD_CLOSE', fyCode, periodMonth, reason: `Batch4 close ${label}${RUN}`, idempotencyKey: `b4pc-${label}-${RUN}`,
+      proposalKind: 'PERIOD_CLOSE', fyCode, periodMonth, reason: `Batch4 close ${label}${RUN_LETTERS}`, idempotencyKey: `b4pc-${label}-${RUN}`,
     });
     assert.equal(pr.status, 201, `PERIOD_CLOSE proposal must be created (got ${pr.status} ${pr.text.slice(0, 160)})`);
     const proposalId = (pr.json as { proposal: { id: string } }).proposal.id;
     const decidePath = `/api/v1/finance-controls/proposals/${proposalId}/decide`;
-    const decideBody = { decision: 'APPROVED', reason: `Batch4 checker close ${label}${RUN}` };
+    const decideBody = { decision: 'APPROVED', reason: `Batch4 checker close ${label}${RUN_LETTERS}` };
     const d = await checkerDecide(label, decidePath, decideBody, 'FINANCE_CONTROL_DECIDE', proposalId);
     void maker;
     return { proposalId, periodMonth, makerStatus: pr.status, ...d };
@@ -262,12 +269,12 @@ test('Batch 4 finance & governance proof (PG16, app_runtime, HTTP, real maker-ch
 
   async function governanceChain(label: 'A' | 'B') {
     const pr = await postAs(label, 'ADMIN', '/api/v1/governance-settings/proposals', {
-      settingKey: GOV_KEY, proposedValue: '60', reason: `Batch4 governance ${label}${RUN}`, idempotencyKey: `b4g-${label}-${RUN}`,
+      settingKey: GOV_KEY, proposedValue: '60', reason: `Batch4 governance ${label}${RUN_LETTERS}`, idempotencyKey: `b4g-${label}-${RUN}`,
     });
     assert.equal(pr.status, 201, `governance proposal must be created (got ${pr.status} ${pr.text.slice(0, 200)})`);
     const proposalId = ((pr.json as { proposal: { id: string } }).proposal).id;
     const decidePath = `/api/v1/governance-settings/proposals/${proposalId}/decide`;
-    const decideBody = { decision: 'APPROVED', reason: `Batch4 governance approve ${label}${RUN}` };
+    const decideBody = { decision: 'APPROVED', reason: `Batch4 governance approve ${label}${RUN_LETTERS}` };
     const d = await checkerDecide(label, decidePath, decideBody, 'GOVERNANCE_SETTING_DECIDE', proposalId);
     return { proposalId, makerStatus: pr.status, ...d };
   }
@@ -276,12 +283,12 @@ test('Batch 4 finance & governance proof (PG16, app_runtime, HTTP, real maker-ch
     const fyCode = '26-27'; const periodMonth = '2026-11';
     const pr = await postAs(label, 'ADMIN', '/api/v1/finance-controls/proposals', {
       proposalKind: 'EXPORT_SIGNOFF', fyCode, periodMonth, exportFormat: 'GST_DRAFT_PDF',
-      reason: `Batch4 export signoff ${label}${RUN}`, idempotencyKey: `b4x-${label}-${RUN}`,
+      reason: `Batch4 export signoff ${label}${RUN_LETTERS}`, idempotencyKey: `b4x-${label}-${RUN}`,
     });
     assert.equal(pr.status, 201, `EXPORT_SIGNOFF proposal must be created (got ${pr.status} ${pr.text.slice(0, 160)})`);
     const signoffId = (pr.json as { proposal: { id: string } }).proposal.id;
     const decidePath = `/api/v1/finance-controls/proposals/${signoffId}/decide`;
-    const decideBody = { decision: 'APPROVED', reason: `Batch4 export approve ${label}${RUN}` };
+    const decideBody = { decision: 'APPROVED', reason: `Batch4 export approve ${label}${RUN_LETTERS}` };
     const d = await checkerDecide(label, decidePath, decideBody, 'FINANCE_CONTROL_DECIDE', signoffId);
     // Signed artifact is stamped by the CHECKER's session: the proposal maker is blocked (SELF_APPROVAL_FORBIDDEN).
     const signed = await toResp(await post('/api/v1/finance-controls/exports/generate', {

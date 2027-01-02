@@ -36,6 +36,15 @@ import {
 
 const ROOT = process.cwd();
 const RUN = crypto.randomBytes(3).toString('hex').toUpperCase();
+/**
+ * Letter-only encoding of RUN (hex digit -> A-P, injective). Markers seeded through
+ * assertSafeAuditReason()-scanned text fields must never contribute raw hex digits to
+ * the scanner's digit string, or a random marker can collapse into a 10-digit phone /
+ * 12-digit Aadhaar run and flake the proof (the Batch 1/2 wc-marker failure). Letters
+ * keep the same 24-bit run uniqueness with a provably empty digit budget. Scanners
+ * are untouched.
+ */
+const RUN_LETTERS = [...RUN].map((c) => String.fromCharCode(65 + Number.parseInt(c, 16))).join('');
 const PII_KEYS = new Set([
   'displayname', 'display_name', 'email', 'maskedemail', 'phone', 'phonehash', 'passwordhash', 'password_hash',
   'password', 'fullname', 'name', 'firstname', 'lastname', 'address', 'aadhaar', 'pan',
@@ -77,7 +86,7 @@ test('Batch 10 worker past-shifts proof: worker.schedule.past on live PG16 (non-
   const tenants: Record<Label, SeededTenantFixture> = { A: fixture.tenantA, B: fixture.tenantB };
 
   // Seed one past accepted assignment per tenant for that tenant's worker1, through the tenant-scoped transaction.
-  const marker: Record<Label, string> = { A: `B10PAST${RUN}A`, B: `B10PAST${RUN}B` };
+  const marker: Record<Label, string> = { A: `B10PAST${RUN_LETTERS}A`, B: `B10PAST${RUN_LETTERS}B` };
   for (const L of ['A', 'B'] as Label[]) {
     const t = tenants[L];
     const bookingId = crypto.randomUUID();

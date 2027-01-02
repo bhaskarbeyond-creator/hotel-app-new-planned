@@ -30,6 +30,15 @@ import {
 
 const ROOT = process.cwd();
 const RUN = crypto.randomBytes(3).toString('hex').toUpperCase();
+/**
+ * Letter-only encoding of RUN (hex digit -> A-P, injective). Markers seeded through
+ * assertSafeAuditReason()-scanned text fields must never contribute raw hex digits to
+ * the scanner's digit string, or a random marker can collapse into a 10-digit phone /
+ * 12-digit Aadhaar run and flake the proof (the Batch 1/2 wc-marker failure). Letters
+ * keep the same 24-bit run uniqueness with a provably empty digit budget. Scanners
+ * are untouched.
+ */
+const RUN_LETTERS = [...RUN].map((c) => String.fromCharCode(65 + Number.parseInt(c, 16))).join('');
 const SECRET_KEYS = new Set(['password', 'passwordhash', 'password_hash', 'secret', 'token', 'sessiontoken',
   'refreshtoken', 'wallet', 'walletbalance', 'accountnumber', 'account_number', 'aadhaar', 'pan', 'recoverycodes']);
 
@@ -123,7 +132,7 @@ test('Batch 7 worker proof: 2 destinations (worker.shift.summary, worker.schedul
 
   for (const d of DESTINATIONS) {
     const checks: CheckResult[] = [];
-    const marker: Record<Label, string> = { A: `B6${RUN}${d.destinationId.length}A`, B: `B6${RUN}${d.destinationId.length}B` };
+    const marker: Record<Label, string> = { A: `B6${RUN_LETTERS}${d.destinationId.length}A`, B: `B6${RUN_LETTERS}${d.destinationId.length}B` };
     const readPath = d.kind === 'venue' ? `${PATHS.buyerRead}?destinationId=${d.destinationId}` : d.kind === 'shift' ? PATHS.shiftRead : d.kind === 'availability' ? PATHS.availabilityRead : PATHS.ticketRead;
     const roleOfWriter = d.surface; // BUYER or WORKER
 
@@ -219,7 +228,7 @@ function buildBody(d: B7Dest, marker: string, t: SeededTenantFixture): Record<st
     };
   }
   return {
-    ticketRef: `WKSUP-${RUN}${Math.floor(Math.random() * 9000) + 1000}`,
+    ticketRef: `WKSUP-${RUN_LETTERS}${Math.floor(Math.random() * 9000) + 1000}`,
     category: d.category,
     eventKind: d.eventKind,
     safeSummary: `Batch 6 ${marker} manual help request`,

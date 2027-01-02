@@ -35,6 +35,15 @@ import {
 
 const ROOT = process.cwd();
 const RUN = crypto.randomBytes(3).toString('hex').toUpperCase();
+/**
+ * Letter-only encoding of RUN (hex digit -> A-P, injective). Markers seeded through
+ * assertSafeAuditReason()-scanned text fields must never contribute raw hex digits to
+ * the scanner's digit string, or a random marker can collapse into a 10-digit phone /
+ * 12-digit Aadhaar run and flake the proof (the Batch 1/2 wc-marker failure). Letters
+ * keep the same 24-bit run uniqueness with a provably empty digit budget. Scanners
+ * are untouched.
+ */
+const RUN_LETTERS = [...RUN].map((c) => String.fromCharCode(65 + Number.parseInt(c, 16))).join('');
 const PII_KEYS = new Set([
   'displayname', 'display_name', 'email', 'maskedemail', 'phone', 'phonehash', 'passwordhash', 'password_hash',
   'password', 'fullname', 'name', 'firstname', 'lastname', 'address', 'aadhaar', 'pan', 'secretbase32', 'recoverycodes',
@@ -128,8 +137,8 @@ test('Batch 11 proof: approvals inbox, approvals history, and standby offers on 
 
   // ── Seed: disputes (approval source rows), standby callout batch/offer, and bookings, per tenant ──
   const marker = {
-    disputeA: `B11DISP${RUN}A`, selfA: `B11SELF${RUN}A`, disputeB: `B11DISP${RUN}B`,
-    offerA: `B11OFFER${RUN}A`, offerB: `B11OFFER${RUN}B`,
+    disputeA: `B11DISP${RUN_LETTERS}A`, selfA: `B11SELF${RUN_LETTERS}A`, disputeB: `B11DISP${RUN_LETTERS}B`,
+    offerA: `B11OFFER${RUN_LETTERS}A`, offerB: `B11OFFER${RUN_LETTERS}B`,
   };
   const seeded: Record<string, string> = {};
   const sha = () => crypto.randomBytes(32).toString('hex');

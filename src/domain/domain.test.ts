@@ -5801,8 +5801,28 @@ test('[T-V14412-01] V14.41.2 RC Freeze: expired/future policy rejected, strict 6
       .getPolicyPackBlockers(validVerified, 'PILOT', [], '2026-07-01T00:00:00.000Z')
       .some((b) => b.code === 'POLICY_EXPIRED')
   );
-  // Default asOfIso (now = Dec 2026) rejects expired H1 pack
-  assert.equal(policy.canPromotePolicyPack(validVerified, 'PILOT'), false);
+  // Default asOfIso path (no explicit asOf): pin the wall clock to the RC-freeze snapshot
+  // (Dec 2026) so this assertion is deterministic on any runner date. Previously it relied
+  // on the runner's real clock being past the H1 expiry (2026-06-30) and flipped with the
+  // calendar. The business rule is unchanged: policyPack still defaults asOfIso to the
+  // current time, and the explicit-asOf expiry assertions above pin the rule itself.
+  const RealDate = globalThis.Date;
+  const FIXED_NOW_MS = RealDate.parse('2026-12-26T00:00:00.000Z');
+  class FixedDate extends RealDate {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    constructor(...args: any[]) {
+      super(args.length > 0 ? args[0] : FIXED_NOW_MS);
+    }
+    static now(): number {
+      return FIXED_NOW_MS;
+    }
+  }
+  globalThis.Date = FixedDate as typeof Date;
+  try {
+    assert.equal(policy.canPromotePolicyPack(validVerified, 'PILOT'), false);
+  } finally {
+    globalThis.Date = RealDate;
+  }
 
   const notYetEffective = {
     ...validVerified,
