@@ -1,0 +1,2469 @@
+{
+ "schema": "ATITHIOPS_V4_BATCH3_PG16_PROOF_V1",
+ "database": "PostgreSQL 16 (app_runtime, NOBYPASSRLS, non-superuser)",
+ "run": "b30b85",
+ "candidates": 35,
+ "pass": 35,
+ "fail": 0,
+ "vacuousIsolation": 0,
+ "failedReadback": 0,
+ "results": [
+  {
+   "destinationId": "agency.dispatch.board",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/dispatch",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8501 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.dispatch.reports",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/dispatch",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8502 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.dispatch.transport",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/dispatch",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8503 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.gate.checkouts",
+   "role": "BUYER",
+   "url": "/api/v1/ext-038/records?domainKey=BUYER_GATE&destinationId=buyer.gate.checkouts",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8504 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.gate.supervisor-pad",
+   "role": "BUYER",
+   "url": "/api/v1/ext-038/records?domainKey=BUYER_GATE&destinationId=buyer.gate.supervisor-pad",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8505 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.team-leads.briefings",
+   "role": "ADMIN",
+   "url": "/api/v1/ext-038/records?domainKey=ADMIN_WORKFORCE&destinationId=admin.team-leads.briefings",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on ADMIN surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "ADMIN GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8506 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: ADMIN surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.jobs.open-bids",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/jobs",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8507 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.leads.checklists",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/captain",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8508 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.leads.communications",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/captain",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8509 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.approvals.break-rules",
+   "role": "BUYER",
+   "url": "/api/v1/ext-038/records?domainKey=BUYER_APPROVALS&destinationId=buyer.approvals.break-rules",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8510 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.approvals.early-release",
+   "role": "BUYER",
+   "url": "/api/v1/ext-038/records?domainKey=BUYER_APPROVALS&destinationId=buyer.approvals.early-release",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8511 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.approvals.headcount-edits",
+   "role": "BUYER",
+   "url": "/api/v1/ext-038/records?domainKey=BUYER_APPROVALS&destinationId=buyer.approvals.headcount-edits",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8512 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.bookings.drafts",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/bookings?destinationId=buyer.bookings.drafts",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/commercial-terms -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/commercial-terms -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8513 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.bookings.templates",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/bookings?destinationId=buyer.bookings.templates",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/commercial-terms -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/commercial-terms -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8514 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.gate.uniform-check",
+   "role": "BUYER",
+   "url": "/api/v1/ext-038/records?domainKey=BUYER_GATE&destinationId=buyer.gate.uniform-check",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8515 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.home.quick-rebook",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/home?destinationId=buyer.home.quick-rebook",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/access-events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8516 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "D1_UNFILTERED_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "unfiltered BUYER GET /api/v1/final-ops/buyer/home -> 200; marker visible: true",
+     "info": true
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.leads.briefing-notes",
+   "role": "BUYER",
+   "url": "/api/v1/ext-038/records?domainKey=BUYER_RELATIONS&destinationId=buyer.leads.briefing-notes",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8517 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.approvals.credit-limits",
+   "role": "ADMIN",
+   "url": "/api/v1/ext-038/records?domainKey=ADMIN_APPROVALS&destinationId=admin.approvals.credit-limits",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on ADMIN surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "ADMIN GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8518 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: ADMIN surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.approvals.rate-cards",
+   "role": "ADMIN",
+   "url": "/api/v1/ext-038/records?domainKey=ADMIN_APPROVALS&destinationId=admin.approvals.rate-cards",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on ADMIN surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "ADMIN GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8519 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: ADMIN surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.approvals.waivers",
+   "role": "ADMIN",
+   "url": "/api/v1/ext-038/records?domainKey=ADMIN_APPROVALS&destinationId=admin.approvals.waivers",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on ADMIN surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "ADMIN GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8520 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: ADMIN surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.vault.gst",
+   "role": "AGENCY",
+   "url": "/api/v1/ext-038/records?domainKey=AGENCY_COMPLIANCE&destinationId=agency.vault.gst",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8521 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.agencies.agreements",
+   "role": "BUYER",
+   "url": "/api/v1/ext-038/records?domainKey=BUYER_RELATIONS&destinationId=buyer.agencies.agreements",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8522 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.bookings.quotes",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/bookings?destinationId=buyer.bookings.quotes",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/buyer/commercial-terms -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/buyer/commercial-terms -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8523 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.crew.attendance-log",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/crew",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8524 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.crew.availability",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/crew",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8525 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.crew.directory",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/crew",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8526 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.crew.skills",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/crew",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8527 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.crew.training",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/crew",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8528 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.jobs.history",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/jobs",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8529 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settings.privacy",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/settings",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8530 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.compliance.certifications",
+   "role": "ADMIN",
+   "url": "/api/v1/ext-038/records?domainKey=ADMIN_COMPLIANCE&destinationId=admin.compliance.certifications",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on ADMIN surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "ADMIN GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8531 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: ADMIN surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.onboarding.agreements",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/onboarding",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8532 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.onboarding.kyb",
+   "role": "AGENCY",
+   "url": "/api/v1/ext-038/records?domainKey=AGENCY_COMPLIANCE&destinationId=agency.onboarding.kyb",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8533 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.vault.audits",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/onboarding",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/final-ops/agency/events -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8534 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.compliance.grievance-log",
+   "role": "ADMIN",
+   "url": "/api/v1/ext-038/records?domainKey=ADMIN_COMPLIANCE&destinationId=admin.compliance.grievance-log",
+   "seedStatusA": 201,
+   "seedStatusB": 201,
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "SEED_A",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant A seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "SEED_B",
+     "pass": true,
+     "status": 201,
+     "detail": "tenant B seed /api/v1/ext-038/records -> 201"
+    },
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on ADMIN surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "ADMIN GET own tenant -> 200 JSON object"
+    },
+    {
+     "id": "C4_SEEDED_ROW_READ_BACK",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b3ab30b8535 returned"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B ADMIN GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: ADMIN surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  }
+ ]
+}
