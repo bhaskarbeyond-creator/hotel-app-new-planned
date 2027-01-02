@@ -3,7 +3,7 @@
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
   "note": "Owner-approved content-bound exact Git blob SHAs for already-merged audit/v4-isolated-slices files. Never exempts ui-kit/, package-lock.json, or metadata.json. Any future modification or deletion fails closed.",
-  "count": 766,
+  "count": 767,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
     ".github/workflows/ci.yml": "c012043599609c4fd2d9a431e8c18ff5fa78fe08",
@@ -47,6 +47,7 @@
     "db/rollback.sql": "a55185b1a424ba5df0de3d0202ff2543c0b418a8",
     "docs/A11Y_STATIC_REMEDIATION_GUIDE.md": "65d8c82a8fdd498edabe0b0d19c3979cf85b6654",
     "docs/ACCESSIBILITY_AND_MOBILE_AUDIT.md": "85c39423f3f8c5ec61f6374a421c5d0c8d4d8901",
+    "docs/ANDROID_FIELD_QA_AND_OFFLINE_SYNC_PLAYBOOK.md": "d837291cf5792ecd94808c3a2c234be61fffa0dc",
     "docs/API_ERROR_ENVELOPE_AND_RBAC_AUDIT.md": "89bec45433b8c0c6d65c91282cecc30199b7d3d7",
     "docs/API_KEY_ROTATION_PLAYBOOK.md": "f3187d2d993ab57a52af261cafde6323292f533f",
     "docs/ATTENDANCE_DISPUTE_RUNBOOK.md": "39f96d0b14574ea88e635e03e1afa57617cf00e3",
