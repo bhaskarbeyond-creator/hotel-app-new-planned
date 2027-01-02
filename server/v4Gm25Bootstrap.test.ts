@@ -341,7 +341,7 @@ test('03. Unconfigured runtime fails closed with 503 on public intake, webhook, 
     makeMockReq({
       method: 'POST',
       url: GM25_BOOTSTRAP_ROUTES.PUBLIC_DEMO,
-      headers: { 'x-csrf-token': VALID_CSRF },
+      headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
       bodyObj: makeValidDemoBody(),
     }),
     demoRes.res
@@ -354,7 +354,7 @@ test('03. Unconfigured runtime fails closed with 503 on public intake, webhook, 
     makeMockReq({
       method: 'POST',
       url: GM25_BOOTSTRAP_ROUTES.PUBLIC_SUPPORT,
-      headers: { 'x-csrf-token': VALID_CSRF },
+      headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
       bodyObj: makeValidSupportBody(),
     }),
     supportRes.res
@@ -376,7 +376,7 @@ test('04. Production public intake without GM25_RATE_LIMIT_SALT fails closed wit
     makeMockReq({
       method: 'POST',
       url: GM25_BOOTSTRAP_ROUTES.PUBLIC_DEMO,
-      headers: { 'x-csrf-token': VALID_CSRF },
+      headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
       bodyObj: makeValidDemoBody(),
     }),
     mock.res
@@ -603,7 +603,7 @@ test('09. Configured public demo-requests & support-tickets persist via paramete
     makeMockReq({
       method: 'POST',
       url: GM25_BOOTSTRAP_ROUTES.PUBLIC_SUPPORT,
-      headers: { 'x-csrf-token': VALID_CSRF },
+      headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
       bodyObj: makeValidSupportBody(),
     }),
     supportRes.res
@@ -684,7 +684,7 @@ test('11. Scrubs raw PII (mobile, Aadhaar, PAN, email, GPS) and runtime secrets 
     makeMockReq({
       method: 'POST',
       url: GM25_BOOTSTRAP_ROUTES.PUBLIC_DEMO,
-      headers: { 'x-csrf-token': VALID_CSRF },
+      headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
       bodyObj: makeValidDemoBody(),
     }),
     demoRes.res
@@ -818,7 +818,7 @@ test('15. Idempotent shutdown() safely closes pool once across repeated/concurre
     makeMockReq({
       method: 'POST',
       url: GM25_BOOTSTRAP_ROUTES.PUBLIC_DEMO,
-      headers: { 'x-csrf-token': VALID_CSRF },
+      headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
       bodyObj: makeValidDemoBody(),
     }),
     demoRes.res

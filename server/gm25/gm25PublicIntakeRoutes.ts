@@ -33,6 +33,57 @@ export const GM25_PUBLIC_DEMO_ROUTE = '/api/v1/public/demo-requests' as const;
 export const GM25_PUBLIC_SUPPORT_ROUTE = '/api/v1/public/support-tickets' as const;
 export const MAX_PUBLIC_INTAKE_BODY_BYTES = 8192;
 
+/**
+ * Depth ceiling for the pre-parsed accounting below. The accepted payloads are flat form objects (a few
+ * strings plus at most one nested selection), so anything deeper is either a crafted body or an upstream
+ * middleware bug - and recursion is not a place to trust input.
+ */
+const MAX_PREPARSED_BODY_DEPTH = 3;
+
+/**
+ * Structural mirror of MAX_PUBLIC_INTAKE_BODY_BYTES for bodies that arrive already parsed.
+ *
+ * Why this exists: readJsonBodyStrict() returns early when req.body is already set, and that branch never
+ * sees a byte count - the 8 KiB cap was enforced only on the `req.rawBody` branch and on the stream this
+ * function reads itself. So any upstream body parser (Express body-parser, a gateway that parses and
+ * re-serializes, a dev harness) could hand the intake handlers an unbounded object and silently disable
+ * the cap. Bytes cannot be re-counted once parsed, so the same budget is accounted over the structure
+ * instead: key names + string contents + fixed JSON punctuation, aborting as soon as the running total
+ * passes the cap. Same limit, same units, one constant.
+ *
+ * Returns null when the value cannot fit inside the cap (too large, too deep, or not JSON-expressible at
+ * all), else the accounted byte total. Own enumerable properties only - matching the Object.hasOwn()
+ * discipline the webhook path uses - so prototype keys can never ride along.
+ */
+function measurePublicIntakeBodyBytes(value: unknown, depth: number): number | null {
+  if (depth > MAX_PREPARSED_BODY_DEPTH) return null;
+  if (value === null) return 4;
+  const kind = typeof value;
+  if (kind === 'string') return (value as string).length + 2;
+  if (kind === 'number' || kind === 'boolean') return 8;
+  if (Array.isArray(value)) {
+    let total = 2;
+    for (const item of value) {
+      const itemBytes = measurePublicIntakeBodyBytes(item, depth + 1);
+      if (itemBytes === null) return null;
+      total += itemBytes + 1;
+      if (total > MAX_PUBLIC_INTAKE_BODY_BYTES) return null;
+    }
+    return total;
+  }
+  if (kind === 'object') {
+    let total = 2;
+    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+      const nestedBytes = measurePublicIntakeBodyBytes(nested, depth + 1);
+      if (nestedBytes === null) return null;
+      total += key.length + nestedBytes + 5;
+      if (total > MAX_PUBLIC_INTAKE_BODY_BYTES) return null;
+    }
+    return total;
+  }
+  return null;
+}
+
 export interface PublicDemoPersistedResult {
   referenceId: string;
 }
@@ -125,6 +176,15 @@ async function readJsonBodyStrict(
   maxBytes = MAX_PUBLIC_INTAKE_BODY_BYTES
 ): Promise<{ ok: true; payload: unknown } | { ok: false; status: 400 | 413; code: string; message: string }> {
   if (req.body !== undefined && typeof req.body === 'object' && req.body !== null) {
+    // Pre-parsed fast path. It used to be the cap-free path: size-bound it exactly like the raw branches.
+    if (measurePublicIntakeBodyBytes(req.body, 0) === null) {
+      return {
+        ok: false,
+        status: 413,
+        code: 'PAYLOAD_TOO_LARGE',
+        message: `Request body exceeds ${maxBytes} byte cap.`,
+      };
+    }
     return { ok: true, payload: req.body };
   }
 
@@ -192,6 +252,17 @@ export function createGm25PublicIntakeRoutes(options: Gm25PublicIntakeRoutesOpti
     onAuditLog: options.onAuditLog,
   });
 
+  /**
+   * Double-submit CSRF check, fail-CLOSED.
+   *
+   * The header token is required, and when the double-submit cookie is present it must match that cookie
+   * byte-for-byte in constant time. When the cookie is absent the only remaining authority is an injected
+   * verifier; if that hook was not wired either there is nothing left to check the token against, so the
+   * request is refused instead of being waved through on the strength of a 16-character guess. A CSRF guard
+   * that returns true when its own dependency is missing is not a guard - and unlike the repository gate
+   * (which degrades to a loud 503 DB_UNCONFIGURED), a skipped CSRF check produces a silent 201 that stores
+   * attacker-chosen content as if it were a real enquiry.
+   */
   function validateCsrfFailClosed(req: IncomingMessage): { ok: true; token: string } | { ok: false } {
     const headerToken = readHeader(req, 'x-csrf-token')?.trim() ?? '';
     if (headerToken.length < 16) {
@@ -204,6 +275,10 @@ export function createGm25PublicIntakeRoutes(options: Gm25PublicIntakeRoutesOpti
 
     const cookieHeader = readHeader(req, 'cookie');
     const cookieToken = readCookieValue(cookieHeader, 'atithi_csrf');
+    if (cookieToken === null && typeof options.verifyCsrfToken !== 'function') {
+      // No cookie to compare against and no verifier to ask: fail closed.
+      return { ok: false };
+    }
     if (cookieToken !== null && !timingSafeStringMatch(headerToken, cookieToken)) {
       return { ok: false };
     }
