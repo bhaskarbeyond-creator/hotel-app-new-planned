@@ -70,7 +70,7 @@ const BATCH_COUNTS = {
 /** Batches 1-9: 32 + 14 + 35 + 6 + 11 + 6 + 5 + 9 + 3. */
 const PROMOTED_TOTAL = 121;
 /** Manifest-wide after Batch 10 (`199f92f`), whose single row is the remainder this file does not own. */
-const MANIFEST_PROMOTED_TOTAL = 130;
+const MANIFEST_PROMOTED_TOTAL = 132;
 const TEN_MAP_TOTAL = 122;
 const BATCH10_IDS = ['worker.schedule.past'] as const;
 /** Batches 1-9 through the real `getVisibleRailModules()`. */
@@ -186,11 +186,13 @@ const ALL_MOUNTED_TEN = new Set<string>([...ALL_MOUNTED_NINE, ...B10.map((m) => 
 const B11 = parseMounts('BATCH11_MOUNTS');
 const B12 = parseRoleMap('BATCH12_WAVE_C_ROLE').map((x) => ({ id: x.id, role: x.role, component: 'LazyWaveCDestinationRoute', props: '' }));
 const B13 = parseRoleMap('BATCH13_WORKER_RIGHTS_ROLE').map((x) => ({ id: x.id, role: x.role, component: 'LazyV4ExtWorkerRightsPanel', props: '' }));
+const B14 = ['worker.earnings.statements', 'worker.earnings.zero-fee'].map((id) => ({ id, role: 'WORKER' as const, component: 'LazyWorkerEarningsStatementsPanel', props: '' }));
 const BATCH11_IDS = ['admin.approvals.inbox', 'admin.approvals.history', 'worker.schedule.offers'] as const;
 const BATCH12_IDS = ['admin.tenants.maintenance', 'buyer.settings.integrations', 'agency.crew.csv-import'] as const;
 const BATCH13_IDS = ['worker.trust.conduct', 'worker.appeals.rights'] as const;
-const ALL_MOUNTED_THIRTEEN = new Set<string>([...ALL_MOUNTED_TEN, ...B11.map((m) => m.id), ...B12.map((m) => m.id), ...B13.map((m) => m.id)]);
-const MOUNTED_BY_ID = new Map<string, MountEntry>([...EARLIER_EIGHT, ...B9, ...B10, ...B11, ...B12, ...B13].map((m) => [m.id, m]));
+const BATCH14_IDS = ['worker.earnings.statements', 'worker.earnings.zero-fee'] as const;
+const ALL_MOUNTED_THIRTEEN = new Set<string>([...ALL_MOUNTED_TEN, ...B11.map((m) => m.id), ...B12.map((m) => m.id), ...B13.map((m) => m.id), ...B14.map((m) => m.id)]);
+const MOUNTED_BY_ID = new Map<string, MountEntry>([...EARLIER_EIGHT, ...B9, ...B10, ...B11, ...B12, ...B13, ...B14].map((m) => [m.id, m]));
 
 type Row = {
   id: string;
@@ -251,7 +253,7 @@ test('[V4-B9M-01] BATCH9_MOUNTS holds exactly 3 single-line mounts, one per role
   }
 });
 
-test('[V4-B9M-02] the 3 ids are exactly the PG16 PASS rows, and thirteen maps partition 130 promoted rows', () => {
+test('[V4-B9M-02] the 3 ids are exactly the PG16 PASS rows, and fourteen maps partition 132 promoted rows', () => {
   assert.equal(PROOF.schema, 'ATITHIOPS_V4_BATCH9_SESSIONS_PG16_PROOF_V1', `${PROOF_REL} schema drifted`);
   assert.deepEqual(Object.keys(PROOF).sort(), ['results', 'schema', 'summary'], 'Batch 9 proof members changed shape');
   assert.deepEqual(PROOF.summary, { pass: 21, fail: 0, skips: 0, vacuous: 0 }, 'the proof must be 21 PASS checks (3 rows x 7), no fails');
@@ -287,12 +289,12 @@ test('[V4-B9M-02] the 3 ids are exactly the PG16 PASS rows, and thirteen maps pa
   assert.equal(EIGHT_IDS.size, 118, 'Batches 1-8 must still cover 118 ids');
   assert.equal(ALL_MOUNTED_NINE.size, PROMOTED_TOTAL, 'nine maps must cover 121 distinct ids');
   assert.equal(ALL_MOUNTED_TEN.size, TEN_MAP_TOTAL, 'ten maps must cover 122 distinct ids');
-  assert.equal(ALL_MOUNTED_THIRTEEN.size, MANIFEST_PROMOTED_TOTAL, 'thirteen maps must cover 130 distinct ids');
+  assert.equal(ALL_MOUNTED_THIRTEEN.size, MANIFEST_PROMOTED_TOTAL, 'fourteen maps must cover 132 distinct ids');
   assert.deepEqual(PROMOTED.map((r) => r.id).sort(), [...ALL_MOUNTED_THIRTEEN].sort(), 'no dead rail button, no unreachable mount');
   assert.deepEqual(
     PROMOTED.filter((r) => !ALL_MOUNTED_NINE.has(r.id)).map((r) => r.id).sort(),
-    [...BATCH10_IDS, ...BATCH11_IDS, ...BATCH12_IDS, ...BATCH13_IDS].sort(),
-    'the promoted rows outside Batches 1-9 must be exactly Batches 10-13 ids'
+    [...BATCH10_IDS, ...BATCH11_IDS, ...BATCH12_IDS, ...BATCH13_IDS, ...BATCH14_IDS].sort(),
+    'the promoted rows outside Batches 1-9 must be exactly Batches 10-14 ids'
   );
   assert.deepEqual(B9.filter((m) => EIGHT_IDS.has(m.id)).map((m) => m.id), [], 'Batch 9 must be disjoint from Batches 1-8');
   assert.deepEqual(B10.filter((m) => ALL_MOUNTED_NINE.has(m.id)).map((m) => m.id), [], 'Batch 10 must be disjoint from Batches 1-9');
@@ -303,12 +305,12 @@ test('[V4-B9M-02] the 3 ids are exactly the PG16 PASS rows, and thirteen maps pa
   );
 });
 
-test('[V4-B9M-03] every Batch 9 row is WIRED + API_READY + UNVERIFIED, and the census is 202/10/43/33', () => {
+test('[V4-B9M-03] every Batch 9 row is WIRED + API_READY + UNVERIFIED, and the census is 204/8/43/33', () => {
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, 'the manifest must still be 288 rows');
-  assert.equal(census.get('WIRED'), 202, 'Batches 1-13 put WIRED at 202/288 = 70.14% (Batch 9 alone reached 193)');
-  assert.equal(census.get('INTEGRATION_PENDING'), 10, 'INTEGRATION_PENDING must be 10 after the GM25 static-copy reclassification 11-13');
+  assert.equal(census.get('WIRED'), 204, 'Batches 1-13 put WIRED at 204/288 = 70.83% (Batch 9 alone reached 193)');
+  assert.equal(census.get('INTEGRATION_PENDING'), 8, 'INTEGRATION_PENDING must be 10 after the GM25 static-copy reclassification 11-13');
   assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must be 43: 51 -> 48 (Batch 9) -> 47 (B10) -> 43 (B11-13)');
   assert.equal(census.get('STATIC_LOCAL'), 33, 'STATIC_LOCAL must be 33 (24 Wave C static + 9 GM25 static-copy catalog rows)');
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0: UNVERIFIED is the honest state');
@@ -418,7 +420,7 @@ test('[V4-B9M-05] role gating is real: Batch 9 adds 0/1/1/1/0 and the ten-batch 
   assert.equal((Object.values(TEN_BATCH_RAIL) as number[]).reduce((a, b) => a + b, 0), TEN_MAP_TOTAL, 'ten-batch rail sum must be 122');
   const thirteen: Record<string, number> = {};
   for (const role of ROLE_ORDER) thirteen[role] = railIdsFor(role, ALL_MOUNTED_THIRTEEN).length;
-  assert.deepEqual(thirteen, { ADMIN: 29, BUYER: 41, AGENCY: 37, WORKER: 23, PUBLIC: 0 }, `the thirteen-batch rail must be 29/41/37/23/0, got ${JSON.stringify(thirteen)}`);
+  assert.deepEqual(thirteen, { ADMIN: 29, BUYER: 41, AGENCY: 37, WORKER: 25, PUBLIC: 0 }, `the fourteen-batch rail must be 29/41/37/25/0, got ${JSON.stringify(thirteen)}`);
 
   assert.deepEqual(railIdsFor('BUYER', B9_IDS_SET), ['buyer.settings.sessions']);
   assert.deepEqual(railIdsFor('AGENCY', B9_IDS_SET), ['agency.settings.sessions']);
@@ -432,7 +434,7 @@ test('[V4-B9M-05] role gating is real: Batch 9 adds 0/1/1/1/0 and the ten-batch 
   assert.match(gate, /standalone && user/, 'the rail items must stay behind an authenticated shell');
   assert.match(
     view,
-    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems, \.\.\.batch9RailItems, \.\.\.batch10RailItems, \.\.\.batch11RailItems, \.\.\.batch12RailItems, \.\.\.batch13RailItems\];/,
+    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems, \.\.\.batch9RailItems, \.\.\.batch10RailItems, \.\.\.batch11RailItems, \.\.\.batch12RailItems, \.\.\.batch13RailItems, \.\.\.batch14RailItems\];/,
     'Batch 9 must extend the same rail concatenation, with Batches 10-13 after it'
   );
   assert.equal(
@@ -520,7 +522,7 @@ test('[V4-B9M-07] Batch 9 widened WORKER\'s off-dock set to 19 (sheet-covered to
   const promotedWorkerTen = railIdsFor('WORKER', ALL_MOUNTED_TEN);
   assert.equal(promotedWorkerTen.length, 20, 'after Batch 10 the off-dock set is 20 of 20');
   const promotedWorkerThirteen = railIdsFor('WORKER', ALL_MOUNTED_THIRTEEN);
-  assert.equal(promotedWorkerThirteen.length, 23, 'after Batch 13 WORKER has 23 promoted destinations, all sheet-covered below');
+  assert.equal(promotedWorkerThirteen.length, 25, 'after Batch 14 WORKER has 25 promoted destinations, all sheet-covered below');
   const sheetIds = getWorkerMobileSheetModules('WORKER', [...promotedWorkerThirteen.map((id) => ({ id })), ...primaries.map((id) => ({ id }))]).flatMap((mod) => mod.destinations.map((d) => d.id));
   for (const id of promotedWorkerThirteen) assert.ok(sheetIds.includes(id), `${id} must be sheet-reachable below 1024px`);
   assert.equal(railIdsFor('WORKER', EIGHT_IDS).length, 18, 'the eight-batch figure stays 18 so the delta is auditable');

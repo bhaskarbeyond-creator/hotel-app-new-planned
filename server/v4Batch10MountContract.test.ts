@@ -61,8 +61,8 @@ const BATCH_COUNTS = {
   BATCH10_MOUNTS: 1,
   BATCH11_MOUNTS: 3,
 } as const;
-const MANIFEST_PROMOTED_TOTAL = 130;
-const PROMISED_WIRED_TOTAL = 202;
+const MANIFEST_PROMOTED_TOTAL = 132;
+const PROMISED_WIRED_TOTAL = 204;
 const TEN_MAP_TOTAL = 122;
 const WORKER_ID = 'worker.schedule.past';
 const WORKER_LABEL = 'Past Shifts';
@@ -80,8 +80,10 @@ const ALL_REGIONS = [
   'batch9-live-destination',
   REGION_REL,
 ];
-/** All 23 promoted WORKER destinations after Batch 13: off-dock, but sheet-covered (see [V4-B10M-07]). */
+/** All 25 promoted WORKER destinations after Batch 13: off-dock, but sheet-covered (see [V4-B10M-07]). */
 const WORKER_UNREACHABLE_ON_MOBILE = [
+  'worker.earnings.statements',
+  'worker.earnings.zero-fee',
   'worker.account.devices',
   'worker.account.language',
   'worker.account.notifications',
@@ -146,7 +148,8 @@ const B12 = parseRoleMap('BATCH12_WAVE_C_ROLE').map((x) => ({ id: x.id, role: x.
 const B13 = parseRoleMap('BATCH13_WORKER_RIGHTS_ROLE').map((x) => ({ id: x.id, role: x.role, component: 'LazyV4ExtWorkerRightsPanel', props: '' }));
 const BATCH12_IDS = ['admin.tenants.maintenance', 'buyer.settings.integrations', 'agency.crew.csv-import'] as const;
 const BATCH13_IDS = ['worker.trust.conduct', 'worker.appeals.rights'] as const;
-const ALL_MOUNTS = [...MAP_NAMES.flatMap((n) => MAPS.get(n)!), ...B12, ...B13];
+const B14 = parseMounts('BATCH14_MOUNTS');
+const ALL_MOUNTS = [...MAP_NAMES.flatMap((n) => MAPS.get(n)!), ...B12, ...B13, ...B14];
 const ALL_IDS = new Set(ALL_MOUNTS.map((m) => m.id));
 const TEN_IDS = new Set(MAP_NAMES.filter((n) => n !== 'BATCH11_MOUNTS').flatMap((n) => MAPS.get(n)!).map((m) => m.id));
 const B10 = MAPS.get('BATCH10_MOUNTS')!;
@@ -317,17 +320,17 @@ test('[V4-B10M-02] the 1 PG16 PASS row is non-vacuous, and its na counter is the
   assert.match(pii.detail ?? '', /pii keys=0 leaked seeded values=0/, 'C6 must measure both PII signals');
 });
 
-test('[V4-B10M-03] the census is 202/10/43/33, VERIFIED stays 0, and Batch 10 survival still holds', () => {
+test('[V4-B10M-03] the census is 204/8/43/33, VERIFIED stays 0, and Batch 10 survival still holds', () => {
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, 'the manifest must still be 288 rows');
-  assert.equal(census.get('WIRED'), PROMISED_WIRED_TOTAL, `WIRED must be ${PROMISED_WIRED_TOTAL}/288 = 70.14%`);
-  assert.equal(census.get('INTEGRATION_PENDING'), 10, 'INTEGRATION_PENDING must be 10 after the GM25 static-copy reclassification (9 catalog rows -> STATIC_LOCAL)');
+  assert.equal(census.get('WIRED'), PROMISED_WIRED_TOTAL, `WIRED must be ${PROMISED_WIRED_TOTAL}/288 = 70.83%`);
+  assert.equal(census.get('INTEGRATION_PENDING'), 8, 'INTEGRATION_PENDING must be 10 after the GM25 static-copy reclassification (9 catalog rows -> STATIC_LOCAL)');
   assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must be 43 after Batches 11-13');
   assert.equal(census.get('STATIC_LOCAL'), 33, 'STATIC_LOCAL must be 33: 24 Wave C static rows + the 9 GM25 static-copy catalog rows');
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0: UNVERIFIED is the honest state');
-  assert.equal((PROMISED_WIRED_TOTAL / 288) * 100 > 70.1 && (PROMISED_WIRED_TOTAL / 288) * 100 < 70.2, true, 'the claimed 70.14% must compute');
-  assert.equal((MANIFEST_PROMOTED_TOTAL / 288) * 100 > 45.1 && (MANIFEST_PROMOTED_TOTAL / 288) * 100 < 45.2, true, 'the claimed 45.14% promoted share must compute');
+  assert.equal((PROMISED_WIRED_TOTAL / 288) * 100 > 70.8 && (PROMISED_WIRED_TOTAL / 288) * 100 < 70.9, true, 'the claimed 70.83% must compute');
+  assert.equal((MANIFEST_PROMOTED_TOTAL / 288) * 100 > 45.8 && (MANIFEST_PROMOTED_TOTAL / 288) * 100 < 45.9, true, 'the claimed 45.83% promoted share must compute');
   // Batch 10 touched ONE row: the previous batch\'s row must still be there and nothing else may have moved.
   assert.equal(ROWS.filter((r) => r.deliveryStatus === 'NOT_AVAILABLE' && B10.some((m) => m.id === r.id)).length, 0, 'the promoted row must no longer be NOT_AVAILABLE');
   for (const m of B9) assert.equal(ROW_BY_ID.get(m.id)!.deliveryStatus, 'WIRED', `${m.id}: Batch 9\'s promotion must survive Batch 10`);
@@ -381,10 +384,10 @@ test('[V4-B10M-04] Batch 10 closes the schedule-ops section union: 4 of 4 sectio
   assert.ok(/export function V4WorkerScheduleOpsPanel/.test(read(PANEL_REL)), 'the panel must keep the named export the remapper reads');
 });
 
-test('[V4-B10M-05] the plateau is structural: 130/288 promoted, and NO edit to the thirteen maps can raise it', () => {
+test('[V4-B10M-05] the plateau is structural: 132/288 promoted, and NO edit to the fourteen maps can raise it', () => {
   assert.equal(PROMOTED.length, MANIFEST_PROMOTED_TOTAL, `promoted rows must total ${MANIFEST_PROMOTED_TOTAL}, found ${PROMOTED.length}`);
-  assert.equal(NOT_PROMOTED.length, 158, 'the 158 non-promoted rows are the programme\'s remaining surface');
-  assert.equal(ALL_IDS.size, MANIFEST_PROMOTED_TOTAL, 'thirteen maps must cover 130 distinct ids');
+  assert.equal(NOT_PROMOTED.length, 156, 'the 156 non-promoted rows are the programme\'s remaining surface');
+  assert.equal(ALL_IDS.size, MANIFEST_PROMOTED_TOTAL, 'fourteen maps must cover 132 distinct ids');
   assert.equal(TEN_IDS.size, TEN_MAP_TOTAL, 'the ten original maps must still cover 122 distinct ids');
   assert.deepEqual(PROMOTED.map((r) => r.id).sort(), [...ALL_IDS].sort(), 'no dead rail button, no unreachable mount');
   for (const n of MAP_NAMES) assert.equal(MAPS.get(n)!.length, BATCH_COUNTS[n], `${n} row count drifted`);
@@ -393,7 +396,7 @@ test('[V4-B10M-05] the plateau is structural: 130/288 promoted, and NO edit to t
     125,
     '32 + 14 + 35 + 6 + 11 + 6 + 5 + 9 + 3 + 1 + 3 must equal 125 (Batches 1-11 maps); Batches 12-13 add 5 role-map rows to reach 130'
   );
-  assert.equal(B12.length + B13.length + MAP_NAMES.reduce((a, n) => a + BATCH_COUNTS[n], 0), MANIFEST_PROMOTED_TOTAL, 'Batches 12-13 role maps must bring the total to 130');
+  assert.equal(B12.length + B13.length + B14.length + MAP_NAMES.reduce((a, n) => a + BATCH_COUNTS[n], 0), MANIFEST_PROMOTED_TOTAL, 'Batches 12-14 maps must bring the total to 132');
 
   // WHY it stops here: every non-promoted row keys legacyTabId on a hub TAB, not on a destination.
   const pointingAtADestination = NOT_PROMOTED.filter((r) => ALL_ROW_IDS.has(r.legacyTabId!));
@@ -406,10 +409,10 @@ test('[V4-B10M-05] the plateau is structural: 130/288 promoted, and NO edit to t
   for (const r of NOT_PROMOTED) npCensus.set(r.deliveryStatus, (npCensus.get(r.deliveryStatus) ?? 0) + 1);
   assert.deepEqual(
     { WIRED: npCensus.get('WIRED'), IP: npCensus.get('INTEGRATION_PENDING'), NA: npCensus.get('NOT_AVAILABLE'), SL: npCensus.get('STATIC_LOCAL') },
-    { WIRED: 72, IP: 10, NA: 43, SL: 33 },
+    { WIRED: 72, IP: 8, NA: 43, SL: 33 },
     'the 158 blocked rows must break down 72 WIRED sub-views + 86 not-yet-implementable'
   );
-  assert.equal((npCensus.get('WIRED') ?? 0) + (npCensus.get('INTEGRATION_PENDING') ?? 0) + (npCensus.get('NOT_AVAILABLE') ?? 0) + (npCensus.get('STATIC_LOCAL') ?? 0), 158, 'the breakdown must sum to 158');
+  assert.equal((npCensus.get('WIRED') ?? 0) + (npCensus.get('INTEGRATION_PENDING') ?? 0) + (npCensus.get('NOT_AVAILABLE') ?? 0) + (npCensus.get('STATIC_LOCAL') ?? 0), 156, 'the breakdown must sum to 156');
   // Promoted rows, by contrast, own their tab: legacyTabId === id.
   assert.equal(PROMOTED.every((r) => r.legacyTabId === r.id), true, 'promotion is defined by owning your own hub tab');
 
@@ -419,8 +422,8 @@ test('[V4-B10M-05] the plateau is structural: 130/288 promoted, and NO edit to t
   assert.ok(rulesAt > -1, `${RECON_REL} must export the hub-overlap winner rules`);
   const rulesBlock = recon.slice(rulesAt, recon.indexOf('\n]);', rulesAt));
   const ruleIds = [...rulesBlock.matchAll(/\{ id: '([a-z][a-z0-9._-]*)'/g)].map((x) => x[1]);
-  assert.equal(ruleIds.length, 53, `the winner-rule table must hold 53 rules (Batches 12-13 added 3 more), found ${ruleIds.length}`);
-  assert.equal(new Set(ruleIds).size, 51, 'winner rules must be distinct ids except the two B13 ids, which appear in both the 038_ base group and Batch13/038_');
+  assert.equal(ruleIds.length, 55, `the winner-rule table must hold 55 rules (Batches 12-14 added 5 more), found ${ruleIds.length}`);
+  assert.equal(new Set(ruleIds).size, 53, 'winner rules must be distinct ids except the two B13 ids, which appear in both the 038_ base group and Batch13/038_');
   assert.deepEqual(ruleIds.filter((id) => !ALL_ROW_IDS.has(id)), [], 'every winner rule must resolve to a manifest destination');
   // A winner rule settles which code slice owns a destination id, so it can legitimately name a promoted row —
   // what matters is that the table stays one-per-id and that Batch 10 added exactly its own row.
@@ -429,20 +432,20 @@ test('[V4-B10M-05] the plateau is structural: 130/288 promoted, and NO edit to t
   for (const gm of rulesBlock.matchAll(/group: '([^']+)'/g)) groupTally.set(gm[1], (groupTally.get(gm[1]) ?? 0) + 1);
   assert.deepEqual(
     Object.fromEntries([...groupTally.entries()].sort()),
-    { '036_': 11, '038_': 9, 'Base/034_': 2, 'Base/035_': 4, 'Base/H.2': 4, 'Batch10/037_': 1, 'Batch12/037_batch1': 1, 'Batch13/038_': 2, 'Batch6/037_': 6, 'Batch7/036_': 2, 'Batch7/037_': 2, 'Batch8/037_': 9 },
+    { '036_': 11, '038_': 9, 'Base/034_': 2, 'Base/035_': 4, 'Base/H.2': 4, 'Batch10/037_': 1, 'Batch12/037_batch1': 1, 'Batch13/038_': 2, 'Batch14/035_': 2, 'Batch6/037_': 6, 'Batch7/036_': 2, 'Batch7/037_': 2, 'Batch8/037_': 9 },
     'the winner-rule groups drifted; Batch 9 added none and Batch 10 added exactly one, so the 037_ tallies are the audit trail'
   );
   assert.equal(ruleIds.filter((id) => id === WORKER_ID).length, 1, 'Batch 10 must add exactly one winner rule, for worker.schedule.past');
   assert.match(rulesBlock, /\{ id: 'worker\.schedule\.past', preferredOwners: \['037_batch3'\], group: 'Batch10\/037_' \}/, 'the Batch 10 rule must assign 037_batch3 ownership in group Batch10/037_');
 
   // Nothing else about the surface moved: the pending set is exactly the non-WIRED remainder.
-  assert.equal(getPendingDestinations().length, 86, 'the manifest-wide pending set must stay 86 = 19 + 43 + 24 (src/navigation/manifest.test.ts pins the same)');
+  assert.equal(getPendingDestinations().length, 84, 'the manifest-wide pending set must stay 84 = 8 + 43 + 33 (src/navigation/manifest.test.ts pins the same)');
   assert.equal(
     NOT_PROMOTED.filter((r) => r.deliveryStatus !== 'WIRED').length,
     getPendingDestinations().length,
     'pending destinations and non-WIRED blocked rows must be the same set: a WIRED blocked row is a tab sub-view, not a gap'
   );
-  assert.equal(getPendingDestinations('WORKER').length, 16, 'WORKER pending destinations must be 16 after Batches 11+13, as manifest.test.ts also pins');
+  assert.equal(getPendingDestinations('WORKER').length, 14, 'WORKER pending destinations must be 14 after Batch 14, as manifest.test.ts also pins');
   // Upstream re-pinned its own tallies for Batch 10; assert they still agree with this file's independent derivation.
   const manifestTest = read(MANIFEST_TEST_REL);
   const pendingTally: Array<[string, number]> = [];
@@ -456,7 +459,7 @@ test('[V4-B10M-05] the plateau is structural: 130/288 promoted, and NO edit to t
   }
   assert.deepEqual(
     Object.fromEntries(pendingTally),
-    { ALL: 86, ADMIN: 18, BUYER: 10, AGENCY: 9, WORKER: 16, PUBLIC: 33 },
+    { ALL: 84, ADMIN: 18, BUYER: 10, AGENCY: 9, WORKER: 14, PUBLIC: 33 },
     `${MANIFEST_TEST_REL} pending tallies drifted from the values this contract derives`
   );
   assert.equal(
@@ -464,11 +467,11 @@ test('[V4-B10M-05] the plateau is structural: 130/288 promoted, and NO edit to t
     getPendingDestinations().length,
     'per-role pending sets must partition the manifest-wide pending set'
   );
-  assert.match(manifestTest, /getPendingDestinations\('WORKER'\)\.length, 16\);/, `${MANIFEST_TEST_REL} must keep the WORKER pending count at 16`);
+  assert.match(manifestTest, /getPendingDestinations\('WORKER'\)\.length, 14\);/, `${MANIFEST_TEST_REL} must keep the WORKER pending count at 14`);
   assert.equal(getPendingDestinations('AGENCY').length, 9, 'AGENCY pending must be 9 after Batch 12 csv-import');
 });
 
-test('[V4-B10M-06] role gating is real: Batch 10 adds 0/0/0/1/0 and the thirteen-batch rail is 29/41/37/23/0', () => {
+test('[V4-B10M-06] role gating is real: Batch 10 adds 0/0/0/1/0 and the fourteen-batch rail is 29/41/37/25/0', () => {
   const b10Ids = new Set(B10.map((m) => m.id));
   const perRole: Record<string, number> = {};
   for (const role of ROLE_ORDER) perRole[role] = railIdsFor(role, b10Ids).length;
@@ -479,7 +482,7 @@ test('[V4-B10M-06] role gating is real: Batch 10 adds 0/0/0/1/0 and the thirteen
   assert.deepEqual(nine, { ADMIN: 26, BUYER: 40, AGENCY: 36, WORKER: 19, PUBLIC: 0 }, 'the nine-batch rail must stay 26/40/36/19/0');
   const ten: Record<string, number> = {};
   for (const role of ROLE_ORDER) ten[role] = railIdsFor(role, ALL_IDS).length;
-  assert.deepEqual(ten, { ADMIN: 29, BUYER: 41, AGENCY: 37, WORKER: 23, PUBLIC: 0 }, 'the final thirteen-batch rail must be 29/41/37/23/0');
+  assert.deepEqual(ten, { ADMIN: 29, BUYER: 41, AGENCY: 37, WORKER: 25, PUBLIC: 0 }, 'the final fourteen-batch rail must be 29/41/37/25/0');
   assert.equal((Object.values(ten) as number[]).reduce((a, b) => a + b, 0), MANIFEST_PROMOTED_TOTAL, 'the rail sum must equal the 130 promoted rows');
   assert.deepEqual(
     (() => { const r: Record<string, number> = {}; for (const role of ROLE_ORDER) r[role] = railIdsFor(role, TEN_IDS).length; return r; })(),
@@ -489,8 +492,8 @@ test('[V4-B10M-06] role gating is real: Batch 10 adds 0/0/0/1/0 and the thirteen
 
   assert.match(
     view,
-    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems, \.\.\.batch9RailItems, \.\.\.batch10RailItems, \.\.\.batch11RailItems, \.\.\.batch12RailItems, \.\.\.batch13RailItems\];/,
-    'Batch 10 must extend the same rail concatenation, with Batches 11-13 appended after it'
+    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems, \.\.\.batch9RailItems, \.\.\.batch10RailItems, \.\.\.batch11RailItems, \.\.\.batch12RailItems, \.\.\.batch13RailItems, \.\.\.batch14RailItems\];/,
+    'Batch 10 must extend the same rail concatenation, with Batches 11-14 appended after it'
   );
   assert.equal(view.split('...batch10RailItems').length - 1, 1, 'the spread may appear once, in the concatenation');
   assert.equal(view.split('batch10RailItems').length - 1, 3, 'declaration, concatenation, mount gate — no fourth consumer');
@@ -512,24 +515,24 @@ test('[V4-B10M-06] role gating is real: Batch 10 adds 0/0/0/1/0 and the thirteen
   assert.equal(group.group, WORKER_GROUP, `${WORKER_ID}: rail group changed from ${WORKER_GROUP} to ${group.group}`);
 });
 
-test('[V4-B10M-07] WORKER\'s off-dock set is 23 of 23 sheet-covered after Batch 13', () => {
+test('[V4-B10M-07] WORKER\'s off-dock set is 25 of 25 sheet-covered after Batch 13', () => {
   const dock = getMobileDockItems('WORKER');
   const primaries = dock.filter((item) => !item.isMore).map((item) => item.targetNavId);
   assert.deepEqual(primaries, ['my-shift', 'scan-qr', 'earnings', 'trust-kyc'], 'the WORKER dock must stay 4 fixed primaries');
   assert.equal(dock.some((item) => item.isMore), false, 'the WORKER dock must not offer More (BP-03 enforces it)');
 
   const workerRail = railIdsFor('WORKER', ALL_IDS);
-  assert.equal(workerRail.length, 23, 'WORKER has 23 promoted destinations after Batch 13');
+  assert.equal(workerRail.length, 25, 'WORKER has 25 promoted destinations after Batch 14');
   assert.equal(railIdsFor('WORKER', TEN_IDS).length, 20, 'after Batch 10 WORKER had 20 promoted destinations');
   const unreachable = workerRail.filter((id) => !primaries.includes(id));
-  assert.deepEqual(unreachable.sort(), [...WORKER_UNREACHABLE_ON_MOBILE].sort(), 'the 23-id off-dock set must be enumerated exactly');
-  assert.equal(unreachable.length, workerRail.length, '100% of promoted WORKER destinations are off-dock (sheet-covered, asserted below) after Batch 13');
+  assert.deepEqual(unreachable.sort(), [...WORKER_UNREACHABLE_ON_MOBILE].sort(), 'the 25-id off-dock set must be enumerated exactly');
+  assert.equal(unreachable.length, workerRail.length, '100% of promoted WORKER destinations are off-dock (sheet-covered, asserted below) after Batch 14');
   const sheetIds = getWorkerMobileSheetModules('WORKER', [...workerRail.map((id) => ({ id })), ...primaries.map((id) => ({ id }))]).flatMap((mod) => mod.destinations.map((d) => d.id));
   for (const id of workerRail) assert.ok(sheetIds.includes(id), `${id} must be sheet-reachable below 1024px`);
   assert.ok(unreachable.includes(WORKER_ID), `${WORKER_ID} must be in the gap list: the mount widens it by 1`);
   assert.equal(railIdsFor('WORKER', NINE_IDS).length, 19, 'the nine-batch figure stays 19 so the delta is auditable');
   assert.equal(railIdsFor('WORKER', new Set([...B8, ...B9].map((m) => m.id))).length, 10, 'Batches 8+9 alone account for 10 of the 20');
-  assert.equal(new Set(WORKER_UNREACHABLE_ON_MOBILE).size, 23, 'the off-dock list must have no duplicates');
+  assert.equal(new Set(WORKER_UNREACHABLE_ON_MOBILE).size, 25, 'the off-dock list must have no duplicates');
 
   // The gap is WORKER-only: every other authenticated role reaches its promoted rows through the More drawer.
   for (const role of ['ADMIN', 'BUYER', 'AGENCY'] as const) {

@@ -76,7 +76,7 @@ const BATCH_COUNTS = {
   BATCH10_MOUNTS: 1,
 } as const;
 /** Manifest-wide after Batch 10 (`d8bca34`). */
-const PROMOTED_TOTAL = 130;
+const PROMOTED_TOTAL = 132;
 const TEN_MAP_TOTAL = 122;
 /** Cohort after Batch 8 (`a48667f`), which is the layer this file grew to cover. */
 const EIGHT_MAP_TOTAL = 118;
@@ -197,10 +197,12 @@ const ALL_MOUNTED_TEN = new Set<string>([...ALL_MOUNTED_EIGHT, ...B9.map((m) => 
 const B11 = parseMounts('BATCH11_MOUNTS');
 const B12 = parseRoleMap('BATCH12_WAVE_C_ROLE').map((x) => ({ id: x.id, role: x.role, component: 'LazyWaveCDestinationRoute', props: '' }));
 const B13 = parseRoleMap('BATCH13_WORKER_RIGHTS_ROLE').map((x) => ({ id: x.id, role: x.role, component: 'LazyV4ExtWorkerRightsPanel', props: '' }));
+const B14 = ['worker.earnings.statements', 'worker.earnings.zero-fee'].map((id) => ({ id, role: 'WORKER' as const, component: 'LazyWorkerEarningsStatementsPanel', props: '' }));
 const BATCH11_IDS = ['admin.approvals.inbox', 'admin.approvals.history', 'worker.schedule.offers'] as const;
 const BATCH12_IDS = ['admin.tenants.maintenance', 'buyer.settings.integrations', 'agency.crew.csv-import'] as const;
 const BATCH13_IDS = ['worker.trust.conduct', 'worker.appeals.rights'] as const;
-const ALL_MOUNTED_THIRTEEN = new Set<string>([...ALL_MOUNTED_TEN, ...B11.map((m) => m.id), ...B12.map((m) => m.id), ...B13.map((m) => m.id)]);
+const BATCH14_IDS = ['worker.earnings.statements', 'worker.earnings.zero-fee'] as const;
+const ALL_MOUNTED_THIRTEEN = new Set<string>([...ALL_MOUNTED_TEN, ...B11.map((m) => m.id), ...B12.map((m) => m.id), ...B13.map((m) => m.id), ...B14.map((m) => m.id)]);
 const MOUNTED_BY_ID = new Map<string, MountEntry>([...B1, ...B2, ...B3, ...B4, ...B5, ...B6, ...B7, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13].map((m) => [m.id, m]));
 
 type Row = {
@@ -316,12 +318,12 @@ test('[V4-B7M-02] the 5 ids are exactly the two PG16 PASS sets, and seven maps p
   assert.equal(ALL_MOUNTED.size, SEVEN_MAP_TOTAL, 'the seven mount maps must cover 109 distinct ids');
   assert.equal(ALL_MOUNTED_EIGHT.size, EIGHT_MAP_TOTAL, 'eight mount maps must cover 118 distinct ids');
   assert.equal(ALL_MOUNTED_TEN.size, TEN_MAP_TOTAL, 'ten mount maps must cover 122 distinct ids');
-  assert.equal(ALL_MOUNTED_THIRTEEN.size, PROMOTED_TOTAL, 'thirteen mount maps must cover 130 distinct ids');
+  assert.equal(ALL_MOUNTED_THIRTEEN.size, PROMOTED_TOTAL, 'thirteen mount maps must cover 132 distinct ids');
   // Batches 8, 9 and 10 are the remainder this file does not own.
   assert.deepEqual(
     PROMOTED.filter((r) => !ALL_MOUNTED.has(r.id)).map((r) => r.id).sort(),
-    [...BATCH8_IDS, ...BATCH9_IDS, ...BATCH10_IDS, ...BATCH11_IDS, ...BATCH12_IDS, ...BATCH13_IDS].sort(),
-    'the promoted rows outside Batches 1-7 must be exactly the 9 + 3 + 1 + 3 + 3 + 2 later ids'
+    [...BATCH8_IDS, ...BATCH9_IDS, ...BATCH10_IDS, ...BATCH11_IDS, ...BATCH12_IDS, ...BATCH13_IDS, ...BATCH14_IDS].sort(),
+    'the promoted rows outside Batches 1-7 must be exactly the 9 + 3 + 1 + 3 + 3 + 2 + 2 later ids'
   );
   assert.deepEqual(PROMOTED.map((r) => r.id).sort(), [...ALL_MOUNTED_THIRTEEN].sort(), 'no dead rail button, no unreachable mount');
   // BATCH8_MOUNTS participates in the partition arithmetic but is deliberately NOT in IDS, so COMBINED_RAIL
@@ -346,12 +348,12 @@ test('[V4-B7M-02] the 5 ids are exactly the two PG16 PASS sets, and seven maps p
   assert.deepEqual(B10.filter((m) => ALL_MOUNTED_EIGHT.has(m.id) || B9.some((x) => x.id === m.id)), [], 'Batch 10 must be disjoint from Batches 1-9');
 });
 
-test('[V4-B7M-03] every Batch 7 row is WIRED + UNVERIFIED, and the census is 202/10/43/33', () => {
+test('[V4-B7M-03] every Batch 7 row is WIRED + UNVERIFIED, and the census is 204/8/43/33', () => {
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, 'the manifest must still hold 288 destination rows');
-  assert.equal(census.get('WIRED'), 202, 'Batches 1-13 put WIRED at 202/288 = 70.14% (Batch 7 alone reached 181)');
-  assert.equal(census.get('INTEGRATION_PENDING'), 10, 'INTEGRATION_PENDING must be 10 after the GM25 static-copy reclassification 11-13');
+  assert.equal(census.get('WIRED'), 204, 'Batches 1-13 put WIRED at 204/288 = 70.83% (Batch 7 alone reached 181)');
+  assert.equal(census.get('INTEGRATION_PENDING'), 8, 'INTEGRATION_PENDING must be 10 after the GM25 static-copy reclassification 11-13');
   assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must be 43: 65 -> 60 (B7) -> 51 (B8) -> 48 (B9) -> 47 (B10) -> 43 (B11-13)');
   assert.equal(census.get('STATIC_LOCAL'), 33, 'STATIC_LOCAL must be 33 (24 Wave C static + 9 GM25 static-copy catalog rows)');
   assert.equal(
@@ -449,7 +451,7 @@ test('[V4-B7M-05] role gating is real, and Batches 1-7 sum to 26/39/35/9/0 visib
   const gate = view.slice(view.indexOf('const batch7RailItems'), view.indexOf('const railItems ='));
   assert.match(gate, /dest\.legacyTabId === dest\.id && BATCH7_MOUNTS\.get\(dest\.id\)\?\.role === user\.role/, 'batch7RailItems must gate on promotion AND role');
   assert.match(gate, /icon: <ClipboardList className="h-4 w-4" \/>/, 'batch7RailItems must use the ClipboardList affordance');
-  assert.match(view, /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems, \.\.\.batch9RailItems, \.\.\.batch10RailItems, \.\.\.batch11RailItems, \.\.\.batch12RailItems, \.\.\.batch13RailItems\];/, 'Batch 7 extends the rail concatenation, and Batches 9-10 append after it');
+  assert.match(view, /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems, \.\.\.batch9RailItems, \.\.\.batch10RailItems, \.\.\.batch11RailItems, \.\.\.batch12RailItems, \.\.\.batch13RailItems, \.\.\.batch14RailItems\];/, 'Batch 7 extends the rail concatenation, and Batches 9-10 append after it');
 
   // Labels/groups the browser walk will click, straight from the manifest.
   const labels = BATCH7_IDS.map((id) => `${id}=${ROW_BY_ID.get(id)!.label}`).sort();

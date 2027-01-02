@@ -13,7 +13,7 @@ const manifest=NAVIGATION_MANIFEST.flatMap(m=>m.destinations);
 assert.equal(manifest.length,288);assert.equal(new Set(manifest.map(d=>d.id)).size,288);
 assert.equal(WAVE_C_REGISTRY.length,181);assert.equal(new Set(WAVE_C_REGISTRY.map(d=>d.id)).size,181);
 for(const [phase,count] of Object.entries({C0:26,C1:15,C2:23,RESIDUAL:117}))assert.equal(WAVE_C_REGISTRY.filter(c=>c.phase===phase).length,count);
-for(const [status,count] of Object.entries({WIRED:202,INTEGRATION_PENDING:10,STATIC_LOCAL:33,NOT_AVAILABLE:43}))assert.equal(manifest.filter(d=>d.deliveryStatus===status).length,count);
+for(const [status,count] of Object.entries({WIRED:204,INTEGRATION_PENDING:8,STATIC_LOCAL:33,NOT_AVAILABLE:43}))assert.equal(manifest.filter(d=>d.deliveryStatus===status).length,count);
 // Historical Wave C bindings remain for coverage, but exactly the Batch 1/2/3
 // candidates now route through their real, role-scoped shell tabs.
 const batch1Ids=new Set(JSON.parse(fs.readFileSync('engineering/blueprints/batch1-candidates.json','utf8')).candidates.map(c=>c.destinationId));

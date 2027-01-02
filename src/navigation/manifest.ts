@@ -796,9 +796,9 @@ const WORKER_MODULES: readonly NavModule[] = [
     order: 3,
     destinations: [
       wired('WORKER', 'worker-earnings', 1, 'worker.earnings.overview', 'Earnings', 'Read-only shift pay mirror — ₹0 worker fee forever · No worker wallet · Direct bank DBT.', 'earnings', { shortLabel: 'Earnings', mobilePrimary: true }),
-      planned('WORKER', 'worker-earnings', 2, 'worker.earnings.statements', 'Shift Statements', 'Itemized pay summary for each completed event.'),
+      wired('WORKER', 'worker-earnings', 2, 'worker.earnings.statements', 'Shift Statements', 'Itemized pay summary for each completed event.', 'worker.earnings.statements'),
       planned('WORKER', 'worker-earnings', 3, 'worker.earnings.overtime', 'Approved Overtime', 'Track approved extra hours clearly per shift.'),
-      planned('WORKER', 'worker-earnings', 4, 'worker.earnings.zero-fee', '₹0 Fee Guarantee', 'Clear breakdown showing zero platform fee deductions.'),
+      wired('WORKER', 'worker-earnings', 4, 'worker.earnings.zero-fee', '₹0 Fee Guarantee', 'Clear breakdown showing zero platform fee deductions.', 'worker.earnings.zero-fee'),
       planned('WORKER', 'worker-earnings', 5, 'worker.earnings.status', 'Payment Tracker', 'Status confirmation from verified shift to bank transfer.'),
       planned('WORKER', 'worker-earnings', 6, 'worker.earnings.history', 'Monthly Summary', 'Simple calendar summary of completed shifts.'),
     ],

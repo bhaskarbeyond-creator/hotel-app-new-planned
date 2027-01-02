@@ -473,6 +473,19 @@ const BATCH11_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1M
   ['worker.schedule.offers', { role: 'WORKER', render: ({ user, token }) => <LazyV4WorkerStandbyOffersPanel authToken={token} authUser={user} /> }],
 ]);
 
+// Batch 14: the two WORKER earnings destinations whose panels already read live rows - WorkerEarningsStatementsPanel
+// and WorkerEarningsZeroFeePanel both fetch live WORKER earnings rows - /api/wave-s/worker/{payout-tracker,shifts} and
+// /api/v1/portals/worker/earnings-summary (src/domain/waveSClient.ts, src/domain/waveKClient.ts -> server/waveSApi.ts,
+// selects atithi_v14 payout rows and sums paise with BigInt). public.access.support is deliberately NOT here:
+// PublicContactSupportPanel.tsx contains zero fetch/api calls (local form state only), so the endpoint it is
+// audited against is not what the panel renders - promoting it would be a fake WIRED, so it stays INTEGRATION_PENDING.
+const LazyWorkerEarningsStatementsPanel = lazy(() => import('../components/gm25/payments/WorkerEarningsStatementsPanel'));
+const LazyWorkerEarningsZeroFeePanel = lazy(() => import('../components/gm25/payments/WorkerEarningsZeroFeePanel'));
+const BATCH14_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1MountProps) => React.ReactNode }>([
+  ['worker.earnings.statements', { role: 'WORKER', render: ({ user, token }) => <LazyWorkerEarningsStatementsPanel authUser={user} authToken={token} /> }],
+  ['worker.earnings.zero-fee', { role: 'WORKER', render: ({ user, token }) => <LazyWorkerEarningsZeroFeePanel authUser={user} authToken={token} /> }],
+]);
+
 // Batch 12: Wave C contract-driven destinations. Each one is backed by an existing Wave C binding
 // (/api/v1/wave-c-bindings/...) with RLS-enforced writes and is proven on PG16.16 app_runtime.
 // Batch 13: worker fairness rights & conduct. Owned by the 038_ slice (OWNED_BY_038 winner), backed by the
@@ -2748,7 +2761,16 @@ export function ProductShellView({
         )
       )
     : [];
-  const railItems = [...legacyRailItems, ...batch1RailItems, ...batch2RailItems, ...batch3RailItems, ...batch4RailItems, ...batch5RailItems, ...batch6RailItems, ...batch7RailItems, ...batch8RailItems, ...batch9RailItems, ...batch10RailItems, ...batch11RailItems, ...batch12RailItems, ...batch13RailItems];
+  const batch14RailItems: AppShellRailItem[] = standalone && user
+    ? getVisibleRailModules(user.role).flatMap((mod) =>
+        mod.destinations.flatMap((dest) =>
+          dest.legacyTabId === dest.id && BATCH14_MOUNTS.get(dest.id)?.role === user.role
+            ? [{ id: dest.id, label: dest.label, group: mod.group, icon: <ClipboardList className="h-4 w-4" /> }]
+            : []
+        )
+      )
+    : [];
+  const railItems = [...legacyRailItems, ...batch1RailItems, ...batch2RailItems, ...batch3RailItems, ...batch4RailItems, ...batch5RailItems, ...batch6RailItems, ...batch7RailItems, ...batch8RailItems, ...batch9RailItems, ...batch10RailItems, ...batch11RailItems, ...batch12RailItems, ...batch13RailItems, ...batch14RailItems];
 
   const pendingCatalog = useMemo(
     () => (standalone && user?.role === 'ADMIN' ? getPendingDestinations() : []),
@@ -2810,6 +2832,9 @@ export function ProductShellView({
     : undefined;
   const batch11Mount = standalone && user && batch11RailItems.some((item) => item.id === effectiveNavId)
     ? BATCH11_MOUNTS.get(effectiveNavId)
+    : undefined;
+  const batch14Mount = standalone && user && batch14RailItems.some((item) => item.id === effectiveNavId)
+    ? BATCH14_MOUNTS.get(effectiveNavId)
     : undefined;
 
   const toShortDockLabel = (label: string) =>
@@ -4023,6 +4048,23 @@ export function ProductShellView({
               >
                 <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
                   {batch11Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
+                </Suspense>
+              </LazyDestinationErrorBoundary>
+            </div>
+          )}
+{batch14Mount && batch14Mount.role === user.role && (
+            <div data-testid="batch14-live-destination" data-destination-id={effectiveNavId}
+              className="min-w-0 max-w-full overflow-x-auto [overflow-wrap:anywhere] [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] [&_form_div]:min-w-0 [&_input]:min-w-0 [&_input]:min-h-11 [&_select]:min-w-0 [&_select]:min-h-11 [&_textarea]:max-w-full [&_textarea]:min-w-0 [&_textarea]:min-h-11 [&_summary]:min-h-11 [&_input]:max-w-full [&_select]:max-w-full [&_[role=tab]]:max-w-full [&_[role=tab]]:whitespace-normal">
+              <LazyDestinationErrorBoundary
+                key={`${user.tenantId}:${user.sub}:${user.role}:${effectiveNavId}`}
+                resetKey={effectiveNavId}
+                onBack={() => handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role])}
+                backLabel={t('shell.error.backToOverview')}
+                fallbackMessage={t('shell.error.failedToLoad')}
+                hideErrorDetail
+              >
+                <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
+                  {batch14Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
                 </Suspense>
               </LazyDestinationErrorBoundary>
             </div>

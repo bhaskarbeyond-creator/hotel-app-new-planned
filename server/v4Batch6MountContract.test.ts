@@ -70,7 +70,7 @@ const BATCH_COUNTS = {
 /** Batches 1-6 only; Batch 7's own 5 ids are pinned by [V4-B7M-*] and appear here only as the remainder. */
 const PROMOTED_TOTAL = 104;
 /** Manifest-wide promoted cohort after Batch 10: 32 + 14 + 35 + 6 + 11 + 6 + 5 + 9 + 3 + 1. */
-const MANIFEST_PROMOTED_TOTAL = 130;
+const MANIFEST_PROMOTED_TOTAL = 132;
 /** Cohort after Batch 8, kept so this file can still prove the eight-map step of the arithmetic. */
 const EIGHT_MAP_TOTAL = 118;
 /** Batch 8's 9 WORKER destinations: the only remainder after Batches 1-7 ([V4-B8M-*] owns them). */
@@ -183,10 +183,12 @@ const ALL_MOUNTED_TEN = new Set<string>([...ALL_MOUNTED_EIGHT, ...B9.map((m) => 
 const B11 = parseMounts('BATCH11_MOUNTS');
 const B12 = parseRoleMap('BATCH12_WAVE_C_ROLE').map((x) => ({ id: x.id, role: x.role, component: 'LazyWaveCDestinationRoute', props: '' }));
 const B13 = parseRoleMap('BATCH13_WORKER_RIGHTS_ROLE').map((x) => ({ id: x.id, role: x.role, component: 'LazyV4ExtWorkerRightsPanel', props: '' }));
+const B14 = ['worker.earnings.statements', 'worker.earnings.zero-fee'].map((id) => ({ id, role: 'WORKER' as const, component: 'LazyWorkerEarningsStatementsPanel', props: '' }));
 const BATCH11_IDS = ['admin.approvals.inbox', 'admin.approvals.history', 'worker.schedule.offers'] as const;
 const BATCH12_IDS = ['admin.tenants.maintenance', 'buyer.settings.integrations', 'agency.crew.csv-import'] as const;
 const BATCH13_IDS = ['worker.trust.conduct', 'worker.appeals.rights'] as const;
-const ALL_MOUNTED_THIRTEEN = new Set<string>([...ALL_MOUNTED_TEN, ...B11.map((m) => m.id), ...B12.map((m) => m.id), ...B13.map((m) => m.id)]);
+const BATCH14_IDS = ['worker.earnings.statements', 'worker.earnings.zero-fee'] as const;
+const ALL_MOUNTED_THIRTEEN = new Set<string>([...ALL_MOUNTED_TEN, ...B11.map((m) => m.id), ...B12.map((m) => m.id), ...B13.map((m) => m.id), ...B14.map((m) => m.id)]);
 const MOUNTED_BY_ID = new Map<string, MountEntry>([...B1, ...B2, ...B3, ...B4, ...B5, ...B6, ...B7, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13].map((m) => [m.id, m]));
 // Batch 7 entries are present so railIdsFor() can see the widened WORKER gap; every Batch 6 assertion filters by an
 // explicit id set, so this cannot make a Batch 6 count include a Batch 7 destination.
@@ -270,7 +272,7 @@ test('[V4-B6M-01] BATCH6_MOUNTS holds exactly 6 single-line mounts, 2 BUYER + 4 
   }
 });
 
-test('[V4-B6M-02] the 6 ids are exactly the PG16 PASS set, and thirteen maps partition 130 promoted rows', () => {
+test('[V4-B6M-02] the 6 ids are exactly the PG16 PASS set, and fourteen maps partition 132 promoted rows', () => {
   assert.equal(PROOF.schema, 'batch6-proof/1', `${PROOF_REL} schema drifted`);
   assert.match(PROOF.database, /PG16.*app_runtime/, 'the proof must come from the least-privilege app_runtime role');
   assert.equal(PROOF.results.length, 6, 'Batch 6 must have 6 proof results');
@@ -291,14 +293,14 @@ test('[V4-B6M-02] the 6 ids are exactly the PG16 PASS set, and thirteen maps par
   assert.equal(PROMOTED.length, MANIFEST_PROMOTED_TOTAL, `promoted rows must total ${MANIFEST_PROMOTED_TOTAL}, found ${PROMOTED.length}`);
   assert.equal(ALL_MOUNTED_EIGHT.size, EIGHT_MAP_TOTAL, 'eight maps must cover 118 distinct ids');
   assert.equal(ALL_MOUNTED_TEN.size, 122, 'ten maps must cover 122 distinct ids');
-  assert.equal(ALL_MOUNTED_THIRTEEN.size, MANIFEST_PROMOTED_TOTAL, 'thirteen maps must cover 130 distinct ids');
+  assert.equal(ALL_MOUNTED_THIRTEEN.size, MANIFEST_PROMOTED_TOTAL, 'fourteen maps must cover 132 distinct ids');
   assert.equal(ALL_MOUNTED.size, PROMOTED_TOTAL, 'the six mount maps must cover 104 distinct ids');
   assert.deepEqual(ALL_MOUNTED_SEVEN.size, 109, 'seven maps (Batches 1-7) must cover exactly 109 ids');
   // Batches 7-10 are the ONLY remainder: no dead rail button, no mount the manifest does not promote.
   assert.deepEqual(
     PROMOTED.filter((r) => !ALL_MOUNTED.has(r.id)).map((r) => r.id).sort(),
-    [...BATCH7_IDS, ...BATCH8_IDS, ...BATCH9_IDS, ...BATCH10_IDS, ...BATCH11_IDS, ...BATCH12_IDS, ...BATCH13_IDS].sort(),
-    'the promoted rows outside Batches 1-6 must be exactly the 5 + 9 + 3 + 1 + 3 + 3 + 2 later ids'
+    [...BATCH7_IDS, ...BATCH8_IDS, ...BATCH9_IDS, ...BATCH10_IDS, ...BATCH11_IDS, ...BATCH12_IDS, ...BATCH13_IDS, ...BATCH14_IDS].sort(),
+    'the promoted rows outside Batches 1-6 must be exactly the 5 + 9 + 3 + 1 + 3 + 3 + 2 + 2 later ids'
   );
   assert.deepEqual(PROMOTED.map((r) => r.id).sort(), [...ALL_MOUNTED_THIRTEEN].sort(), 'no dead rail button, no unreachable mount');
   for (const [name, expected] of Object.entries(BATCH_COUNTS)) {
@@ -313,7 +315,7 @@ test('[V4-B6M-02] the 6 ids are exactly the PG16 PASS set, and thirteen maps par
   }
 });
 
-test('[V4-B6M-03] every Batch 6 row is WIRED + API_READY + UNVERIFIED, and the census is 202/10/43/33', () => {
+test('[V4-B6M-03] every Batch 6 row is WIRED + API_READY + UNVERIFIED, and the census is 204/8/43/33', () => {
   for (const mount of B6) {
     const row = ROW_BY_ID.get(mount.id);
     assert.ok(row, `manifest row for '${mount.id}' must exist`);
@@ -325,8 +327,8 @@ test('[V4-B6M-03] every Batch 6 row is WIRED + API_READY + UNVERIFIED, and the c
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, 'the manifest must still hold 288 destination rows');
-  assert.equal(census.get('WIRED'), 202, 'Batches 1-13 put WIRED at 202/288 = 70.14% (Batch 6 alone reached 176)');
-  assert.equal(census.get('INTEGRATION_PENDING'), 10, 'INTEGRATION_PENDING must be 10 after the GM25 static-copy reclassification 11-13');
+  assert.equal(census.get('WIRED'), 204, 'Batches 1-13 put WIRED at 204/288 = 70.83% (Batch 6 alone reached 176)');
+  assert.equal(census.get('INTEGRATION_PENDING'), 8, 'INTEGRATION_PENDING must be 10 after the GM25 static-copy reclassification 11-13');
   assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must be 43 (65 -> 60 -> 51 -> 48 -> 47 -> 43 across Batches 7-13)');
   assert.equal(census.get('STATIC_LOCAL'), 33, 'STATIC_LOCAL must be 33 (24 Wave C static + 9 GM25 static-copy catalog rows)');
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0');
@@ -497,7 +499,7 @@ test('[V4-B6M-08] the batch6 region is role-gated, id-stamped and overflow-safe 
   assert.ok(view.slice(at, at + 1600).includes('batch6Mount.render({'), 'the region must render the mount closure');
   assert.ok(view.slice(at, at + 1600).includes('onCurrentSessionRevoked: handleCurrentSessionRevoked'), 'the shell must offer the revocation callback to the closure');
   assert.equal(view.split('...batch6RailItems').length - 1, 1, 'railItems must append batch6RailItems exactly once');
-  assert.ok(/\.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems, \.\.\.batch9RailItems, \.\.\.batch10RailItems, \.\.\.batch11RailItems, \.\.\.batch12RailItems, \.\.\.batch13RailItems\];/.test(view), 'Batches 7-13 must extend the same rail concatenation');
+  assert.ok(/\.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems, \.\.\.batch9RailItems, \.\.\.batch10RailItems, \.\.\.batch11RailItems, \.\.\.batch12RailItems, \.\.\.batch13RailItems, \.\.\.batch14RailItems\];/.test(view), 'Batches 7-14 must extend the same rail concatenation');
   const guard = view.slice(view.indexOf('const batch6Mount ='), view.indexOf('const batch6Mount =') + 400);
   assert.match(guard, /batch6RailItems\.some\(\(item\) => item\.id === effectiveNavId\)/, 'mount must key off the visible rail id');
 });

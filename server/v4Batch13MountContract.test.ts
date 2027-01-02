@@ -52,7 +52,7 @@ const BATCH_COUNTS = {
   BATCH6_MOUNTS: 6, BATCH7_MOUNTS: 5, BATCH8_MOUNTS: 9, BATCH9_MOUNTS: 3, BATCH10_MOUNTS: 1,
   BATCH11_MOUNTS: 3,
 } as const;
-const MANIFEST_PROMOTED_TOTAL = 130;
+const MANIFEST_PROMOTED_TOTAL = 132;
 const TAB_BY_ID: Record<string, string> = {
   'worker.trust.conduct': 'conduct',
   'worker.appeals.rights': 'rights',
@@ -94,7 +94,8 @@ const MAPS = new Map<string, MountEntry[]>(Object.keys(BATCH_COUNTS).map((n) => 
 const B13 = parseRoleMap('BATCH13_WORKER_RIGHTS_ROLE').map((x) => ({ id: x.id, role: x.role, component: 'LazyV4ExtWorkerRightsPanel', props: '' }));
 const B12 = parseRoleMap('BATCH12_WAVE_C_ROLE').map((x) => ({ id: x.id, role: x.role, component: 'LazyWaveCDestinationRoute', props: '' }));
 const BATCH13_IDS = B13.map((m) => m.id);
-const ALL_MOUNTS = [...[...MAPS.values()].flat(), ...B12, ...B13];
+const B14 = parseMounts('BATCH14_MOUNTS');
+const ALL_MOUNTS = [...[...MAPS.values()].flat(), ...B12, ...B13, ...B14];
 const ALL_IDS = new Set(ALL_MOUNTS.map((m) => m.id));
 const MOUNTED_BY_ID = new Map(ALL_MOUNTS.map((m) => [m.id, m] as const));
 
@@ -136,7 +137,7 @@ test('[V4-B13M-01] BATCH13_WORKER_RIGHTS_ROLE holds exactly 2 WORKER rows', () =
   }
 });
 
-test('[V4-B13M-02] the 2 ids are exactly the PG16 PASS set, and thirteen maps partition 130 promoted rows', () => {
+test('[V4-B13M-02] the 2 ids are exactly the PG16 PASS set, and fourteen maps partition 132 promoted rows', () => {
   assert.equal(PROOF.batch, 13, `${PROOF_REL} batch drifted`);
   assert.match(PROOF.runtime, /PostgreSQL 16.*app_runtime/, 'the proof must come from least-privilege app_runtime');
   assert.equal(PROOF.results.length, 2);
@@ -148,7 +149,7 @@ test('[V4-B13M-02] the 2 ids are exactly the PG16 PASS set, and thirteen maps pa
   }
   assert.deepEqual([...BATCH13_IDS].sort(), PROOF.results.map((r) => r.destinationId).sort());
   assert.equal(PROMOTED.length, MANIFEST_PROMOTED_TOTAL, `promoted rows must total ${MANIFEST_PROMOTED_TOTAL}, found ${PROMOTED.length}`);
-  assert.equal(ALL_IDS.size, MANIFEST_PROMOTED_TOTAL, 'thirteen maps must cover 130 distinct ids');
+  assert.equal(ALL_IDS.size, MANIFEST_PROMOTED_TOTAL, 'fourteen maps must cover 132 distinct ids');
   assert.deepEqual(PROMOTED.map((r) => r.id).sort(), [...ALL_IDS].sort(), 'no dead rail button, no unreachable mount');
   for (const [name, mounts] of MAPS) {
     assert.deepEqual(B13.filter((m) => mounts.some((o) => o.id === m.id)), [], `Batch 13 must be disjoint from ${name}`);
@@ -156,12 +157,12 @@ test('[V4-B13M-02] the 2 ids are exactly the PG16 PASS set, and thirteen maps pa
   assert.deepEqual(B13.filter((m) => B12.some((o) => o.id === m.id)), [], 'Batch 13 must be disjoint from Batch 12');
 });
 
-test('[V4-B13M-03] every Batch 13 row is WIRED + API_READY + UNVERIFIED, and the census is 202/10/43/33', () => {
+test('[V4-B13M-03] every Batch 13 row is WIRED + API_READY + UNVERIFIED, and the census is 204/8/43/33', () => {
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288);
-  assert.equal(census.get('WIRED'), 202, 'WIRED must be 202/288');
-  assert.equal(census.get('INTEGRATION_PENDING'), 10);
+  assert.equal(census.get('WIRED'), 204, 'WIRED must be 204/288');
+  assert.equal(census.get('INTEGRATION_PENDING'), 8);
   assert.equal(census.get('NOT_AVAILABLE'), 43);
   assert.equal(census.get('STATIC_LOCAL'), 33);
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0');
@@ -190,14 +191,14 @@ test('[V4-B13M-04] the role map is the whole mount surface; the shared region ca
   assert.match(region, /authUser=\{user\}/, 'the region must pass the session user');
 });
 
-test('[V4-B13M-05] role gating is real, and the thirteen-batch rail is 29/41/37/23/0', () => {
+test('[V4-B13M-05] role gating is real, and the fourteen-batch rail is 29/41/37/25/0', () => {
   const rail: Record<string, number> = {};
   for (const role of ROLE_ORDER) rail[role] = railIdsFor(role, ALL_IDS).length;
-  assert.deepEqual(rail, { ADMIN: 29, BUYER: 41, AGENCY: 37, WORKER: 23, PUBLIC: 0 });
+  assert.deepEqual(rail, { ADMIN: 29, BUYER: 41, AGENCY: 37, WORKER: 25, PUBLIC: 0 });
   const b13 = new Set(BATCH13_IDS);
   assert.deepEqual(railIdsFor('WORKER', b13).sort(), [...BATCH13_IDS].sort());
   for (const role of ['ADMIN', 'BUYER', 'AGENCY', 'PUBLIC'] as const) assert.deepEqual(railIdsFor(role, b13), [], `${role} must see no Batch 13 rail item`);
-  assert.match(view, /\.\.\.batch13RailItems\];/, 'the rail concatenation must end with batch13RailItems');
+  assert.match(view, /\.\.\.batch13RailItems, \.\.\.batch14RailItems\];/, 'the rail concatenation must end with batch13RailItems');
   const gate = view.slice(view.indexOf('const batch13RailItems'), view.indexOf('const railItems ='));
   assert.match(gate, /dest\.legacyTabId === dest\.id && BATCH13_WORKER_RIGHTS_ROLE\.get\(dest\.id\) === user\.role/, 'batch13RailItems must gate on promotion AND role');
 });
@@ -230,7 +231,7 @@ test('[V4-B13M-07] WORKER reaches both destinations through the sheet, dock prim
     ...dock.filter((i) => !i.isMore).map((i) => ({ id: i.targetNavId })),
   ]).flatMap((mod) => mod.destinations.map((d) => d.id));
   for (const id of promotedWorker) assert.ok(sheetIds.includes(id), `${id} must be sheet-reachable below 1024px`);
-  assert.equal(promotedWorker.length, 23, 'the thirteen-batch WORKER rail must have 23 items');
+  assert.equal(promotedWorker.length, 25, 'the fourteen-batch WORKER rail must have 25 items');
 });
 
 test('[V4-B13M-08] the batch13 region is role-gated, id-stamped, and carries the region overflow tokens', () => {

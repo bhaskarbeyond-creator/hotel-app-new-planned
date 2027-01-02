@@ -66,7 +66,7 @@ const BATCH_COUNTS = {
 /** What Batches 1-8 account for — the cohort this file owns. */
 const PROMOTED_TOTAL = 118;
 /** Manifest-wide after Batch 10 (`d8bca34`): 118 + 3 + 1. */
-const MANIFEST_PROMOTED_TOTAL = 130;
+const MANIFEST_PROMOTED_TOTAL = 132;
 const TEN_MAP_TOTAL = 122;
 const BATCH9_IDS = ['buyer.settings.sessions', 'agency.settings.sessions', 'worker.account.devices'] as const;
 const BATCH10_IDS = ['worker.schedule.past'] as const;
@@ -119,7 +119,7 @@ const NEW_PANELS = ['V4WorkerTrustOpsPanel', 'V4WorkerAccountOpsPanel'];
 const REUSED_PANELS = ['V4WorkerShiftOpsPanel', 'V4WorkerScheduleOpsPanel'];
 /**
  * Every promoted WORKER destination with no <1024px affordance: 4 Batch 6 scan rows + 3 Batch 1 appeals rows
- * + 2 Batch 7 ops rows + 9 Batch 8 rows + 1 Batch 9 row + 1 Batch 10 row. Equal to the whole promoted WORKER cohort.
+ * + 2 Batch 7 ops rows + 9 Batch 8 rows + 1 Batch 9 row + 1 Batch 10 row + Batch 14's 2 earnings rows. Equal to the whole promoted WORKER cohort.
  */
 const WORKER_UNREACHABLE_ON_MOBILE = [
   'worker.scan.offline-queue',
@@ -137,7 +137,10 @@ const WORKER_UNREACHABLE_ON_MOBILE = [
   'worker.schedule.offers',
   'worker.trust.conduct',
   'worker.appeals.rights',
+  'worker.earnings.statements',
+  'worker.earnings.zero-fee',
 ] as const;
+
 
 /** section union per panel: [panel file, exported union type name]. */
 const SECTION_TYPE: Record<string, string> = {
@@ -208,11 +211,13 @@ const ALL_MOUNTED_TEN = new Set<string>([...ALL_MOUNTED_EIGHT, ...B9.map((m) => 
 const B11 = parseMounts('BATCH11_MOUNTS');
 const B12 = parseRoleMap('BATCH12_WAVE_C_ROLE').map((x) => ({ id: x.id, role: x.role, component: 'LazyWaveCDestinationRoute', props: '' }));
 const B13 = parseRoleMap('BATCH13_WORKER_RIGHTS_ROLE').map((x) => ({ id: x.id, role: x.role, component: 'LazyV4ExtWorkerRightsPanel', props: '' }));
+const B14 = ['worker.earnings.statements', 'worker.earnings.zero-fee'].map((id) => ({ id, role: 'WORKER' as const, component: 'LazyWorkerEarningsStatementsPanel', props: '' }));
 const BATCH11_IDS = ['admin.approvals.inbox', 'admin.approvals.history', 'worker.schedule.offers'] as const;
 const BATCH12_IDS = ['admin.tenants.maintenance', 'buyer.settings.integrations', 'agency.crew.csv-import'] as const;
 const BATCH13_IDS = ['worker.trust.conduct', 'worker.appeals.rights'] as const;
-const ALL_MOUNTED_THIRTEEN = new Set<string>([...ALL_MOUNTED_TEN, ...B11.map((m) => m.id), ...B12.map((m) => m.id), ...B13.map((m) => m.id)]);
-const MOUNTED_BY_ID = new Map<string, MountEntry>([...EARLIER_SEVEN, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13].map((m) => [m.id, m]));
+const BATCH14_IDS = ['worker.earnings.statements', 'worker.earnings.zero-fee'] as const;
+const ALL_MOUNTED_THIRTEEN = new Set<string>([...ALL_MOUNTED_TEN, ...B11.map((m) => m.id), ...B12.map((m) => m.id), ...B13.map((m) => m.id), ...B14.map((m) => m.id)]);
+const MOUNTED_BY_ID = new Map<string, MountEntry>([...EARLIER_SEVEN, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13, ...B14].map((m) => [m.id, m]));
 
 type Row = {
   id: string;
@@ -328,12 +333,12 @@ test('[V4-B8M-02] the 9 ids are exactly the PG16 PASS rows, and eight maps parti
   assert.equal(SEVEN_IDS.size, SEVEN_MAP_TOTAL, 'the seven earlier maps must still cover 109 ids');
   assert.equal(ALL_MOUNTED_EIGHT.size, PROMOTED_TOTAL, 'eight maps must cover 118 distinct ids');
   assert.equal(ALL_MOUNTED_TEN.size, TEN_MAP_TOTAL, 'ten maps must cover 122 distinct ids');
-  assert.equal(ALL_MOUNTED_THIRTEEN.size, MANIFEST_PROMOTED_TOTAL, 'thirteen maps must cover 130 distinct ids');
+  assert.equal(ALL_MOUNTED_THIRTEEN.size, MANIFEST_PROMOTED_TOTAL, 'fourteen maps must cover 132 distinct ids');
   assert.deepEqual(PROMOTED.map((r) => r.id).sort(), [...ALL_MOUNTED_THIRTEEN].sort(), 'no dead rail button, no unreachable mount');
   assert.deepEqual(
     PROMOTED.filter((r) => !ALL_MOUNTED_EIGHT.has(r.id)).map((r) => r.id).sort(),
-    [...BATCH9_IDS, ...BATCH10_IDS, ...BATCH11_IDS, ...BATCH12_IDS, ...BATCH13_IDS].sort(),
-    'the promoted rows outside Batches 1-8 must be exactly the 3 + 1 + 3 + 3 + 2 later ids'
+    [...BATCH9_IDS, ...BATCH10_IDS, ...BATCH11_IDS, ...BATCH12_IDS, ...BATCH13_IDS, ...BATCH14_IDS].sort(),
+    'the promoted rows outside Batches 1-8 must be exactly the 3 + 1 + 3 + 3 + 2 + 2 later ids'
   );
   assert.deepEqual(B8.filter((m) => SEVEN_IDS.has(m.id)).map((m) => m.id), [], 'Batch 8 must be disjoint from Batches 1-7');
   assert.deepEqual(B9.filter((m) => ALL_MOUNTED_EIGHT.has(m.id)).map((m) => m.id), [], 'Batch 9 must be disjoint from Batches 1-8');
@@ -345,18 +350,18 @@ test('[V4-B8M-02] the 9 ids are exactly the PG16 PASS rows, and eight maps parti
   );
 });
 
-test('[V4-B8M-03] every Batch 8 row is WIRED + API_READY + UNVERIFIED, and the census is 202/10/43/33', () => {
+test('[V4-B8M-03] every Batch 8 row is WIRED + API_READY + UNVERIFIED, and the census is 204/8/43/33', () => {
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, 'the manifest must still be 288 rows');
-  assert.equal(census.get('WIRED'), 202, 'Batches 1-13 put WIRED at 202/288 = 70.14% (Batch 8 alone reached 190)');
-  assert.equal(census.get('INTEGRATION_PENDING'), 10, 'INTEGRATION_PENDING must be 10 after the GM25 static-copy reclassification 11-13');
+  assert.equal(census.get('WIRED'), 204, 'Batches 1-13 put WIRED at 204/288 = 70.83% (Batch 8 alone reached 190)');
+  assert.equal(census.get('INTEGRATION_PENDING'), 8, 'INTEGRATION_PENDING must be 10 after the GM25 static-copy reclassification 11-13');
   assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must be 43: 65 -> 60 -> 51 (B8) -> 48 (B9) -> 47 (B10) -> 43 (B11-13)');
   assert.equal(census.get('STATIC_LOCAL'), 33, 'STATIC_LOCAL must be 33 (24 Wave C static + 9 GM25 static-copy catalog rows)');
   assert.equal(census.get('VERIFIED') ?? 0, 0, 'nothing may be VERIFIED while the VERIFIED column is empty');
   assert.equal((190 / 288) * 100 > 65.9 && (190 / 288) * 100 < 66.0, true, 'the 65.97% Batch 8 claimed must still compute');
   assert.equal((194 / 288) * 100 > 67.3 && (194 / 288) * 100 < 67.4, true, 'the 67.36% Batch 10 claims must compute');
-  assert.equal((202 / 288) * 100 > 70.1 && (202 / 288) * 100 < 70.2, true, 'the 70.14% Batch 13 census must compute');
+  assert.equal((204 / 288) * 100 > 70.8 && (204 / 288) * 100 < 70.9, true, 'the 70.83% Batch 14 census must compute');
   for (const id of BATCH8_IDS) {
     const r = ROW_BY_ID.get(id)!;
     assert.equal(r.deliveryStatus, 'WIRED', `${id}: Batch 8 may only promote WIRED rows`);
@@ -440,8 +445,8 @@ test('[V4-B8M-05] only WORKER moves: the eight-batch rail is 26/39/35/18/0 and s
   assert.equal((Object.values(RAIL_TEN) as number[]).reduce((a, b) => a + b, 0), TEN_MAP_TOTAL, 'ten-batch rail sum must equal the ten-map total');
   const thirteen: Record<string, number> = {};
   for (const role of ROLE_ORDER) thirteen[role] = railIdsFor(role, ALL_MOUNTED_THIRTEEN).length;
-  assert.deepEqual(thirteen, { ADMIN: 29, BUYER: 41, AGENCY: 37, WORKER: 23, PUBLIC: 0 }, `the thirteen-batch rail must be 29/41/37/23/0, got ${JSON.stringify(thirteen)}`);
-  assert.equal((Object.values(thirteen) as number[]).reduce((a, b) => a + b, 0), MANIFEST_PROMOTED_TOTAL, 'thirteen-batch rail sum must equal the promoted total');
+  assert.deepEqual(thirteen, { ADMIN: 29, BUYER: 41, AGENCY: 37, WORKER: 25, PUBLIC: 0 }, `the fourteen-batch rail must be 29/41/37/25/0, got ${JSON.stringify(thirteen)}`);
+  assert.equal((Object.values(thirteen) as number[]).reduce((a, b) => a + b, 0), MANIFEST_PROMOTED_TOTAL, 'fourteen-batch rail sum must equal the promoted total');
   assert.equal(after.WORKER - before.WORKER, 9, 'Batch 8 must add exactly 9 WORKER tabs');
   assert.equal(after.ADMIN, before.ADMIN, 'ADMIN must not gain a Batch 8 tab');
   assert.equal(after.BUYER, before.BUYER, 'BUYER must not gain a Batch 8 tab');
@@ -456,8 +461,8 @@ test('[V4-B8M-05] only WORKER moves: the eight-batch rail is 26/39/35/18/0 and s
   assert.match(gate, /icon: <ClipboardList className="h-4 w-4" \/>/, 'batch8RailItems must use the ClipboardList affordance');
   assert.match(
     view,
-    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems, \.\.\.batch9RailItems, \.\.\.batch10RailItems, \.\.\.batch11RailItems, \.\.\.batch12RailItems, \.\.\.batch13RailItems\];/,
-    'Batch 8 must extend the same rail concatenation, with Batches 9-13 appended after it'
+    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems, \.\.\.batch9RailItems, \.\.\.batch10RailItems, \.\.\.batch11RailItems, \.\.\.batch12RailItems, \.\.\.batch13RailItems, \.\.\.batch14RailItems\];/,
+    'Batch 8 must extend the same rail concatenation, with Batches 9-14 appended after it'
   );
   assert.equal(view.split('...batch8RailItems').length - 1, 1, 'railItems must append batch8RailItems exactly once');
 
@@ -521,7 +526,7 @@ test('[V4-B8M-06] lazies resolve, and (panel, section) is unique across all eigh
   }
 
   const seen = new Map<string, string>();
-  for (const m of [...EARLIER_SEVEN, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13]) {
+  for (const m of [...EARLIER_SEVEN, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13, ...B14]) {
     // Batch 9 passes no initialSection at all (the sessions panel has none), so its mounts key on the id.
     const section = sectionOf(m) ?? m.id;
     const key = `${m.component}#${section}`;
@@ -531,7 +536,7 @@ test('[V4-B8M-06] lazies resolve, and (panel, section) is unique across all eigh
 
   // Section coverage: Batch 8 must leave exactly the sections whose rows are NOT promoted unmounted.
   const eightMounted = new Map<string, Set<string>>();
-  for (const m of [...EARLIER_SEVEN, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13]) {
+  for (const m of [...EARLIER_SEVEN, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13, ...B14]) {
     const panel = m.component.replace(/^Lazy/, '');
     if (!SECTION_TYPE[panel]) continue;
     if (!eightMounted.has(panel)) eightMounted.set(panel, new Set());
@@ -566,7 +571,7 @@ test('[V4-B8M-06] lazies resolve, and (panel, section) is unique across all eigh
   assert.equal(unionMembers('V4WorkerAccountOpsPanel', 'WorkerAccountOpsSection').filter((s) => !sectionsFor('V4WorkerAccountOpsPanel', B8).has(s)).length, 1, 'account-ops mounts 3 of its 4 declared sections');
 });
 
-test('[V4-B8M-07] Batch 8 doubled WORKER\'s off-dock set, now 23 of 23 sheet-covered after Batches 9-13', () => {
+test('[V4-B8M-07] Batch 8 doubled WORKER\'s off-dock set, now 25 of 25 sheet-covered after Batches 9-13', () => {
   const dock = getMobileDockItems('WORKER');
   const primaries = dock.filter((item) => !item.isMore).map((item) => item.targetNavId);
   assert.deepEqual(primaries, ['my-shift', 'scan-qr', 'earnings', 'trust-kyc'], 'WORKER dock must stay 4 fixed primaries');
@@ -577,7 +582,7 @@ test('[V4-B8M-07] Batch 8 doubled WORKER\'s off-dock set, now 23 of 23 sheet-cov
   }
 
   const promotedWorker = railIdsFor('WORKER', ALL_MOUNTED_THIRTEEN);
-  assert.equal(promotedWorker.length, 23, 'WORKER has 23 promoted, rail-visible destinations after Batch 13');
+  assert.equal(promotedWorker.length, 25, 'WORKER has 25 promoted, rail-visible destinations after Batch 14');
   assert.equal(railIdsFor('WORKER', ALL_MOUNTED_TEN).length, 20, 'after Batch 10 WORKER had 20 promoted destinations');
   assert.equal(railIdsFor('WORKER', ALL_MOUNTED_EIGHT).length, 18, 'Batch 8 alone took the gap to 18');
   const unreachable = promotedWorker.filter((id) => !primaries.includes(id));

@@ -112,6 +112,10 @@ export const HUB_OVERLAP_WINNER_RULES = Object.freeze([
   // Batch 13: canonical OWNED_BY_038 (v4WiredChunkC V4_CHUNK_C_038_WINNER_OVERRIDES). 038_ is the real winner.
   { id: 'worker.trust.conduct', preferredOwners: ['038_'], group: 'Batch13/038_' },
   { id: 'worker.appeals.rights', preferredOwners: ['038_'], group: 'Batch13/038_' },
+  // Batch 14: WORKER earnings statements + zero-fee -> Base manifest row (the wired row and the
+  // ProductShellView BATCH14_MOUNTS entry are the owner of record; the 035_ finance-slice claim is superseded).
+  { id: 'worker.earnings.statements', preferredOwners: ['Base'], group: 'Batch14/035_' },
+  { id: 'worker.earnings.zero-fee', preferredOwners: ['Base'], group: 'Batch14/035_' },
 ]);
 
 // Owner ruling: the dedicated PG reporting slice owns the scorecard aggregate, not the general partner panel.

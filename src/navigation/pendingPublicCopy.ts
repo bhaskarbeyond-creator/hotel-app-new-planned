@@ -587,9 +587,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   // WORKER (38)
   'worker.shift.reporting': entry('worker-shift', 'COMING_SOON'),
   'worker.scan.tips': entry('worker-scan', 'COMING_SOON'),
-  'worker.earnings.statements': entry('worker-earnings', 'COMING_SOON'),
   'worker.earnings.overtime': entry('worker-earnings', 'COMING_SOON'),
-  'worker.earnings.zero-fee': entry('worker-earnings', 'COMING_SOON'),
   'worker.earnings.status': entry('worker-earnings', 'COMING_SOON'),
   'worker.earnings.history': entry('worker-earnings', 'COMING_SOON'),
   'worker.trust.documents': entry('worker-trust', 'COMING_SOON'),

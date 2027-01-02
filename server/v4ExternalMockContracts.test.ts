@@ -209,9 +209,7 @@ const INTEGRATION_PENDING_19 = Object.freeze([
   'agency.vault.pf-esic',
   'buyer.invoices.payment-status',
   'public.access.support',
-  'worker.earnings.statements',
   'worker.earnings.status',
-  'worker.earnings.zero-fee',
 ] as const);
 
 // Env fixtures: correct FORMAT, obviously synthetic values, never a live credential.
@@ -273,7 +271,7 @@ function liveEnvFor(rail: 'EKYC' | 'SMS_WHATSAPP_OTP' | 'EPFO_ESIC_TRRN' | 'GST_
 // TIER 0 — triage ledger integrity + honesty gates
 // ===========================================================================
 
-test('T0-01 manifest still yields exactly the 10 INTEGRATION_PENDING rows (no silent reclassification)', () => {
+test('T0-01 manifest still yields exactly the 8 INTEGRATION_PENDING rows (no silent reclassification)', () => {
   const rows: Array<{ id: string; deliveryStatus: string; capabilityStatus: string; verificationStatus: string }> = [];
   const bySurface = NAVIGATION_MODULES_BY_SURFACE as unknown as Record<
     string,
@@ -286,7 +284,7 @@ test('T0-01 manifest still yields exactly the 10 INTEGRATION_PENDING rows (no si
   }
   const pending = rows.filter((d) => d.deliveryStatus === 'INTEGRATION_PENDING').map((d) => d.id).sort();
   assert.deepEqual(pending, [...INTEGRATION_PENDING_19].sort(), 'INTEGRATION_PENDING cohort drifted');
-  assert.equal(pending.length, 10);
+  assert.equal(pending.length, 8);
   // Honesty gate: none of the 19 may claim VERIFIED while labelled pending.
   for (const d of rows.filter((r) => r.deliveryStatus === 'INTEGRATION_PENDING')) {
     assert.equal(d.verificationStatus, 'UNVERIFIED', `${d.id} claims verification without evidence`);

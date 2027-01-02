@@ -627,7 +627,7 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 4 active Standby, Swap & Quote destinat
   assert.ok(shellSrc.includes("'standby-pool':"));
 });
 
-test('[V4-08NAV.1-01] Wave V4-08NAV.1: 129/129 pending blueprint & localized customer copy parity with zero wired leakage and 0 VERIFIED', async () => {
+test('[V4-08NAV.1-01] Wave V4-08NAV.1: 127/127 pending blueprint & localized customer copy parity with zero wired leakage and 0 VERIFIED', async () => {
   const { PENDING_BLUEPRINTS } = await import('../../engineering/blueprints/pendingBlueprints');
   const {
     PENDING_PUBLIC_BY_ID,
@@ -640,11 +640,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 129/129 pending blueprint & localized cus
   const wired = allDestinationsCount(allDests);
 
   assert.equal(allDests.length, 288);
-  assert.equal(wired.length, 202);
-  assert.equal(nonWired.length, 86);
+  assert.equal(wired.length, 204);
+  assert.equal(nonWired.length, 84);
   assert.equal(allDests.filter((d) => d.verificationStatus === 'VERIFIED').length, 0);
-  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 86); // 88 before Batch 13
-  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 86); // 88 before Batch 13
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 84); // 86 before Batch 14
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 84); // 86 before Batch 14
 
   for (const dest of nonWired) {
     const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
@@ -675,11 +675,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 129/129 pending blueprint & localized cus
 });
 
 test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
-  assert.equal(getPendingDestinations().length, 86); // 88 before Batch 13 (2 worker rights promoted); 91 before Batch 12
+  assert.equal(getPendingDestinations().length, 84); // 86 before Batch 14 (2 worker earnings promoted); 88 before Batch 13
   assert.equal(getPendingDestinations('ADMIN').length, 18); // 19 before Batch 12 (admin.tenants.maintenance WIRED); 21 before Batch 11
   assert.equal(getPendingDestinations('BUYER').length, 10); // 11 before Batch 12 (buyer.settings.integrations WIRED)
   assert.equal(getPendingDestinations('AGENCY').length, 9); // 10 before Batch 12 (agency.crew.csv-import WIRED) // 15 before Batch 4 (agency.settlements.{tds,exports}); 13 before Batch 7; 11 before Batch 9
-  assert.equal(getPendingDestinations('WORKER').length, 16); // 19 before Batch 11 (worker.schedule.offers WIRED); 20 before Batch 10
+  assert.equal(getPendingDestinations('WORKER').length, 14); // 16 before Batch 14 (worker.earnings.{statements,zero-fee} WIRED); 19 before Batch 11
   assert.equal(getPendingDestinations('PUBLIC').length, 33);
 
   const workerDock = getMobileDockItems('WORKER');
@@ -958,8 +958,8 @@ test('GM25 35 canonical destinations: promoted cohort wired through Batch 8, nev
   assert.equal(GM25_CATALOG.length, 35);
   assert.equal(new Set(GM25_CATALOG.map((entry) => entry.id)).size, 35);
   const dests = NAVIGATION_MANIFEST.flatMap((module) => module.destinations);
-  const promoted = new Set(['buyer.compliance.records', 'buyer.compliance.muster-archive', 'worker.scan.offline-queue', 'worker.scan.receipts', 'worker.scan.history', 'worker.scan.fallback', 'buyer.approvals.pending-reports', 'buyer.home.shift-feed', 'buyer.home.today-shifts', 'agency.dispatch.board', 'agency.dispatch.reports', 'agency.dispatch.transport', 'buyer.gate.checkouts', 'buyer.gate.supervisor-pad', 'admin.approvals.inbox', 'worker.schedule.offers']);
-  assert.equal(GM25_CATALOG.filter((entry) => promoted.has(entry.id)).length, 16);
+  const promoted = new Set(['worker.earnings.statements', 'worker.earnings.zero-fee', 'buyer.compliance.records', 'buyer.compliance.muster-archive', 'worker.scan.offline-queue', 'worker.scan.receipts', 'worker.scan.history', 'worker.scan.fallback', 'buyer.approvals.pending-reports', 'buyer.home.shift-feed', 'buyer.home.today-shifts', 'agency.dispatch.board', 'agency.dispatch.reports', 'agency.dispatch.transport', 'buyer.gate.checkouts', 'buyer.gate.supervisor-pad', 'admin.approvals.inbox', 'worker.schedule.offers']);
+  assert.equal(GM25_CATALOG.filter((entry) => promoted.has(entry.id)).length, 18);
   for (const entry of GM25_CATALOG) {
     const dest = dests.find((item) => item.id === entry.id);
     assert.ok(dest, entry.id);
@@ -972,8 +972,8 @@ test('GM25 35 canonical destinations: promoted cohort wired through Batch 8, nev
     assert.equal(dest.verificationStatus, 'UNVERIFIED');
   }
   const counts = getManifestCounts();
-  assert.equal(counts.byDelivery.WIRED, 202);
-  assert.equal(counts.byDelivery.INTEGRATION_PENDING, 10);
+  assert.equal(counts.byDelivery.WIRED, 204);
+  assert.equal(counts.byDelivery.INTEGRATION_PENDING, 8);
   assert.equal(counts.byDelivery.NOT_AVAILABLE, 43);
   assert.equal(counts.byDelivery.STATIC_LOCAL, 33); // 26 before Batch 13 (worker.trust.conduct, worker.appeals.rights promoted)
 });

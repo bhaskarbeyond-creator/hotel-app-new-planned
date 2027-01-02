@@ -49,7 +49,7 @@ const BATCH_COUNTS = {
   BATCH6_MOUNTS: 6, BATCH7_MOUNTS: 5, BATCH8_MOUNTS: 9, BATCH9_MOUNTS: 3, BATCH10_MOUNTS: 1,
   BATCH11_MOUNTS: 3,
 } as const;
-const MANIFEST_PROMOTED_TOTAL = 130;
+const MANIFEST_PROMOTED_TOTAL = 132;
 const EXPECTED_SHELL: Record<string, string> = {
   'admin.tenants.maintenance': 'preference',
   'buyer.settings.integrations': 'preference',
@@ -96,7 +96,8 @@ const MAPS = new Map<string, MountEntry[]>(Object.keys(BATCH_COUNTS).map((n) => 
 const B12 = parseRoleMap('BATCH12_WAVE_C_ROLE').map((x) => ({ id: x.id, role: x.role, component: 'LazyWaveCDestinationRoute', props: '' }));
 const B13 = parseRoleMap('BATCH13_WORKER_RIGHTS_ROLE').map((x) => ({ id: x.id, role: x.role, component: 'LazyV4ExtWorkerRightsPanel', props: '' }));
 const BATCH12_IDS = B12.map((m) => m.id);
-const ALL_MOUNTS = [...[...MAPS.values()].flat(), ...B12, ...B13];
+const B14 = parseMounts('BATCH14_MOUNTS');
+const ALL_MOUNTS = [...[...MAPS.values()].flat(), ...B12, ...B13, ...B14];
 const ALL_IDS = new Set(ALL_MOUNTS.map((m) => m.id));
 const MOUNTED_BY_ID = new Map(ALL_MOUNTS.map((m) => [m.id, m] as const));
 
@@ -142,7 +143,7 @@ test('[V4-B12M-01] BATCH12_WAVE_C_ROLE holds exactly 3 rows, one per non-WORKER 
   for (const m of B12) assert.equal(m.role, ROW_BY_ID.get(m.id)!.surface, `${m.id}: role-map role != manifest surface`);
 });
 
-test('[V4-B12M-02] the 3 ids are exactly the PG16 PASS set, and thirteen maps partition 130 promoted rows', () => {
+test('[V4-B12M-02] the 3 ids are exactly the PG16 PASS set, and fourteen maps partition 132 promoted rows', () => {
   assert.equal(PROOF.batch, 12, `${PROOF_REL} batch drifted`);
   assert.match(PROOF.runtime, /PostgreSQL 16.*app_runtime/, 'the proof must come from least-privilege app_runtime');
   assert.equal(PROOF.results.length, 3);
@@ -153,7 +154,7 @@ test('[V4-B12M-02] the 3 ids are exactly the PG16 PASS set, and thirteen maps pa
   }
   assert.deepEqual([...BATCH12_IDS].sort(), PROOF.results.map((r) => r.destinationId).sort());
   assert.equal(PROMOTED.length, MANIFEST_PROMOTED_TOTAL, `promoted rows must total ${MANIFEST_PROMOTED_TOTAL}, found ${PROMOTED.length}`);
-  assert.equal(ALL_IDS.size, MANIFEST_PROMOTED_TOTAL, 'thirteen maps must cover 130 distinct ids');
+  assert.equal(ALL_IDS.size, MANIFEST_PROMOTED_TOTAL, 'fourteen maps must cover 132 distinct ids');
   assert.deepEqual(PROMOTED.map((r) => r.id).sort(), [...ALL_IDS].sort(), 'no dead rail button, no unreachable mount');
   for (const [name, mounts] of MAPS) {
     assert.deepEqual(B12.filter((m) => mounts.some((o) => o.id === m.id)), [], `Batch 12 must be disjoint from ${name}`);
@@ -161,12 +162,12 @@ test('[V4-B12M-02] the 3 ids are exactly the PG16 PASS set, and thirteen maps pa
   assert.deepEqual(B12.filter((m) => B13.some((o) => o.id === m.id)), [], 'Batch 12 must be disjoint from Batch 13');
 });
 
-test('[V4-B12M-03] every Batch 12 row is WIRED + API_READY + UNVERIFIED, and the census is 202/10/43/33', () => {
+test('[V4-B12M-03] every Batch 12 row is WIRED + API_READY + UNVERIFIED, and the census is 204/8/43/33', () => {
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288);
-  assert.equal(census.get('WIRED'), 202, 'WIRED must be 202/288');
-  assert.equal(census.get('INTEGRATION_PENDING'), 10);
+  assert.equal(census.get('WIRED'), 204, 'WIRED must be 204/288');
+  assert.equal(census.get('INTEGRATION_PENDING'), 8);
   assert.equal(census.get('NOT_AVAILABLE'), 43);
   assert.equal(census.get('STATIC_LOCAL'), 33);
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0');
@@ -190,17 +191,17 @@ test('[V4-B12M-04] Batch 12 adds no render closures of its own: the role map is 
   assert.match(gate, /dest\.legacyTabId === dest\.id && BATCH12_WAVE_C_ROLE\.get\(dest\.id\) === user\.role/, 'batch12RailItems must gate on promotion AND role via the role map');
 });
 
-test('[V4-B12M-05] role gating is real, and the thirteen-batch rail is 29/41/37/23/0', () => {
+test('[V4-B12M-05] role gating is real, and the fourteen-batch rail is 29/41/37/25/0', () => {
   const rail: Record<string, number> = {};
   for (const role of ROLE_ORDER) rail[role] = railIdsFor(role, ALL_IDS).length;
-  assert.deepEqual(rail, { ADMIN: 29, BUYER: 41, AGENCY: 37, WORKER: 23, PUBLIC: 0 });
+  assert.deepEqual(rail, { ADMIN: 29, BUYER: 41, AGENCY: 37, WORKER: 25, PUBLIC: 0 });
   const b12 = new Set(BATCH12_IDS);
   assert.deepEqual(railIdsFor('ADMIN', b12), ['admin.tenants.maintenance']);
   assert.deepEqual(railIdsFor('BUYER', b12), ['buyer.settings.integrations']);
   assert.deepEqual(railIdsFor('AGENCY', b12), ['agency.crew.csv-import']);
   assert.deepEqual(railIdsFor('WORKER', b12), []);
   assert.deepEqual(railIdsFor('PUBLIC', b12), []);
-  assert.match(view, /\.\.\.batch11RailItems, \.\.\.batch12RailItems, \.\.\.batch13RailItems\];/, 'the rail concatenation must append batches 11-13 in order');
+  assert.match(view, /\.\.\.batch11RailItems, \.\.\.batch12RailItems, \.\.\.batch13RailItems, \.\.\.batch14RailItems\];/, 'the rail concatenation must append batches 11-13 in order');
 });
 
 test('[V4-B12M-06] every id resolves in the wave-C registry with matching surface, shell and required route', () => {

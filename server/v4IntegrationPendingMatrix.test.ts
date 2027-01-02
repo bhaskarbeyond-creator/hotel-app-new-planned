@@ -1648,8 +1648,8 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   const unverifiedWiredDests = wiredDests.filter((d) => d.verificationStatus !== 'VERIFIED');
   const plannedDests = allDests.filter((d) => d.deliveryStatus === 'NOT_AVAILABLE');
 
-  assert.equal(wiredDests.length, 202);
-  assert.equal(unverifiedWiredDests.length, 202);
+  assert.equal(wiredDests.length, 204);
+  assert.equal(unverifiedWiredDests.length, 204);
   assert.equal(plannedDests.length, 43);
   const batch2Candidates = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch2-candidates.json'), 'utf8')).candidates as Array<{destinationId: string}>;
   assert.equal(batch2Candidates.length, 14);
@@ -1815,11 +1815,12 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
         `(${wiredDests.length} WIRED [${unverifiedWiredDests.length} UNVERIFIED], ${plannedDests.length} NOT_AVAILABLE).`
     );
   }
-  // 19 -> 10: the 9 GM25_CATALOG public rows whose payload is the in-repo static copy served by
+  // 19 -> 10 -> 8: Batch 14 promoted worker.earnings.{statements,zero-fee} (live payout-tracker / shifts /
+  // earnings-summary rows), leaving 8 INTEGRATION_PENDING. Before that, 19 -> 10: the 9 GM25_CATALOG public rows served as in-repo static copy by
   // server/v4PendingPublicApi.ts are now classified STATIC_LOCAL (see GM25_STATIC_COPY_IDS in
   // src/navigation/manifest.ts). Their routes stay in the audit matrices below and are still probed -
   // reclassification removes a false INTEGRATION_PENDING label, it does not remove coverage.
-  assert.equal(integrationPendingDests.length, 10);
+  assert.equal(integrationPendingDests.length, 8);
   for (const pf of pendingWithGaps) {
     honestBlockers.push(`PENDING[${pf.destinationId}] -> ${pf.gaps.join(', ')}`);
   }
@@ -1837,8 +1838,8 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
 test('14 pending Buyer/Worker contracts + Agency/Admin/Public catalog: all 31 legacy contracts: strict mounted HTTP reachability (offline reachability only)', async () => {
   const specs = Object.entries(DESTINATION_ID_ROUTE_MATRIX).filter(([, spec]) => spec.expectedSuccessStatus === 200);
   assert.equal(specs.length, 31);
-  const promotedLegacy = new Set(['buyer.home.today-shifts', 'buyer.home.shift-feed', 'agency.dispatch.board', 'agency.dispatch.reports', 'agency.dispatch.transport', 'buyer.gate.checkouts', 'buyer.gate.supervisor-pad', 'buyer.compliance.records', 'buyer.compliance.muster-archive', 'worker.scan.offline-queue', 'worker.scan.receipts', 'worker.scan.history', 'worker.scan.fallback']);
-  assert.equal(specs.filter(([id]) => promotedLegacy.has(id)).length, 13);
+  const promotedLegacy = new Set(['worker.earnings.statements', 'worker.earnings.zero-fee', 'buyer.home.today-shifts', 'buyer.home.shift-feed', 'agency.dispatch.board', 'agency.dispatch.reports', 'agency.dispatch.transport', 'buyer.gate.checkouts', 'buyer.gate.supervisor-pad', 'buyer.compliance.records', 'buyer.compliance.muster-archive', 'worker.scan.offline-queue', 'worker.scan.receipts', 'worker.scan.history', 'worker.scan.fallback']);
+  assert.equal(specs.filter(([id]) => promotedLegacy.has(id)).length, 15);
   const allDests = NAVIGATION_MANIFEST.flatMap((m) => m.destinations);
   const indexSrc = fs.readFileSync(path.join(ROOT, 'server/index.ts'), 'utf8');
   const srv = await setupAuditServer();
