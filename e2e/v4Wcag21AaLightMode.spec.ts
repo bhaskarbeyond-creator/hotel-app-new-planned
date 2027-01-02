@@ -220,12 +220,19 @@ async function assertMobileNoOverflowAndTapTargets(page: Page, contextLabel: str
       }
     }
 
-    return { overflow, smallTargets: smallTargets.slice(0, 12) };
+    const offenders = overflow.scrollWidth > overflow.innerWidth + 1
+      ? Array.from(document.querySelectorAll<HTMLElement>('body *')).filter(el => {
+          const rect = el.getBoundingClientRect();
+          const scroller = el.parentElement?.closest('[class*="overflow-x-auto"]');
+          return rect.width > 0 && rect.right + window.scrollX > window.innerWidth + 1 && !scroller;
+        }).slice(0, 15).map(el => ({ tag: el.tagName, text: el.textContent?.trim().slice(0, 100), testId: el.dataset.testid, className: String(el.className).slice(0, 180), right: Math.round(el.getBoundingClientRect().right) }))
+      : [];
+    return { overflow, offenders, smallTargets: smallTargets.slice(0, 12) };
   });
 
   expect(
     metrics.overflow.scrollWidth,
-    `${contextLabel}: 375px mobile horizontal overflow detected`
+    `${contextLabel}: horizontal overflow detected ${JSON.stringify(metrics.offenders)}`
   ).toBeLessThanOrEqual(metrics.overflow.innerWidth + 1);
 
   expect(
@@ -342,4 +349,77 @@ test('WORKER: malformed booking response is unknown, not a confirmed no-assignme
   await expect(page.getByTestId('worker-my-shift-panel')).not.toContainText('Guaranteed Base Pay');
   await expect(page.locator('body')).not.toContainText('INVALID_RESPONSE_SCHEMA');
   await expect(page.getByTestId('myshift-scan-qr-cta')).toHaveCount(0);
+});
+
+test.describe('Phase 3B feature locale parity — real routed panels, synthetic API fixtures', () => {
+  for (const locale of ['ta', 'kn'] as const) {
+    test(`${locale}: priority features at 375x812 and 1440x900`, async ({ page }, testInfo) => {
+      test.setTimeout(180_000);
+      const dict = locale === 'ta'
+        ? (await import('../src/i18n/feature.ta')).featureTa
+        : (await import('../src/i18n/feature.kn')).featureKn;
+      await page.addInitScript(code => localStorage.setItem('atithiops.lang', code), locale);
+      const routes = [
+        { role: 'WORKER', path: '/worker', destinations: [
+          ['worker.trust.overview', 'worker-trust-panel', 'trust.header.title'],
+          ['worker.safety.report', 'safety-sos-incidents-panel', 'safety.title'],
+        ] },
+        { role: 'BUYER', path: '/buyer', destinations: [
+          ['buyer.gate.live-muster', 'buyer-muster-panel', 'muster.copy.commandPrefix'],
+        ] },
+        { role: 'AGENCY', path: '/agency', destinations: [
+          ['agency.dispatch.replacements', 'standby-replacements-panel', 'standbyReplacement.title'],
+          ['agency.jobs.amendments', 'unified-approvals-panel', 'approvals.title'],
+        ] },
+        { role: 'ADMIN', path: '/admin', destinations: [
+          ['admin.tenants.overview', 'admin-controls-panel', 'adminControls.title'],
+          ['admin.access.users', 'user-directory-panel', 'users.title'],
+          ['admin.access.sessions', 'admin-mfa-panel', 'mfa.title'],
+        ] },
+      ] as const;
+      for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 }]) {
+        await page.setViewportSize(viewport);
+        await page.unroute('**/api/v1/**');
+        await page.goto('/');
+        await expect(page.locator('html')).toHaveAttribute('lang', locale);
+        await page.waitForLoadState('networkidle');
+        await assertUniqueNavAndMainLandmark(page, `PUBLIC ${locale} ${viewport.width}`);
+        await assertMobileNoOverflowAndTapTargets(page, `PUBLIC ${locale} ${viewport.width}`);
+        await assertZeroCriticalAxe(page, `PUBLIC ${locale} ${viewport.width}`);
+        for (const { role, path, destinations } of routes) {
+          await page.unroute('**/api/v1/**');
+          await mockAuthenticatedRoleApi(page, role);
+          await page.goto(path);
+          await expect(page.locator('html')).toHaveAttribute('lang', locale);
+          await page.waitForLoadState('networkidle');
+          if (role === 'WORKER' && viewport.width === 375) {
+            await expect(page.getByTestId('worker-mobile-header')).toBeVisible();
+          } else {
+            await expect(page.getByText(`Preflight ${role}`, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+          }
+          for (const [destination, testId, key] of destinations) {
+            await page.keyboard.press('Control+k');
+            const palette = page.getByTestId('command-palette-dialog');
+            await expect(palette).toBeVisible();
+            await palette.getByRole('combobox').fill(destination);
+            await palette.locator(`[id="cmd-opt-dest-${destination}"]`).click();
+            const panel = page.getByTestId(testId);
+            await expect(panel).toBeVisible();
+            await expect(panel).toContainText(dict[key]);
+            await expect(panel).not.toContainText(/\b(?:trust|muster|standbyReplacement|approvals|safety|adminControls|users|mfa)\.[a-zA-Z]+\.[a-zA-Z]+\b/);
+            await expect(panel).not.toContainText(/\uFFFD|\bRs\.\s?\d|\{[A-Za-z][A-Za-z0-9_]*\}/);
+            const ctx = `${role} ${testId} ${locale} ${viewport.width}`;
+            await assertLightModeAndZeroDarkClasses(page, ctx);
+            await assertUniqueNavAndMainLandmark(page, ctx);
+            await assertMobileNoOverflowAndTapTargets(page, ctx);
+            await assertZeroCriticalAxe(page, ctx);
+            const screenshot = testInfo.outputPath(`${testId}-${locale}-${viewport.width}.png`);
+            await panel.scrollIntoViewIfNeeded();
+            await page.screenshot({ path: screenshot, animations: 'disabled' });
+            await testInfo.attach(ctx, { path: screenshot, contentType: 'image/png' });
+          }
+        }
+      }
+    });
+  }
 });

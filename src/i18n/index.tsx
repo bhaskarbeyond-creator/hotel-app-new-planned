@@ -65,7 +65,8 @@ export function I18nProvider({ children, initialLang }: {
       setPending(next);
       try {
         await loadLocale(next);
-      } catch {
+      } catch (err) {
+        console.warn('[i18n] locale load failed:', err instanceof Error ? err.name : 'unknown');
         if (request === generation.current) {
           setPending(null);
           setFailed(next);

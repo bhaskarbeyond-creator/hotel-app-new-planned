@@ -1,3 +1,6 @@
+import { featureText } from '../i18n/featureLocales';
+import { legacyLocale } from '../i18n/localeLoader';
+import { useFeatureText } from '../i18n/useFeatureText';
 /**
  * B13 + Wave V4-08E.2 (2/2) — Live Attendance Summary & Venue Coverage Panel
  *
@@ -19,7 +22,8 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
-import { useI18n, type SupportedLang } from '../i18n';
+import { useFeatureCopy } from '../i18n/useFeatureText';
+import { useI18n, type SupportedLang, type UiLocale } from '../i18n';
 import {
   LIVE_BADGE_LABEL,
   OFFLINE_BADGE_LABEL,
@@ -94,10 +98,12 @@ const COVERAGE_BAND_TONE: Record<ClientVenueCoverageBand, StatusPillTone> = {
   LOW: 'danger',
 };
 
-const LOCALE_BY_LANG: Record<SupportedLang, string> = {
+const LOCALE_BY_LANG: Record<UiLocale, string> = {
   en: 'en-IN',
   te: 'te-IN',
   hi: 'hi-IN',
+  ta: 'ta-IN',
+  kn: 'kn-IN',
 };
 
 const COVERAGE_BAND_LABELS: Record<SupportedLang, Record<ClientVenueCoverageBand, string>> = {
@@ -526,9 +532,9 @@ const MUSTER_COPY: Record<SupportedLang, MusterCopy> = {
   },
 };
 
-export function formatRoleCodeLabel(roleCode: string, lang: SupportedLang = 'en'): string {
+export function formatRoleCodeLabel(roleCode: string, lang: UiLocale = 'en'): string {
   const trimmed = roleCode.trim();
-  if (!trimmed) return MUSTER_COPY[lang].hospitalityRoleFallback;
+  if (!trimmed) return featureText(lang, 'muster.copy.hospitalityRoleFallback', MUSTER_COPY[legacyLocale(lang)].hospitalityRoleFallback);
   return trimmed
     .toLowerCase()
     .split(/[_\s-]+/)
@@ -537,9 +543,9 @@ export function formatRoleCodeLabel(roleCode: string, lang: SupportedLang = 'en'
     .join(' ');
 }
 
-function formatIstShortTime(iso: string, lang: SupportedLang = 'en'): string {
+function formatIstShortTime(iso: string, lang: UiLocale = 'en'): string {
   const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return MUSTER_COPY[lang].unavailableShort;
+  if (!Number.isFinite(ms)) return featureText(lang, 'muster.copy.unavailableShort', MUSTER_COPY[legacyLocale(lang)].unavailableShort);
   const locale = LOCALE_BY_LANG[lang] ?? 'en-IN';
   try {
     const formatted = new Intl.DateTimeFormat(locale, {
@@ -555,9 +561,9 @@ function formatIstShortTime(iso: string, lang: SupportedLang = 'en'): string {
   }
 }
 
-function formatIstTimestampFromIso(iso?: string | null, lang: SupportedLang = 'en'): string {
+function formatIstTimestampFromIso(iso?: string | null, lang: UiLocale = 'en'): string {
   const ms = iso ? Date.parse(iso) : Date.now();
-  if (!Number.isFinite(ms)) return MUSTER_COPY[lang].unavailableShort;
+  if (!Number.isFinite(ms)) return featureText(lang, 'muster.copy.unavailableShort', MUSTER_COPY[legacyLocale(lang)].unavailableShort);
   const locale = LOCALE_BY_LANG[lang] ?? 'en-IN';
   try {
     const formatted = new Intl.DateTimeFormat(locale, {
@@ -586,7 +592,7 @@ function toIstMinutesOfDay(iso: string): number | null {
 
 export function mapAttendanceSummaryRowsToMusterRows(
   rows: readonly ClientAttendanceSummaryRoleRow[],
-  lang: SupportedLang = 'en'
+  lang: UiLocale = 'en'
 ): MusterRoleRow[] {
   return rows.map((row) => ({
     roleCode: row.roleCode,
@@ -690,10 +696,11 @@ export function BuyerMusterPanel({
   onSelectBooking,
   onCurrentSessionRevoked,
 }: BuyerMusterPanelProps) {
-  const { lang, t } = useI18n();
+  const ft = useFeatureText();
+  const { lang, locale, t } = useI18n();
   const titleId = useId();
-  const copy = MUSTER_COPY[lang] ?? MUSTER_COPY.en;
-  const bandLabels = COVERAGE_BAND_LABELS[lang] ?? COVERAGE_BAND_LABELS.en;
+  const copy = useFeatureCopy('muster.copy', MUSTER_COPY[lang] ?? MUSTER_COPY.en);
+  const bandLabels = useFeatureCopy('muster.coverageBand', COVERAGE_BAND_LABELS[lang] ?? COVERAGE_BAND_LABELS.en);
   const [mode, setMode] = useState<PilotOpsMode>('OFFLINE');
   const [alerts, setAlerts] = useState<ShiftAlertRecord[]>([]);
   const [standby, setStandby] = useState<StandbyPoolRecord[]>([]);
@@ -744,8 +751,8 @@ export function BuyerMusterPanel({
   }, [bookingId, pickedBookingId]);
 
   const mappedLiveMusterRows = useMemo(
-    () => (liveSummaryRows ? mapAttendanceSummaryRowsToMusterRows(liveSummaryRows, lang) : []),
-    [liveSummaryRows, lang]
+    () => (liveSummaryRows ? mapAttendanceSummaryRowsToMusterRows(liveSummaryRows, locale) : []),
+    [liveSummaryRows, locale]
   );
 
   const activeRows = rows ?? (isLiveSession ? mappedLiveMusterRows : []);
@@ -767,7 +774,7 @@ export function BuyerMusterPanel({
     (liveFeedUnavailable || (isLiveSession && activeRows.length === 0));
   const hideUnverifiedTotals = attendanceDataUnavailable || isAttendanceLoading;
   const usingPreview = false;
-  const lastFetchedLabel = lastFetchedIso ? formatIstTimestampFromIso(lastFetchedIso, lang) : null;
+  const lastFetchedLabel = lastFetchedIso ? formatIstTimestampFromIso(lastFetchedIso, locale) : null;
   const resolvedSnapshotLabel =
     snapshotLabel ?? (lastFetchedLabel ?? copy.unavailableShort);
   const hasAuthoritativeBooking = Boolean(
@@ -1311,7 +1318,7 @@ export function BuyerMusterPanel({
               <div className="flex flex-wrap items-center gap-4 text-xs tabular-nums min-w-0">
                 <span className="font-semibold text-[var(--ao-ink)]">
                   {liveSummaryRows.length === 1
-                    ? formatRoleCodeLabel(liveSummaryRows[0].roleCode, lang)
+                    ? formatRoleCodeLabel(liveSummaryRows[0].roleCode, locale)
                     : `${copy.allRolesLabel} (${liveSummaryRows.length})`}
                 </span>
                 <div>
@@ -1364,7 +1371,7 @@ export function BuyerMusterPanel({
               <div className="pt-2 border-t border-[var(--ao-border)] flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums text-[var(--ao-ink-soft)]">
                 {liveSummaryRows.map((row) => (
                   <span key={row.roleCode} className="font-mono">
-                    {formatRoleCodeLabel(row.roleCode, lang)}: {row.offered}/{row.accepted}/{row.present}/{row.completed}
+                    {formatRoleCodeLabel(row.roleCode, locale)}: {row.offered}/{row.accepted}/{row.present}/{row.completed}
                   </span>
                 ))}
               </div>
@@ -1375,7 +1382,7 @@ export function BuyerMusterPanel({
         {/* Top row: Verified Arrivals + Staffing Coverage Bars */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch min-w-0">
           <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 flex flex-col justify-between gap-4 min-w-0">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.verifiedArrivalsHeading}</h3>
               <span className="text-[11px] font-mono text-[var(--ao-muted)] tabular-nums">
                 {hideUnverifiedTotals
@@ -1385,7 +1392,7 @@ export function BuyerMusterPanel({
                     : '0%'}
               </span>
             </div>
-            <div className="flex items-center gap-4 min-w-0">
+            <div className="flex flex-col sm:flex-row items-center gap-4 min-w-0">
               <div className="shrink-0">
                 <ArrivalRadialRing
                   checkedIn={totals.arrived}
@@ -1396,8 +1403,8 @@ export function BuyerMusterPanel({
                   unavailable={hideUnverifiedTotals}
                 />
               </div>
-              <div className="flex-1 space-y-2 text-xs min-w-0">
-                <div className="flex items-center justify-between gap-2">
+              <div className="w-full sm:flex-1 space-y-2 text-xs min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[var(--ao-ink-soft)]">{t('muster.totalCommitted')}</span>
                   <span
                     data-testid="muster-total-committed"
@@ -1406,7 +1413,7 @@ export function BuyerMusterPanel({
                     {hideUnverifiedTotals ? '— / —' : totals.committed}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[var(--ao-ink-soft)]">{t('muster.totalArrived')}</span>
                   <span
                     data-testid="muster-total-arrived"
@@ -1445,7 +1452,7 @@ export function BuyerMusterPanel({
           </div>
 
           <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 flex flex-col gap-3 min-w-0">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.staffingCoverageHeading}</h3>
               <span className="text-[11px] font-mono text-[var(--ao-muted)] tabular-nums">
                 {activeRows.length} {copy.rolesUnit}
@@ -1464,7 +1471,7 @@ export function BuyerMusterPanel({
                   return (
                     <li key={row.roleCode} className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-medium text-[var(--ao-ink)] truncate">
+                        <span className="font-medium text-[var(--ao-ink)] min-w-0 break-words">
                           {row.roleLabel}
                         </span>
                         <span className="flex items-center gap-1.5 font-mono tabular-nums shrink-0">
@@ -1485,7 +1492,7 @@ export function BuyerMusterPanel({
                       <div
                         className="h-3 w-full rounded-full bg-[var(--ao-tonal)] overflow-hidden"
                         role="img"
-                        aria-label={`${row.roleLabel}: ${row.arrived} of ${row.committed} arrived`}
+                        aria-label={ft("muster.inline.roleArrivalAria", "{roleLabel}: {arrived} of {committed} arrived", { roleLabel: String(row.roleLabel), arrived: String(row.arrived), committed: String(row.committed) })}
                       >
                         <div
                           className={`h-full rounded-full ${
@@ -1597,7 +1604,7 @@ export function BuyerMusterPanel({
                           />
                         </div>
                         <div className="text-xs text-[var(--ao-ink-soft)]">
-                          {formatRoleCodeLabel(item.roleCode, lang)} · {zoneText}
+                          {formatRoleCodeLabel(item.roleCode, locale)} · {zoneText}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono tabular-nums text-[var(--ao-muted)]">
                           <span>
@@ -1630,7 +1637,7 @@ export function BuyerMusterPanel({
           </div>
         )}
 
-        <div className="overflow-x-auto min-w-0">
+        <div role="region" aria-label={copy.ganttTitle} tabIndex={0} className="ao-focus min-w-0 overflow-x-auto">
           <VenueScheduleGantt
             rows={resolvedScheduleRows}
             title={copy.ganttTitle}
@@ -1684,7 +1691,7 @@ export function BuyerMusterPanel({
                   : t('muster.emptyState')}
             </div>
           ) : (
-            <div className="overflow-x-auto min-w-0 border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
+            <div role="region" aria-label={copy.timeIntervalsHeading} tabIndex={0} className="ao-focus min-w-0 overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] text-xs font-medium text-[var(--ao-ink-soft)]">
@@ -1747,7 +1754,7 @@ export function BuyerMusterPanel({
         {/* Live Worker Shift Alerts & Standby Replacement Pool */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-t border-[var(--ao-border)] pt-4 min-w-0">
           <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 space-y-3 min-w-0">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.liveAlertsHeading}</h3>
               <StatusPill
                 tone={mode === 'LIVE' ? (alerts.length > 0 ? 'warn' : 'success') : 'neutral'}
@@ -1811,7 +1818,7 @@ export function BuyerMusterPanel({
           </div>
 
           <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 flex flex-col gap-3 min-w-0">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.standbyPoolHeading}</h3>
               {mode === 'LIVE' && authToken ? (
                 <Button
@@ -1936,9 +1943,9 @@ export function BuyerMusterPanel({
                 data-testid="shift-close-status"
                 className="ao-focus w-full min-h-11 px-3 bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md text-sm text-[var(--ao-ink)] disabled:bg-[var(--ao-tonal)] disabled:opacity-60"
               >
-                <option value="SUBMITTED">SUBMITTED</option>
-                {isAdminRole && <option value="FINANCE_APPROVED">FINANCE_APPROVED</option>}
-                <option value="DISPUTED">DISPUTED</option>
+                <option value="SUBMITTED">{ft("muster.inline.shiftCloseStatus.submitted", "SUBMITTED")}</option>
+                {isAdminRole && <option value="FINANCE_APPROVED">{ft("muster.inline.shiftCloseStatus.financeApproved", "FINANCE_APPROVED")}</option>}
+                <option value="DISPUTED">{ft("muster.inline.shiftCloseStatus.disputed", "DISPUTED")}</option>
               </select>
             </label>
             <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">

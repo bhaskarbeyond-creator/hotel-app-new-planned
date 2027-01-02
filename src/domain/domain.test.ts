@@ -6671,7 +6671,7 @@ test('[T-V1452-01] V14.52 Wave B: race guard, zod/mini schemas, PII filter, scre
   const musterSrc = fs.readFileSync(path.join(root, 'src/components/BuyerMusterPanel.tsx'), 'utf8');
   assert.ok(musterSrc.includes('finance-shift-close-section'));
   assert.ok(musterSrc.includes('hasAuthoritativeBooking'));
-  assert.ok(musterSrc.includes('{isAdminRole && <option value="FINANCE_APPROVED">FINANCE_APPROVED</option>}'));
+  assert.ok(musterSrc.includes('{isAdminRole && <option value="FINANCE_APPROVED">{ft("muster.inline.shiftCloseStatus.financeApproved", "FINANCE_APPROVED")}</option>}'));
   assert.ok(musterSrc.includes('Append-only Shift Close Record (headcount lock pending live attendance feed)'));
 
   const cmdSrc = fs.readFileSync(path.join(root, 'src/components/OwnerCommandCentrePanel.tsx'), 'utf8');
@@ -7378,7 +7378,8 @@ test('[T-V1455-01] V14.55 Wave E: zod/mini schemas, migration, lazy panel, scree
   const trustPanelSrc = fs.readFileSync(path.join(root, 'src/components/WorkerTrustPanel.tsx'), 'utf8');
   assert.ok(trustPanelSrc.includes('operator-incidents-queue-header'));
   assert.ok(trustPanelSrc.includes('operator-sos-queue-header'));
-  assert.ok(trustPanelSrc.includes('Safety &amp; SOS Incident Queue (O-05)'));
+  assert.ok(trustPanelSrc.includes('ft("trust.incident.adminHeading", "Safety & SOS Incident Queue (O-05) — Masked Incidents")'));
+  assert.ok(trustPanelSrc.includes('ft("trust.sos.adminHeading", "Safety & SOS Incident Queue (O-05) — Append-Only SOS Signals")'));
   assert.equal((trustPanelSrc.match(/\{isAdmin && \(/g) ?? []).length >= 2, true);
 });
 
@@ -8760,7 +8761,8 @@ test('[T-WAVE-V408C5-01] Wave V4-08C.5: WORKER Android PWA polish & ADMIN-only /
 
   // 2. WorkerTrustPanel reinforces exact zero-fee DBT guarantee on Payout Status mirror
   assert.ok(trustSrc.includes('₹0 worker fee forever · No worker wallet · Direct bank DBT'));
-  assert.ok(trustSrc.includes('Zero wallet balance'));
+  assert.ok(trustSrc.includes('No worker wallet'));
+  assert.ok(!trustSrc.includes('Zero wallet balance'));
   assert.equal(/localStorage|sessionStorage|window\.confirm/.test(trustSrc), false);
 
   // 3. ProductShellView wires honest WORKER states & gates /dev strictly to ADMIN only
@@ -9473,13 +9475,15 @@ test('[T-WAVE-V408E2B-01] Wave V4-08E.2b: DeepSeek 5 BuyerMusterPanel fixes (M3 
   assert.equal(musterSrc.includes('id="muster-panel-title"'), false, 'Must use React useId() instead of static DOM id');
   assert.ok(musterSrc.includes('const titleId = useId();'));
   assert.ok(musterSrc.includes('aria-labelledby={titleId}'));
-  assert.ok(musterSrc.includes('<div className="overflow-x-auto min-w-0">\n          <VenueScheduleGantt'));
-  assert.ok(musterSrc.includes('overflow-x-auto min-w-0 border border-[var(--ao-border)]'));
+  assert.ok(musterSrc.includes('<div role="region" aria-label={copy.ganttTitle} tabIndex={0} className="ao-focus min-w-0 overflow-x-auto">\n          <VenueScheduleGantt'));
+  assert.ok(musterSrc.includes('role="region" aria-label={copy.timeIntervalsHeading} tabIndex={0} className="ao-focus min-w-0 overflow-x-auto border border-[var(--ao-border)]'));
   assert.ok(musterSrc.includes('role="status" aria-live="polite"'));
   assert.ok(musterSrc.includes('role="status"\n            data-testid="muster-live-unavailable-notice"'));
 
   // 5. Local en/te/hi dictionaries & active locale Intl.DateTimeFormat
-  assert.ok(musterSrc.includes("const LOCALE_BY_LANG: Record<SupportedLang, string>"));
+  assert.ok(musterSrc.includes("const LOCALE_BY_LANG: Record<UiLocale, string>"));
+  assert.ok(musterSrc.includes("ta: 'ta-IN'"));
+  assert.ok(musterSrc.includes("kn: 'kn-IN'"));
   assert.ok(musterSrc.includes("te: 'te-IN'"));
   assert.ok(musterSrc.includes("hi: 'hi-IN'"));
   assert.ok(musterSrc.includes('COVERAGE_BAND_LABELS: Record<SupportedLang, Record<ClientVenueCoverageBand, string>>'));
@@ -9712,7 +9716,7 @@ test('[T-WAVE-V408E3-UI-01] Wave V4-08E.3 (2/2): StandbyReplacementsPanel Zod va
     'expiredQrGrantsCount',
     'MAKER_CHECKER_REQUIRED',
     'min-h-11',
-    'overflow-x-auto min-w-0',
+    'role="region" aria-label={copy.tabSwaps} tabIndex={0} className="ao-focus min-w-0 overflow-x-auto',
     'useId()',
     'role="status"',
     'aria-live="polite"',

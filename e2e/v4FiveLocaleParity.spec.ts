@@ -225,4 +225,24 @@ test.describe('Lazy locale request lifecycle', () => {
     await expect(tamil!).toHaveAttribute('aria-pressed', 'false');
     expect(await page.evaluate(() => localStorage.getItem('atithiops.lang'))).toBe('en');
   });
+  test('A failed feature bundle cannot activate a partially translated locale', async ({ page }) => {
+    const featureChunk = /\/(?:src\/i18n\/feature\.ta\.ts|assets\/feature\.ta-[^/]+\.js)(?:\?|$)/;
+    let featureRequests = 0;
+    await page.route(featureChunk, async route => {
+      featureRequests++;
+      await route.abort();
+    });
+    await page.goto('/dev');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    expect(featureRequests).toBe(0);
+    const tamil = await findLocaleToggle(page, FIVE_LOCALE_MATRIX[3]);
+    expect(tamil).not.toBeNull();
+    await tamil!.click();
+    await expect.poll(() => featureRequests).toBe(1);
+    await expect(page.getByRole('status').filter({ hasText: 'Could not load Tamil' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(tamil!).toHaveAttribute('aria-pressed', 'false');
+    expect(await page.evaluate(() => localStorage.getItem('atithiops.lang'))).toBe('en');
+  });
+
 });

@@ -1,3 +1,5 @@
+import { featureText } from '../i18n/featureLocales';
+import { useFeatureText } from '../i18n/useFeatureText';
 /**
  * AtithiOps — Wave V4-08E.3 (2/2): Standby Pool, Atomic Replacements & Quote Builder Panel
  *
@@ -32,7 +34,8 @@ import {
   type ClientUserRole,
   type ClientWorkerOption,
 } from '../domain/productApiClient';
-import { useI18n, type SupportedLang } from '../i18n';
+import { useFeatureCopy } from '../i18n/useFeatureText';
+import { useI18n, type SupportedLang, type UiLocale } from '../i18n';
 import {
   Button,
   StatusPill,
@@ -628,13 +631,15 @@ export function shouldRenderScopedApplyResult<T extends { swapId: string }>(
   return Boolean(scopedResult && selectedSwapId && scopedResult.swapId === selectedSwapId);
 }
 
-export const STANDBY_LOCALE_BY_LANG: Record<SupportedLang, string> = {
+export const STANDBY_LOCALE_BY_LANG: Record<UiLocale, string> = {
   en: 'en-IN',
   te: 'te-IN',
   hi: 'hi-IN',
+  ta: 'ta-IN',
+  kn: 'kn-IN',
 };
 
-export function formatInrFromPaiseCompact(paise: number, lang: SupportedLang = 'en'): string {
+export function formatInrFromPaiseCompact(paise: number, lang: UiLocale = 'en'): string {
   const inr = Number.isFinite(paise) ? paise / 100 : 0;
   try {
     return new Intl.NumberFormat(STANDBY_LOCALE_BY_LANG[lang] ?? 'en-IN', {
@@ -983,7 +988,7 @@ function readServerError(payload: unknown, status: number): { code: string; mess
   return { code, message: msg || `Request failed (${code})` };
 }
 
-function formatIsoTime(iso: string | null | undefined, lang: SupportedLang): string {
+function formatIsoTime(iso: string | null | undefined, lang: UiLocale): string {
   if (!iso) return '—';
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return iso;
@@ -1017,7 +1022,7 @@ export function formatSwapInspectorSummary(
     | 'reason'
     | 'workerFeePaise'
   >,
-  lang: SupportedLang = 'en'
+  lang: UiLocale = 'en'
 ): {
   roleAndShiftLabel: string;
   shiftTimingLabel: string;
@@ -1025,20 +1030,20 @@ export function formatSwapInspectorSummary(
   compensationLabel: string;
   expiresLabel: string;
 } {
-  const rolePrefix = swap.roleCode?.trim() || 'Hospitality Shift';
-  const titleText = swap.bookingTitle?.trim() || 'Scheduled Hospitality Booking';
-  const seatPart = swap.seatNo ? ` · Seat #${swap.seatNo}` : '';
+  const rolePrefix = swap.roleCode?.trim() || featureText(lang, "standbyReplacement.defaultShiftRole", "Hospitality Shift");
+  const titleText = swap.bookingTitle?.trim() || featureText(lang, "standbyReplacement.defaultBookingTitle", "Scheduled Hospitality Booking");
+  const seatPart = swap.seatNo ? ' · ' + featureText(lang, "standbyReplacement.seatBadgePrefix", "Seat #{seatNo}", { seatNo: swap.seatNo }) : '';
   const shiftTimingLabel =
     swap.startsAt && swap.endsAt
       ? `${formatIsoTime(swap.startsAt, lang)} – ${formatIsoTime(swap.endsAt, lang)} IST`
-      : 'Shift schedule synced from booking';
-  const venueMain = swap.venueLabel?.trim() || 'Assigned hospitality property';
-  const zonePart = swap.zoneCode?.trim() ? ` · Zone ${swap.zoneCode.trim()}` : '';
+      : featureText(lang, "standbyReplacement.shiftScheduleFallback", "Shift schedule synced from booking");
+  const venueMain = swap.venueLabel?.trim() || featureText(lang, "standbyReplacement.defaultVenueLabel", "Assigned hospitality property");
+  const zonePart = swap.zoneCode?.trim() ? ' · ' + featureText(lang, "standbyReplacement.zonePrefix", "Zone {zoneCode}", { zoneCode: swap.zoneCode.trim() }) : '';
   return {
     roleAndShiftLabel: `${rolePrefix} — ${titleText}${seatPart}`,
     shiftTimingLabel,
     venueLabel: `${venueMain}${zonePart}`,
-    compensationLabel: `₹${swap.workerFeePaise} worker fee forever · No worker wallet · Direct bank DBT`,
+    compensationLabel: featureText(lang, "standbyReplacement.compensationGuarantee", "₹{workerFee} worker fee forever · No worker wallet · Direct bank DBT", { workerFee: swap.workerFeePaise }),
     expiresLabel: `${formatIsoTime(swap.expiresAt, lang)} IST`,
   };
 }
@@ -1054,8 +1059,9 @@ export function StandbyReplacementsPanel({
   onBookingUpdated,
   onCurrentSessionRevoked,
 }: StandbyReplacementsPanelProps) {
-  const { lang } = useI18n();
-  const copy = STANDBY_REPLACEMENT_COPY[lang] ?? STANDBY_REPLACEMENT_COPY.en;
+  const ft = useFeatureText();
+  const { lang, locale } = useI18n();
+  const copy = useFeatureCopy('standbyReplacement', STANDBY_REPLACEMENT_COPY[lang] ?? STANDBY_REPLACEMENT_COPY.en);
 
   const baseId = useId();
   const titleId = `${baseId}-title`;
@@ -1317,7 +1323,7 @@ export function StandbyReplacementsPanel({
         );
       } catch (err) {
         if (controller.signal.aborted || gen !== listGenRef.current) return;
-        const msg = err instanceof Error ? err.message : 'Network error';
+        const msg = err instanceof Error ? err.message : ft("standbyReplacement.networkError", "Network error");
         if (itemsLengthRef.current > 0) {
           setStaleError(msg);
         } else {
@@ -1337,6 +1343,7 @@ export function StandbyReplacementsPanel({
       defaultBookingId,
       statusFilter,
       handleAuthRevokedCheck,
+      ft,
     ]
   );
 
@@ -1382,13 +1389,13 @@ export function StandbyReplacementsPanel({
         if (controller.signal.aborted || gen !== detailGenRef.current) return;
         setActionError({
           code: 'NETWORK_ERROR',
-          message: err instanceof Error ? err.message : 'Unable to load swap detail',
+          message: err instanceof Error ? err.message : ft("standbyReplacement.unableToLoadDetailError", "Unable to load swap detail"),
         });
       } finally {
         if (!controller.signal.aborted && gen === detailGenRef.current) setDetailLoading(false);
       }
     },
-    [handleAuthRevokedCheck]
+    [handleAuthRevokedCheck, ft]
   );
 
   const selectedSwap = useMemo(() => {
@@ -1460,7 +1467,7 @@ export function StandbyReplacementsPanel({
       if (!controller.signal.aborted && gen === mutationGenRef.current) {
         setActionError({
           code: 'NETWORK_ERROR',
-          message: err instanceof Error ? err.message : 'Unable to submit swap decision',
+          message: err instanceof Error ? err.message : ft("standbyReplacement.unableToSubmitDecisionError", "Unable to submit swap decision"),
         });
       }
     } finally {
@@ -1523,7 +1530,7 @@ export function StandbyReplacementsPanel({
       if (!controller.signal.aborted && gen === mutationGenRef.current) {
         setActionError({
           code: 'NETWORK_ERROR',
-          message: err instanceof Error ? err.message : 'Unable to apply swap replacement',
+          message: err instanceof Error ? err.message : ft("standbyReplacement.unableToApplySwapError", "Unable to apply swap replacement"),
         });
       }
     } finally {
@@ -1537,7 +1544,7 @@ export function StandbyReplacementsPanel({
     if (trimmedReason && !isSafeSwapReason(trimmedReason)) {
       setActionError({
         code: 'INVALID_REASON',
-        message: 'Cancellation reason must be 5–250 safe characters without phone, PAN, Aadhaar, or GPS.',
+        message: ft("standbyReplacement.invalidCancelReasonError", "Cancellation reason must be 5–250 safe characters without phone, PAN, Aadhaar, or GPS."),
       });
       return;
     }
@@ -1590,7 +1597,7 @@ export function StandbyReplacementsPanel({
       if (!controller.signal.aborted && gen === mutationGenRef.current) {
         setActionError({
           code: 'NETWORK_ERROR',
-          message: err instanceof Error ? err.message : 'Unable to cancel swap request',
+          message: err instanceof Error ? err.message : ft("standbyReplacement.unableToCancelSwapError", "Unable to cancel swap request"),
         });
       }
     } finally {
@@ -1607,7 +1614,7 @@ export function StandbyReplacementsPanel({
     if (!UUID_PATTERN.test(propBookingId.trim()) || !UUID_PATTERN.test(propAssignmentId.trim())) {
       setActionError({
         code: 'VALIDATION_FAILED',
-        message: 'Valid booking UUID and original assignment UUID are required.',
+        message: ft("standbyReplacement.bookingAndAssignmentRequiredError", "Valid booking UUID and original assignment UUID are required."),
       });
       return;
     }
@@ -1617,21 +1624,21 @@ export function StandbyReplacementsPanel({
     if (!repW && !clId && !plId) {
       setActionError({
         code: 'REPLACEMENT_WORKER_REQUIRED',
-        message: 'Provide replacement worker UUID, standby claim UUID, or standby pool UUID.',
+        message: ft("standbyReplacement.replacementIdentifierRequiredError", "Provide replacement worker UUID, standby claim UUID, or standby pool UUID."),
       });
       return;
     }
     if ((repW && !UUID_PATTERN.test(repW)) || (clId && !UUID_PATTERN.test(clId)) || (plId && !UUID_PATTERN.test(plId))) {
       setActionError({
         code: 'INVALID_ID',
-        message: 'Replacement worker, standby claim, and standby pool IDs must be valid UUIDs when provided.',
+        message: ft("standbyReplacement.invalidReplacementUuidError", "Replacement worker, standby claim, and standby pool IDs must be valid UUIDs when provided."),
       });
       return;
     }
     if (!isSafeSwapReason(propReason)) {
       setActionError({
         code: 'INVALID_REASON',
-        message: 'Reason must be 5–250 safe characters without phone, email, PAN, Aadhaar, UPI, or GPS.',
+        message: ft("standbyReplacement.invalidProposeReasonError", "Reason must be 5–250 safe characters without phone, email, PAN, Aadhaar, UPI, or GPS."),
       });
       return;
     }
@@ -1686,7 +1693,7 @@ export function StandbyReplacementsPanel({
       if (!controller.signal.aborted && gen === mutationGenRef.current) {
         setActionError({
           code: 'NETWORK_ERROR',
-          message: err instanceof Error ? err.message : 'Unable to propose replacement swap',
+          message: err instanceof Error ? err.message : ft("standbyReplacement.unableToProposeSwapError", "Unable to propose replacement swap"),
         });
       }
     } finally {
@@ -1797,7 +1804,7 @@ export function StandbyReplacementsPanel({
         setQuoteIdemState((prev) => completeQuoteSubmitIntent(prev, 'ERROR'));
         setActionError({
           code: 'NETWORK_ERROR',
-          message: err instanceof Error ? err.message : 'Unable to submit shift quote',
+          message: err instanceof Error ? err.message : ft("standbyReplacement.unableToSubmitQuoteError", "Unable to submit shift quote"),
         });
       }
     } finally {
@@ -1842,7 +1849,7 @@ export function StandbyReplacementsPanel({
               {authUser && (
                 <span className="text-xs font-mono text-[var(--ao-muted)]">
                   {authUser.role}
-                  {asOf ? ` · ${formatIsoTime(asOf, lang)} IST` : ''}
+                  {asOf ? ` · ${formatIsoTime(asOf, locale)} IST` : ''}
                 </span>
               )}
             </div>
@@ -1872,7 +1879,7 @@ export function StandbyReplacementsPanel({
         {/* Sub-view segmented tabs */}
         <div
           role="tablist"
-          aria-label="Standby and Quote sections"
+          aria-label={ft("standbyReplacement.tablistAriaLabel", "Standby and Quote sections")}
           className="flex flex-wrap items-center gap-2 pt-1"
         >
           <button
@@ -1953,7 +1960,7 @@ export function StandbyReplacementsPanel({
           <SurfaceCard elevation={1} padding="md" className="space-y-3">
             {/* Filters */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter swap status">
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={ft("standbyReplacement.statusFilterAriaLabel", "Filter swap status")}>
                 {(['ALL', ...SWAP_REQUEST_STATUSES] as const).map((st) => (
                   <button
                     key={st}
@@ -2037,21 +2044,21 @@ export function StandbyReplacementsPanel({
                 {copy.emptySwaps}
               </div>
             ) : (
-              <div className="overflow-x-auto min-w-0 border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
+              <div role="region" aria-label={copy.tabSwaps} tabIndex={0} className="ao-focus min-w-0 overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)]">
-                      <th className="py-2.5 px-3 font-semibold">Shift Role &amp; Venue</th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Shift Window (IST)</th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Status</th>
-                      <th className="py-2.5 px-3 font-semibold">Reason &amp; Fee Guarantee</th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Expires (IST)</th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Action</th>
+                      <th className="py-2.5 px-3 font-semibold">{ft("standbyReplacement.colRoleAndVenue", "Shift Role & Venue")}</th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap">{ft("standbyReplacement.colShiftWindow", "Shift Window (IST)")}</th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap">{ft("standbyReplacement.colStatus", "Status")}</th>
+                      <th className="py-2.5 px-3 font-semibold">{ft("standbyReplacement.colReasonAndFee", "Reason & Fee Guarantee")}</th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap">{ft("standbyReplacement.colExpires", "Expires (IST)")}</th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap">{ft("standbyReplacement.colAction", "Action")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {items.map((row) => {
-                      const rowSummary = formatSwapInspectorSummary(row, lang);
+                      const rowSummary = formatSwapInspectorSummary(row, locale);
                       return (
                         <tr
                           key={row.id}
@@ -2115,7 +2122,7 @@ export function StandbyReplacementsPanel({
 
           {/* Selected Swap Inspector + Informed Worker Consent + Agency/Admin Apply/Cancel */}
           {selectedSwap && (() => {
-            const summary = formatSwapInspectorSummary(selectedSwap, lang);
+            const summary = formatSwapInspectorSummary(selectedSwap, locale);
             return (
             <SurfaceCard
               elevation={1}
@@ -2163,32 +2170,28 @@ export function StandbyReplacementsPanel({
                 className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)]"
               >
                 <div className="space-y-0.5">
-                  <p className="text-[11px] text-[var(--ao-muted)]">Role &amp; Shift Timing (IST)</p>
+                  <p className="text-[11px] text-[var(--ao-muted)]">{ft("standbyReplacement.inspectorRoleTimingHeading", "Role & Shift Timing (IST)")}</p>
                   <p className="font-semibold text-[var(--ao-ink)]">{summary.roleAndShiftLabel}</p>
                   <p className="font-mono ao-tabular text-[var(--ao-ink-soft)]">
                     {summary.shiftTimingLabel}
                   </p>
                 </div>
                 <div className="space-y-0.5">
-                  <p className="text-[11px] text-[var(--ao-muted)]">Venue &amp; Operational Reason</p>
+                  <p className="text-[11px] text-[var(--ao-muted)]">{ft("standbyReplacement.inspectorVenueReasonHeading", "Venue & Operational Reason")}</p>
                   <p className="font-semibold text-[var(--ao-ink)]">{summary.venueLabel}</p>
                   <p className="text-[var(--ao-ink-soft)] break-words">
                     {selectedSwap.reason}
                   </p>
                 </div>
                 <div className="space-y-0.5">
-                  <p className="text-[11px] text-[var(--ao-muted)]">Fee Guarantee &amp; Consent Window</p>
+                  <p className="text-[11px] text-[var(--ao-muted)]">{ft("standbyReplacement.inspectorFeeConsentHeading", "Fee Guarantee & Consent Window")}</p>
                   <p className="font-semibold text-[var(--ao-ink)]">{summary.compensationLabel}</p>
-                  <p className="font-mono ao-tabular text-[var(--ao-ink-soft)]">
-                    Offer expires: {summary.expiresLabel}
-                  </p>
+                  <p className="font-mono ao-tabular text-[var(--ao-ink-soft)]">{ft("standbyReplacement.offerExpiresPrefix", "Offer expires: {expires}", { expires: String(summary.expiresLabel) })}</p>
                 </div>
               </div>
 
               <details className="rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 py-2 text-[11px]">
-                <summary className="cursor-pointer font-semibold text-[var(--ao-ink-soft)]">
-                  Technical audit IDs &amp; optimistic versions
-                </summary>
+                <summary className="cursor-pointer font-semibold text-[var(--ao-ink-soft)]">{ft("standbyReplacement.technicalAuditSummary", "Technical audit IDs & optimistic versions")}</summary>
                 <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 font-mono text-[var(--ao-muted)] break-all">
                   <div>
                     Swap {selectedSwap.id} · v{selectedSwap.rowVersion} · workerFeePaise={selectedSwap.workerFeePaise}
@@ -2197,7 +2200,7 @@ export function StandbyReplacementsPanel({
                     Booking {selectedSwap.bookingId} (v{selectedSwap.expectedBookingVersion}) · Orig Asg {selectedSwap.originalAssignmentId} (v{selectedSwap.expectedAssignmentVersion})
                   </div>
                   <div>
-                    Worker {selectedSwap.replacementWorkerId} · New Asg {selectedSwap.replacementAssignmentId ?? 'Pending apply'} · Requested by {selectedSwap.requestedByUserId} · Decided by {selectedSwap.decidedByUserId ?? 'Awaiting decision'}
+                    Worker {selectedSwap.replacementWorkerId} · New Asg {selectedSwap.replacementAssignmentId ?? ft("standbyReplacement.pendingApplyLabel", "Pending apply")} · Requested by {selectedSwap.requestedByUserId} · Decided by {selectedSwap.decidedByUserId ?? ft("standbyReplacement.awaitingDecisionLabel", "Awaiting decision")}
                   </div>
                 </div>
               </details>
@@ -2269,9 +2272,7 @@ export function StandbyReplacementsPanel({
                         {copy.applyButton}
                       </Button>
                       <span className="text-[11px] text-[var(--ao-muted)] flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                        Expires pending unconsumed QR grants atomically
-                      </span>
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />{ft("standbyReplacement.atomicQrExpiryHint", "Expires pending unconsumed QR grants atomically")}</span>
                     </div>
                   )}
 
@@ -2366,12 +2367,12 @@ export function StandbyReplacementsPanel({
                       markDraftDirty('propBookingId');
                       setPropBookingId(e.target.value);
                     }}
-                    placeholder="Booking UUID"
+                    placeholder={ft("standbyReplacement.bookingLabel", "Booking UUID")}
                     className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                   />
                   {bookings.length > 0 && (
                     <select
-                      aria-label="Quick select booking"
+                      aria-label={ft("standbyReplacement.quickSelectBookingAriaLabel", "Quick select booking")}
                       value={propBookingId}
                       onChange={(e) => {
                         const nextId = e.target.value;
@@ -2383,7 +2384,7 @@ export function StandbyReplacementsPanel({
                       }}
                       className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink)]"
                     >
-                      <option value="">Quick-fill from loaded bookings…</option>
+                      <option value="">{ft("standbyReplacement.quickFillBookingOption", "Quick-fill from loaded bookings…")}</option>
                       {bookings.map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.title} (v{b.rowVersion})
@@ -2409,12 +2410,12 @@ export function StandbyReplacementsPanel({
                       markDraftDirty('propAssignmentId');
                       setPropAssignmentId(e.target.value);
                     }}
-                    placeholder="Original assignment UUID"
+                    placeholder={ft("standbyReplacement.originalAssignmentPlaceholder", "Original assignment UUID")}
                     className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                   />
                   {detail && detail.assignments.length > 0 && (
                     <select
-                      aria-label="Quick select assignment"
+                      aria-label={ft("standbyReplacement.quickSelectAssignmentAriaLabel", "Quick select assignment")}
                       value={propAssignmentId}
                       onChange={(e) => {
                         const nextAsgId = e.target.value;
@@ -2426,13 +2427,11 @@ export function StandbyReplacementsPanel({
                       }}
                       className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink)]"
                     >
-                      <option value="">Quick-fill from selected booking seats…</option>
+                      <option value="">{ft("standbyReplacement.quickFillAssignmentOption", "Quick-fill from selected booking seats…")}</option>
                       {detail.assignments
                         .filter((a) => a.status === 'OFFERED' || a.status === 'ACCEPTED')
                         .map((a) => (
-                          <option key={a.id} value={a.id}>
-                            Seat #{a.seatNo} · {a.workerName} (v{a.rowVersion})
-                          </option>
+                          <option key={a.id} value={a.id}>{ft("standbyReplacement.seatOptionLabel", "Seat #{seatNo} · {workerName} (v{rowVersion})", { seatNo: String(a.seatNo), workerName: String(a.workerName), rowVersion: String(a.rowVersion) })}</option>
                         ))}
                     </select>
                   )}
@@ -2452,17 +2451,17 @@ export function StandbyReplacementsPanel({
                     type="text"
                     value={propWorkerId}
                     onChange={(e) => setPropWorkerId(e.target.value)}
-                    placeholder="Worker UUID"
+                    placeholder={ft("standbyReplacement.workerUuidPlaceholder", "Worker UUID")}
                     className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                   />
                   {availableWorkers.length > 0 && (
                     <select
-                      aria-label="Quick select replacement worker"
+                      aria-label={ft("standbyReplacement.quickSelectWorkerAriaLabel", "Quick select replacement worker")}
                       value={propWorkerId}
                       onChange={(e) => setPropWorkerId(e.target.value)}
                       className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink)]"
                     >
-                      <option value="">Select roster worker…</option>
+                      <option value="">{ft("standbyReplacement.selectRosterWorkerOption", "Select roster worker…")}</option>
                       {availableWorkers.map((w) => (
                         <option key={w.id} value={w.id}>
                           {w.displayName}
@@ -2484,7 +2483,7 @@ export function StandbyReplacementsPanel({
                     type="text"
                     value={propClaimId}
                     onChange={(e) => setPropClaimId(e.target.value)}
-                    placeholder="Optional claim UUID"
+                    placeholder={ft("standbyReplacement.optionalClaimPlaceholder", "Optional claim UUID")}
                     className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                   />
                 </div>
@@ -2501,7 +2500,7 @@ export function StandbyReplacementsPanel({
                     type="text"
                     value={propPoolId}
                     onChange={(e) => setPropPoolId(e.target.value)}
-                    placeholder="Optional standby pool UUID"
+                    placeholder={ft("standbyReplacement.optionalPoolPlaceholder", "Optional standby pool UUID")}
                     className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                   />
                 </div>
@@ -2672,7 +2671,7 @@ export function StandbyReplacementsPanel({
                     disabled={isQuoteLocked}
                     value={quoteBookingId}
                     onChange={(e) => applyQuoteFieldEdit(() => setQuoteBookingId(e.target.value), 'quoteBookingId')}
-                    placeholder="Booking UUID"
+                    placeholder={ft("standbyReplacement.bookingLabel", "Booking UUID")}
                     className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] disabled:opacity-70"
                   />
                 </div>
@@ -2692,7 +2691,7 @@ export function StandbyReplacementsPanel({
                       disabled={isQuoteLocked}
                       value={quoteAgencyId}
                       onChange={(e) => applyQuoteFieldEdit(() => setQuoteAgencyId(e.target.value))}
-                      placeholder="Target Agency user UUID"
+                      placeholder={ft("standbyReplacement.targetAgencyPlaceholder", "Target Agency user UUID")}
                       className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] disabled:opacity-70"
                     />
                   </div>
@@ -2705,7 +2704,7 @@ export function StandbyReplacementsPanel({
                     htmlFor={`${baseId}-quote-rate`}
                     className="block text-[11px] font-medium text-[var(--ao-ink-soft)]"
                   >
-                    {copy.ratePaiseLabel} · {formatInrFromPaiseCompact(quoteRatePaise, lang)}
+                    {copy.ratePaiseLabel} · {formatInrFromPaiseCompact(quoteRatePaise, locale)}
                   </label>
                   <input
                     id={`${baseId}-quote-rate`}
@@ -2855,7 +2854,7 @@ export function StandbyReplacementsPanel({
             >
               <p>
                 Quote {lastQuoteResult.item.id} · Status: {lastQuoteResult.item.status} · Rate:{' '}
-                {formatInrFromPaiseCompact(lastQuoteResult.item.quotedRatePaise, lang)} · Headcount:{' '}
+                {formatInrFromPaiseCompact(lastQuoteResult.item.quotedRatePaise, locale)} · Headcount:{' '}
                 {lastQuoteResult.item.headcount}
               </p>
               <p>

@@ -2652,7 +2652,7 @@ export function ProductShellView({
                       type="button"
                       data-testid="cmd-palette-trigger"
                       onClick={() => setCmdPaletteOpen(true)}
-                      aria-label="Search commands (Cmd+K)"
+                      aria-label="⌘K — Search commands (Cmd+K)"
                       title="Search (Cmd+K / Ctrl+K)"
                       className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 px-2.5 gap-1.5 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-xs text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)] hover:text-[var(--ao-ink)]"
                     >

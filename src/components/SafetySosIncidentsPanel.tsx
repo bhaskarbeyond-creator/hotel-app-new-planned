@@ -1,3 +1,5 @@
+import { featureText } from '../i18n/featureLocales';
+import { useFeatureText } from '../i18n/useFeatureText';
 /**
  * AtithiOps — Safety, SOS, Incidents, Worker Appeals & DPDP Control Workspace
  *
@@ -36,7 +38,8 @@ import {
   type ClientSessionUser,
   type ClientUserRole,
 } from '../domain/productApiClient';
-import { useI18n, type SupportedLang } from '../i18n';
+import { useFeatureCopy } from '../i18n/useFeatureText';
+import { useI18n, type SupportedLang, type UiLocale } from '../i18n';
 import { Button, StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
 
 export const SAFETY_STEP_UP_ACTION = 'SAFETY_TERMINAL_DECIDE' as const;
@@ -462,20 +465,20 @@ export type SafetyTextErrorCode =
 export function validateSafetyTextClient(
   raw: string,
   minLen = 3,
-  maxLen = 300
+  maxLen = 300, locale: UiLocale = 'en'
 ): { ok: true; text: string } | { ok: false; code: SafetyTextErrorCode; message: string } {
   if (typeof raw !== 'string') {
     return {
       ok: false,
       code: 'LENGTH_OUT_OF_RANGE',
-      message: `Text must be ${minLen}-${maxLen} safe characters.`,
+      message: featureText(locale, "safety.err.textSafeCharsRange", "Text must be {minLen}-{maxLen} safe characters.", { minLen, maxLen }),
     };
   }
   if (CONTROL_CHARS_REGEX.test(raw)) {
     return {
       ok: false,
       code: 'CONTROL_CHARS',
-      message: 'Text cannot contain control characters or line breaks.',
+      message: featureText(locale, "safety.err.controlChars", "Text cannot contain control characters or line breaks."),
     };
   }
   const cleaned = raw.normalize('NFKC').replace(ZERO_WIDTH_FORMAT_REGEX, '').trim();
@@ -483,7 +486,7 @@ export function validateSafetyTextClient(
     return {
       ok: false,
       code: 'LENGTH_OUT_OF_RANGE',
-      message: `Text must be ${minLen}-${maxLen} characters.`,
+      message: featureText(locale, "safety.err.textRange", "Text must be {minLen}-{maxLen} characters.", { minLen, maxLen }),
     };
   }
   const scanTarget = foldIndicDigits(cleaned).replace(UNICODE_HYPHEN_REGEX, '-');
@@ -497,35 +500,35 @@ export function validateSafetyTextClient(
     return {
       ok: false,
       code: 'GPS_COORDS',
-      message: 'Exact GPS latitude/longitude coordinates are not allowed.',
+      message: featureText(locale, "safety.err.gpsCoords", "Exact GPS latitude/longitude coordinates are not allowed."),
     };
   }
   if (EMAIL_OR_UPI_REGEX.test(scanTarget) || WHATSAPP_LINK_REGEX.test(scanTarget)) {
     return {
       ok: false,
       code: 'EMAIL_OR_HANDLE',
-      message: 'Email addresses, UPI handles, or phone links are not allowed.',
+      message: featureText(locale, "safety.err.emailOrHandle", "Email addresses, UPI handles, or phone links are not allowed."),
     };
   }
   if (PAN_REGEX.test(scanTarget) || PAN_KEYWORD_SPACED_REGEX.test(scanTarget)) {
     return {
       ok: false,
       code: 'PAN',
-      message: 'PAN identifiers are not allowed in free-text safety fields.',
+      message: featureText(locale, "safety.err.pan", "PAN identifiers are not allowed in free-text safety fields."),
     };
   }
   if (AADHAAR_REGEX.test(scanTarget)) {
     return {
       ok: false,
       code: 'AADHAAR',
-      message: '12-digit Aadhaar numbers are not allowed.',
+      message: featureText(locale, "safety.err.aadhaar", "12-digit Aadhaar numbers are not allowed."),
     };
   }
   if (PHONE_REGEX.test(scanTarget)) {
     return {
       ok: false,
       code: 'PHONE',
-      message: 'Mobile or phone numbers are not allowed.',
+      message: featureText(locale, "safety.err.phone", "Mobile or phone numbers are not allowed."),
     };
   }
   if (
@@ -538,7 +541,7 @@ export function validateSafetyTextClient(
     return {
       ok: false,
       code: 'TOKEN_SECRET',
-      message: 'OTPs, PINs, passwords, or tokens are not allowed.',
+      message: featureText(locale, "safety.err.tokenSecret", "OTPs, PINs, passwords, or tokens are not allowed."),
     };
   }
   const withoutDates = scanTarget.replace(ISO_DATE_PREFIX_REGEX, ' ');
@@ -550,7 +553,7 @@ export function validateSafetyTextClient(
         return {
           ok: false,
           code: 'PHONE',
-          message: 'Phone numbers or 12-digit identifiers are not allowed.',
+          message: featureText(locale, "safety.err.sensitiveDigits", "Phone numbers or 12-digit identifiers are not allowed."),
         };
       }
     }
@@ -712,13 +715,13 @@ export function deriveInitialCoarseZone(
 }
 
 export function resolveSosAckNote(
-  rawNote: string | undefined
+  rawNote: string | undefined, locale: UiLocale = 'en'
 ): { ok: true; text: string } | { ok: false; code: SafetyTextErrorCode; message: string } {
   const trimmed = (rawNote ?? '').trim();
   if (trimmed.length === 0) {
     return { ok: true, text: SOS_DEFAULT_ACK_REASON };
   }
-  return validateSafetyTextClient(trimmed, 3, 300);
+  return validateSafetyTextClient(trimmed, 3, 300, locale);
 }
 
 function makeSafetyIdemKey(prefix: string): string {
@@ -738,9 +741,9 @@ function makeDefaultMaskedRef(): string {
   return `INC-${raw}`;
 }
 
-function formatVerifiedTime(ms: number | null, lang: SupportedLang): string {
+function formatVerifiedTime(ms: number | null, lang: UiLocale): string {
   if (ms === null) return '—';
-  const locale = lang === 'te' ? 'te-IN' : lang === 'hi' ? 'hi-IN' : 'en-IN';
+  const locale = `${lang}-IN`;
   try {
     return (
       new Intl.DateTimeFormat(locale, {
@@ -1443,8 +1446,9 @@ export function SafetySosIncidentsPanel({
   onOpenMfaSettings,
   onCurrentSessionRevoked,
 }: SafetySosIncidentsPanelProps) {
-  const { lang } = useI18n();
-  const copy = SAFETY_PANEL_COPY[lang] ?? SAFETY_PANEL_COPY.en;
+  const ft = useFeatureText();
+  const { lang, locale } = useI18n();
+  const copy = useFeatureCopy('safety', SAFETY_PANEL_COPY[lang] ?? SAFETY_PANEL_COPY.en);
 
   const panelUid = useId();
   const titleId = useId();
@@ -2027,7 +2031,7 @@ export function SafetySosIncidentsPanel({
       }
     } catch (err) {
       if (isStaleRequest(reqPrincipalKey, reqGen, controller.signal)) return;
-      setActionError(err instanceof Error ? err.message : 'Failed loading additional records.');
+      setActionError(err instanceof Error ? err.message : ft("safety.err.loadMoreFailed", "Failed loading additional records."));
     } finally {
       if (mountedRef.current && principalKeyRef.current === reqPrincipalKey && principalGenRef.current === reqGen) {
         setBusyKey((curr) => (curr === `more-${kind}` ? null : curr));
@@ -2125,7 +2129,7 @@ export function SafetySosIncidentsPanel({
           stage: 'TIMEOUT',
           status: 408,
           code: 'REQUEST_TIMEOUT',
-          message: 'SOS request timed out before server confirmation.',
+          message: ft("safety.err.sosTimedOut", "SOS request timed out before server confirmation."),
         };
       }
       if (controller.signal.aborted) {
@@ -2134,7 +2138,7 @@ export function SafetySosIncidentsPanel({
           stage: 'ABORTED',
           status: 0,
           code: 'REQUEST_ABORTED',
-          message: 'Request superseded or cancelled.',
+          message: ft("safety.err.requestAborted", "Request superseded or cancelled."),
         };
       }
       return {
@@ -2142,7 +2146,7 @@ export function SafetySosIncidentsPanel({
         stage: 'NETWORK',
         status: 0,
         code: 'NETWORK_ERROR',
-        message: err instanceof Error ? err.message : 'Unable to reach safety endpoint.',
+        message: err instanceof Error ? err.message : ft("safety.err.endpointUnreachable", "Unable to reach safety endpoint."),
       };
     } finally {
       if (timeoutId !== null) {
@@ -2204,7 +2208,7 @@ export function SafetySosIncidentsPanel({
       setSosPendingPayload(null);
       setSosDeliveryState('RECORDED');
       setSosDeliveryDetail(null);
-      setActionStatus(copy.sosRecordedPendingMsg);
+      setActionStatus(ft("safety.sosRecordedPendingMsg", copy.sosRecordedPendingMsg));
       await loadAllSafetyData('all');
     } finally {
       if (
@@ -2222,13 +2226,13 @@ export function SafetySosIncidentsPanel({
     setActionError(null);
     setActionStatus(null);
     if (authUser?.role !== 'WORKER') {
-      const msg = 'FORBIDDEN: Only WORKER accounts can trigger worker SOS alerts.';
+      const msg = ft("safety.err.workerOnlySos", "FORBIDDEN: Only WORKER accounts can trigger worker SOS alerts.");
       setSosDeliveryState(classifySosFailureOutcome({ stage: 'ROLE_GUARD' }));
       setSosDeliveryDetail(msg);
       setActionError(msg);
       return;
     }
-    const check = validateSafetyTextClient(sosZoneInput, 2, 64);
+    const check = validateSafetyTextClient(sosZoneInput, 2, 64, locale);
     if (!check.ok) {
       setSosDeliveryState(classifySosFailureOutcome({ stage: 'VALIDATION' }));
       setSosDeliveryDetail(check.message);
@@ -2247,7 +2251,7 @@ export function SafetySosIncidentsPanel({
     setActionError(null);
     setActionStatus(null);
     if (authUser?.role !== 'WORKER') {
-      const msg = 'FORBIDDEN: Only WORKER accounts can trigger worker SOS alerts.';
+      const msg = ft("safety.err.workerOnlySos", "FORBIDDEN: Only WORKER accounts can trigger worker SOS alerts.");
       setSosDeliveryState('NOT_SENT');
       setSosDeliveryDetail(msg);
       setActionError(msg);
@@ -2263,10 +2267,10 @@ export function SafetySosIncidentsPanel({
     setActionError(null);
     setActionStatus(null);
     if (!canUserAckSos(authUser?.role)) {
-      setActionError('Workers cannot acknowledge their own SOS alerts.');
+      setActionError(ft("safety.err.workerSelfAckForbidden", "Workers cannot acknowledge their own SOS alerts."));
       return;
     }
-    const check = resolveSosAckNote(ackNotes[sosId]);
+    const check = resolveSosAckNote(ackNotes[sosId], locale);
     if (!check.ok) {
       setActionError(check.message);
       return;
@@ -2291,7 +2295,7 @@ export function SafetySosIncidentsPanel({
       await loadAllSafetyData('all');
     } catch (err) {
       if (!isStaleRequest(reqPrincipalKey, reqGen)) {
-        setActionError(err instanceof Error ? err.message : 'Unable to acknowledge SOS.');
+        setActionError(err instanceof Error ? err.message : ft("safety.err.ackFailed", "Unable to acknowledge SOS."));
       }
     } finally {
       if (
@@ -2313,10 +2317,10 @@ export function SafetySosIncidentsPanel({
     setActionStatus(null);
     const trimmedRef = incRefInput.trim().toUpperCase();
     if (!MASKED_INCIDENT_REF_REGEX.test(trimmedRef)) {
-      setActionError('Masked reference must match e.g. INC-A1B2C3 (2-4 letters, hyphen, 4-8 hex chars).');
+      setActionError(ft("safety.err.invalidMaskedRef", "Masked reference must match e.g. INC-A1B2C3 (2-4 letters, hyphen, 4-8 hex chars)."));
       return;
     }
-    const check = validateSafetyTextClient(incSummaryInput, 3, 300);
+    const check = validateSafetyTextClient(incSummaryInput, 3, 300, locale);
     if (!check.ok) {
       setActionError(check.message);
       return;
@@ -2348,7 +2352,7 @@ export function SafetySosIncidentsPanel({
       await loadAllSafetyData('all');
     } catch (err) {
       if (!isStaleRequest(reqPrincipalKey, reqGen)) {
-        setActionError(err instanceof Error ? err.message : 'Unable to report incident.');
+        setActionError(err instanceof Error ? err.message : ft("safety.err.incidentCreateFailed", "Unable to report incident."));
       }
     } finally {
       if (
@@ -2366,7 +2370,7 @@ export function SafetySosIncidentsPanel({
     const reqGen = principalGenRef.current;
     setActionError(null);
     setActionStatus(null);
-    const check = validateSafetyTextClient(incDraftReasons[item.id] ?? '', 5, 300);
+    const check = validateSafetyTextClient(incDraftReasons[item.id] ?? '', 5, 300, locale);
     if (!check.ok) {
       setActionError(check.message);
       return;
@@ -2394,7 +2398,7 @@ export function SafetySosIncidentsPanel({
       await loadAllSafetyData('all');
     } catch (err) {
       if (!isStaleRequest(reqPrincipalKey, reqGen)) {
-        setActionError(err instanceof Error ? err.message : 'Unable to submit incident proposal.');
+        setActionError(err instanceof Error ? err.message : ft("safety.err.incidentProposeFailed", "Unable to submit incident proposal."));
       }
     } finally {
       if (
@@ -2414,7 +2418,7 @@ export function SafetySosIncidentsPanel({
     const reqGen = principalGenRef.current;
     setActionError(null);
     setActionStatus(null);
-    const check = validateSafetyTextClient(appealReasonInput, 5, 300);
+    const check = validateSafetyTextClient(appealReasonInput, 5, 300, locale);
     if (!check.ok) {
       setActionError(check.message);
       return;
@@ -2438,11 +2442,11 @@ export function SafetySosIncidentsPanel({
         return;
       }
       setAppealReasonInput('');
-      setActionStatus('Zero-fee fairness appeal submitted.');
+      setActionStatus(ft("safety.status.appealSubmitted", "Zero-fee fairness appeal submitted."));
       await loadAllSafetyData('all');
     } catch (err) {
       if (!isStaleRequest(reqPrincipalKey, reqGen)) {
-        setActionError(err instanceof Error ? err.message : 'Unable to submit appeal.');
+        setActionError(err instanceof Error ? err.message : ft("safety.err.appealCreateFailed", "Unable to submit appeal."));
       }
     } finally {
       if (
@@ -2460,7 +2464,7 @@ export function SafetySosIncidentsPanel({
     const reqGen = principalGenRef.current;
     setActionError(null);
     setActionStatus(null);
-    const check = validateSafetyTextClient(appealDraftReasons[item.id] ?? '', 5, 300);
+    const check = validateSafetyTextClient(appealDraftReasons[item.id] ?? '', 5, 300, locale);
     if (!check.ok) {
       setActionError(check.message);
       return;
@@ -2482,11 +2486,11 @@ export function SafetySosIncidentsPanel({
         setActionError(parsed.reason);
         return;
       }
-      setActionStatus('Appeal review proposal logged; second admin required for ruling.');
+      setActionStatus(ft("safety.status.appealProposalLogged", "Appeal review proposal logged; second admin required for ruling."));
       await loadAllSafetyData('all');
     } catch (err) {
       if (!isStaleRequest(reqPrincipalKey, reqGen)) {
-        setActionError(err instanceof Error ? err.message : 'Unable to submit appeal proposal.');
+        setActionError(err instanceof Error ? err.message : ft("safety.err.appealProposeFailed", "Unable to submit appeal proposal."));
       }
     } finally {
       if (
@@ -2506,7 +2510,7 @@ export function SafetySosIncidentsPanel({
     const reqGen = principalGenRef.current;
     setActionError(null);
     setActionStatus(null);
-    const check = validateSafetyTextClient(dpdpPurposeInput, 2, 80);
+    const check = validateSafetyTextClient(dpdpPurposeInput, 2, 80, locale);
     if (!check.ok) {
       setActionError(check.message);
       return;
@@ -2536,7 +2540,7 @@ export function SafetySosIncidentsPanel({
       await loadAllSafetyData('all');
     } catch (err) {
       if (!isStaleRequest(reqPrincipalKey, reqGen)) {
-        setActionError(err instanceof Error ? err.message : 'Unable to record consent.');
+        setActionError(err instanceof Error ? err.message : ft("safety.err.consentFailed", "Unable to record consent."));
       }
     } finally {
       if (
@@ -2555,14 +2559,14 @@ export function SafetySosIncidentsPanel({
     const reqGen = principalGenRef.current;
     setActionError(null);
     setActionStatus(null);
-    const check = validateSafetyTextClient(dpdpReqReasonInput, 5, 250);
+    const check = validateSafetyTextClient(dpdpReqReasonInput, 5, 250, locale);
     if (!check.ok) {
       setActionError(check.message);
       return;
     }
     const trimmedRet = dpdpRetentionInput.trim();
     if (trimmedRet && !ISO_DATE_ONLY_REGEX.test(trimmedRet)) {
-      setActionError('Retention date must be YYYY-MM-DD format.');
+      setActionError(ft("safety.err.invalidRetentionDate", "Retention date must be YYYY-MM-DD format."));
       return;
     }
     setBusyKey('dpdp-req-create');
@@ -2589,7 +2593,7 @@ export function SafetySosIncidentsPanel({
       await loadAllSafetyData('all');
     } catch (err) {
       if (!isStaleRequest(reqPrincipalKey, reqGen)) {
-        setActionError(err instanceof Error ? err.message : 'Unable to submit DPDP request.');
+        setActionError(err instanceof Error ? err.message : ft("safety.err.dpdpRequestFailed", "Unable to submit DPDP request."));
       }
     } finally {
       if (
@@ -2607,7 +2611,7 @@ export function SafetySosIncidentsPanel({
     setActionError(null);
     setMfaError(null);
     if (!item.pendingProposalEventId) {
-      setActionError('Submit a closure proposal first before terminal close.');
+      setActionError(ft("safety.err.proposalRequiredIncident", "Submit a closure proposal first before terminal close."));
       return;
     }
     const gate = canAdminDecideCase({
@@ -2620,11 +2624,11 @@ export function SafetySosIncidentsPanel({
       setActionError(
         gate.reason === 'MAKER_CHECKER_LOCK'
           ? copy.makerCheckerLockHint
-          : 'This incident cannot be decided in its current state.'
+          : ft("safety.err.incidentStateInvalid", "This incident cannot be decided in its current state.")
       );
       return;
     }
-    const check = validateSafetyTextClient(incDraftReasons[item.id] ?? '', 5, 300);
+    const check = validateSafetyTextClient(incDraftReasons[item.id] ?? '', 5, 300, locale);
     if (!check.ok) {
       setActionError(check.message);
       return;
@@ -2638,7 +2642,7 @@ export function SafetySosIncidentsPanel({
       kind: 'INCIDENT_DECIDE',
       id: item.id,
       path: `/api/v1/safety/incidents/${encodeURIComponent(item.id)}/decide`,
-      label: `Close Incident ${item.refMasked}`,
+      label: ft("safety.mfaLabel.closeIncident", "Close Incident {refMasked}", { refMasked: String(item.refMasked) }),
       body: {
         decision: 'CLOSED',
         expectedRowVersion: item.rowVersion,
@@ -2652,7 +2656,7 @@ export function SafetySosIncidentsPanel({
     setActionError(null);
     setMfaError(null);
     if (!item.pendingProposalEventId) {
-      setActionError('Submit a review proposal first before recording an appeal ruling.');
+      setActionError(ft("safety.err.proposalRequiredAppeal", "Submit a review proposal first before recording an appeal ruling."));
       return;
     }
     const gate = canAdminDecideCase({
@@ -2665,11 +2669,11 @@ export function SafetySosIncidentsPanel({
       setActionError(
         gate.reason === 'MAKER_CHECKER_LOCK'
           ? copy.makerCheckerLockHint
-          : 'This appeal cannot be decided in its current state.'
+          : ft("safety.err.appealStateInvalid", "This appeal cannot be decided in its current state.")
       );
       return;
     }
-    const check = validateSafetyTextClient(appealDraftReasons[item.id] ?? '', 5, 300);
+    const check = validateSafetyTextClient(appealDraftReasons[item.id] ?? '', 5, 300, locale);
     if (!check.ok) {
       setActionError(check.message);
       return;
@@ -2683,7 +2687,7 @@ export function SafetySosIncidentsPanel({
       kind: 'APPEAL_DECIDE',
       id: item.id,
       path: `/api/v1/safety/appeals/${encodeURIComponent(item.id)}/decide`,
-      label: `${decision} ${item.appealKind} Appeal`,
+      label: ft("safety.mfaLabel.appealDecision", "{decision} {appealKind} Appeal", { decision: String(decision), appealKind: String(item.appealKind) }),
       body: {
         decision,
         expectedRowVersion: item.rowVersion,
@@ -2708,7 +2712,7 @@ export function SafetySosIncidentsPanel({
       setActionError(
         gate.reason === 'MAKER_CHECKER_LOCK'
           ? copy.makerCheckerLockHint
-          : 'DPDP request is already closed or requires ADMIN role.'
+          : ft("safety.err.dpdpClosedOrRequiresAdmin", "DPDP request is already closed or requires ADMIN role.")
       );
       return;
     }
@@ -2718,14 +2722,14 @@ export function SafetySosIncidentsPanel({
       statutoryRetentionUntil: reqItem.statutoryRetentionUntil ?? '',
       summary: '',
     };
-    const check = validateSafetyTextClient(draft.summary, 5, 250);
+    const check = validateSafetyTextClient(draft.summary, 5, 250, locale);
     if (!check.ok) {
       setActionError(check.message);
       return;
     }
     const trimmedRet = draft.statutoryRetentionUntil.trim();
     if (trimmedRet && !ISO_DATE_ONLY_REGEX.test(trimmedRet)) {
-      setActionError('Retention date must be YYYY-MM-DD format.');
+      setActionError(ft("safety.err.invalidRetentionDate", "Retention date must be YYYY-MM-DD format."));
       return;
     }
     const body = {
@@ -2771,7 +2775,7 @@ export function SafetySosIncidentsPanel({
       await loadAllSafetyData('all');
     } catch (err) {
       if (!isStaleRequest(reqPrincipalKey, reqGen)) {
-        setActionError(err instanceof Error ? err.message : 'Unable to record DPDP decision.');
+        setActionError(err instanceof Error ? err.message : ft("safety.err.dpdpDecisionFailed", "Unable to record DPDP decision."));
       }
     } finally {
       if (
@@ -2889,7 +2893,7 @@ export function SafetySosIncidentsPanel({
       await loadAllSafetyData('all');
     } catch (err) {
       if (!isStaleRequest(reqPrincipalKey, reqGen)) {
-        setMfaError(err instanceof Error ? err.message : 'Unable to commit MFA decision.');
+        setMfaError(err instanceof Error ? err.message : ft("safety.err.mfaCommitFailed", "Unable to commit MFA decision."));
       }
     } finally {
       if (
@@ -2984,7 +2988,7 @@ export function SafetySosIncidentsPanel({
             </div>
             <p className="text-xs text-[var(--ao-muted)]">{copy.subtitle}</p>
             <p className="text-[11px] font-mono text-[var(--ao-muted)]" data-testid="safety-last-verified">
-              {copy.lastVerifiedLabel}: {formatVerifiedTime(lastVerifiedAtMs, lang)}
+              {copy.lastVerifiedLabel}: {formatVerifiedTime(lastVerifiedAtMs, locale)}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -3246,7 +3250,7 @@ export function SafetySosIncidentsPanel({
                   </div>
                   <StatusPill
                     tone={canShowSummary ? 'petrol' : 'neutral'}
-                    label={`Min k = ${canShowSummary && summary ? summary.minK : '—'}`}
+                    label={ft("safety.minKLabel", "Min k = {minK}", { minK: String(canShowSummary && summary ? summary.minK : '—') })}
                     mono
                     showDot={false}
                   />
@@ -3260,7 +3264,7 @@ export function SafetySosIncidentsPanel({
                 ) : summary.zoneSupplyBands.length === 0 ? (
                   <p className="text-xs text-[var(--ao-muted)]">{copy.m3NoZones}</p>
                 ) : (
-                  <div className="overflow-x-auto min-w-0">
+                  <div role="region" aria-label={copy.m3SectionTitle} tabIndex={0} className="ao-focus min-w-0 overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="border-b border-[var(--ao-border)] text-[var(--ao-muted)]">
@@ -3315,7 +3319,7 @@ export function SafetySosIncidentsPanel({
                     data-testid="sos-delivery-recorded"
                     className="rounded-[var(--ao-radius-md)] border border-[var(--ao-success-border)] bg-[var(--ao-success-bg)] px-3 py-2.5 text-xs text-[var(--ao-success-fg)]"
                   >
-                    {copy.sosRecordedPendingMsg}
+                    {ft("safety.sosRecordedPendingMsg", copy.sosRecordedPendingMsg)}
                   </div>
                 )}
 
@@ -3459,7 +3463,7 @@ export function SafetySosIncidentsPanel({
                           </span>
                           <StatusPill
                             tone={sos.acknowledged ? 'success' : 'danger'}
-                            label={sos.acknowledged ? `ACKED (${sos.ackCount})` : sos.status}
+                            label={sos.acknowledged ? ft("safety.ackedCountLabel", "ACKED ({ackCount})", { ackCount: String(sos.ackCount) }) : sos.status}
                             mono
                           />
                         </div>
@@ -4195,7 +4199,7 @@ export function SafetySosIncidentsPanel({
                                 >
                                   {DPDP_DECISION_STATUSES.map((st) => (
                                     <option key={st} value={st}>
-                                      {st} {isTerminalDpdpStatus(st) ? '(MFA)' : ''}
+                                      {st} {isTerminalDpdpStatus(st) ? ft("safety.mfaTag", "(MFA)") : ''}
                                     </option>
                                   ))}
                                 </select>
@@ -4287,7 +4291,7 @@ export function SafetySosIncidentsPanel({
               )}
 
               {consents.length > 0 && (
-                <div className="pt-3 border-t border-[var(--ao-border)] overflow-x-auto min-w-0">
+                <div role="region" aria-label={copy.dpdpHistoryTitlePrefix} tabIndex={0} className="ao-focus min-w-0 pt-3 border-t border-[var(--ao-border)] overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-[var(--ao-border)] text-[var(--ao-muted)]">

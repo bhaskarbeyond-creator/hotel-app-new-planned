@@ -1,3 +1,4 @@
+import { loadFeatureLocale } from './featureLocales';
 import { en, type I18nDictionary, type I18nKey } from './en';
 
 /** Legacy feature/API locale contract (several server schemas still accept only these three). */
@@ -45,7 +46,8 @@ export function loadLocale(locale: UiLocale): Promise<I18nDictionary> {
   if (loaded) return Promise.resolve(loaded);
   const existing = inFlight.get(locale);
   if (existing) return existing;
-  const pending = loaders[locale as Exclude<UiLocale, 'en'>]().then(dict => {
+  const indicLocale = locale as Exclude<UiLocale, 'en'>;
+  const pending = Promise.all([loaders[indicLocale](), loadFeatureLocale(indicLocale)]).then(([dict]) => {
     cache[locale] = dict;
     return dict;
   }).finally(() => inFlight.delete(locale));

@@ -365,7 +365,7 @@ export function DpdpConsentPanel({ authToken, currentUserId }: DpdpConsentPanelP
             variant="primary"
             disabled={busy}
             onClick={() => void handleSave()}
-            className="text-xs whitespace-nowrap shrink-0"
+            className="text-xs whitespace-normal break-words max-w-full"
           >
             {t('dpdp.saveBtn')}
           </Button>
@@ -375,7 +375,7 @@ export function DpdpConsentPanel({ authToken, currentUserId }: DpdpConsentPanelP
             disabled={busy}
             onClick={() => void handleExportRequest()}
             leftIcon={<Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-            className="text-xs whitespace-nowrap shrink-0"
+            className="text-xs whitespace-normal break-words max-w-full"
           >
             {t('dpdp.exportBtn')}
           </Button>
@@ -385,7 +385,7 @@ export function DpdpConsentPanel({ authToken, currentUserId }: DpdpConsentPanelP
             disabled={busy}
             onClick={() => void handleWithdrawAll()}
             leftIcon={<Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-            className="text-xs whitespace-nowrap shrink-0"
+            className="text-xs whitespace-normal break-words max-w-full"
           >
             {t('dpdp.withdrawBtn')}
           </Button>
