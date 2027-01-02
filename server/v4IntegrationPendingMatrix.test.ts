@@ -1116,6 +1116,21 @@ const BATCH3_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
     probePath: '/api/v1/ext-038/records?domainKey=BUYER_RELATIONS&destinationId=buyer.leads.briefing-notes', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
 };
 
+/** Batch 6: 6 destinations proven on live PG16 through the real product writers (buyer venue-rules, worker shift-ops / support-tickets). */
+const BATCH6_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  'buyer.compliance.records': { handlerFile: 'server/v4FinalBuyerOpsApi.ts', mountToken: '/api/v1/final-ops/buyer/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/buyer/compliance?destinationId=buyer.compliance.records', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.compliance.muster-archive': { handlerFile: 'server/v4FinalBuyerOpsApi.ts', mountToken: '/api/v1/final-ops/buyer/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/buyer/compliance?destinationId=buyer.compliance.muster-archive', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'worker.scan.offline-queue': { handlerFile: 'server/v4FinalWorkerOpsApi.ts', mountToken: '/api/v1/final-ops/worker/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/worker/shift-ops?limit=100', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: ['BUYER', 'AGENCY'] },
+  'worker.scan.receipts': { handlerFile: 'server/v4FinalWorkerOpsApi.ts', mountToken: '/api/v1/final-ops/worker/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/worker/shift-ops?limit=100', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: ['BUYER', 'AGENCY'] },
+  'worker.scan.history': { handlerFile: 'server/v4FinalWorkerOpsApi.ts', mountToken: '/api/v1/final-ops/worker/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/worker/shift-ops?limit=100', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: ['BUYER', 'AGENCY'] },
+  'worker.scan.fallback': { handlerFile: 'server/v4FinalWorkerOpsApi.ts', mountToken: '/api/v1/final-ops/worker/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/worker/support-tickets?limit=100', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: ['BUYER', 'AGENCY'] },
+};
 /** Batch 4 (PG16-proven finance & governance). Routes and RBAC are taken from the live proof in
  *  engineering/blueprints/batch4-finance-gov-proof.json and the handler guards in financeControlsApi.ts /
  *  governanceSettingsApi.ts. Allowed roles: ADMIN-only panels, TDS (ADMIN | AGENCY own-scope), exports (ADMIN | BUYER | AGENCY). */
@@ -1548,8 +1563,8 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   const unverifiedWiredDests = wiredDests.filter((d) => d.verificationStatus !== 'VERIFIED');
   const plannedDests = allDests.filter((d) => d.deliveryStatus === 'NOT_AVAILABLE');
 
-  assert.equal(wiredDests.length, 170);
-  assert.equal(unverifiedWiredDests.length, 170);
+  assert.equal(wiredDests.length, 176);
+  assert.equal(unverifiedWiredDests.length, 176);
   assert.equal(plannedDests.length, 65);
   const batch2Candidates = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch2-candidates.json'), 'utf8')).candidates as Array<{destinationId: string}>;
   assert.equal(batch2Candidates.length, 14);
@@ -1569,6 +1584,11 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   assert.equal(batch5Ids.length, 11);
   assert.deepEqual(Object.keys(BATCH5_WIRED_ROUTE_MATRIX).sort(), batch5Ids);
   for (const id of batch5Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
+  const batch6Proof = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch6-scan-compliance-proof.json'), 'utf8')).results as Array<{destinationId: string; verdict: string}>;
+  const batch6Ids = batch6Proof.filter((r) => r.verdict === 'PASS').map((r) => r.destinationId).sort();
+  assert.equal(batch6Ids.length, 6);
+  assert.deepEqual(Object.keys(BATCH6_WIRED_ROUTE_MATRIX).sort(), batch6Ids);
+  for (const id of batch6Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
 
   const srv = await setupAuditServer();
   const pendingFindings: DestinationAuditFinding[] = [];
@@ -1589,6 +1609,7 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
     for (const dest of wiredDests) {
       const spec =
         BATCH4_WIRED_ROUTE_MATRIX[dest.id] ??
+        BATCH6_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH5_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH3_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH2_WIRED_ROUTE_MATRIX[dest.id] ??
@@ -1662,7 +1683,7 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
         `(${wiredDests.length} WIRED [${unverifiedWiredDests.length} UNVERIFIED], ${plannedDests.length} NOT_AVAILABLE).`
     );
   }
-  assert.equal(integrationPendingDests.length, 27);
+  assert.equal(integrationPendingDests.length, 21);
   for (const pf of pendingWithGaps) {
     honestBlockers.push(`PENDING[${pf.destinationId}] -> ${pf.gaps.join(', ')}`);
   }
@@ -1680,8 +1701,8 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
 test('14 pending Buyer/Worker contracts + Agency/Admin/Public catalog: all 31 legacy contracts: strict mounted HTTP reachability (offline reachability only)', async () => {
   const specs = Object.entries(DESTINATION_ID_ROUTE_MATRIX).filter(([, spec]) => spec.expectedSuccessStatus === 200);
   assert.equal(specs.length, 31);
-  const promotedLegacy = new Set(['buyer.home.today-shifts', 'buyer.home.shift-feed', 'agency.dispatch.board', 'agency.dispatch.reports', 'agency.dispatch.transport', 'buyer.gate.checkouts', 'buyer.gate.supervisor-pad']);
-  assert.equal(specs.filter(([id]) => promotedLegacy.has(id)).length, 7);
+  const promotedLegacy = new Set(['buyer.home.today-shifts', 'buyer.home.shift-feed', 'agency.dispatch.board', 'agency.dispatch.reports', 'agency.dispatch.transport', 'buyer.gate.checkouts', 'buyer.gate.supervisor-pad', 'buyer.compliance.records', 'buyer.compliance.muster-archive', 'worker.scan.offline-queue', 'worker.scan.receipts', 'worker.scan.history', 'worker.scan.fallback']);
+  assert.equal(specs.filter(([id]) => promotedLegacy.has(id)).length, 13);
   const allDests = NAVIGATION_MANIFEST.flatMap((m) => m.destinations);
   const indexSrc = fs.readFileSync(path.join(ROOT, 'server/index.ts'), 'utf8');
   const srv = await setupAuditServer();

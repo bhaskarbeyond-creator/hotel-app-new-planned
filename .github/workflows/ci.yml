@@ -780,6 +780,7 @@ jobs:
             --exclude server/v4Batch3WiredProof.pg16.test.ts \
             --exclude server/v4Batch4FinanceGovProof.pg16.test.ts \
             --exclude server/v4Batch5ReportsProof.pg16.test.ts \
+            --exclude server/v4Batch6Proof.pg16.test.ts \
             > /tmp/v4-gate-owner.json || rc=$?
           node -e '
             const fs = require("fs");
