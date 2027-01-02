@@ -155,6 +155,8 @@ jobs:
       - run: node scripts/check-all-slices-reconciliation.mjs --strict
       - run: node --test scripts/check-isolated-hardening.test.mjs
       - run: node --import tsx --test src/navigation/waveC/waveC.test.ts
+      - name: AgencyVault privacy P0 regression suite (PII flash, identity scope, session reset)
+        run: npx tsx --test src/components/gm25/compliance/agencyVaultPrivacy.test.ts
       - name: Verify zero secrets, dangerous DOM sinks, dev-dist, or blueprint leakage
         run: node scripts/check-secrets.mjs --require-dist
       - name: Verify server-only packages are excluded from frontend dist/

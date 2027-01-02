@@ -2,11 +2,11 @@
   "schemaVersion": "1.0.0",
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
-  "note": "Exact git blob SHAs refreshed after Batch 11 (admin.approvals.inbox, admin.approvals.history, worker.schedule.offers -> WIRED 197/288 = 68.40%, NA 46, IP 19, VERIFIED=0). Also refreshes earlier-batch drift in frozen files. Batch 6-13 mount contracts added; Batch 1/2 PG16 proof markers made letter-encoded (deterministic vs the digit-stripping PII scanner). UI/UX polish refresh: StandbyReplacementsPanel reference-id pickers (human-readable selectors first, no prepopulated refs) + MobileBottomDock label wrap (no truncation at 375px) + the 5-locale feature dictionaries for the new picker copy. Only these edited files were re-hashed.",
-  "count": 1038,
+  "note": "Exact git blob SHAs refreshed after Batch 11 (admin.approvals.inbox, admin.approvals.history, worker.schedule.offers -> WIRED 197/288 = 68.40%, NA 46, IP 19, VERIFIED=0). Also refreshes earlier-batch drift in frozen files. Batch 6-13 mount contracts added; Batch 1/2 PG16 proof markers made letter-encoded (deterministic vs the digit-stripping PII scanner). UI/UX polish refresh: StandbyReplacementsPanel reference-id pickers (human-readable selectors first, no prepopulated refs) + MobileBottomDock label wrap (no truncation at 375px) + the 5-locale feature dictionaries for the new picker copy. CPO #008 P0 AgencyVault privacy refresh: the three AgencyVault compliance panels (PF/ESIC, licences, insurance) now run the canonical raw PII guard BEFORE any controlled-state update, scope every compliance resource key by authenticated user id + role + tenant, and reset cursor/form/notice/error state whenever the session identity changes; the shared raw PII guard additionally blocks grouped 10-digit runs; a dedicated 20-case regression suite is wired into CI. The AgencyVault PII guard is additionally Unicode-hardened: candidates are NFKC-normalised, format characters are stripped and non-ASCII decimal digits are folded to ASCII before detection, and grouped or prefixed digit runs are blocked, so no obfuscated raw identifier can reach a controlled input value. Only these edited files were re-hashed.",
+  "count": 1050,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
-    ".github/workflows/ci.yml": "5847a87ff3f45b0dbebe24d6fb7c50965c3aa25e",
+    ".github/workflows/ci.yml": "c1150f2569c4929ccecbf33866243a1a3bbb644e",
     ".gitignore": "009935eb48e18a0c50931acf61564453cbdd1e8a",
     "db/migration-slices/035_v4_09a_finance_gst_tally.sql": "3d31cad566a14feb1d41904e05de1586fda2d6ef",
     "db/migration-slices/035c_v4_09a_closing_guards.sql": "1342d909fef3d58c481eb495e42a30df517da0ff",
@@ -1048,6 +1048,12 @@
     "server/payoutWorker.duplicateUtrQuarantine.test.ts": "343a6a165f880153e026a4fa8650fbad5ade82ad",
     "server/payoutWorker.jobFailureIsolation.test.ts": "0143d8e1c4179ba8fc49c77c343dec6ca9c642a7",
     "server/v4Gm25PublicIntakeHardening.test.ts": "df2afd8e00df4f75f00bc21d5628e035a5af3919",
-    "server/v4PayoutPendingReconciliationSlaRunbook.test.ts": "a19adf4ed48125e9dda7bd6c4b2bff4e5ded7931"
+    "server/v4PayoutPendingReconciliationSlaRunbook.test.ts": "a19adf4ed48125e9dda7bd6c4b2bff4e5ded7931",
+    "src/components/gm25/compliance/AgencyVaultInsurancePanel.tsx": "52399f34ba40b0096a04216d45db37eb7873662f",
+    "src/components/gm25/compliance/AgencyVaultLicencesPanel.tsx": "2557a964e9cbe59b0762595a5c72bc9b0ce5eb07",
+    "src/components/gm25/compliance/AgencyVaultPfEsicPanel.tsx": "72f086b6228dd7f911b7ecee26d1937ab49bcc46",
+    "src/components/gm25/compliance/agencyVaultPrivacy.test.ts": "6b0cfed11418bd26633a96954934c5e1ab678cea",
+    "src/components/gm25/compliance/agencyVaultPrivacy.ts": "c0f0815aa60b90d371eab28810f00254e6629ed2",
+    "src/components/gm25/compliance/complianceShared.tsx": "d0cc25e2978403edfe80b9b6c1f3596160de88c2"
   }
 }

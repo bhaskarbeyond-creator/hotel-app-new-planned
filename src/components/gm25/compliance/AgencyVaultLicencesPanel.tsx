@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Award } from 'lucide-react';
 import { DataTableShell } from '../../DataTableShell';
@@ -34,6 +34,11 @@ import {
   formatComplianceResourceError,
   sanitizeActionError,
 } from './complianceShared';
+import {
+  agencyVaultResourceKey,
+  agencyVaultSessionScope,
+  evaluateMaskedRefInput,
+} from './agencyVaultPrivacy';
 
 export interface AgencyVaultLicencesPanelProps {
   authToken?: string | null;
@@ -62,10 +67,25 @@ export function AgencyVaultLicencesPanel({
   const isAllowed = authUser?.role === 'AGENCY' || authUser?.role === 'ADMIN';
   const canQuery = Boolean(authToken && isAllowed);
 
+  // CPO #008 P0 (2): BOTH compliance resources (statutory vault + specialist
+  // licences) are scoped by the authenticated user id AND role (plus tenant).
+  const sessionScope = useMemo(() => agencyVaultSessionScope(authUser), [authUser]);
+
+  // CPO #008 P0 (3): shared-device handover must not leave stale pagination, form
+  // input, notice or error state behind for the next identity on this device.
+  useEffect(() => {
+    setCursor(null);
+    setLicenceCategory('FSSAI_FOOD');
+    setRefMasked('');
+    setExpiryDate('');
+    setFormError(null);
+    setFormNotice(null);
+  }, [authToken, authUser?.sub, authUser?.tenantId, authUser?.role]);
+
   const vaultRes = usePilotOpsResource<PendingAgencyVaultPage>({
     authToken: canQuery ? authToken : null,
     enabled: canQuery,
-    resourceKey: `gm25-agency-vault-lic|${authUser?.tenantId ?? 'anon'}|${cursor ?? ''}`,
+    resourceKey: agencyVaultResourceKey(sessionScope, 'gm25-agency-vault-lic', cursor),
     // Destination-scoped route: the licences doc_type allowlist is bound server-side, so no
     // client-side filter (and no post-pagination truncation of real licences) is needed or allowed.
     loader: (tok) => fetchPendingAgencyVault(tok, 'licences', { limit: 25, cursor }),
@@ -76,7 +96,7 @@ export function AgencyVaultLicencesPanel({
   const specialistRes = usePilotOpsResource<SpecialistLicenceListResponse>({
     authToken: canQuery ? authToken : null,
     enabled: canQuery,
-    resourceKey: `gm25-agency-specialist-lic|${authUser?.tenantId ?? 'anon'}`,
+    resourceKey: agencyVaultResourceKey(sessionScope, 'gm25-agency-specialist-lic'),
     loader: (tok) => fetchSpecialistLicences(tok, { limit: 25, dir: 'desc' }),
     schema: specialistLicenceListResponseSchema,
     previewData: null,
@@ -93,14 +113,16 @@ export function AgencyVaultLicencesPanel({
   );
 
   const handleRefChange = (nextRaw: string) => {
-    setFormError(null);
-    const piiErr = detectRawCompliancePii(nextRaw);
-    if (piiErr) {
-      setRefMasked('');
-      setFormError(piiErr);
-      return;
-    }
-    setRefMasked(nextRaw.toUpperCase());
+    // CPO #008 P0 (1): the raw PII guard runs BEFORE any controlled-state update.
+    // Rejected input is replaced by an empty value, so a raw UAN/Aadhaar/PAN/phone
+    // can never reach `<input value>` — not even for a single render.
+    const guard = evaluateMaskedRefInput(nextRaw, {
+      formatPattern: MASKED_DOC_REF_RE,
+      formatErrorMessage: `Masked reference must match ${MASKED_DOC_REF_HINT}.`,
+    });
+    // Format feedback stays on submit for this form; only a PII block is surfaced live.
+    setFormError(guard.piiBlocked ? guard.message : null);
+    setRefMasked(guard.value);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

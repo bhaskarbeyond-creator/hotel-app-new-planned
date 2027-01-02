@@ -15,6 +15,10 @@ const RAW_AADHAAR_OR_UAN_RE = /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/;
 const RAW_PAN_RE = /\b[A-Z]{5}\d{4}[A-Z]\b/i;
 const RAW_ESIC_RE = /\b\d{10,17}\b/;
 const RAW_PHONE_RE = /(?:\+91[\s-]?)?\b[6-9]\d{9}\b/;
+// A digit run split by a separator ("98765 43210", "98765-43210") is not matched by the
+// plain digit-run patterns above, so a grouped 10-digit phone/statutory id must be
+// caught separately instead of slipping through as "safe".
+const RAW_GROUPED_DIGITS_ONLY_RE = /^[\d\s-]+$/;
 const SENSITIVE_ERROR_RE =
   /\b(select|insert|update|delete|from|where)\b|bearer\s+[a-z0-9._-]+|eyj[a-z0-9._-]+|postgres:\/\//i;
 
@@ -59,6 +63,12 @@ export function detectRawCompliancePii(raw: string): string | null {
   }
   if (RAW_ESIC_RE.test(trimmed)) {
     return 'Full numeric statutory IDs (10+ digits) are strictly blocked; enter masked last-4 format only.';
+  }
+  if (RAW_GROUPED_DIGITS_ONLY_RE.test(trimmed)) {
+    const groupedDigitCount = trimmed.replace(/\D/g, '').length;
+    if (groupedDigitCount >= 10) {
+      return 'Full numeric statutory IDs (10+ digits) are strictly blocked; enter masked last-4 format only.';
+    }
   }
   return null;
 }
