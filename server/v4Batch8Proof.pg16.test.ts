@@ -37,6 +37,15 @@ import {
 
 const ROOT = process.cwd();
 const RUN = crypto.randomBytes(3).toString('hex').toUpperCase();
+/**
+ * Letter-only encoding of RUN (hex digit -> A-P, injective). Markers seeded through
+ * assertSafeAuditReason()-scanned text fields must never contribute raw hex digits to
+ * the scanner's digit string, or a random marker can collapse into a 10-digit phone /
+ * 12-digit Aadhaar run and flake the proof (the Batch 1/2 wc-marker failure). Letters
+ * keep the same 24-bit run uniqueness with a provably empty digit budget. Scanners
+ * are untouched.
+ */
+const RUN_LETTERS = [...RUN].map((c) => String.fromCharCode(65 + Number.parseInt(c, 16))).join('');
 const SECRET_KEYS = new Set(['password', 'passwordhash', 'password_hash', 'secret', 'token', 'sessiontoken',
   'refreshtoken', 'wallet', 'walletbalance', 'accountnumber', 'account_number', 'aadhaar', 'pan', 'recoverycodes']);
 
@@ -139,7 +148,7 @@ test('Batch 8 worker proof: 6 destinations on live PG16 via product writers (non
 
   for (const d of DESTINATIONS) {
     const checks: CheckResult[] = [];
-    const marker: Record<Label, string> = { A: `B8${RUN}${d.destinationId.length}A`, B: `B8${RUN}${d.destinationId.length}B` };
+    const marker: Record<Label, string> = { A: `B8${RUN_LETTERS}${d.destinationId.length}A`, B: `B8${RUN_LETTERS}${d.destinationId.length}B` };
     // The badge flow is written by ADMIN and read by the WORKER; shift/availability are written and read by the WORKER.
     const writerRole = d.kind === 'badge' ? 'ADMIN' : 'WORKER';
     const readerRole = 'WORKER';
@@ -150,7 +159,7 @@ test('Batch 8 worker proof: 6 destinations on live PG16 via product writers (non
       if (d.kind === 'badge') {
         return {
           recordKind: 'BADGE_EARNED',
-          code: `B8-${RUN}-${L}`,
+          code: `B8-${RUN_LETTERS}-${L}`,
           status: 'VERIFIED',
           workerUserId: t.worker1.userId,
           idempotencyKey: `b8-${marker[L]}-${crypto.randomUUID()}`,
@@ -189,7 +198,7 @@ test('Batch 8 worker proof: 6 destinations on live PG16 via product writers (non
       };
     };
     // The marker for badges lives in the qualification code, which the read-back returns.
-    const markerFor = (L: Label): string => (d.kind === 'badge' ? `B8-${RUN}-${L}` : marker[L]);
+    const markerFor = (L: Label): string => (d.kind === 'badge' ? `B8-${RUN_LETTERS}-${L}` : marker[L]);
 
     // C1 unauthenticated read -> 401
     const c1 = await get(readPath);

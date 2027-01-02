@@ -228,7 +228,7 @@ test('Batch 12 proof: maintenance window, buyer ERP references, and agency roste
   // =====================================================================================================
   const CSV = 'agency.crew.csv-import';
   {
-    const tag = crypto.randomBytes(2).toString('hex').toUpperCase();
+    const tag = crypto.randomBytes(2).toString('hex').toUpperCase(); // hex REQUIRED: masked-alias format [A-Z]{2,4}-[A-F0-9]{4,6} (server CSV regex + C6 assert) — do NOT letter-encode; 4 chars can never form a phone/Aadhaar digit run
     const aliasA1 = `WK-A${tag}`, aliasA2 = `WK-B${tag}`; // masked aliases: [A-Z]{2,4}-[A-F0-9]{4,6}
     const anon = await call(CSV, null, 'POST', { body: { rosterCsv: `${aliasA1},STEWARD,1` } });
     record(CSV, 'C1-unauth-401', anon.status === 401, `anonymous POST returns ${anon.status}`, anon.status);

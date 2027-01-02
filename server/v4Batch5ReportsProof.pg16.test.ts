@@ -33,8 +33,14 @@ import {
 } from '../e2e/fixtures/core15.pg16';
 
 const ROOT = process.cwd();
-// Delimiters keep an all-digit random payload from joining adjacent sequence numbers.
-const RUN = `X${crypto.randomBytes(3).toString('hex').toUpperCase()}X`;
+const RUN_HEX = crypto.randomBytes(3).toString('hex').toUpperCase();
+/**
+ * Letter-only RUN (hex digit -> A-P, injective; delimiters kept). roleTags, cohort keys,
+ * titles and schedule refs built from RUN are screened by digit-run PII scanners
+ * (assertSafeAuditReason / cohort-key screen): letters make a phone/Aadhaar-shaped digit
+ * run impossible for every random RUN, with identical 24-bit uniqueness. Scanners untouched.
+ */
+const RUN = `X${[...RUN_HEX].map((c) => String.fromCharCode(65 + Number.parseInt(c, 16))).join('')}X`;
 const SECRET_KEYS = new Set(['password', 'passwordhash', 'password_hash', 'secret', 'secretbase32', 'apikey', 'api_key',
   'sessiontoken', 'refreshtoken', 'token', 'wallet', 'walletbalance', 'accountnumber', 'account_number', 'aadhaar', 'pan',
   'recoverycodes', 'enrollmenttoken']);

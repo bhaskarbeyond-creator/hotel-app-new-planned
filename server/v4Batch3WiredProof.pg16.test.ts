@@ -66,9 +66,19 @@ const CANDIDATES: Candidate[] = (JSON.parse(
   fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch3-candidates.json'), 'utf8'),
 ) as { candidates: Candidate[] }).candidates;
 
+const RUN_HEX = crypto.randomBytes(3).toString('hex').toUpperCase();
 // Delimiters keep an all-digit random payload from joining adjacent sequence numbers.
-const RUN = `X${crypto.randomBytes(3).toString('hex').toUpperCase()}X`;
-const markerFor = (label: 'A' | 'B', rank: number) => `b3${label.toLowerCase()}x${RUN}x${String(rank).padStart(2, '0')}`;
+const RUN = `X${RUN_HEX}X`;
+/**
+ * Letter-only encoding of RUN (hex digit -> A-P, injective). Markers seeded through
+ * assertSafeAuditReason()-scanned text fields must never contribute raw hex digits to
+ * the scanner's digit string, or a random marker can collapse into a 10-digit phone /
+ * 12-digit Aadhaar run and flake the proof (the Batch 1/2 wc-marker failure). Letters
+ * keep the same 24-bit run uniqueness with a provably empty digit budget. Scanners
+ * are untouched.
+ */
+const RUN_LETTERS = [...RUN_HEX].map((c) => String.fromCharCode(65 + Number.parseInt(c, 16))).join('');
+const markerFor = (label: 'A' | 'B', rank: number) => `b3${label.toLowerCase()}xX${RUN_LETTERS}Xx${String(rank).padStart(2, '0')}`;
 const sha256Hex = (s: string) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
 const SECRET_KEYS = new Set(['password', 'passwordhash', 'password_hash', 'secret', 'secretbase32', 'apikey', 'api_key',
@@ -271,7 +281,7 @@ test('Batch 3 backend proof: candidates against live PostgreSQL 16 (app_runtime,
         await tw.test(`${name} (via ${probe.destinationId})`, async () => {
           const { role: routeRole } = resolveRoute(probe);
           // Keep random hex segments separated so a valid identifier can never become a phone-like digit run.
-          const marker = `wc${RUN}x${name.length}x${sha256Hex(name).slice(0, 4)}`;
+          const marker = `wcX${RUN_LETTERS}Xx${name.length}x${sha256Hex(name).slice(0, 4)}`;
           const spec = seedSpec(probe, marker);
           const wrong: Role = spec.role === 'BUYER' ? 'AGENCY' : 'BUYER';
           const readUrl = resolveRoute(probe).url;
