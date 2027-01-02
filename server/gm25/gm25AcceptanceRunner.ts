@@ -718,6 +718,8 @@ export async function runGm25AcceptanceAndChaosSuite(
     secret: ACCEPTANCE_SIGNING_SECRET,
     serverNowMs: baseEpochMs + 2_000,
   });
+  // This deterministic acceptance simulation models a successful durable commit.
+  if (whQueuedRes.ok) whProcessor.recordCommittedWebhookReplay(whQueuedRes);
   const whQueuedReplay = whProcessor.processSignedWebhook({
     rawBody: whQueuedBody,
     signatureHeader: signWebhookPayloadHmacSha256(whQueuedBody, ACCEPTANCE_SIGNING_SECRET),

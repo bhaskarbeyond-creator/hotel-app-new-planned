@@ -191,6 +191,7 @@ test('06. Idempotent duplicate delivery returns 200 IDEMPOTENT_REPLAY and confli
     { env: { GM25_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET }, nowMs: () => NOW_MS, processor }
   );
   assert.equal(first.ok, true);
+  if (first.ok) processor.recordCommittedWebhookReplay(first.outcome);
 
   const replay = evaluateGm25WebhookRequest(
     { rawBody, headers: { 'x-gm25-signature': sig } },
@@ -213,8 +214,8 @@ test('06. Idempotent duplicate delivery returns 200 IDEMPOTENT_REPLAY and confli
   assert.equal(conflict.ok, false);
   if (!conflict.ok) {
     assert.equal(conflict.status, 409);
-    assert.equal(conflict.body.error, 'CONFLICT');
-    assert.equal(conflict.body.code, 'IDEMPOTENCY_PAYLOAD_CONFLICT');
+    assert.equal(conflict.body.error, 'PAYLOAD_FINGERPRINT_MISMATCH');
+    assert.equal(conflict.body.code, 'PAYLOAD_FINGERPRINT_MISMATCH');
   }
 });
 
@@ -501,7 +502,7 @@ test('21. Under-length webhook secret returns 503 and empty webhook body returns
   }
 
   const emptyBodyRes = evaluateGm25WebhookRequest(
-    { rawBody: '   ', headers: { 'x-gm25-signature': 'a'.repeat(64) } },
+    { rawBody: '   ', headers: { 'x-gm25-signature': signWebhookPayloadHmacSha256('   ', TEST_WEBHOOK_SECRET) } },
     { env: { GM25_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET }, nowMs: () => NOW_MS }
   );
   assert.equal(emptyBodyRes.ok, false);

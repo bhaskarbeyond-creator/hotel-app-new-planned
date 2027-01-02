@@ -13,6 +13,7 @@ import {
 } from '../src/domain/gm25/gm25PublicIntakeContract';
 import {
   signWebhookPayloadHmacSha256,
+  computeWebhookPayloadHash,
   validateAndNormalizeWebhookEnvelope,
   type NormalizedWebhookPayoutEnvelope,
 } from '../src/domain/gm25/gm25WebhookIntakeContract';
@@ -109,6 +110,9 @@ class FakePgPool implements PgPoolLike {
       this.txEvents.push(trimmed);
       return { rows: [] as R[], rowCount: 0 };
     }
+    if (trimmed === GM25_SQL_LITERALS.LOCK_WEBHOOK_IDENTITY) {
+      return { rows: [] as R[], rowCount: 1 };
+    }
     if (trimmed.startsWith("SELECT set_config('app.tenant_id'")) {
       this.txEvents.push(`RLS:${String(values[0])}`);
       return { rows: [{ set_config: values[0] } as unknown as R], rowCount: 1 };
@@ -182,7 +186,7 @@ class FakePgPool implements PgPoolLike {
       const matched = this.store.settlementWebhooks.filter(
         (r) =>
           r.tenant_id === tenantId &&
-          (r.idempotency_key === idemKey || r.utr_reference === utrRef)
+          (r.idempotency_key === idemKey || String(r.utr_reference).trim().toUpperCase() === utrRef)
       );
       return { rows: matched.slice(0, 2) as unknown as R[], rowCount: matched.length };
     }
@@ -779,7 +783,7 @@ test('09. Conflicting webhook payload for same idempotency_key or utr_reference 
         nextState: 'CONFIRMED_SETTLED',
         receivedAtMs: NOW_MS + 100,
       }),
-    (err) => err instanceof Gm25PgRepositoryError && err.status === 409 && err.code === 'CONFLICT'
+    (err) => err instanceof Gm25PgRepositoryError && err.status === 409 && err.code === 'PAYLOAD_FINGERPRINT_MISMATCH'
   );
 
   // New idempotency_key reusing existing utr_reference
@@ -796,7 +800,7 @@ test('09. Conflicting webhook payload for same idempotency_key or utr_reference 
         nextState: 'CONFIRMED_SETTLED',
         receivedAtMs: NOW_MS + 200,
       }),
-    (err) => err instanceof Gm25PgRepositoryError && err.status === 409 && err.code === 'CONFLICT'
+    (err) => err instanceof Gm25PgRepositoryError && err.status === 409 && err.code === 'DUPLICATE_UTR'
   );
 });
 
@@ -1326,4 +1330,130 @@ test('21. Serialization failure (PG SQLSTATE 40001) on ledger append maps to 409
     (err) => err instanceof Gm25PgRepositoryError && err.status === 409 && err.code === 'CONFLICT'
   );
   assert.equal(fakePool.txEvents.includes('ROLLBACK'), true);
+});
+
+test('[TEST-P1-02-C] canonical UTR uniqueness is tenant scoped at the repository boundary', async () => {
+  const pool = new FakePgPool();
+  const a = new Gm25WebhookSettlementRepository(pool, { tenantId: TENANT_A, setTenantRlsContext: true });
+  const b = new Gm25WebhookSettlementRepository(pool, { tenantId: TENANT_B, setTenantRlsContext: true });
+  const input = {
+    envelope: makeNormalizedEnvelope({ eventType: 'PROVIDER_SETTLED', utr_reference: '  utr_tenant_scope_01  ' }),
+    nextState: 'CONFIRMED_SETTLED' as const,
+    receivedAtMs: NOW_MS,
+  };
+  assert.equal((await a.recordSettlementWebhook(input)).disposition, 'ACCEPTED_NEW');
+  assert.equal((await b.recordSettlementWebhook(input)).disposition, 'ACCEPTED_NEW');
+  const variant = {
+    ...input,
+    envelope: makeNormalizedEnvelope({
+      eventType: 'PROVIDER_SETTLED', utr_reference: 'UTR_TENANT_SCOPE_01',
+      idempotency_key: 'gm25_pg_idem_scope_variant_0002', settlementId: 'stl_scope_02',
+    }),
+  };
+  await assert.rejects(() => a.recordSettlementWebhook(variant),
+    (err) => err instanceof Gm25PgRepositoryError && err.status === 409 && err.code === 'DUPLICATE_UTR');
+  assert.deepEqual(pool.store.settlementWebhooks.map((r) => [r.tenant_id, r.utr_reference]),
+    [[TENANT_A, 'UTR_TENANT_SCOPE_01'], [TENANT_B, 'UTR_TENANT_SCOPE_01']]);
+  assert.ok(pool.txEvents.includes('RLS:' + TENANT_A));
+  assert.ok(pool.txEvents.includes('RLS:' + TENANT_B));
+});
+
+test('[TEST-P1-02-B contract] canonical unique-index SQLSTATE 23505 maps to DUPLICATE_UTR after rollback', async () => {
+  const pool = new FakePgPool();
+  const repo = new Gm25WebhookSettlementRepository(pool, { tenantId: TENANT_A });
+  pool.nextErrorOnTable = {
+    matchSqlSubstring: 'INSERT INTO public.gm25_settlements',
+    error: Object.assign(new FakePgError('23505', 'synthetic unique violation'),
+      { constraint: 'uq_gm25_settlements_tenant_utr_norm' }),
+  };
+  await assert.rejects(() => repo.recordSettlementWebhook({
+    envelope: makeNormalizedEnvelope({ eventType: 'PROVIDER_SETTLED' }),
+    nextState: 'CONFIRMED_SETTLED',
+    receivedAtMs: NOW_MS,
+  }), (err) => err instanceof Gm25PgRepositoryError && err.status === 409 && err.code === 'DUPLICATE_UTR');
+  assert.deepEqual(pool.txEvents.slice(-2), ['ROLLBACK', 'RELEASE']);
+  assert.equal(pool.store.settlementWebhooks.length, 0);
+});
+
+// Executed by the existing V4 aggregate PG16 gate when DATABASE_URL is supplied.
+// Rolled back in full; no provider calls or persistent synthetic receipts.
+if (process.env.DATABASE_URL) {
+  test('[TEST-P1-02-B PG16] app_runtime canonical UTR indexes reject direct SQL bypasses', async () => {
+    const { Pool } = await import('pg');
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    const client = await pool.connect();
+    const tenantA = crypto.randomUUID();
+    const tenantB = crypto.randomUUID();
+    const suffix = crypto.randomBytes(8).toString('hex');
+    const utr = 'UTR_P1_' + suffix.toUpperCase();
+    const insertSettlement = (tenant: string, id: string, value: string) => client.query(
+      `INSERT INTO public.gm25_settlements
+       (tenant_id, settlement_id, payee_id, disbursement_rail, amount_paise, worker_fee_paise,
+        utr_reference, state, version, updated_at_ms)
+       VALUES ($1,$2,'worker_p1_fixture','BANK_DBT_NEFT',100,0,$3,'CONFIRMED_SETTLED',1,0)`,
+      [tenant, id, value],
+    );
+    const insertReceipt = (tenant: string, id: string, settlement: string, value: string) => client.query(
+      `INSERT INTO public.gm25_settlement_webhooks
+       (ledger_event_id,tenant_id,provider,event_id,event_type,settlement_id,payee_id,utr_reference,
+        idempotency_key,disbursement_rail,amount_paise,worker_fee_paise,payload_hash,state,last_event_id,
+        event_timestamp_ms,updated_at_ms)
+       VALUES ($1,$2,'RAZORPAYX',$1,'PROVIDER_SETTLED',$3,'worker_p1_fixture',$4,$1,
+        'BANK_DBT_NEFT',100,0,$5,'CONFIRMED_SETTLED',$1,0,0)`,
+      [id, tenant, settlement, value, crypto.createHash('sha256').update(id).digest('hex')],
+    );
+    const assertUnique = async (write: () => Promise<unknown>, constraint: string) => {
+      await client.query('SAVEPOINT p1_duplicate');
+      try {
+        await assert.rejects(write, (err: unknown) => {
+          const pg = err as { code?: string; constraint?: string };
+          return pg.code === '23505' && pg.constraint === constraint;
+        });
+      } finally {
+        await client.query('ROLLBACK TO SAVEPOINT p1_duplicate');
+        await client.query('RELEASE SAVEPOINT p1_duplicate');
+      }
+    };
+    try {
+      await client.query('BEGIN');
+      await client.query('SET LOCAL ROLE app_runtime');
+      assert.equal((await client.query('SELECT current_user AS role')).rows[0].role, 'app_runtime');
+      await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenantA]);
+      await insertSettlement(tenantA, 'stl_a', utr.toLowerCase());
+      await insertReceipt(tenantA, 'wh_a', 'stl_a', utr.toLowerCase());
+      await assertUnique(() => insertSettlement(tenantA, 'stl_b', ' ' + utr + ' '),
+        'uq_gm25_settlements_tenant_utr_norm');
+      await assertUnique(() => insertReceipt(tenantA, 'wh_b', 'stl_a', ' ' + utr + ' '),
+        'uq_gm25_wh_tenant_utr_norm');
+      await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenantB]);
+      await insertSettlement(tenantB, 'stl_a', utr);
+      await insertReceipt(tenantB, 'wh_a', 'stl_a', utr);
+      assert.equal((await client.query('SELECT tenant_id FROM public.gm25_settlement_webhooks WHERE tenant_id = $1', [tenantA])).rowCount, 0);
+      assert.equal((await client.query('SELECT tenant_id FROM public.gm25_settlement_webhooks WHERE tenant_id = $1', [tenantB])).rowCount, 1);
+    } finally {
+      try { await client.query('ROLLBACK'); } finally { client.release(); await pool.end(); }
+    }
+  });
+}
+
+test('Historical lowercase immutable receipt replays only its original financial fingerprint', async () => {
+  const pool = new FakePgPool();
+  const repo = new Gm25WebhookSettlementRepository(pool, { tenantId: TENANT_A });
+  const input = {
+    envelope: makeNormalizedEnvelope({ eventType: 'PROVIDER_SETTLED' }),
+    nextState: 'CONFIRMED_SETTLED' as const,
+    receivedAtMs: NOW_MS,
+  };
+  await repo.recordSettlementWebhook(input);
+  const receipt = pool.store.settlementWebhooks[0];
+  const legacyUtr = input.envelope.utr_reference.toLowerCase();
+  receipt.utr_reference = legacyUtr;
+  receipt.payload_hash = computeWebhookPayloadHash(input.envelope, legacyUtr);
+  assert.equal((await repo.recordSettlementWebhook(input)).disposition, 'IDEMPOTENT_REPLAY');
+  await assert.rejects(() => repo.recordSettlementWebhook({
+    ...input,
+    envelope: makeNormalizedEnvelope({ eventType: 'PROVIDER_SETTLED', amountPaise: '250001' }),
+  }), (err) => err instanceof Gm25PgRepositoryError && err.code === 'PAYLOAD_FINGERPRINT_MISMATCH');
+  assert.equal(pool.store.settlementWebhooks.length, 1);
+  assert.equal(receipt.utr_reference, legacyUtr);
 });

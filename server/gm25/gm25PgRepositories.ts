@@ -41,6 +41,8 @@ import {
   HONEST_INITIAL_WEBHOOK_STATE,
   WORKER_FEE_PAISE_INVARIANT,
   resolveWebhookTransition,
+  normalizeCanonicalUtr,
+  computeWebhookPayloadHash,
   type DirectBankDbtRail,
   type NormalizedWebhookPayoutEnvelope,
   type WebhookConfirmationState,
@@ -277,6 +279,7 @@ export const GM25_SQL_LITERALS = Object.freeze({
   COMMIT_TX: 'COMMIT',
   ROLLBACK_TX: 'ROLLBACK',
   SET_TENANT_RLS: "SELECT set_config('app.tenant_id', $1, true)",
+  LOCK_WEBHOOK_IDENTITY: 'SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))',
 
   INSERT_DEMO_REQUEST: `
     INSERT INTO public.gm25_public_demo_requests (
@@ -384,7 +387,7 @@ export const GM25_SQL_LITERALS = Object.freeze({
       updated_at_ms
     FROM public.gm25_settlement_webhooks
     WHERE tenant_id = $1
-      AND (idempotency_key = $2 OR utr_reference = $3)
+      AND (idempotency_key = $2 OR upper(btrim(utr_reference) COLLATE "C") = $3)
     LIMIT 2
   `.trim(),
 
@@ -462,6 +465,7 @@ export const GM25_SQL_LITERALS = Object.freeze({
       updated_at_ms
     )
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+    ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
     RETURNING ledger_event_id
   `.trim(),
 
@@ -1029,10 +1033,16 @@ export class Gm25WebhookSettlementRepository implements IGm25WebhookSettlementRe
   ): Promise<Gm25WebhookRecordResult> {
     const client = assertPgClientConfigured(this.pool);
     const tenantId = this.resolveTenantId(entry.tenantId);
-    const { envelope, receivedAtMs } = entry;
-
-    // Validate money & zero-wallet invariants BEFORE opening SQL calls
+    const { receivedAtMs } = entry;
+    // Defense in depth for callers outside the HTTP normalizer.
+    const utrReference = normalizeCanonicalUtr(entry.envelope.utr_reference);
+    if (utrReference === null) throw new Gm25PgRepositoryError(422, 'INVALID_UTR_REFERENCE', 'Invalid bank UTR.');
+    const envelope = { ...entry.envelope, utr_reference: utrReference };
     const { amountPaiseStr, workerFeePaiseStr } = assertSettlementMoneyAndRailInvariants(envelope);
+    envelope.payloadHash = computeWebhookPayloadHash(envelope);
+    if (typeof client.connect !== 'function') {
+      throw new Gm25PgRepositoryError(503, 'DB_TRANSACTION_REQUIRED', 'Settlement webhook requires a dedicated durable transaction.');
+    }
 
     try {
       return await withOptionalTransaction(
@@ -1040,7 +1050,16 @@ export class Gm25WebhookSettlementRepository implements IGm25WebhookSettlementRe
         tenantId,
         this.setTenantRlsContext,
         async (tx) => {
-          // 1. Check idempotency_key and utr_reference within tenant scope
+          // Lock all intersecting identities in a stable order, across processes.
+          // The transaction releases locks only on COMMIT/ROLLBACK; RLS stays in force.
+          const identities = [
+            `gm25:${tenantId}:key:${envelope.idempotency_key}`,
+            `gm25:${tenantId}:utr:${envelope.utr_reference}`,
+            `gm25:${tenantId}:settlement:${envelope.settlementId}`,
+          ].sort();
+          for (const identity of identities) await tx.query(GM25_SQL_LITERALS.LOCK_WEBHOOK_IDENTITY, [identity]);
+
+          // 1. Check idempotency_key and canonical utr_reference within tenant scope
           const dedupeRes = await tx.query<{
             ledger_event_id: string;
             tenant_id: string;
@@ -1062,14 +1081,16 @@ export class Gm25WebhookSettlementRepository implements IGm25WebhookSettlementRe
           if (dedupeRes.rows.length > 0) {
             for (const existing of dedupeRes.rows) {
               const sameKey = existing.idempotency_key === envelope.idempotency_key;
-              const sameUtr = existing.utr_reference === envelope.utr_reference;
-              const sameHash = existing.payload_hash === envelope.payloadHash;
-              if (!sameKey || !sameUtr || !sameHash) {
-                throw new Gm25PgRepositoryError(
-                  409,
-                  'CONFLICT',
-                  `Conflicting webhook identity or payload.`
-                );
+              const sameUtr = normalizeCanonicalUtr(existing.utr_reference) === envelope.utr_reference;
+              if (!sameKey) {
+                throw new Gm25PgRepositoryError(409, 'DUPLICATE_UTR', 'Bank UTR already belongs to another webhook identity.');
+              }
+              // Historical lowercase receipts are immutable. Compare their original
+              // spelling's digest as well, never a different amount/payee/state.
+              const sameHash = existing.payload_hash === envelope.payloadHash ||
+                (sameUtr && existing.payload_hash === computeWebhookPayloadHash(envelope, existing.utr_reference));
+              if (!sameUtr || !sameHash) {
+                throw new Gm25PgRepositoryError(409, 'PAYLOAD_FINGERPRINT_MISMATCH', 'Conflicting webhook identity or payload.');
               }
             }
             const matched = dedupeRes.rows[0];
@@ -1206,7 +1227,9 @@ export class Gm25WebhookSettlementRepository implements IGm25WebhookSettlementRe
           );
 
           const persistedId = insertWhRes.rows[0]?.ledger_event_id;
-          if (!persistedId) throw new Gm25PgRepositoryError(500, 'INSERT_RETURNED_EMPTY', 'Webhook receipt not persisted.');
+          // A concurrent writer outside the identity-lock protocol must not leave
+          // a settlement change without its receipt. Roll back before retrying.
+          if (!persistedId) throw new Gm25PgRepositoryError(409, 'CONFLICT', 'Concurrent webhook receipt; retry the delivery.');
           return {
             ledgerEventId: String(persistedId),
             disposition: 'ACCEPTED_NEW',
@@ -1216,10 +1239,16 @@ export class Gm25WebhookSettlementRepository implements IGm25WebhookSettlementRe
         }
       );
     } catch (err) {
-      mapPgConflictOrThrow(
-        err,
-        `Settlement webhook conflict.`
-      );
+      const constraint = typeof err === 'object' && err !== null && 'constraint' in err ? err.constraint : undefined;
+      if (getPgErrorCode(err) === '23505' && typeof constraint === 'string' && [
+        'uq_gm25_wh_tenant_utr_norm',
+        'uq_gm25_settlements_tenant_utr_norm',
+        'gm25_settlement_webhooks_tenant_id_utr_reference_key',
+        'gm25_settlements_tenant_id_utr_reference_key',
+      ].includes(constraint)) {
+        throw new Gm25PgRepositoryError(409, 'DUPLICATE_UTR', 'Bank UTR already exists for this tenant.', err);
+      }
+      mapPgConflictOrThrow(err, 'Settlement webhook conflict.');
     }
   }
 }

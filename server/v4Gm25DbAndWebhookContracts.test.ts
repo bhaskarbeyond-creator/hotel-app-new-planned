@@ -225,6 +225,8 @@ test('06. Signed PROVIDER_SETTLED & idempotent duplicate utr_reference/idempoten
     assert.equal(first.envelope.workerFeePaise, 0n);
   }
 
+  // Explicit synthetic COMMIT; preparation itself is read-only.
+  if (first.ok) processor.recordCommittedWebhookReplay(first);
   const replay = processor.processSignedWebhook({
     rawBody,
     signatureHeader: sig,
@@ -238,7 +240,7 @@ test('06. Signed PROVIDER_SETTLED & idempotent duplicate utr_reference/idempoten
   }
 });
 
-test('07. Conflicting duplicate idempotency_key rejects fail-closed with 409 IDEMPOTENCY_PAYLOAD_CONFLICT', () => {
+test('07. Conflicting duplicate idempotency_key rejects fail-closed with 409 PAYLOAD_FINGERPRINT_MISMATCH', () => {
   const processor = new WebhookIntakeProcessor();
   const body1 = JSON.stringify(makeValidRawEnvelope({ amountPaise: '150000' }));
   const first = processor.processSignedWebhook({
@@ -249,6 +251,7 @@ test('07. Conflicting duplicate idempotency_key rejects fail-closed with 409 IDE
   });
   assert.equal(first.ok, true);
 
+  if (first.ok) processor.recordCommittedWebhookReplay(first);
   const bodyConflict = JSON.stringify(makeValidRawEnvelope({ amountPaise: '199999' }));
   const conflict = processor.processSignedWebhook({
     rawBody: bodyConflict,
@@ -260,22 +263,21 @@ test('07. Conflicting duplicate idempotency_key rejects fail-closed with 409 IDE
   if (!conflict.ok) {
     assert.equal(conflict.status, 409);
     assert.equal(conflict.kind, 'CONFLICT');
-    assert.equal(conflict.code, 'IDEMPOTENCY_PAYLOAD_CONFLICT');
+    assert.equal(conflict.code, 'PAYLOAD_FINGERPRINT_MISMATCH');
   }
 });
 
-test('08. Conflicting duplicate utr_reference with new idempotency_key rejects fail-closed with 409 UTR_REPLAY_CONFLICT', () => {
+test('08. Conflicting duplicate utr_reference with new idempotency_key rejects fail-closed with 409 DUPLICATE_UTR', () => {
   const processor = new WebhookIntakeProcessor();
   const body1 = JSON.stringify(makeValidRawEnvelope());
-  assert.equal(
-    processor.processSignedWebhook({
-      rawBody: body1,
-      signatureHeader: signWebhookPayloadHmacSha256(body1, TEST_WEBHOOK_SECRET),
-      secret: TEST_WEBHOOK_SECRET,
-      serverNowMs: BASE_NOW_MS,
-    }).ok,
-    true
-  );
+  const first = processor.processSignedWebhook({
+    rawBody: body1,
+    signatureHeader: signWebhookPayloadHmacSha256(body1, TEST_WEBHOOK_SECRET),
+    secret: TEST_WEBHOOK_SECRET,
+    serverNowMs: BASE_NOW_MS,
+  });
+  assert.equal(first.ok, true);
+  if (first.ok) processor.recordCommittedWebhookReplay(first);
 
   const bodyUtrReplay = JSON.stringify(
     makeValidRawEnvelope({
@@ -291,7 +293,7 @@ test('08. Conflicting duplicate utr_reference with new idempotency_key rejects f
   assert.equal(conflict.ok, false);
   if (!conflict.ok) {
     assert.equal(conflict.status, 409);
-    assert.equal(conflict.code, 'UTR_REPLAY_CONFLICT');
+    assert.equal(conflict.code, 'DUPLICATE_UTR');
   }
 });
 

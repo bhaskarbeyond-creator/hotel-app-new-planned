@@ -42,17 +42,21 @@ function body(overrides: Record<string, unknown> = {}): Buffer {
   }), 'utf8');
 }
 
-function fixture(configured = true) {
+function fixture(configured = true, beforeCommit?: (attempt: number) => Promise<void>, dbReplay = false) {
   const key = signingKey();
   const writes: WebhookSettlementPersistenceInput[] = [];
+  let attempts = 0;
   const routes = createGm25WebhookRoutes({
     env: configured ? { RAZORPAYX_WEBHOOK_SECRET: key } : {},
     nowMs: () => NOW,
     requireRepository: true,
     repository: {
       async recordSettlementWebhook(entry) {
+        attempts++;
+        await beforeCommit?.(attempts);
+        if (dbReplay) return { ledgerEventId: 'dry_run_ledger_prior', disposition: 'IDEMPOTENT_REPLAY', state: entry.nextState };
         writes.push(entry);
-        return { ledgerEventId: 'dry_run_ledger_01' };
+        return { ledgerEventId: 'dry_run_ledger_01', disposition: 'ACCEPTED_NEW', state: entry.nextState };
       },
     },
   });
@@ -82,7 +86,7 @@ function fixture(configured = true) {
     return { status, json: JSON.parse(responseText) };
   }
 
-  return { key, writes, post };
+  return { key, writes, post, get attempts() { return attempts; } };
 }
 
 test('[RZP-DRY-01] legacy Razorpay HMAC authenticates original bytes only', () => {
@@ -116,6 +120,10 @@ test('[RZP-DRY-02] real settlement handler rejects forged, missing and tampered 
     assert.equal(rejected.status, 401);
     assert.equal(f.writes.length, 0);
   }
+  const malformed = Buffer.from([0xff]);
+  assert.equal((await f.post(malformed, sign(Buffer.from(malformed.toString('utf8')), f.key))).status, 401);
+  assert.equal((await f.post(malformed)).status, 400);
+  assert.equal(f.attempts, 0);
   const unconfigured = fixture(false);
   assert.equal((await unconfigured.post(raw)).status, 503);
   assert.equal(unconfigured.writes.length, 0);
@@ -124,7 +132,7 @@ test('[RZP-DRY-02] real settlement handler rejects forged, missing and tampered 
   assert.equal(f.writes.length, 1);
 });
 
-test('[RZP-DRY-03] signed replay is idempotent; mutated key and duplicate UTR conflict before persistence', async () => {
+test('[RZP-DRY-03 / TEST-P1-01-C] signed replay is idempotent; mutated key and duplicate UTR conflict before persistence', async () => {
   const f = fixture();
   const raw = body();
   const first = await f.post(raw);
@@ -140,7 +148,7 @@ test('[RZP-DRY-03] signed replay is idempotent; mutated key and duplicate UTR co
 
   const mutated = await f.post(body({ amountPaise: '9007199254740994' }));
   assert.equal(mutated.status, 409);
-  assert.equal(mutated.json.code, 'IDEMPOTENCY_PAYLOAD_CONFLICT');
+  assert.equal(mutated.json.code, 'PAYLOAD_FINGERPRINT_MISMATCH');
 
   const duplicateUtr = await f.post(body({
     eventId: 'evt_dry_run_02',
@@ -148,7 +156,7 @@ test('[RZP-DRY-03] signed replay is idempotent; mutated key and duplicate UTR co
     idempotency_key: 'idem_dry_run_00000002',
   }));
   assert.equal(duplicateUtr.status, 409);
-  assert.equal(duplicateUtr.json.code, 'UTR_REPLAY_CONFLICT');
+  assert.equal(duplicateUtr.json.code, 'DUPLICATE_UTR');
   assert.equal(f.writes.length, 1);
   assert.equal(f.writes[0].envelope.amountPaise, 9007199254740993n);
   assert.equal(f.writes[0].envelope.utr_reference, 'UTR_DRY_RUN_0001');
@@ -188,4 +196,102 @@ test('[RZP-DRY-05] nonzero or malformed worker fee and wallet rail never persist
   assert.equal(f.writes.length, 1);
   assert.equal(f.writes[0].envelope.workerFeePaise, 0n);
   assert.equal(f.writes[0].envelope.disbursementRail, 'BANK_DBT_NEFT');
+});
+
+test('[TEST-P1-01-A] persistence failure cannot become successful replay', async () => {
+  const f = fixture(true, async (attempt) => {
+    if (attempt === 1) throw new Error('synthetic persistence failure');
+  });
+  const raw = body();
+  const failed = await f.post(raw);
+  assert.equal(failed.status, 500);
+  assert.equal(failed.json.error, 'WEBHOOK_PERSISTENCE_FAILED');
+  assert.equal(f.attempts, 1);
+  assert.equal(f.writes.length, 0);
+
+  const committed = await f.post(raw);
+  assert.equal(committed.status, 200);
+  assert.equal(committed.json.disposition, 'ACCEPTED_NEW');
+  assert.equal(committed.json.persisted, true);
+  const replay = await f.post(raw);
+  assert.equal(replay.status, 200);
+  assert.equal(replay.json.disposition, 'IDEMPOTENT_REPLAY');
+  assert.equal(replay.json.persisted, false);
+  assert.equal(f.attempts, 2);
+  assert.equal(f.writes.length, 1);
+});
+
+test('[TEST-P1-01-B] concurrent retry waits for failed write, then commits exactly once', async () => {
+  let entered!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>((resolve) => { entered = resolve; });
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  const f = fixture(true, async (attempt) => {
+    if (attempt === 1) {
+      entered();
+      await pending;
+      throw new Error('synthetic persistence failure');
+    }
+  });
+  const raw = body();
+  const first = f.post(raw);
+  await started;
+  let secondFinished = false;
+  const second = f.post(raw).then((result) => {
+    secondFinished = true;
+    return result;
+  });
+  try {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(secondFinished, false, 'must not acknowledge an uncommitted replay');
+    assert.equal(f.attempts, 1);
+    assert.equal(f.writes.length, 0);
+  } finally {
+    release();
+  }
+  assert.equal((await first).status, 500);
+  const committed = await second;
+  assert.equal(committed.status, 200);
+  assert.equal(committed.json.disposition, 'ACCEPTED_NEW');
+  assert.equal(committed.json.persisted, true);
+  const replay = await f.post(raw);
+  assert.equal(replay.status, 200);
+  assert.equal(replay.json.disposition, 'IDEMPOTENT_REPLAY');
+  assert.equal(f.attempts, 2);
+  assert.equal(f.writes.length, 1);
+});
+
+test('[TEST-P1-02-A] UTR casing and whitespace cannot bypass uniqueness or change exact replay', async () => {
+  const f = fixture();
+  const first = await f.post(body({ utr_reference: 'utr_dry_run_0001' }));
+  assert.equal(first.status, 200);
+  assert.equal(first.json.persisted, true);
+  for (const [i, variant] of ['UTR_DRY_RUN_0001', 'utr_dry_run_0001', '  UtR_DrY_RuN_0001  '].entries()) {
+    const duplicate = await f.post(body({
+      eventId: 'evt_dry_variant_' + i,
+      settlementId: 'stl_dry_variant_' + i,
+      idempotency_key: 'idem_dry_variant_000' + i,
+      utr_reference: variant,
+    }));
+    assert.equal(duplicate.status, 409);
+    assert.equal(duplicate.json.code, 'DUPLICATE_UTR');
+  }
+  assert.equal((await f.post(body({ utr_reference: '  utr_dry_run_0001\t' }))).json.disposition, 'IDEMPOTENT_REPLAY');
+  assert.equal(f.writes[0].envelope.utr_reference, 'UTR_DRY_RUN_0001');
+  assert.equal(f.attempts, 1);
+  assert.equal(f.writes.length, 1);
+});
+
+test('Cold route cache honors an authoritative durable repository replay without reporting a new write', async () => {
+  const f = fixture(true, undefined, true);
+  const first = await f.post(body());
+  assert.equal(first.status, 200);
+  assert.equal(first.json.disposition, 'IDEMPOTENT_REPLAY');
+  assert.equal(first.json.persisted, false);
+  assert.equal(first.json.ledgerEventId, 'dry_run_ledger_prior');
+  const second = await f.post(body());
+  assert.equal(second.status, 200);
+  assert.equal(second.json.disposition, 'IDEMPOTENT_REPLAY');
+  assert.equal(f.attempts, 1);
+  assert.equal(f.writes.length, 0);
 });

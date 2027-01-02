@@ -112,29 +112,12 @@ export function evaluateGm25WebhookRequest(
     };
   }
 
-  const rawText = Buffer.isBuffer(params.rawBody)
-    ? params.rawBody.toString('utf8')
-    : typeof params.rawBody === 'string'
-      ? params.rawBody
-      : '';
-
-  if (rawText.trim().length === 0) {
-    return {
-      ok: false,
-      status: 400,
-      body: {
-        error: 'EMPTY_WEBHOOK_BODY',
-        message: 'Webhook request body must not be empty.',
-      },
-    };
-  }
-
   const sigHeaderName = options.signatureHeaderName ?? 'x-gm25-signature';
   const signatureHeader = readHeaderValue(params.headers, sigHeaderName);
 
   // Explicit pre-check guarantees secret length or malformed signatures fail closed cleanly
   const hmacPrecheck = verifyWebhookHmacSha256({
-    rawBody: rawText,
+    rawBody: params.rawBody,
     signatureHeader,
     secret,
   });
@@ -159,6 +142,20 @@ export function evaluateGm25WebhookRequest(
     };
   }
 
+  // Decode only after authenticating the exact bytes; reject malformed UTF-8 rather than
+  // replacing invalid bytes before signature verification or JSON parsing.
+  let rawText: string;
+  try {
+    rawText = Buffer.isBuffer(params.rawBody)
+      ? new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(params.rawBody)
+      : params.rawBody;
+  } catch {
+    return { ok: false, status: 400, body: { error: 'INVALID_JSON', message: 'Invalid webhook JSON.' } };
+  }
+  if (rawText.trim().length === 0) {
+    return { ok: false, status: 400, body: { error: 'EMPTY_WEBHOOK_BODY', message: 'Webhook request body must not be empty.' } };
+  }
+
   const processor = options.processor ?? new WebhookIntakeProcessor();
   const serverNowMs = options.nowMs ? options.nowMs() : Date.now();
   const maxSkewMs = options.maxSkewMs ?? DEFAULT_WEBHOOK_MAX_SKEW_MS;
@@ -181,7 +178,7 @@ export function evaluateGm25WebhookRequest(
   }
 
   const outcome = processor.processSignedWebhook({
-    rawBody: rawText,
+    rawBody: params.rawBody,
     signatureHeader,
     secret,
     serverNowMs,
@@ -190,7 +187,8 @@ export function evaluateGm25WebhookRequest(
   });
 
   if (!outcome.ok) {
-    const errorCode = outcome.kind === 'CONFLICT' ? 'CONFLICT' : outcome.code;
+    const errorCode = outcome.kind === 'CONFLICT' && !['DUPLICATE_UTR', 'PAYLOAD_FINGERPRINT_MISMATCH'].includes(outcome.code)
+      ? 'CONFLICT' : outcome.code;
     return {
       ok: false,
       status: outcome.status,

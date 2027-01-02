@@ -99,7 +99,8 @@ test('[V4-BPM-T10-R3] queue keyset ORDER BY and cursor match the composite index
 test('[V4-BPM-T10-R4] migration count is unchanged (no 034c added without an index gap)', () => {
   const count = sqlFiles(MIG_DIR).length;
   // 63 = the previous 62 plus 034c_finance_shift_close_integrity.sql.
-  assert.equal(count, 63, `expected 63 migrations, found ${count}`);
+  // 64 adds the tenant-scoped canonical UTR unique-index migration.
+  assert.equal(count, 64, `expected 64 migrations, found ${count}`);
   assert.equal(fs.existsSync(path.join(MIG_DIR, '034c_wave_c_queue_indexes.sql')), false);
 });
 

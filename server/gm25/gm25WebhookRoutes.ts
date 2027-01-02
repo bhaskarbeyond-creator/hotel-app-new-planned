@@ -28,6 +28,7 @@ import {
   type Gm25WebhookMiddlewareEnv,
 } from './gm25WebhookMiddleware';
 import { createGm25PiiScrubberMiddleware } from './gm25PiiScrubberMiddleware';
+import { isGm25PgRepositoryError } from './gm25PgRepositories';
 
 export const GM25_RAZORPAYX_WEBHOOK_ROUTE = '/api/v1/webhooks/razorpayx-settlement' as const;
 export const MAX_WEBHOOK_BODY_BYTES = 256 * 1024;
@@ -41,7 +42,11 @@ export interface WebhookSettlementPersistenceInput {
 export interface Gm25WebhookSettlementRepository {
   recordSettlementWebhook(
     entry: WebhookSettlementPersistenceInput
-  ): Promise<{ ledgerEventId: string }>;
+  ): Promise<{
+    ledgerEventId: string;
+    disposition: 'ACCEPTED_NEW' | 'IDEMPOTENT_REPLAY';
+    state: WebhookConfirmationState;
+  }>;
 }
 
 export interface Gm25WebhookRoutesOptions {
@@ -120,7 +125,10 @@ function resolveRazorpayxSecretKey(env?: Gm25WebhookRoutesOptions['env']): {
 
 export function createGm25WebhookRoutes(options: Gm25WebhookRoutesOptions = {}) {
   const nowMsFn = options.nowMs ?? (() => Date.now());
+  // One runtime/repository tenant per route instance. This is an in-flight
+  // reservation, NOT a committed replay map. Always released, including on failure.
   const processor = options.processor ?? new WebhookIntakeProcessor();
+  const inFlight = new Map<string, Promise<void>>();
   const scrubber = createGm25PiiScrubberMiddleware({
     onAuditLog: options.onAuditLog,
   });
@@ -159,7 +167,7 @@ export function createGm25WebhookRoutes(options: Gm25WebhookRoutesOptions = {}) 
       return;
     }
 
-    const evaluation = evaluateGm25WebhookRequest(
+    const evaluate = () => evaluateGm25WebhookRequest(
       {
         rawBody: bodyRead.rawBody,
         headers: req.headers,
@@ -174,6 +182,20 @@ export function createGm25WebhookRoutes(options: Gm25WebhookRoutesOptions = {}) 
         currentStateResolver: options.currentStateResolver,
       }
     );
+
+    let evaluation = evaluate();
+    // Serialize intersecting idempotency/UTR identities within this runtime.
+    // Re-evaluate after the prior attempt settles (failed writes never poison the cache).
+    while (evaluation.ok && evaluation.outcome.disposition === 'ACCEPTED_NEW') {
+      const envelope = evaluation.outcome.envelope;
+      const blockers = [
+        inFlight.get(`key:${envelope.idempotency_key}`),
+        inFlight.get(`utr:${envelope.utr_reference}`),
+      ].filter((pending): pending is Promise<void> => pending !== undefined);
+      if (blockers.length === 0) break;
+      await Promise.all(blockers);
+      evaluation = evaluate();
+    }
 
     if (!evaluation.ok) {
       scrubber.sanitizeLogRecord({
@@ -194,22 +216,6 @@ export function createGm25WebhookRoutes(options: Gm25WebhookRoutesOptions = {}) 
       sendJson(res, 422, {
         error: 'NON_ZERO_WORKER_FEE_FORBIDDEN',
         message: 'Worker fee must strictly remain 0n paise forever.',
-      });
-      return;
-    }
-
-    // Replay delivery must NEVER write duplicate ledger/DB rows
-    if (evaluation.outcome.disposition === 'IDEMPOTENT_REPLAY') {
-      scrubber.sanitizeLogRecord({
-        event: 'GM25_WEBHOOK_IDEMPOTENT_REPLAY',
-        settlementId: evaluation.outcome.envelope.settlementId,
-        utr_reference: evaluation.outcome.envelope.utr_reference,
-        state: evaluation.outcome.state,
-      });
-      sendJson(res, 200, {
-        ...evaluation.body,
-        defaultInitialState: HONEST_INITIAL_WEBHOOK_STATE,
-        persisted: false,
       });
       return;
     }
@@ -240,31 +246,64 @@ export function createGm25WebhookRoutes(options: Gm25WebhookRoutesOptions = {}) 
       return;
     }
 
+    // Replay delivery must NEVER write duplicate ledger/DB rows
+    if (evaluation.outcome.disposition === 'IDEMPOTENT_REPLAY') {
+      scrubber.sanitizeLogRecord({
+        event: 'GM25_WEBHOOK_IDEMPOTENT_REPLAY',
+        settlementId: evaluation.outcome.envelope.settlementId,
+        utr_reference: evaluation.outcome.envelope.utr_reference,
+        state: evaluation.outcome.state,
+      });
+      sendJson(res, 200, {
+        ...evaluation.body,
+        defaultInitialState: HONEST_INITIAL_WEBHOOK_STATE,
+        persisted: false,
+      });
+      return;
+    }
+
+    const envelope = evaluation.outcome.envelope;
+    const keys = [`key:${envelope.idempotency_key}`, `utr:${envelope.utr_reference}`];
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    for (const key of keys) inFlight.set(key, pending);
     try {
       const dbRes = await options.repository.recordSettlementWebhook({
-        envelope: evaluation.outcome.envelope,
+        envelope,
         nextState: evaluation.outcome.state,
         receivedAtMs: nowMsFn(),
       });
+      // The repository resolves only after COMMIT; authoritative DB replays (e.g.
+      // restart/other instance) are also safe to cache, but are not new writes.
+      processor.recordCommittedWebhookReplay(evaluation.outcome, dbRes.state);
+      const replay = dbRes.disposition === 'IDEMPOTENT_REPLAY';
       scrubber.sanitizeLogRecord({
-        event: 'GM25_WEBHOOK_PERSISTED',
-        settlementId: evaluation.outcome.envelope.settlementId,
-        state: evaluation.outcome.state,
-        ledgerEventId: dbRes.ledgerEventId,
+        event: replay ? 'GM25_WEBHOOK_IDEMPOTENT_REPLAY' : 'GM25_WEBHOOK_PERSISTED',
+        state: dbRes.state,
       });
-      sendJson(res, evaluation.status, {
+      sendJson(res, replay ? 200 : dbRes.state === HONEST_INITIAL_WEBHOOK_STATE ? 202 : 200, {
         ...evaluation.body,
+        disposition: dbRes.disposition,
+        state: dbRes.state,
         defaultInitialState: HONEST_INITIAL_WEBHOOK_STATE,
-        persisted: true,
+        persisted: !replay,
         ledgerEventId: dbRes.ledgerEventId,
       });
     } catch (err) {
+      // Do not echo raw SQL errors, provider payload, identifiers or credentials.
+      const conflict = isGm25PgRepositoryError(err) && err.status === 409;
+      const code = conflict && ['DUPLICATE_UTR', 'PAYLOAD_FINGERPRINT_MISMATCH'].includes(err.code)
+        ? err.code : conflict ? 'CONFLICT' : 'WEBHOOK_PERSISTENCE_FAILED';
       scrubber.sanitizeLogRecord({
-        event: 'GM25_WEBHOOK_DB_ERROR',
-        settlementId: evaluation.outcome.envelope.settlementId,
-        error: err,
+        event: 'GM25_WEBHOOK_DB_ERROR', error: code,
       });
-      scrubber.sendScrubbedError(res, 500, 'WEBHOOK_PERSISTENCE_FAILED', err);
+      sendJson(res, conflict ? 409 : 500, {
+        error: code, code,
+        message: conflict ? 'Webhook identity or settlement state conflicts with a committed record.' : 'Webhook persistence failed; retry the signed delivery.',
+      });
+    } finally {
+      for (const key of keys) if (inFlight.get(key) === pending) inFlight.delete(key);
+      release();
     }
   }
 

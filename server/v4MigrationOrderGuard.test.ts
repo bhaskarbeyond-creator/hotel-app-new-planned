@@ -208,7 +208,8 @@ test('[MIG-GUARD-08] Real workspace db/migrations/*.sql and db/rollback.sql pass
   // 62 = prior 61 + 034b_venue_zone_geometry.sql (turn 7, additive geometry column).
   // 63 = prior 62 + 034c_finance_shift_close_integrity.sql (shift-close tenant-scoped UNIQUE + payout FK).
   // Exact equality is the point: any further migration must be declared here.
-  assert.equal(report.stats.migrationCount, 63);
+  // 64 adds the tenant-scoped canonical UTR unique-index migration.
+  assert.equal(report.stats.migrationCount, 64);
   assert.equal(report.stats.enableRlsStatements, report.stats.forceRlsStatements);
   assert.ok(report.stats.rollbackDropTriggers > 0);
   assert.ok(report.stats.rollbackDropTables > 0);

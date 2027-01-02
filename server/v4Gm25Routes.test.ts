@@ -480,9 +480,9 @@ test('12. POST /api/v1/webhooks/razorpayx-settlement returns 503 WEBHOOK_SECRET_
 test('13. Bad, missing, or mismatched-length HMAC signature fails closed with 401 and zero DB writes', async () => {
   let dbWrites = 0;
   const repo: Gm25WebhookSettlementRepository = {
-    async recordSettlementWebhook() {
+    async recordSettlementWebhook(entry) {
       dbWrites += 1;
-      return { ledgerEventId: 'never' };
+      return { ledgerEventId: 'never', disposition: 'ACCEPTED_NEW', state: entry.nextState };
     },
   };
 
@@ -513,9 +513,9 @@ test('14. Stale or future-skewed webhook timestamp rejects cleanly with 400 and 
   const routes = createGm25WebhookRoutes({
     env: { RAZORPAYX_WEBHOOK_SECRET: TEST_WH_SECRET },
     repository: {
-      async recordSettlementWebhook() {
+      async recordSettlementWebhook(entry) {
         dbWrites += 1;
-        return { ledgerEventId: 'never' };
+        return { ledgerEventId: 'never', disposition: 'ACCEPTED_NEW', state: entry.nextState };
       },
     },
     nowMs: () => NOW_MS,
@@ -565,9 +565,9 @@ test('16. Signed PROVIDER_SETTLED persists once and idempotent replay performs 0
   const routes = createGm25WebhookRoutes({
     env: { RAZORPAYX_WEBHOOK_SECRET: TEST_WH_SECRET },
     repository: {
-      async recordSettlementWebhook() {
+      async recordSettlementWebhook(entry) {
         dbWrites += 1;
-        return { ledgerEventId: `ldg_evt_${dbWrites}` };
+        return { ledgerEventId: `ldg_evt_${dbWrites}`, disposition: 'ACCEPTED_NEW', state: entry.nextState };
       },
     },
     nowMs: () => NOW_MS,
@@ -610,9 +610,9 @@ test('17. Conflicting payload on duplicate idempotency_key returns 409 CONFLICT 
   const routes = createGm25WebhookRoutes({
     env: { RAZORPAYX_WEBHOOK_SECRET: TEST_WH_SECRET },
     repository: {
-      async recordSettlementWebhook() {
+      async recordSettlementWebhook(entry) {
         dbWrites += 1;
-        return { ledgerEventId: `ldg_${dbWrites}` };
+        return { ledgerEventId: `ldg_${dbWrites}`, disposition: 'ACCEPTED_NEW', state: entry.nextState };
       },
     },
     nowMs: () => NOW_MS,
@@ -641,8 +641,8 @@ test('17. Conflicting payload on duplicate idempotency_key returns 409 CONFLICT 
   );
 
   assert.equal(mockConflict.read().statusCode, 409);
-  assert.equal(mockConflict.read().json.error, 'CONFLICT');
-  assert.equal(mockConflict.read().json.code, 'IDEMPOTENCY_PAYLOAD_CONFLICT');
+  assert.equal(mockConflict.read().json.error, 'PAYLOAD_FINGERPRINT_MISMATCH');
+  assert.equal(mockConflict.read().json.code, 'PAYLOAD_FINGERPRINT_MISMATCH');
   assert.equal(dbWrites, 1);
 });
 
@@ -651,9 +651,9 @@ test('18. Non-zero workerFeePaise and wallet rail fail closed with 422 and zero 
   const routes = createGm25WebhookRoutes({
     env: { RAZORPAYX_WEBHOOK_SECRET: TEST_WH_SECRET },
     repository: {
-      async recordSettlementWebhook() {
+      async recordSettlementWebhook(entry) {
         dbWrites += 1;
-        return { ledgerEventId: 'never' };
+        return { ledgerEventId: 'never', disposition: 'ACCEPTED_NEW', state: entry.nextState };
       },
     },
     nowMs: () => NOW_MS,

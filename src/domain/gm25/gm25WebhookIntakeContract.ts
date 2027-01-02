@@ -170,7 +170,7 @@ export function signWebhookPayloadHmacSha256(rawBody: string, secret: string): s
  * Explicitly guards against length mismatches and non-hex strings without throwing `RangeError`.
  */
 export function verifyWebhookHmacSha256(params: {
-  rawBody: string;
+  rawBody: string | Buffer;
   signatureHeader: string | null | undefined;
   secret: string | null | undefined;
 }): HmacVerificationOutcome {
@@ -195,7 +195,7 @@ export function verifyWebhookHmacSha256(params: {
     candidate = candidate.slice('sha256='.length).trim();
   }
 
-  const expectedHex = crypto.createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex');
+  const expectedHex = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
   const expectedBuf = Buffer.from(expectedHex, 'hex');
 
   if (candidate.length !== expectedHex.length) {
@@ -365,6 +365,33 @@ export function resolveWebhookTransition(params: {
   };
 }
 
+/** Canonical bank UTR identity. Retain the ASCII token contract after trimming/case folding. */
+export function normalizeCanonicalUtr(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const canonical = trimmed.toUpperCase();
+  return SAFE_UTR_RE.test(canonical) && SAFE_UTR_RE.test(trimmed) ? canonical : null;
+}
+
+/** Stable canonical fingerprint; the optional stored spelling supports legacy immutable receipts. */
+export function computeWebhookPayloadHash(
+  envelope: Omit<NormalizedWebhookPayoutEnvelope, 'payloadHash'>,
+  utrReference = envelope.utr_reference
+): string {
+  return crypto.createHash('sha256').update(JSON.stringify({
+    provider: envelope.provider,
+    eventType: envelope.eventType,
+    settlementId: envelope.settlementId,
+    payeeId: envelope.payeeId,
+    utr_reference: utrReference,
+    idempotency_key: envelope.idempotency_key,
+    disbursementRail: envelope.disbursementRail,
+    amountPaise: envelope.amountPaise.toString(10),
+    workerFeePaise: envelope.workerFeePaise.toString(10),
+    providerReason: envelope.providerReason ?? '',
+  }), 'utf8').digest('hex');
+}
+
 /**
  * Validates and normalizes a raw payout webhook payload with BigInt paise precision,
  * ₹0 worker fee enforcement, zero-wallet invariant, and canonical SHA-256 hash.
@@ -409,7 +436,8 @@ export function validateAndNormalizeWebhookEnvelope(
   if (typeof raw.payeeId !== 'string' || !SAFE_ID_RE.test(raw.payeeId)) {
     return { ok: false, status: 400, code: 'INVALID_PAYEE_ID', message: 'payeeId has invalid format.' };
   }
-  if (typeof raw.utr_reference !== 'string' || !SAFE_UTR_RE.test(raw.utr_reference)) {
+  const utrReference = normalizeCanonicalUtr(raw.utr_reference);
+  if (utrReference === null) {
     return { ok: false, status: 400, code: 'INVALID_UTR_REFERENCE', message: 'utr_reference must match 6..64 safe token characters.' };
   }
   if (typeof raw.idempotency_key !== 'string' || !SAFE_IDEM_KEY_RE.test(raw.idempotency_key)) {
@@ -444,38 +472,22 @@ export function validateAndNormalizeWebhookEnvelope(
     };
   }
 
-  const canonicalObj = {
+  const envelope: Omit<NormalizedWebhookPayoutEnvelope, 'payloadHash'> = {
     provider: raw.provider.trim().toUpperCase(),
+    eventId: raw.eventId,
     eventType: raw.eventType,
     settlementId: raw.settlementId,
     payeeId: raw.payeeId,
-    utr_reference: raw.utr_reference,
+    utr_reference: utrReference,
     idempotency_key: raw.idempotency_key,
-    disbursementRail: raw.disbursementRail,
-    amountPaise: amountPaise.toString(10),
-    workerFeePaise: '0',
-    providerReason: typeof raw.providerReason === 'string' ? raw.providerReason.trim() : '',
+    disbursementRail: raw.disbursementRail as DirectBankDbtRail,
+    amountPaise,
+    workerFeePaise: 0n,
+    eventTimestampMs: raw.eventTimestampMs,
+    ...(typeof raw.providerReason === 'string' && raw.providerReason.trim()
+      ? { providerReason: raw.providerReason.trim() } : {}),
   };
-  const payloadHash = crypto.createHash('sha256').update(JSON.stringify(canonicalObj), 'utf8').digest('hex');
-
-  return {
-    ok: true,
-    envelope: {
-      provider: canonicalObj.provider,
-      eventId: raw.eventId,
-      eventType: raw.eventType,
-      settlementId: raw.settlementId,
-      payeeId: raw.payeeId,
-      utr_reference: raw.utr_reference,
-      idempotency_key: raw.idempotency_key,
-      disbursementRail: raw.disbursementRail as DirectBankDbtRail,
-      amountPaise,
-      workerFeePaise: 0n,
-      eventTimestampMs: raw.eventTimestampMs,
-      ...(canonicalObj.providerReason ? { providerReason: canonicalObj.providerReason } : {}),
-      payloadHash,
-    },
-  };
+  return { ok: true, envelope: { ...envelope, payloadHash: computeWebhookPayloadHash(envelope) } };
 }
 
 /**
@@ -488,8 +500,9 @@ export class WebhookIntakeProcessor {
   private readonly byUtrReference = new Map<string, WebhookIdempotencyRecord>();
   private readonly initialState: WebhookConfirmationState = HONEST_INITIAL_WEBHOOK_STATE;
 
+  /** Evaluation is read-only; only a confirmed durable commit may publish a replay record. */
   processSignedWebhook(params: {
-    rawBody: string;
+    rawBody: string | Buffer;
     signatureHeader: string | null | undefined;
     secret: string | null | undefined;
     serverNowMs: number;
@@ -513,7 +526,10 @@ export class WebhookIntakeProcessor {
 
     let parsedRaw: RawWebhookPayoutEnvelope;
     try {
-      parsedRaw = JSON.parse(params.rawBody) as RawWebhookPayoutEnvelope;
+      const rawText = Buffer.isBuffer(params.rawBody)
+        ? new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(params.rawBody)
+        : params.rawBody;
+      parsedRaw = JSON.parse(rawText) as RawWebhookPayoutEnvelope;
     } catch {
       return {
         ok: false,
@@ -570,8 +586,8 @@ export class WebhookIntakeProcessor {
           ok: false,
           kind: 'CONFLICT',
           status: 409,
-          code: 'IDEMPOTENCY_PAYLOAD_CONFLICT',
-          message: `Conflicting payload for idempotency_key '${env.idempotency_key}'.`,
+          code: 'PAYLOAD_FINGERPRINT_MISMATCH',
+          message: 'Conflicting webhook payload for the existing idempotency key.',
         };
       }
       return {
@@ -590,8 +606,8 @@ export class WebhookIntakeProcessor {
           ok: false,
           kind: 'CONFLICT',
           status: 409,
-          code: 'UTR_REPLAY_CONFLICT',
-          message: `Conflicting replay for utr_reference '${env.utr_reference}'.`,
+          code: 'DUPLICATE_UTR',
+          message: 'Bank UTR is already bound to another webhook identity.',
         };
       }
       return {
@@ -629,9 +645,6 @@ export class WebhookIntakeProcessor {
       updatedAtMs: params.serverNowMs,
     };
 
-    this.byIdempotencyKey.set(env.idempotency_key, record);
-    this.byUtrReference.set(env.utr_reference, record);
-
     return {
       ok: true,
       status: transition.nextState === HONEST_INITIAL_WEBHOOK_STATE ? 202 : 200,
@@ -640,5 +653,15 @@ export class WebhookIntakeProcessor {
       envelope: env,
       record,
     };
+  }
+
+  /** Call only after the repository promise resolves following COMMIT. Never on a dry run or failed write. */
+  recordCommittedWebhookReplay(
+    outcome: Extract<WebhookIntakeOutcome, { ok: true }>,
+    committedState: WebhookConfirmationState = outcome.state
+  ): void {
+    const record: WebhookIdempotencyRecord = { ...outcome.record, state: committedState };
+    this.byIdempotencyKey.set(record.idempotency_key, record);
+    this.byUtrReference.set(record.utr_reference, record);
   }
 }
