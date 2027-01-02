@@ -69,6 +69,10 @@ test('405 METHOD_NOT_ALLOWED with accurate Allow on legacy core routes, after al
     'buyer@grandpalace.demo': crypto.randomBytes(18).toString('base64url'),
   };
   const server = createAtithiOpsServer({
+    // Pin the in-memory demo store: `server/index.ts` falls back to process.env.DATABASE_URL, so an
+    // ambient DSN (the postgres16 job) would silently switch the repository to PostgreSQL, where this
+    // dev password map is not seeded and the login below would 401 for the wrong reason.
+    databaseUrl: '',
     productSessionSecret: crypto.randomBytes(32).toString('hex'),
     qrSigningSecret: crypto.randomBytes(32).toString('hex'),
     productDevPasswordMap: passwords,

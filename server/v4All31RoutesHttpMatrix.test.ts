@@ -83,7 +83,11 @@ test('v4 HTTP matrix over the real server on an ephemeral port: 9 public 200s, 2
   const passwords: Record<string, string> = Object.fromEntries(
     Object.values(EMAILS).map((email) => [email, crypto.randomBytes(18).toString('base64url')])
   );
+  // `databaseUrl: ''` pins the documented zero-persistence harness. Inheriting an ambient
+  // `process.env.DATABASE_URL` switches the repository to PostgreSQL, where the demo password map below is
+  // not seeded, so every login answers 401 for reasons unrelated to the routes under test.
   const server = createAtithiOpsServer({
+    databaseUrl: '',
     productSessionSecret: crypto.randomBytes(32).toString('hex'),
     qrSigningSecret: crypto.randomBytes(32).toString('hex'),
     productDevPasswordMap: passwords,

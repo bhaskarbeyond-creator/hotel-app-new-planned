@@ -712,18 +712,36 @@ test('[PACK-W58-02] Recovery idempotency: duplicate keys, bounded retry-budget b
 
   assert.equal(sanitizeDiagnosticError('\u0000\n   bank   timeout   ').includes('\u0000'), false);
 
-  // 4. Fail-closed 503 / startup refusal when durable store, session secret, or external adapter is unconfigured
+  // 4. Fail-closed 503 / startup refusal when durable store, session secret, or external adapter is unconfigured.
+  // `databaseUrl: ''` pins the durable-store precondition instead of inheriting it from the ambient
+  // `process.env.DATABASE_URL`. Without it this suite means something different depending on whether the
+  // runner happens to export a DSN (e.g. the PostgreSQL 16 job): the DATABASE_URL guard below is then
+  // satisfied by accident and the *next* guard trips, so the assertion fails for the wrong reason.
+  // An empty override is honoured verbatim by `server/index.ts` (`config?.databaseUrl ?? process.env.DATABASE_URL`).
   assert.throws(
-    () => createAtithiOpsServer({ nodeEnv: 'production' }),
+    () => createAtithiOpsServer({ nodeEnv: 'production', databaseUrl: '' }),
     /SESSION_SECRET_REQUIRED_IN_PRODUCTION/
   );
   assert.throws(
     () =>
       createAtithiOpsServer({
         nodeEnv: 'production',
+        databaseUrl: '',
         sessionSecret: crypto.randomBytes(32).toString('hex'),
       }),
     /DATABASE_URL_REQUIRED_IN_PRODUCTION/
+  );
+  // Ordering companion: with a durable store present but no dedicated product-v1 secret, startup must still
+  // refuse, and must refuse on the PRODUCT secret guard rather than falling through to a random in-memory key.
+  assert.throws(
+    () =>
+      createAtithiOpsServer({
+        nodeEnv: 'production',
+        databaseUrl: 'postgres://unused:unused@127.0.0.1:5432/unused',
+        sessionSecret: crypto.randomBytes(32).toString('hex'),
+        productSessionSecret: '',
+      }),
+    /PRODUCT_SESSION_SECRET_REQUIRED_IN_PRODUCTION/
   );
 
   const emptyRegistry = createExternalAdapterRegistry({});
