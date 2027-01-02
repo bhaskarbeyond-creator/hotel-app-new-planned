@@ -1262,7 +1262,7 @@ test('20. End-to-end compatibility: PG repositories plug directly into W135 publ
   const demoReq = {
     method: 'POST',
     url: GM25_PUBLIC_DEMO_ROUTE,
-    headers: { 'x-csrf-token': VALID_CSRF },
+    headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
     socket: { remoteAddress: '203.0.113.88' },
     body: {
       venueName: 'Grand Bay Convention Resort',

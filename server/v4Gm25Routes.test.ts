@@ -174,7 +174,7 @@ test('02. POST /api/v1/public/support-tickets validates and records pan-India in
 
   const req = makeMockReq({
     url: GM25_PUBLIC_SUPPORT_ROUTE,
-    headers: { 'x-csrf-token': VALID_CSRF },
+    headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
     bodyObj: makeValidSupportPayload(),
   });
   const mock = makeMockRes();
@@ -195,7 +195,7 @@ test('03. POST /api/v1/public/demo-requests returns 503 DB_UNCONFIGURED when rep
 
   const req = makeMockReq({
     url: GM25_PUBLIC_DEMO_ROUTE,
-    headers: { 'x-csrf-token': VALID_CSRF },
+    headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
     bodyObj: makeValidDemoPayload({ city: 'JAIPUR' }),
   });
   const mock = makeMockRes();
@@ -213,7 +213,7 @@ test('04. POST /api/v1/public/support-tickets returns 503 DB_UNCONFIGURED when r
 
   const req = makeMockReq({
     url: GM25_PUBLIC_SUPPORT_ROUTE,
-    headers: { 'x-csrf-token': VALID_CSRF },
+    headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
     bodyObj: makeValidSupportPayload({ city: 'KOLKATA' }),
   });
   const mock = makeMockRes();
@@ -284,7 +284,7 @@ test('06. Exceeding public route quota returns 429 RATE_LIMIT_EXCEEDED with Retr
     await routes.handleRequest(
       makeMockReq({
         url: GM25_PUBLIC_DEMO_ROUTE,
-        headers: { 'x-csrf-token': VALID_CSRF },
+        headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
         bodyObj: makeValidDemoPayload(),
       }),
       m.res
@@ -297,7 +297,7 @@ test('06. Exceeding public route quota returns 429 RATE_LIMIT_EXCEEDED with Retr
   await routes.handleRequest(
     makeMockReq({
       url: GM25_PUBLIC_DEMO_ROUTE,
-      headers: { 'x-csrf-token': VALID_CSRF },
+      headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
       bodyObj: makeValidDemoPayload(),
     }),
     limited.res
@@ -317,7 +317,7 @@ test('07. Production rate limiter without configured salt returns 503 RATE_LIMIT
   await routes.handleRequest(
     makeMockReq({
       url: GM25_PUBLIC_DEMO_ROUTE,
-      headers: { 'x-csrf-token': VALID_CSRF },
+      headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
       bodyObj: makeValidDemoPayload(),
     }),
     mock.res
@@ -348,7 +348,7 @@ test('08. Honeypot field populated rejects cleanly with 400 BOT_HONEYPOT_TRIGGER
   await routes.handleRequest(
     makeMockReq({
       url: GM25_PUBLIC_DEMO_ROUTE,
-      headers: { 'x-csrf-token': VALID_CSRF },
+      headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
       bodyObj: makeValidDemoPayload({ website_url_trap: 'https://bot-seo-spam.example' }),
     }),
     mock.res
@@ -369,7 +369,7 @@ test('09. Raw PII inside support text / unknown schema fields fail validation wi
   await routes.handleRequest(
     makeMockReq({
       url: GM25_PUBLIC_SUPPORT_ROUTE,
-      headers: { 'x-csrf-token': VALID_CSRF },
+      headers: { 'x-csrf-token': VALID_CSRF, cookie: `atithi_csrf=${VALID_CSRF}` },
       bodyObj: makeValidSupportPayload({
         message: 'Check my phone 9876543210 and Aadhaar 1234 5678 9012 immediately please.',
       }),
@@ -405,6 +405,7 @@ test('10. Unexpected DB errors with Aadhaar/phone/PAN/GPS/Bearer/Cookie are scru
       url: GM25_PUBLIC_DEMO_ROUTE,
       headers: {
         'x-csrf-token': VALID_CSRF,
+        cookie: `atithi_csrf=${VALID_CSRF}`,
         authorization: 'Bearer header_secret_abc',
       },
       bodyObj: makeValidDemoPayload(),
