@@ -15,7 +15,16 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
  * Each bare path in this file maps 1:1 onto a pending path, so the fix is the prefix — not the assertions.
  */
 
-const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4000';
+// [V4-E2E-ORIGIN] This is the API origin, not the SPA origin. `E2E_BASE_URL` names the browser/UI
+// origin in the UI-backed live specs and in playwright.live.config.ts's chromium project, so an API-only
+// spec must not bind its base URL to that name alone: the live-api-e2e job sets
+// E2E_API_BASE_URL=http://127.0.0.1:4000 and E2E_BASE_URL=http://127.0.0.1:4173, and one job-level
+// variable cannot mean two origins at once. The `?? E2E_BASE_URL` fallback keeps a hand-exported
+// single URL working for local runs.
+const BASE_URL =
+  process.env.E2E_API_BASE_URL ??
+  process.env.E2E_BASE_URL ??
+  'http://127.0.0.1:4000';
 const BUYER_COOKIE_RAW = (process.env.E2E_BUYER_COOKIE ?? '').trim();
 const BUYER_CSRF_ENV = (process.env.E2E_BUYER_CSRF ?? '').trim();
 const BUYER_BOOKING_ID = (process.env.E2E_BUYER_BOOKING_ID ?? '').trim();

@@ -1,8 +1,21 @@
 import { expect, test } from '@playwright/test';
 
-const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4000';
+/**
+ * [V4-E2E-LIVE] Two origins, because the UI and the API are separate servers.
+ *
+ * This spec previously derived everything from a single `E2E_BASE_URL` defaulting to the API on :4000. That
+ * is wrong twice over: (1) `server/index.ts` serves no SPA — `GET /`, `/login`, `/dev` on :4000 answer
+ * `404 {"error":"NOT_FOUND"}` — so the browser half of this spec could never observe a rendered page; and
+ * (2) navigation here happens on a context created by `browser.newContext(...)`, which does NOT inherit
+ * `test.use({ baseURL })`, so a relative `page.goto('/')` had no base at all. The convention used by the
+ * other browser-backed live specs (`v4CoreRenderBudgets:13-14`, `v4SessionAndCsrfFlow:18-19`,
+ * `v4PanIndiaComplianceAndZeroFee:13-14`) is a UI origin (vite preview of dist/) plus a separate API origin;
+ * this file now matches it.
+ */
+const UI_BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173';
+const API_BASE_URL = process.env.E2E_API_BASE_URL ?? 'http://127.0.0.1:4000';
 
-test.use({ baseURL: BASE_URL });
+test.use({ baseURL: UI_BASE_URL });
 
 const HTML_STACK_RE = /<!DOCTYPE\s+html|<html\b|at\s+[A-Za-z0-9_.$]+\s+\(.*:\d+:\d+\)|SQLSTATE/i;
 
@@ -11,7 +24,7 @@ test.describe('V4 Error Envelopes, Cache-Control & Offline Recovery Sanity', () 
     request,
   }) => {
     // 1. Unknown non-v1 API path -> clean 404 JSON envelope
-    const res404 = await request.get('/api/unknown-v4-route-probe');
+    const res404 = await request.get(`${API_BASE_URL}/api/unknown-v4-route-probe`);
     expect([404, 401]).toContain(res404.status());
     const headers404 = res404.headers();
     expect(headers404['content-type'] ?? '').toContain('application/json');
@@ -22,7 +35,7 @@ test.describe('V4 Error Envelopes, Cache-Control & Offline Recovery Sanity', () 
     expect(typeof json404.error === 'string' || typeof json404.code === 'string').toBe(true);
 
     // 2. Protected route unauthenticated -> clean 401 JSON envelope + no-store
-    const res401 = await request.get('/api/v1/approvals/queue');
+    const res401 = await request.get(`${API_BASE_URL}/api/v1/approvals/queue`);
     expect(res401.status()).toBe(401);
     const headers401 = res401.headers();
     expect(headers401['content-type'] ?? '').toContain('application/json');
@@ -32,7 +45,7 @@ test.describe('V4 Error Envelopes, Cache-Control & Offline Recovery Sanity', () 
     expect(() => JSON.parse(body401)).not.toThrow();
 
     // 3. Disallowed HTTP method on health/read-only endpoints -> clean 404/405/401 JSON envelope
-    const resMethod = await request.delete('/api/health');
+    const resMethod = await request.delete(`${API_BASE_URL}/api/health`);
     expect([401, 404, 405]).toContain(resMethod.status());
     expect(resMethod.headers()['content-type'] ?? '').toContain('application/json');
     expect(resMethod.headers()['cache-control'] ?? '').toContain('no-store');
@@ -44,7 +57,7 @@ test.describe('V4 Error Envelopes, Cache-Control & Offline Recovery Sanity', () 
   test('Public routes (/, /login, /dev) handle context.setOffline(true -> false) recovery with zero uncaught crashes or console errors', async ({
     browser,
   }) => {
-    const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
+    const context = await browser.newContext({ viewport: { width: 375, height: 812 }, baseURL: UI_BASE_URL });
     const page = await context.newPage();
 
     const pageErrors: string[] = [];
@@ -57,7 +70,7 @@ test.describe('V4 Error Envelopes, Cache-Control & Offline Recovery Sanity', () 
     });
 
     try {
-      await page.goto('/');
+      await page.goto(`${UI_BASE_URL}/`);
       await page.waitForLoadState('networkidle');
       await expect(page.getByText('AtithiOps').first()).toBeVisible();
 
@@ -70,7 +83,7 @@ test.describe('V4 Error Envelopes, Cache-Control & Offline Recovery Sanity', () 
 
       // Restore online and verify clean recovery across /login and /dev
       await context.setOffline(false);
-      await page.goto('/dev');
+      await page.goto(`${UI_BASE_URL}/dev`);
       await page.waitForLoadState('networkidle');
       await expect(page.getByRole('button', { name: 'AtithiOps' })).toBeVisible();
 

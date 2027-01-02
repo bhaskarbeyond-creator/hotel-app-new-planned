@@ -92,11 +92,68 @@ Two of the new assertions are mutation-proven rather than merely green: disablin
 `city_launch_configs` fails the tenant-isolation check with both tenant ids, and flipping the seeded draft
 template's `approved` flag fails the approved-only check.
 
+### Defect 5: one variable, two origins (`E2E_BASE_URL`)
+
+The `live-api-e2e` job set `E2E_BASE_URL: http://127.0.0.1:4000` **and** `E2E_API_BASE_URL: http://127.0.0.1:4000`,
+while the specs use those names for different servers:
+
+| Group | Count | Reads `E2E_BASE_URL` as | Default in-file |
+| --- | --- | --- | --- |
+| API-only specs | 10 | the **API** | `http://127.0.0.1:4000` |
+| Browser-backed specs | 5 | the **SPA** (vite preview) | `http://127.0.0.1:4173` |
+
+No single job-level value can satisfy both, and the conflict was invisible until the config was split into
+projects. Two concrete consequences, both measured:
+
+1. `server/index.ts` serves no SPA — `server/productApi.ts` has only a `__staticHandlerPlaceholder` — so
+   `page.goto('/')` against `:4000` returns `404 {"error":"NOT_FOUND"}`. All five browser-backed specs were
+   navigating to a server that has no pages.
+2. `v4PendingAuthFailClosed.spec.ts`'s `resolveTargetBaseUrl()` ranked `E2E_BASE_URL` above the project
+   fixture. Pointing that variable at the preview (the correct UI origin) sent all 22 unauthenticated probes
+   to a static server, which answered **404** — and the spec asserts `.toBe(401)`, so a fail-closed
+   authorization contract was on the verge of being graded by a missing route. Reproduced: 4 failed / 45
+   passed before the resolver reorder, **49 passed / 0 failed / 0 skipped** after.
+
+Fix, and what now pins it:
+
+- `playwright.live.config.ts` declares two projects (`api`, `chromium`) whose `testMatch` is derived from the
+  spec text via `specNeedsBrowser()` — measured split 12 + 5 of 17.
+- The job sets `E2E_BASE_URL=http://127.0.0.1:4173`, `E2E_API_BASE_URL=http://127.0.0.1:4000`, and each step
+  pins `--project=api` / `--project=chromium`.
+- The 10 API-only specs resolve `E2E_API_BASE_URL ?? E2E_BASE_URL ?? :4000`, so a hand-exported single URL
+  still works (verified: 49/49 with `E2E_BASE_URL=:4000` **and** with `E2E_BASE_URL=:4173`).
+- Two stale `http://127.0.0.1:3000` fallbacks are gone; nothing in this repository listens on 3000.
+- Guards `[V4-LIVE-E2E-09..12]` in `server/v4LiveApiE2eWiring.test.ts` (12/12; each mutation — collapsed
+  origins, deleted chromium project, resolver reorder, removed spec step — fails exactly one guard).
+
+### Defect 6: migration 034 "unwired" was a false negative
+
+`scripts/check-ci-workflow-integrity.mjs` matched literal `db/migrations/<file>.sql` strings, so it reported
+`034_v4_08h3_settings_governance.sql` as applied by nothing. CI actually applies it through a prefix glob —
+`for prefix in 034 035 036 037 038; do files=(db/migrations/${prefix}*.sql ...)` at `ci.yml:293`, `:486`,
+`:965`, and the same loop in `scripts/ci-apply-database.sh`. Verified empirically: a **fresh** database built
+solely by `scripts/ci-apply-database.sh` contains `governance_setting_proposals` and
+`governance_evidence_events`, both `relrowsecurity=true` and `relforcerowsecurity=true`, and 034 applies
+twice against itself with `ON_ERROR_STOP=1` and no error. The checker now expands prefix globs
+(`globCoveredOnDisk`, `globPrefixes`) and `v4CiWorkflowIntegrity` test 05 asserts the opposite of what it
+used to: listing 034 as unwired is now a failure.
+
+### Two formerly deferred specs are now executed
+
+`v4FiveLocaleParity.spec.ts` (248 lines / 6 tests) and `v4-market-ready-19cat.spec.ts` (646 lines / 8 tests,
+mocked through one `page.route('**/api/**')` harness) now run as a browser-only step in the `e2e` job. The
+recorded blocker was stale: `src/i18n/ta.ts` and `src/i18n/kn.ts` exist with exactly **371** leaf keys each,
+zero missing and zero extra against `en.ts`, and `SUPPORTED_LANGUAGES` publishes both codes with native
+labels. (The earlier note in this file said "1890 lines / 137 tests" for 19cat; that is wrong — 646 lines,
+8 tests.) Neither spec hits a database in its default mode, so the frontend-only job is their correct home;
+the `LIVE_E2E_PG16=1` / `PLAYWRIGHT_API_BASE_URL` branches inside `v4-market-ready-19cat` still have no
+executor, and that is stated rather than hidden.
+
 ### Still open
 
-- The five browser-backed specs are wired (`--with-deps chromium` in the job) but were **not executed** in the
-  authoring sandbox, which cannot download Chromium. Treat their first `live-api-e2e` run as the real
-  measurement.
+- The five browser-backed specs and the two re-enabled browser specs are wired and guarded but were **not
+  executed** in the authoring sandbox: `~/.cache/ms-playwright` is empty and Playwright's browser CDN is
+  outside the allowed egress list. Their first run — green or red — is the real measurement, and the
+  browser-backed origin split above is why that first run is worth having.
 - Unify the pagination error code (`INVALID_LIMIT` vs `INVALID_PAGINATION`) and the above-max policy across
-  the three pending routers.
-- `v4-market-ready-19cat.spec.ts` (1890 lines / 137 tests) and `v4FiveLocaleParity.spec.ts` remain deferred.
+  the three pending routers (item 4).

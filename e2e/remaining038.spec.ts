@@ -12,7 +12,9 @@ test.describe('EXT-038 Final 37 Destinations — Fail-Closed API Smoke', () => {
     request,
     baseURL,
   }) => {
-    const targetUrl = `${baseURL ?? 'http://127.0.0.1:3000'}/api/v1/ext-038/overview`;
+    // [V4-E2E-ORIGIN] :4000 is the API origin (the `api` project's baseURL); nothing in this repo listens on
+    // :3000, so the previous fallback could only produce a misleading connection error.
+    const targetUrl = `${baseURL ?? 'http://127.0.0.1:4000'}/api/v1/ext-038/overview`;
     const res = await request.get(targetUrl);
     expect([401, 403]).toContain(res.status());
   });

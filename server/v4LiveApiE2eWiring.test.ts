@@ -174,7 +174,15 @@ test('[V4-LIVE-E2E-06] fixture module is import-safe: no argv inspection at modu
 
 test('[V4-LIVE-E2E-07] config webServers point at endpoints the code actually serves', () => {
   const server = read('server/index.ts');
-  assert.match(CONFIG, /127\.0\.0\.1:4000\/api\/health/, 'API webServer must health-check /api/health');
+  // The URL is built from the API_ORIGIN constant (introduced so the same origin can be reused for the
+  // `api` project's baseURL), so the guard resolves the constant instead of grepping for one literal:
+  // a stale literal check would fail on a correct refactor, and a lenient one would pass on a wrong port.
+  const apiOrigin = /const API_ORIGIN = '([^']+)'/.exec(CONFIG)?.[1];
+  assert.equal(apiOrigin, 'http://127.0.0.1:4000', 'API_ORIGIN must be the port server/index.ts listens on');
+  assert.ok(
+    CONFIG.includes('url: `${API_ORIGIN}/api/health`') || CONFIG.includes(`url: '${apiOrigin}/api/health'`),
+    'API webServer must health-check <API_ORIGIN>/api/health'
+  );
   assert.match(server, /\/api\/health/, 'server/index.ts must still expose /api/health');
   assert.match(CONFIG, /npx tsx server\/index\.ts/, 'API webServer command must start the real server');
   assert.match(CONFIG, /npm run preview/, 'browser-backed specs need the built preview origin on 4173');
@@ -189,4 +197,108 @@ test('[V4-LIVE-E2E-08] the deferred-spec echo step is gone and the specs are nam
     'the e2e job must no longer list the live-API specs as deferred'
   );
   assert.match(CI, /now RUN in the 'live-api-e2e' job/, 'e2e job should redirect readers to the live job');
+});
+
+/**
+ * [V4-E2E-ORIGIN] The config promised a `chromium` project that did not exist: ci.yml had a step named
+ * "browser-backed, needs dist/ preview on 4173", but the config declared a single project called `api`, so
+ * `--project=chromium` would have been a hard "Project not found" error and the five SPA specs were being
+ * collected into a project with no device preset and no UI baseURL. This guard pins the two-project split.
+ */
+test('[V4-LIVE-E2E-09] config declares a real api + chromium split, not just prose about browsers', () => {
+  const names = [...CONFIG.matchAll(/^\s{6}name: '([a-z]+)',/gm)].map((m) => m[1]);
+  assert.deepEqual(names.sort(), ['api', 'chromium'], `expected exactly the api and chromium projects, got ${names.join(',')}`);
+
+  // Each project must own its files through testMatch derived from the exported lists, so classification
+  // cannot drift from what the projects actually run.
+  for (const list of ['LIVE_API_BROWSERLESS_SPECS', 'LIVE_API_UI_DEPENDENT_SPECS']) {
+    assert.ok(CONFIG.includes(`export const ${list}`), `config must export ${list}`);
+    assert.ok(
+      new RegExp(`testMatch:\\s*basenames\\(${list}\\)`).test(CONFIG),
+      `a project must set testMatch from ${list}; otherwise the file is collected by the wrong project`
+    );
+  }
+
+  // The chromium project is the one that must carry the UI origin; a browser project pointing at :4000
+  // reproduces the exact bug this guard exists to prevent (server/index.ts serves no SPA).
+  const chromiumBlock = CONFIG.slice(CONFIG.indexOf("name: 'chromium'"));
+  assert.match(chromiumBlock, /baseURL:\s*UI_ORIGIN/, 'chromium project must navigate the preview origin');
+  assert.match(CONFIG, /const UI_ORIGIN = 'http:\/\/127\.0\.0\.1:4173'/, 'UI origin must be the vite preview port');
+  assert.match(CONFIG, /const API_ORIGIN = 'http:\/\/127\.0\.0\.1:4000'/, 'API origin must be the live server port');
+  assert.match(chromiumBlock, /devices\['Desktop Chrome'\]/, 'chromium project must use a real device preset');
+
+  // Classification must be derived from the spec text, never a hand-maintained list.
+  assert.match(CONFIG, /LIVE_API_SPECS\.filter\(\(f\) => specNeedsBrowser\(f\)\)/, 'UI list must be derived');
+  assert.match(CONFIG, /LIVE_API_SPECS\.filter\(\(f\) => !specNeedsBrowser\(f\)\)/, 'browserless list must be derived');
+});
+
+/**
+ * ci.yml used to set E2E_BASE_URL AND E2E_API_BASE_URL both to http://127.0.0.1:4000. That is self-
+ * contradictory: the same variable name is the SPA origin in five specs and the API origin in ten. Measured
+ * consequence of the fix: the API-only suite still reports 49 passed / 0 failed / 0 skipped with
+ * E2E_BASE_URL=:4173, and v4PendingAuthFailClosed went from 4 passing to 4 failing before its resolver was
+ * reordered — proof that the two variables genuinely resolve to different servers.
+ */
+test('[V4-LIVE-E2E-10] live job gives the UI and API origins distinct values', () => {
+  const body = liveJobBody();
+  const ui = /E2E_BASE_URL:\s*(\S+)/.exec(body);
+  const api = /E2E_API_BASE_URL:\s*(\S+)/.exec(body);
+  assert.ok(ui, 'live job must set E2E_BASE_URL (UI/preview origin)');
+  assert.ok(api, 'live job must set E2E_API_BASE_URL (server under test)');
+  assert.notEqual(ui[1], api[1], `E2E_BASE_URL and E2E_API_BASE_URL cannot be the same origin (got ${ui[1]})`);
+  assert.equal(ui[1], 'http://127.0.0.1:4173', 'E2E_BASE_URL must be the dist/ preview origin');
+  assert.equal(api[1], 'http://127.0.0.1:4000', 'E2E_API_BASE_URL must be the live API origin');
+  // And the job must actually serve both.
+  assert.match(CONFIG, /url: `\$\{API_ORIGIN\}\/api\/health`|url: 'http:\/\/127\.0\.0\.1:4000\/api\/health'/, 'webServer must health-check the API');
+  assert.match(CONFIG, /url: UI_ORIGIN|url: 'http:\/\/127\.0\.0\.1:4173'/, 'webServer must start the preview origin');
+  // Both ci.yml steps must pin the project they mean to run.
+  const browserlessStep = /--project=api --reporter=line/.test(body);
+  const browserStep = /--project=chromium --reporter=line/.test(body);
+  assert.ok(browserlessStep, 'browserless step must select --project=api');
+  assert.ok(browserStep, 'browser-backed step must select --project=chromium');
+});
+
+/**
+ * The bug this catches is not hypothetical: `resolveTargetBaseUrl` in v4PendingAuthFailClosed.spec.ts ranked
+ * `E2E_BASE_URL` first while that variable named the UI origin, so all 22 unauthenticated probes hit the
+ * static preview and got 404 — a fail-CLOSED auth assertion satisfied by a route that does not exist. A
+ * 404 is not a 401, but `.toBe(401)` was not what was asserting authorization here anyway; the point is that
+ * an API-only spec must never let the UI origin decide where its API calls go.
+ */
+test('[V4-LIVE-E2E-11] no browserless live spec ranks the UI origin above the API origin', () => {
+  const browserless = configSpecList().filter((rel) => !/\bpage\.(goto|content|evaluate|reload|waitFor)/.test(read(rel)));
+  assert.ok(browserless.length >= 12, `expected >= 12 browserless specs, derived ${browserless.length}`);
+  const offenders: string[] = [];
+  for (const rel of browserless) {
+    const src = read(rel);
+    const first = src.search(/process\.env\.E2E_(?:API_)?BASE_URL/);
+    if (first === -1) continue; // uses only the project baseURL fixture
+    const window = src.slice(first, first + 400);
+    const uiIdx = window.indexOf('E2E_BASE_URL');
+    const apiIdx = window.indexOf('E2E_API_BASE_URL');
+    if (uiIdx === -1) continue; // reads E2E_API_BASE_URL/baseURL only: correct
+    if (apiIdx === -1 || apiIdx > uiIdx) offenders.push(rel);
+  }
+  assert.deepEqual(offenders, [], `these API-only specs would send /api probes to the SPA origin: ${offenders.join(', ')}`);
+});
+
+/**
+ * "Deferred" in a CI echo is how these two files stayed uncovered for an entire release cycle. The recorded
+ * blockers were both stale: `src/i18n/ta.ts` and `src/i18n/kn.ts` exist with exactly 371 leaf keys each and
+ * zero missing/extra against `en.ts`, and `SUPPORTED_LANGUAGES` publishes both codes. A spec that no job
+ * invokes has zero coverage regardless of what the echo says, so both now run.
+ */
+test('[V4-LIVE-E2E-12] the formerly deferred browser specs are actually invoked', () => {
+  const jobStart = CI.indexOf('\n  e2e:\n');
+  assert.notEqual(jobStart, -1, 'ci.yml must define the e2e job');
+  const rest = CI.slice(jobStart + 1);
+  const next = rest.slice(1).search(/\n {2}[A-Za-z0-9_-]+:\n/);
+  const e2eBody = next === -1 ? rest : rest.slice(0, next + 1);
+  for (const rel of ['e2e/v4FiveLocaleParity.spec.ts', 'e2e/v4-market-ready-19cat.spec.ts']) {
+    assert.ok(e2eBody.includes(rel), `${rel} must be invoked by a playwright run step in the e2e job`);
+    assert.ok(!/Pending.*19cat|Pending ta\/kn/.test(e2eBody), `${rel} must not also be reported as pending`);
+  }
+  // These specs navigate /dev and /, which only exist on the built/served SPA, so the step must run in dev
+  // server mode like the other /dev steps.
+  assert.match(e2eBody, /PW_SERVER_MODE: dev/, 'the /dev workbench specs need dev server mode');
 });

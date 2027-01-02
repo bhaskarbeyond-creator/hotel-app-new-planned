@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-import { defineConfig } from '@playwright/test';
+import path from 'node:path';
+import { defineConfig, devices } from '@playwright/test';
 
 /**
  * [V4-E2E-LIVE] Live-API Playwright project: the specs that require a REAL `server/index.ts` process on
@@ -14,13 +15,18 @@ import { defineConfig } from '@playwright/test';
  * `globalSetup` (e2e/fixtures/liveAuth.globalSetup.ts) seeds tenants and logs in one user per pending role,
  * publishing E2E_{ADMIN,BUYER,AGENCY,WORKER}_{COOKIE,TOKEN}. Eleven tests in four of these specs are written
  * as `test.skip(!credential, ...)` RBAC matrices and had NO producer anywhere in the repository, so they had
- * never run. With the producer wired and `E2E_REQUIRE_ROLE_COOKIES=1`, the 12 browserless specs measured
+ * never run. With the producer wired and `E2E_REQUIRE_ROLE_COOKIES=1`, the browserless half measured
  * 49 passed / 0 failed / 0 skipped against PostgreSQL 16.16 as `app_runtime`.
  *
- * Note on base URLs: no E2E_* env override is needed. Each spec already defaults correctly —
- * API-only specs use `E2E_BASE_URL ?? http://127.0.0.1:4000`, and the five specs that also render the
- * SPA use `E2E_BASE_URL ?? http://127.0.0.1:4173` for the UI plus `E2E_API_BASE_URL ??
- * http://127.0.0.1:4000` for the API. So the job must serve BOTH origins, which `webServer` below does.
+ * [V4-E2E-ORIGIN] TWO ORIGINS, TWO PROJECTS. `server/index.ts` serves no SPA: `GET /`, `/login` and `/dev`
+ * on :4000 answer `404 {"error":"NOT_FOUND"}` (the static handler in server/productApi.ts is a stub marked
+ * `__staticHandlerPlaceholder`), so rendering the app requires the vite preview on :4173. The specs therefore
+ * read two variables, and the `live-api-e2e` job must set both:
+ *   - E2E_API_BASE_URL -> http://127.0.0.1:4000  (the server under test)
+ *   - E2E_BASE_URL     -> http://127.0.0.1:4173  (the built UI)
+ * Previously the job set E2E_BASE_URL to :4000, which is correct for the API-only specs and silently wrong
+ * for every `page.goto()` in the browser-backed ones. The 10 API-only specs now resolve
+ * `E2E_API_BASE_URL ?? E2E_BASE_URL` themselves, so a single exported URL still works locally.
  */
 export const LIVE_API_SPECS = [
   'e2e/remaining038.spec.ts',
@@ -42,17 +48,41 @@ export const LIVE_API_SPECS = [
   'e2e/v4JourneyWorkerScanAndZeroFee.spec.ts',
 ] as const;
 
-/** Specs in the list that render the SPA and therefore need the dist/ preview origin as well as the API. */
-export const LIVE_API_UI_DEPENDENT_SPECS = LIVE_API_SPECS.filter((f) => {
-  const src = fs.readFileSync(f, 'utf8');
-  return /page\.goto\(/.test(src);
-});
+/**
+ * True if the spec asks Playwright for a page/context/browser fixture and actually drives it. Detecting the
+ * fixture destructure (not just the string `page.`) is what keeps a spec that only mentions a page in a
+ * comment out of the browser project, and keeps `--list` honest about which project owns which file.
+ */
+export const specNeedsBrowser = (file: string): boolean => {
+  // Config-relative: Playwright loads this file as an ES module, so `process.cwd()` is not guaranteed to be
+  // the repo root and a bare relative readFileSync throws ENOENT at config-load time.
+  const src = fs.readFileSync(path.resolve(path.dirname(fs.realpathSync(new URL(import.meta.url).pathname)), file), 'utf8');
+  const requestsPageFixture = /\basync\s*\(\s*\{[^}]*\b(?:page|context|browser)\b[^}]*\}/.test(src);
+  const drivesIt = /\b(?:page|context|browser)\s*\.\s*(?:goto|newContext|newPage|content|evaluate|reload|waitFor)/.test(src);
+  return requestsPageFixture && drivesIt;
+};
+
+/**
+ * Specs in the list that render the SPA and therefore need the dist/ preview origin as well as the API.
+ * Derived from the file text, never hand-maintained, so adding a `page.goto()` to a spec moves it into the
+ * browser project automatically.
+ */
+export const LIVE_API_UI_DEPENDENT_SPECS = LIVE_API_SPECS.filter((f) => specNeedsBrowser(f));
+
+/** Specs that never touch a page and run entirely through the `request` fixture (no browser install needed). */
+export const LIVE_API_BROWSERLESS_SPECS = LIVE_API_SPECS.filter((f) => !specNeedsBrowser(f));
+
+const API_ORIGIN = 'http://127.0.0.1:4000';
+const UI_ORIGIN = 'http://127.0.0.1:4173';
+
+/** Playwright matches `testMatch` against the filename relative to `testDir`, so strip the `e2e/` prefix. */
+const basenames = (files: readonly string[]) => files.map((f) => path.posix.basename(f));
 
 export default defineConfig({
   testDir: './e2e',
-  // Explicit allowlist instead of testDir-wide discovery: this project must run exactly the live-API
-  // specs, and nothing else (the pg16 browser specs belong to the postgres16 job).
-  testMatch: LIVE_API_SPECS.map((f) => f.replace('e2e/', '')),
+  // Explicit allowlist instead of testDir-wide discovery: this config must run exactly the live-API
+  // specs, and nothing else (the mocked browser specs belong to the `e2e` job).
+  testMatch: basenames(LIVE_API_SPECS),
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   // Mints E2E_{ADMIN,BUYER,AGENCY,WORKER}_{COOKIE,TOKEN} against the API webServer below, so the RBAC
@@ -65,26 +95,43 @@ export default defineConfig({
   workers: 1,
   reporter: process.env.CI ? [['line'], ['html', { open: 'never', outputFolder: 'playwright-report-live' }]] : [['list']],
   use: {
-    // No device preset: the 12 API-only specs run entirely through Playwright's `request` fixture, which
-    // needs no browser. The browser-backed specs get Chromium from the `chromium` project below.
     trace: 'off',
   },
   projects: [
-    { name: 'api', use: { baseURL: 'http://127.0.0.1:4000' } },
+    {
+      // The API-only half: `request` fixture, no browser binary, so it runs on a runner that has not
+      // installed Playwright browsers. This is the half measured at 49/0/0.
+      name: 'api',
+      testMatch: basenames(LIVE_API_BROWSERLESS_SPECS),
+      use: { baseURL: API_ORIGIN },
+    },
+    {
+      // The browser-backed half. Declaring this project is the point: before it existed, `--project=chromium`
+      // was an error ("Project not found") and the five SPA-rendering specs had no project that could run
+      // them, so the config silently promised browser coverage it could not deliver.
+      name: 'chromium',
+      testMatch: basenames(LIVE_API_UI_DEPENDENT_SPECS),
+      // The UI-origin baseURL is what makes `page.goto('/')` resolve to the preview build instead of
+      // 404-ing against the API server.
+      use: { ...devices['Desktop Chrome'], baseURL: UI_ORIGIN },
+      // dist/ must exist. `npm run preview` fails without a build, and a missing build would otherwise show
+      // up as five navigation errors rather than one clear prerequisite failure.
+      dependencies: [],
+    },
   ],
-  // Both origins must be up. `reuseExistingServer` keeps a locally-started server usable while iterating;
-  // under CI (PLAYWRIGHT_REUSE_SERVER unset) Playwright owns and tears down both processes.
+  // Both origins must be up for a full run; the `api` project alone needs only the first one, but a shared
+  // webServer block is simpler and matches what the job already provisions (it builds dist/ before this run).
   webServer: [
     {
       command: 'npx tsx server/index.ts',
-      url: 'http://127.0.0.1:4000/api/health',
+      url: `${API_ORIGIN}/api/health`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
       env: { PORT: '4000' },
     },
     {
       command: 'npm run preview -- --host 127.0.0.1 --port 4173 --strictPort',
-      url: 'http://127.0.0.1:4173',
+      url: UI_ORIGIN,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
