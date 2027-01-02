@@ -1,0 +1,1616 @@
+{
+ "schema": "ATITHIOPS_V4_BATCH5_REPORTS_PG16_PROOF_V1",
+ "database": "PostgreSQL 16.16 (app_runtime, NOBYPASSRLS, non-superuser)",
+ "run": "023A0F",
+ "destinations": 11,
+ "proven": {
+  "pass": 11,
+  "fail": 0,
+  "vacuousIsolation": 0
+ },
+ "results": [
+  {
+   "destinationId": "admin.reports.fill-rate",
+   "surface": "ADMIN",
+   "reportKey": "admin.reports.fill-rate",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET ADMIN report -> 403 BUYER role cannot access ADMIN reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: ADMIN"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "ADMIN POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (ADMIN, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (ADMIN) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "LIFECYCLE_SCHEDULE_CREATE_READBACK",
+     "pass": true,
+     "status": 201,
+     "detail": "POST schedules -> 201; GET schedules contains it: true"
+    },
+    {
+     "id": "LIFECYCLE_SCHEDULE_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER POST schedules (ADMIN report) -> 403"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.reports.attendance-sla",
+   "surface": "ADMIN",
+   "reportKey": "admin.reports.attendance-sla",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET ADMIN report -> 403 BUYER role cannot access ADMIN reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: ADMIN"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "ADMIN POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (ADMIN, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (ADMIN) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "LIFECYCLE_SCHEDULE_CREATE_READBACK",
+     "pass": true,
+     "status": 201,
+     "detail": "POST schedules -> 201; GET schedules contains it: true"
+    },
+    {
+     "id": "LIFECYCLE_SCHEDULE_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER POST schedules (ADMIN report) -> 403"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.reports.dispute-ratios",
+   "surface": "ADMIN",
+   "reportKey": "admin.reports.dispute-ratios",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET ADMIN report -> 403 BUYER role cannot access ADMIN reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: ADMIN"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "ADMIN POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (ADMIN, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (ADMIN) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "LIFECYCLE_SCHEDULE_CREATE_READBACK",
+     "pass": true,
+     "status": 201,
+     "detail": "POST schedules -> 201; GET schedules contains it: true"
+    },
+    {
+     "id": "LIFECYCLE_SCHEDULE_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER POST schedules (ADMIN report) -> 403"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.reports.scheduled-exports",
+   "surface": "ADMIN",
+   "reportKey": "admin.reports.scheduled-exports",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET ADMIN report -> 403 BUYER role cannot access ADMIN reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: ADMIN"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "ADMIN POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (ADMIN, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (ADMIN) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "LIFECYCLE_SCHEDULE_CREATE_READBACK",
+     "pass": true,
+     "status": 201,
+     "detail": "POST schedules -> 201; GET schedules contains it: true"
+    },
+    {
+     "id": "LIFECYCLE_SCHEDULE_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER POST schedules (ADMIN report) -> 403"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.reports.board-pack",
+   "surface": "ADMIN",
+   "reportKey": "admin.reports.board-pack",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET ADMIN report -> 403 BUYER role cannot access ADMIN reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: ADMIN"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "ADMIN POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (ADMIN, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (ADMIN) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "LIFECYCLE_SCHEDULE_CREATE_READBACK",
+     "pass": true,
+     "status": 201,
+     "detail": "POST schedules -> 201; GET schedules contains it: true"
+    },
+    {
+     "id": "LIFECYCLE_SCHEDULE_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER POST schedules (ADMIN report) -> 403"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.spend",
+   "surface": "BUYER",
+   "reportKey": "buyer.analytics.spend",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET BUYER report -> 403 AGENCY role cannot access BUYER reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: BUYER"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "BUYER POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (BUYER, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (BUYER) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.role-mix",
+   "surface": "BUYER",
+   "reportKey": "buyer.analytics.role-mix",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET BUYER report -> 403 AGENCY role cannot access BUYER reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: BUYER"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "BUYER POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (BUYER, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (BUYER) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.overtime",
+   "surface": "BUYER",
+   "reportKey": "buyer.analytics.overtime",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET BUYER report -> 403 AGENCY role cannot access BUYER reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: BUYER"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "BUYER POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (BUYER, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (BUYER) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.fill-speed",
+   "surface": "BUYER",
+   "reportKey": "buyer.analytics.fill-speed",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET BUYER report -> 403 AGENCY role cannot access BUYER reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: BUYER"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "BUYER POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (BUYER, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (BUYER) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.exports",
+   "surface": "BUYER",
+   "reportKey": "buyer.analytics.exports",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET BUYER report -> 403 AGENCY role cannot access BUYER reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: BUYER"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "BUYER POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (BUYER, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (BUYER) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.agencies.scorecards",
+   "surface": "BUYER",
+   "reportKey": "buyer.agencies.scorecards",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET BUYER report -> 403 AGENCY role cannot access BUYER reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: BUYER"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "BUYER POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (BUYER, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (BUYER) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  }
+ ],
+ "lifecycles": [
+  {
+   "destinationId": "admin.reports.fill-rate",
+   "panel": "V4AdminReportsPanel",
+   "revisionId": "80fbee50-4dc1-4e9f-b9d0-4fa3978473bb",
+   "jobId": "58f6d81f-12ae-454b-8ee1-53a85f1edcb8",
+   "rowCount": 2,
+   "scheduleId": "6eeffae0-164c-4ae8-8f02-fae16443cf5d",
+   "scheduleOk": true,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  },
+  {
+   "destinationId": "admin.reports.attendance-sla",
+   "panel": "V4AdminReportsPanel",
+   "revisionId": "529ff7b0-12ab-4719-ae6a-893df2d9f0f8",
+   "jobId": "8e9739e6-c3d5-414d-8b5f-57d941ba902b",
+   "rowCount": 2,
+   "scheduleId": "dca45f1b-fa3c-40bb-8f28-97fbfb2f6c0f",
+   "scheduleOk": true,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  },
+  {
+   "destinationId": "admin.reports.dispute-ratios",
+   "panel": "V4AdminReportsPanel",
+   "revisionId": "11daa86a-701f-4cd8-afff-6fcadac9918d",
+   "jobId": "dfef3572-f500-4d30-970b-85793078d032",
+   "rowCount": 2,
+   "scheduleId": "a91c66e0-d48d-46ca-bbbc-58a5885624dc",
+   "scheduleOk": true,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  },
+  {
+   "destinationId": "admin.reports.scheduled-exports",
+   "panel": "V4AdminReportsPanel",
+   "revisionId": "139bfecf-70dc-4d94-a9b0-06f29d2f8658",
+   "jobId": "fd5a7c9b-a184-403b-b4e8-831403e9004d",
+   "rowCount": 2,
+   "scheduleId": "173a7494-c2fe-4590-b59f-439a38fdeb3c",
+   "scheduleOk": true,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  },
+  {
+   "destinationId": "admin.reports.board-pack",
+   "panel": "V4AdminReportsPanel",
+   "revisionId": "374fc62a-ade0-41d4-8936-7a5943fb01a1",
+   "jobId": "a5ebda9f-6e3d-42e8-b697-a3f041844b7c",
+   "rowCount": 2,
+   "scheduleId": "751ea241-7e6b-4a15-ae1d-4524d49f9df4",
+   "scheduleOk": true,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  },
+  {
+   "destinationId": "buyer.analytics.spend",
+   "panel": "V4BuyerReportsPanel",
+   "revisionId": "9311897b-7673-4e5c-b656-d96afee86773",
+   "jobId": "926c9758-a008-4e8d-b832-bce27bbac431",
+   "rowCount": 2,
+   "scheduleId": null,
+   "scheduleOk": null,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  },
+  {
+   "destinationId": "buyer.analytics.role-mix",
+   "panel": "V4BuyerReportsPanel",
+   "revisionId": "fbcb5a4f-1859-448e-9a9d-c6e62f587f83",
+   "jobId": "7286638a-5852-4c08-bfb6-9c2594f29f49",
+   "rowCount": 2,
+   "scheduleId": null,
+   "scheduleOk": null,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  },
+  {
+   "destinationId": "buyer.analytics.overtime",
+   "panel": "V4BuyerReportsPanel",
+   "revisionId": "40fb6adb-de00-4b7e-a1f9-7a7dae35fa69",
+   "jobId": "b7ca6c42-054a-46ab-bda5-b0f2e3d4b24c",
+   "rowCount": 2,
+   "scheduleId": null,
+   "scheduleOk": null,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  },
+  {
+   "destinationId": "buyer.analytics.fill-speed",
+   "panel": "V4BuyerReportsPanel",
+   "revisionId": "9cc1ba87-2a57-4363-88fd-bfc672313b66",
+   "jobId": "a0a8aa48-ce15-4981-bc6a-381e49d9c492",
+   "rowCount": 2,
+   "scheduleId": null,
+   "scheduleOk": null,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  },
+  {
+   "destinationId": "buyer.analytics.exports",
+   "panel": "V4BuyerReportsPanel",
+   "revisionId": "4e7519cc-ce02-43dc-8606-9d8f3f87cfca",
+   "jobId": "060ee284-85d3-429e-9b87-f36b4028c6c2",
+   "rowCount": 2,
+   "scheduleId": null,
+   "scheduleOk": null,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  },
+  {
+   "destinationId": "buyer.agencies.scorecards",
+   "panel": "V4BuyerReportsPanel",
+   "revisionId": "55041bac-60f6-414a-8f97-2adb79092f90",
+   "jobId": "2f89d08b-0138-4418-ab20-dbf1db258302",
+   "rowCount": 2,
+   "scheduleId": null,
+   "scheduleOk": null,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  }
+ ],
+ "seeds": [
+  {
+   "tenant": "A",
+   "surface": "ADMIN",
+   "sourceDomain": "FILL_RATE",
+   "status": 201,
+   "cohortSize": 12
+  },
+  {
+   "tenant": "A",
+   "surface": "ADMIN",
+   "sourceDomain": "FILL_RATE",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "A",
+   "surface": "ADMIN",
+   "sourceDomain": "ATTENDANCE_SLA",
+   "status": 201,
+   "cohortSize": 10
+  },
+  {
+   "tenant": "A",
+   "surface": "ADMIN",
+   "sourceDomain": "ATTENDANCE_SLA",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "A",
+   "surface": "ADMIN",
+   "sourceDomain": "DISPUTE_RATIO",
+   "status": 201,
+   "cohortSize": 10
+  },
+  {
+   "tenant": "A",
+   "surface": "ADMIN",
+   "sourceDomain": "DISPUTE_RATIO",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "A",
+   "surface": "BUYER",
+   "sourceDomain": "SPEND",
+   "status": 201,
+   "cohortSize": 8
+  },
+  {
+   "tenant": "A",
+   "surface": "BUYER",
+   "sourceDomain": "SPEND",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "A",
+   "surface": "BUYER",
+   "sourceDomain": "ROLE_MIX",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "A",
+   "surface": "BUYER",
+   "sourceDomain": "ROLE_MIX",
+   "status": 201,
+   "cohortSize": 8
+  },
+  {
+   "tenant": "A",
+   "surface": "BUYER",
+   "sourceDomain": "OVERTIME",
+   "status": 201,
+   "cohortSize": 7
+  },
+  {
+   "tenant": "A",
+   "surface": "BUYER",
+   "sourceDomain": "OVERTIME",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "A",
+   "surface": "BUYER",
+   "sourceDomain": "FILL_RATE",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "A",
+   "surface": "BUYER",
+   "sourceDomain": "FILL_RATE",
+   "status": 201,
+   "cohortSize": 8
+  },
+  {
+   "tenant": "A",
+   "surface": "BUYER",
+   "sourceDomain": "AGENCY_SCORECARD",
+   "status": 201,
+   "cohortSize": 6
+  },
+  {
+   "tenant": "A",
+   "surface": "BUYER",
+   "sourceDomain": "AGENCY_SCORECARD",
+   "status": 201,
+   "cohortSize": 7
+  },
+  {
+   "tenant": "B",
+   "surface": "ADMIN",
+   "sourceDomain": "FILL_RATE",
+   "status": 201,
+   "cohortSize": 12
+  },
+  {
+   "tenant": "B",
+   "surface": "ADMIN",
+   "sourceDomain": "FILL_RATE",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "B",
+   "surface": "ADMIN",
+   "sourceDomain": "ATTENDANCE_SLA",
+   "status": 201,
+   "cohortSize": 10
+  },
+  {
+   "tenant": "B",
+   "surface": "ADMIN",
+   "sourceDomain": "ATTENDANCE_SLA",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "B",
+   "surface": "ADMIN",
+   "sourceDomain": "DISPUTE_RATIO",
+   "status": 201,
+   "cohortSize": 10
+  },
+  {
+   "tenant": "B",
+   "surface": "ADMIN",
+   "sourceDomain": "DISPUTE_RATIO",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "B",
+   "surface": "BUYER",
+   "sourceDomain": "SPEND",
+   "status": 201,
+   "cohortSize": 8
+  },
+  {
+   "tenant": "B",
+   "surface": "BUYER",
+   "sourceDomain": "SPEND",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "B",
+   "surface": "BUYER",
+   "sourceDomain": "ROLE_MIX",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "B",
+   "surface": "BUYER",
+   "sourceDomain": "ROLE_MIX",
+   "status": 201,
+   "cohortSize": 8
+  },
+  {
+   "tenant": "B",
+   "surface": "BUYER",
+   "sourceDomain": "OVERTIME",
+   "status": 201,
+   "cohortSize": 7
+  },
+  {
+   "tenant": "B",
+   "surface": "BUYER",
+   "sourceDomain": "OVERTIME",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "B",
+   "surface": "BUYER",
+   "sourceDomain": "FILL_RATE",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "B",
+   "surface": "BUYER",
+   "sourceDomain": "FILL_RATE",
+   "status": 201,
+   "cohortSize": 8
+  },
+  {
+   "tenant": "B",
+   "surface": "BUYER",
+   "sourceDomain": "AGENCY_SCORECARD",
+   "status": 201,
+   "cohortSize": 6
+  },
+  {
+   "tenant": "B",
+   "surface": "BUYER",
+   "sourceDomain": "AGENCY_SCORECARD",
+   "status": 201,
+   "cohortSize": 7
+  }
+ ],
+ "notes": {},
+ "productFinding": {
+  "id": "B5-F1",
+  "title": "containsCohortKeyPii rejects valid buyer property-tagged cohort keys",
+  "detail": "The digit-run rule in containsCohortKeyPii (server/v4ReportPrivacy.ts) fires on hyphens inside a random v4 property UUID embedded as prop:<uuid>. Measured ~38% rejection per UUID (2000 random UUIDs). The buyer ownership tag must carry the full hyphenated UUID, so the rejected buyer property cannot ingest scoped cohort rows. Not weakened here; needs a product fix that screens the structured prop/agency tag separately from free text.",
+  "measured": {
+   "samples": 2000,
+   "rejectedFullKey": 755,
+   "rejectedTrustTextOnly": 188
+  },
+  "screenerRejectedDraws": [
+   {
+    "tenantA": true,
+    "tenantB": true
+   }
+  ]
+ }
+}
