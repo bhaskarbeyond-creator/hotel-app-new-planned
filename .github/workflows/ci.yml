@@ -1093,6 +1093,38 @@ jobs:
         run: npx playwright test e2e/v4Batch5WiredMount.spec.ts
         if: ${{ !cancelled() }}
 
+      - name: Run Batch 6 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch6WiredMount.spec.ts
+        if: ${{ !cancelled() }}
+
+      - name: Run Batch 7 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch7WiredMount.spec.ts
+        if: ${{ !cancelled() }}
+
+      - name: Run Batch 8 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch8WiredMount.spec.ts
+        if: ${{ !cancelled() }}
+
+      - name: Run Batch 9 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch9WiredMount.spec.ts
+        if: ${{ !cancelled() }}
+
+      - name: Run Batch 10 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch10WiredMount.spec.ts
+        if: ${{ !cancelled() }}
+
+      - name: Run Batch 11 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch11WiredMount.spec.ts
+        if: ${{ !cancelled() }}
+
+      - name: Run Batch 12 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch12WiredMount.spec.ts
+        if: ${{ !cancelled() }}
+
+      - name: Run Batch 13 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch13WiredMount.spec.ts
+        if: ${{ !cancelled() }}
+
       - name: Run dev-workbench (/dev) Playwright E2E & axe-core suite
         env:
           PW_SERVER_MODE: dev
