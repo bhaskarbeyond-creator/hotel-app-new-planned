@@ -350,9 +350,7 @@ test('[V4-LIVE-E2E-12] the formerly deferred browser specs are actually invoked'
  * `remaining038` must be executed by some step, the uncovered set must equal exactly the two named pg16
  * browser specs, and a new unexecuted spec fails the run. It cannot be satisfied by editing a comment.
  */
-test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and the uncovered set is exactly the named gap', () => {
-  const KNOWN_UNEXECUTED = new Set(['e2e/gm25.pg16.spec.ts', 'e2e/verify-core15.pg16.spec.ts']);
-
+test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on disk is left unexecuted', () => {
   const onDisk = fs
     .readdirSync(path.join(ROOT, 'e2e'))
     .filter((f) => f.endsWith('.spec.ts'))
@@ -376,7 +374,6 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and the uncovered
     const matcher = /testMatch:\s*(\/[^\n]+\/|[^\n]+)/.exec(cfg);
     assert.ok(matcher, `${cfgRel} has no testMatch to evaluate`);
     for (const rel of onDisk) {
-      if (KNOWN_UNEXECUTED.has(rel)) continue;
       const base = rel.replace('e2e/', '');
       const asRegex = /^\/(.*)\/[a-z]*$/.exec(matcher[1].trim());
       const hits = asRegex ? new RegExp(asRegex[1]).test(base) : false;
@@ -387,9 +384,25 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and the uncovered
   const uncovered = onDisk.filter((rel) => !literal.has(rel));
   assert.deepEqual(
     uncovered,
-    [...KNOWN_UNEXECUTED].sort(),
-    `unexpected unexecuted specs (a spec nobody runs has zero coverage, whatever an echo says): ${uncovered.join(', ')}`
+    [],
+    `every e2e/*.spec.ts on disk must be invoked by some job (a spec nobody runs has zero coverage, ` +
+      `whatever an echo says): ${uncovered.join(', ')}`
   );
+  assert.ok(onDisk.includes('e2e/gm25.pg16.spec.ts'), 'gm25.pg16.spec.ts must exist to be covered');
+  assert.ok(onDisk.includes('e2e/verify-core15.pg16.spec.ts'), 'verify-core15.pg16.spec.ts must exist to be covered');
+
+  // Mechanism guard: the original silent gap was file args overriding a config's testMatch. If either pg16
+  // config is ever invoked with explicit file args again, gm25.pg16 / verify-core15 can drop out of the run
+  // while the workflow still reads as if it executed — so reject that invocation form outright.
+  for (const cfgRel of ['playwright.gm25.config.ts', 'playwright.core15.config.ts']) {
+    for (const m of CI.matchAll(new RegExp('--config=' + cfgRel + '([^\\n]*)', 'g'))) {
+      assert.equal(
+        /(e2e\/[A-Za-z0-9._-]+\.spec\.ts)/.test(m[1]),
+        false,
+        `${cfgRel} must be run with no file args so its testMatch decides the spec set`,
+      );
+    }
+  }
 
   // The 19 specs this mission targets must ALL run: 17 live-API + the two formerly-deferred browser specs.
   const required = [...configSpecList(), 'e2e/v4FiveLocaleParity.spec.ts', 'e2e/v4-market-ready-19cat.spec.ts'];
@@ -398,10 +411,13 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and the uncovered
   }
   assert.equal(required.length, 19, 'the live+browser target inventory is 19 specs');
 
-  // And the workflow must not re-print a blanket claim that pg16 specs run.
+  // And the workflow's own reporting must match this computed reality: no blanket claim, and no stale
+  // "known gap" text now that both configs run in the postgres16 job.
   assert.ok(
     !/echo "PG16 \(\*\.pg16\.spec\.ts\): run in postgres16 job/.test(CI),
-    'ci.yml must not claim every *.pg16.spec.ts runs; two of them do not'
+    'ci.yml must not claim pg16 browser coverage in a way that is not computed from the invocations'
   );
-  assert.match(CI, /PG16 KNOWN GAP \(2 specs, not executed by any job\)/, 'the gap must be stated explicitly');
+  assert.ok(!/PG16 KNOWN GAP/.test(CI), 'the 2-spec gap is closed; the workflow must not keep advertising it');
+  assert.match(CI, /npx playwright test --config=playwright\.gm25\.config\.ts\n/, 'gm25 config must run file-arg-free');
+  assert.match(CI, /npx playwright test --config=playwright\.core15\.config\.ts\n/, 'core15 config must run');
 });

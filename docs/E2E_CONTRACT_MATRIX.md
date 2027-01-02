@@ -308,3 +308,53 @@ Post-merge measurements: live API-only Playwright suite **49 passed / 0 failed /
 server code; `v4LiveApiE2eWiring` 12/12; `v4GateCiSplitGuard` + `v4CiWorkflowIntegrity` in the same run (24/24);
 `v4BlueprintReuseMappingGuard` 5/5 with 0 skips; `check-ci-hardening` 1/1;
 `check-ci-workflow-integrity.mjs` PASS; `npx tsc --noEmit` clean.
+
+---
+
+## 9. Turn 5: PG16 blueprint rename + the last two pg16 browser specs (32/32)
+
+### 9.1 `reuseTables` rename (sanctioned by §7 of `docs/PG16_MISSING_TABLE_QUERY_AUDIT.md`)
+
+`engineering/blueprints/pendingBlueprints.ts` no longer cites any table that the live PG16 catalog lacks, except
+for the 6 destinations that genuinely have no right-scope table. The mechanism is deliberate:
+
+- Template renames: `shift_closes` → `finance_shift_closes`, `worker_availability` → `worker_availability_events`,
+  `atithi_v14.ledger_entries` → `atithi_v14.journal_entries` + `journal_lines`.
+- `compliance_reviews` is **not** renamed wholesale. It sat on one shared template object (`COMPLIANCE_GOVERNANCE_LEGAL_SPEC`)
+  that fans out to 29 destinations, so replacing it at the template would have bound the same table to 11
+  destinations whose subject is unrelated. Instead `renameStaleComplianceReviews(slug, tables)` substitutes it only
+  for the 12 slugs in `COMPLIANCE_REVIEW_SUBJECT_TABLES`, each with the per-subject table the audit verified live
+  with FORCE RLS; `bp()` applies it to that one citation only, so no other table of a blueprint can be rewritten
+  as a side effect.
+- `engineering/blueprints/pg16-not-available-binding-evidence.json` was regenerated from the live catalog by
+  `regen-pg16-evidence.ts`: `155 / 149 provenLive / 6 blocked` (was `155 / 77 / 78`).
+- Gates: `check-pending-blueprints.mjs` **216/216**, `v4BlueprintReuseMappingGuard.test.ts` **5/5 live, 0 skips**
+  (R1 forbids creating the canonical names in a migration, R5 asserts they stay absent — renaming, not migrating,
+  is the only path that satisfies both), `v4ManifestPromotionDryRun.test.ts` **14/14**.
+
+### 9.2 Whole-repo Playwright inventory: 32 of 32 specs executed
+
+`e2e/gm25.pg16.spec.ts` and `e2e/verify-core15.pg16.spec.ts` now execute in the `postgres16` job, which closes the
+gap that §8 recorded as "2 named pg16 specs unexecuted".
+
+- The step is renamed `GM25 + Wave C + Core-15 PG16 browser acceptance` and invokes both configs **with no file
+  args**: `npx playwright test --config=playwright.gm25.config.ts` then `--config=playwright.core15.config.ts`.
+  The previous `… e2e/waveC.pg16.spec.ts e2e/waveCE2e.pg16.spec.ts` form is what made the gap invisible — Playwright
+  treats explicit file args as a filter over `testMatch`, so `gm25.pg16.spec.ts` was silently collected out
+  (`--list`: 54 tests in 2 files → **57 tests in 3 files**). `verify-core15.pg16.spec.ts` collects as
+  **6 tests in 1 file**.
+- No spec needed editing: both configs already cold-start their own API (`:4000`) and vite preview (`:4173`)
+  `webServer`, and the job-level `DATABASE_URL` is the least-privilege `app_runtime` DSN that
+  `e2e/fixtures/core15.pg16.ts` asserts (`current_user = app_runtime`, no skip fallback).
+- `postgres16` keeps `timeout-minutes: 30` — `scripts/check-ci-hardening.test.mjs` `[CI-HARDEN-01]` requires every
+  job to declare exactly 30, so the wiring fits the existing budget (9 extra tests, 54 → 63, sharing one
+  `npm run build` and one chromium install) rather than the guard being relaxed to accommodate it.
+- `[V4-LIVE-E2E-13]` no longer tolerates a named gap: it computes coverage from ci.yml (literal file arg, or a
+  `--config=` invoked with no file args expanded through that config's `testMatch`), asserts `uncovered = []` over
+  all 32 on-disk specs, rejects any file-arg invocation of the two pg16 configs, and fails if the stale
+  `PG16 KNOWN GAP` text returns. Mutation-proved: re-adding file args → `not ok 13` naming `gm25.pg16.spec.ts`;
+  deleting the core15 line → `not ok 13` naming `verify-core15.pg16.spec.ts`; restoring the gap echo → `not ok 13`.
+
+**Honest limit.** Chromium cannot be downloaded in the authoring sandbox, so these two specs have never been
+*executed* here — only their collection is proven (`--list`). Wiring makes the `postgres16` job their first real
+executor; if they fail there, that failure stays red and §9 must be corrected, not the assertion relaxed.

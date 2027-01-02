@@ -175,6 +175,9 @@ jobs:
 
   postgres16:
     runs-on: ubuntu-latest
+    # Stays 30: scripts/check-ci-hardening.test.mjs [CI-HARDEN-01] requires every job to declare exactly
+    # `timeout-minutes: 30`. The added PG16 browser work is 9 tests (54 -> 63) sharing one build and one
+    # chromium install, so it fits the existing budget instead of relaxing the guard.
     timeout-minutes: 30
     services:
       postgres:
@@ -883,11 +886,18 @@ jobs:
             END IF;
           END $$;
           SQL
-      - name: Wave C PG16 browser acceptance
+      # [PG16-BROWSER-FULL] Every *.pg16.spec.ts browser gate runs here, with NO explicit file args.
+      # Passing file args overrides a config's own testMatch: that is exactly how gm25.pg16.spec.ts was
+      # silently collected out of this step while ci.yml claimed pg16 browser coverage (54 tests instead
+      # of 57), and playwright.core15.config.ts was referenced by no job at all. Both configs start their
+      # own API (:4000) and preview (:4173) webServer, and the job-level DATABASE_URL is the least-privilege
+      # app_runtime DSN both fixtures require (they assert current_user = app_runtime, no skip fallback).
+      - name: GM25 + Wave C + Core-15 PG16 browser acceptance
         run: |
           npm run build
           npx playwright install --with-deps chromium
-          npx playwright test --config=playwright.gm25.config.ts e2e/waveC.pg16.spec.ts e2e/waveCE2e.pg16.spec.ts
+          npx playwright test --config=playwright.gm25.config.ts
+          npx playwright test --config=playwright.core15.config.ts
       - name: Verify rollback and clean remigration
         env:
           MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
@@ -1062,12 +1072,12 @@ jobs:
       - name: Report remaining deferred Playwright E2E specs honestly
         run: |
           echo "=== Deferred Playwright specs NOT run in this frontend-only e2e job ==="
-          echo "PG16: waveC.pg16 + waveCE2e.pg16 RUN in the postgres16 job (line 890 step, gm25 config)."
-          echo "PG16 KNOWN GAP (2 specs, not executed by any job): gm25.pg16.spec.ts (the gm25 config is"
-          echo "invoked only with two explicit file args, so its own testMatch never collects this file) and"
-          echo "verify-core15.pg16.spec.ts (playwright.core15.config.ts is never referenced in this workflow)."
-          echo "Wiring them needs a chromium + live-DB step whose outcome cannot be measured in the authoring"
-          echo "sandbox (no browser binary can be downloaded), so the gap is named instead of claimed away."
+          echo "PG16: all 3 *.pg16.spec.ts browser specs RUN in the postgres16 job (gm25 + waveC +"
+          echo "waveCE2e via playwright.gm25.config.ts, verify-core15 via playwright.core15.config.ts,"
+          echo "and neither config is invoked with file args, so its own testMatch decides the set."
+          echo "Before this branch gm25.pg16 was filtered out by explicit file args and core15 had no"
+          echo "executor at all. Neither spec has ever run in the authoring sandbox (no Chromium binary can"
+          echo "be downloaded there), so this job holds their first real verdict and a failure stays red."
           echo "v4-market-ready-19cat and v4FiveLocaleParity RUN in this job (browser-only, step below)."
           echo "Their live-backend branches (LIVE_E2E_PG16=1 / PLAYWRIGHT_API_BASE_URL) stay unexecuted here,"
           echo "because this job provisions no PostgreSQL; that is a known, named gap - not a deferral."

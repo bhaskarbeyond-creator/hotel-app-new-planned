@@ -308,12 +308,20 @@ function liveProvenAttestedBindings(root: string): Pg16BindingRecord[] {
   }));
 }
 
+/** Reads the committed live evidence file (the same one the CI job regenerates). */
+function evidenceDestinations(root: string): Array<{ destinationId: string; provenLive: boolean }> {
+  const evidence = JSON.parse(fs.readFileSync(path.join(root, PG16_EVIDENCE_REL_PATH), 'utf8')) as {
+    destinations: Array<{ destinationId: string; provenLive: boolean }>;
+  };
+  return evidence.destinations;
+}
+
 /** Attests RLS for EVERY destination (the pre-hardening behaviour). Used only for negative tests. */
 function allAttestedDiskBindings(root: string): Pg16BindingRecord[] {
   return liveProvenAttestedBindings(root).map((b) => ({ ...b, rlsVerified: true }));
 }
 
-test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation HOLD, no READY while 78 destinations lack live tables', () => {
+test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation HOLD, no READY while 6 destinations lack live tables', () => {
   const workspaceRoot = process.cwd();
   const liveCatalog = loadLiveCatalogFromEvidence(workspaceRoot);
   const diskEntries = loadManifestDestinationsFromFile(workspaceRoot);
@@ -327,8 +335,24 @@ test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation 
   const provenIds = new Set(evidence.destinations.filter((d) => d.provenLive).map((d) => d.destinationId));
   const unprovenIds = evidence.destinations.filter((d) => !d.provenLive).map((d) => d.destinationId);
   assert.equal(evidence.destinations.length, 155);
-  assert.equal(provenIds.size, 77, 'live evidence must prove exactly 77 destinations');
-  assert.equal(unprovenIds.length, 78);
+  // [PG16-RENAME] Counts are the result of the sanctioned reuseTables rename recorded in
+  // docs/PG16_MISSING_TABLE_QUERY_AUDIT.md: 46 -> 149 destinations now bind live FORCE-RLS tables.
+  // The remaining 6 are NOT collateral damage — each cites `atithi_product_v1.compliance_reviews`,
+  // a table no destination may claim because no equivalent of the right scope exists (see 8b).
+  assert.equal(provenIds.size, 149, 'live evidence must prove exactly 149 destinations');
+  assert.equal(unprovenIds.length, 6);
+  assert.deepEqual(
+    [...unprovenIds].sort(),
+    [
+      'admin.access.ip-rules',
+      'admin.compliance.retention',
+      'admin.governance.rbac-matrix',
+      'admin.governance.risk-register',
+      'admin.governance.rls-register',
+      'agency.onboarding.go-live',
+    ].sort(),
+    'exactly the six table-less destinations from the audit must remain unproven',
+  );
 
   // (a) Default disk bindings: RLS never attested by default -> HOLD.
   const defaultBindings = buildPg16BindingsFromBlueprints(workspaceRoot);
@@ -347,7 +371,7 @@ test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation 
   assert.equal(defaultReport.counts.rlsVerifiedBindingCount, 0);
   assert.equal(defaultReport.diffPreview.transitions.length, 0);
 
-  // (b) CI-false on the live-proven attestation: HOLD solely due to CI (plus the 78 unproven).
+  // (b) CI-false on the live-proven attestation: HOLD solely due to CI (plus the 6 unproven).
   const ciFalse = runManifestPromotionDryRun({
     workspaceRoot,
     pg16Bindings: liveProvenAttestedBindings(workspaceRoot),
@@ -359,8 +383,10 @@ test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation 
   assert.ok(ciFalse.blockers.some((b) => b.code === 'REMOTE_CI_NOT_GREEN'));
   assert.equal(ciFalse.diffPreview.transitions.length, 0);
 
-  // (c) Live-proven attestation on real files: exactly the 77 proven destinations are RLS-verified,
-  // the 78 unproven ones each carry a blocker, and the verdict is HOLD (never READY while tables are missing).
+  // (c) Live-proven attestation on real files: 91 of the 149 proven destinations count as RLS-verified,
+  // because the other 58 cite a planned `additiveMigration` file that is not on disk yet
+  // (INVALID_PG16_BINDING — pre-existing behaviour, untouched by the rename), each of the 6 unproven ones
+  // carries a blocker, and the verdict is HOLD (never READY while tables are missing).
   const proven = runManifestPromotionDryRun({
     workspaceRoot,
     pg16Bindings: liveProvenAttestedBindings(workspaceRoot),
@@ -370,17 +396,29 @@ test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation 
   });
   assert.equal(proven.verdict, 'HOLD', JSON.stringify(proven.blockers.slice(0, 3)));
   assert.equal(proven.eligible, false);
-  assert.equal(proven.counts.rlsVerifiedBindingCount, 77);
+  assert.equal(proven.counts.rlsVerifiedBindingCount, 91);
   assert.equal(proven.diffPreview.transitions.length, 0);
   const blockedTargets = new Set(proven.blockers.map((b) => b.target));
   for (const id of unprovenIds) assert.ok(blockedTargets.has(id), `unproven destination '${id}' must carry a blocker`);
-  for (const id of provenIds) assert.equal(blockedTargets.has(id), false, `proven destination '${id}' must not be blocked`);
+  // A live-proven destination may NEVER be held by a table reason. It may still be held because its blueprint
+  // cites a planned `additiveMigration` file that does not exist yet (INVALID_PG16_BINDING): 58 of the 149
+  // proven destinations are in that state, which is why rlsVerifiedBindingCount is 91, not 149.
+  const TABLE_CODES = new Set(['MISSING_LIVE_TABLE', 'NON_FORCED_RLS_TABLE', 'UNVERIFIED_PG16_RLS_BINDING']);
+  for (const id of provenIds) {
+    const codes = proven.blockers.filter((b) => b.target === id).map((b) => b.code);
+    assert.equal(codes.some((c) => TABLE_CODES.has(c)), false, `proven destination '${id}' held by a table reason: ${codes}`);
+  }
   assert.equal(proven.blockers.filter((b) => b.code === 'MISSING_LIVE_TABLE' || b.code === 'NON_FORCED_RLS_TABLE').length, 0,
     'no attested binding may reference a missing or non-forced table');
+  assert.equal(
+    proven.blockers.filter((b) => b.code === 'INVALID_PG16_BINDING' && provenIds.has(b.target)).length,
+    149 - 91,
+    'the proven-but-not-yet-promotable gap must be exactly the absent planned migrations',
+  );
   assert.ok(verifyPromotionDryRunReport(proven), 'HOLD report must verify');
 });
 
-test('8b. Fail-closed: attesting RLS for every destination on real files is refused for the 78 missing-table destinations', () => {
+test('8b. Fail-closed: attesting RLS for every destination on real files is refused for the 6 missing-table destinations', () => {
   const workspaceRoot = process.cwd();
   const liveCatalog = loadLiveCatalogFromEvidence(workspaceRoot);
   const report = runManifestPromotionDryRun({
@@ -391,9 +429,36 @@ test('8b. Fail-closed: attesting RLS for every destination on real files is refu
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
   assert.equal(report.verdict, 'HOLD');
-  assert.equal(report.counts.rlsVerifiedBindingCount, 77, 'only live-proven destinations may count as RLS-verified');
+  assert.equal(report.counts.rlsVerifiedBindingCount, 91, 'only live-proven destinations may count as RLS-verified');
   assert.equal(report.diffPreview.transitions.length, 0);
-  assert.ok(report.blockers.some((b) => b.code === 'MISSING_LIVE_TABLE'), 'a caller attestation over a missing table must be refused');
+  // Every unproven destination must still be refused, and the refusal must be attributable.
+  const six = evidenceDestinations(workspaceRoot).filter((d) => !d.provenLive).map((d) => d.destinationId);
+  const blockedTargets = new Set(report.blockers.map((b) => b.target));
+  for (const id of six) assert.ok(blockedTargets.has(id), `'${id}' must be refused despite a caller attestation`);
+
+  // Honest reason, not an accident of ordering: these six are refused today by INVALID_PG16_BINDING (their
+  // planned migration file is absent). Remove ONLY that citation and the refusal MUST become MISSING_LIVE_TABLE
+  // naming the stale table — proving they are blocked by a genuinely non-existent table, which is exactly the
+  // reason the audit refused to rename them to a near-miss equivalent.
+  const sixOnlyTableReason = Object.values(
+    buildPg16BindingsFromBlueprints(workspaceRoot, 'engineering/blueprints/pendingBlueprints.ts', false),
+  )
+    .filter((binding) => six.includes(binding.destinationId))
+    .map((binding) => ({ ...binding, migrationId: undefined, tables: [...binding.tables], rlsVerified: true }));
+  assert.equal(sixOnlyTableReason.length, 6);
+  const tableReasonReport = runManifestPromotionDryRun({
+    workspaceRoot,
+    pg16Bindings: sixOnlyTableReason,
+    liveCatalog: loadLiveCatalogFromEvidence(workspaceRoot),
+    gates: ALL_GREEN_GATES,
+    generatedAtIso: '2027-01-01T08:00:00.000Z',
+  });
+  const missingTable = tableReasonReport.blockers.filter((b) => b.code === 'MISSING_LIVE_TABLE');
+  assert.equal(missingTable.length, 6, 'each unproven destination must be refused for citing a non-existent table');
+  for (const b of missingTable) {
+    assert.match(b.message, /atithi_product_v1\.compliance_reviews/, `unexpected missing-table citation for ${b.target}`);
+  }
+  assert.equal(tableReasonReport.verdict, 'HOLD');
 });
 
 test('8c. Fail-closed: nonexistent tables, non-FORCE tables, and attestation without a live catalog never verify RLS', () => {

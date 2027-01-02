@@ -81,6 +81,40 @@ Cumulative unlock as renames land:
 | + `worker_availability` | **60** |
 | + `compliance_reviews` (all 18) | **78** → 155 `NOT_AVAILABLE` would become 77 `provenLive` + 0 blocked |
 
+## Outcome of the executed rename (Turn 5, measured — supersedes the prediction above)
+
+The rename landed in `engineering/blueprints/pendingBlueprints.ts` and the evidence file was regenerated against
+the live PG16 catalog. Measured, not extrapolated:
+
+| Metric | Before | After |
+| --- | --- | --- |
+| `summary.notAvailable` | 155 | 155 |
+| `summary.provenLive` | 77 | **149** |
+| `summary.blockedByMissingOrNonForcedTable` | 78 | **6** |
+
+The predicted 151 was too low: `shift_closes` is cited by **56** blueprint destinations, not 46, because
+`reuseTables` lives on shared template objects (`bp(COMMERCIAL_FINANCE_SPEC, …)` etc.) that fan out —
+21 + 14 + 21 — so the rename reached further than the registry's per-destination grouping suggested.
+
+**The remaining 6 are exactly the honest set**, each still citing `atithi_product_v1.compliance_reviews` because
+no equivalent of the right scope exists: `admin.compliance.retention`, `admin.governance.rbac-matrix`,
+`admin.governance.rls-register`, `admin.governance.risk-register`, `admin.access.ip-rules`,
+`agency.onboarding.go-live`. Two of them were left blocked even though a same-named-sounding table exists, and
+that is deliberate: `rbac-matrix` would have gained `agency_staff_permissions`, which is **agency**-scoped while
+the destination is a platform RBAC matrix, and `rls-register` has no table at all (the RLS register is
+`pg_class`/`pg_policies`, attested by `server/v4RlsPolicyVerifier.ts`). Binding either would have produced a
+`provenLive` of 151 by claiming a table that is not the one the destination needs. `server/v4ManifestPromotionDryRun.test.ts`
+test 8 now pins the exact 6-member set, and test 8b proves each is refused by `MISSING_LIVE_TABLE` on
+`atithi_product_v1.compliance_reviews` once the unrelated absent-migration citation is removed.
+
+**`provenLive` is still not promotable.** `runManifestPromotionDryRun` reports `rlsVerifiedBindingCount = 91` of
+the 149 proven destinations: the other 58 cite a planned `additiveMigration` file (`db/migrations/033_…`,
+`038_…`) that does not exist yet, so they are held by `INVALID_PG16_BINDING` — pre-existing behaviour, unchanged
+by this rename. Verdict remains `HOLD` with 0 transitions.
+
+Reproduce: `PG16_DSN="postgres://postgres:…@127.0.0.1:5432/atithi_live_ci" npx tsx engineering/blueprints/regen-pg16-evidence.ts`
+→ `{"notAvailable":155,"provenLive":149,"blockedByMissingOrNonForcedTable":6}`.
+
 ## Per-name evidence
 
 ### 1. `shift_closes` → `atithi_product_v1.finance_shift_closes` (created by `034c_finance_shift_close_integrity.sql`)
