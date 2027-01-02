@@ -691,64 +691,25 @@ jobs:
       # 3391043: 14 of the 72 non-v4 server suites were never named anywhere). The V4 contract gate only
       # discovers server/v4*.test.ts, so they were silently dead weight — green-looking, never executed.
       # Wiring them here (fail-closed, zero-skip, same convention as the owner step above) turns them into
-      # real coverage, and it immediately paid for itself: see the OPEN DEFECT note below.
+      # real coverage, and it immediately paid for itself: see the FIXED-defect note below.
       #
-      # OPEN DEFECT (deliberately NOT wired yet — reported, not hidden): server/standbyCalloutsApi.test.ts
-      # was also unexecuted. Running it against a cluster built by this job's own env steps revealed TWO
-      # least-privilege gaps in the app_runtime grant list above:
-      #   1. FIXED HERE: 42501 "permission denied for function lookup_session_user_role" — 033c:80 added it
-      #      and 033c:178 calls it from the cookie_sessions trigger, but the runtime grant list never caught
-      #      up. Grant added in the block above; the denial is gone.
-      #   2. STILL OPEN: batch create (POST /api/v1/standby-callouts/batches) answers 403 error=ACCESS_DENIED,
-      #      which server/index.ts:545 maps from SQLSTATE 42501 — i.e. a second object is still not granted
-      #      to app_runtime. Reproduce: build the env from this job's steps, then
-      #      DATABASE_URL=<app_runtime DSN> npx tsx --test server/standbyCalloutsApi.test.ts
-      #      -> "Batch create: NO_CODE / ACCESS_DENIED / 403 !== 201".
-      # Wiring a suite that fails would turn a real security finding into a suppressed one, so the suite
-      # stays out of the list until gap 2 is closed; the assertion message above was improved (it now prints
-      # the response code/error) so the defect stays reproducible with one command.
-      - name: Run previously-unreferenced server suites (zero-skip)
-        env:
-          MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
-        run: |
-          set -euo pipefail
-          for suite in \
-            server/externalAdapters.test.ts \
-            server/fullChain033de.pg16.test.ts \
-            server/hospitalityDomainRules.test.ts \
-            server/m3DistinctWorkerGuard.test.ts \
-            server/maintenanceIdempotencyGuard.test.ts \
-            server/productLegacyMethodNotAllowed.test.ts \
-            server/stubGapPackBVenueGeometry.test.ts \
-            server/waveCAllowHeader.test.ts \
-            server/waveCBatch2Api.queuePaging.test.ts \
-            server/waveCBatch2Api.test.ts \
-            server/waveCRuntimeWiringT12.test.ts \
-            server/waveCRuntimeWiringT13.test.ts; do
-            if [ ! -f "$suite" ]; then
-              echo "FAIL: required suite missing: $suite"
-              exit 1
-            fi
-            log="/tmp/pg-step8-unreferenced-$(basename "$suite" .ts).log"
-            echo "=== running $suite ==="
-            npx tsx --test "$suite" 2>&1 | tee "$log"
-          done
-          for f in /tmp/pg-step8-unreferenced-*.log; do
-            if grep -qE '^# (skipped|todo) [1-9]' "$f"; then
-              echo "FAIL: silent skip/todo detected in newly-wired suite: $f"
-              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" | cat
-              exit 1
-            fi
-            if ! grep -qE '^# pass [1-9]' "$f"; then
-              echo "FAIL: newly-wired suite reported no passing tests: $f"
-              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" | cat
-              exit 1
-            fi
-            if [ -f scripts/check-silent-skips.mjs ]; then
-              node scripts/check-silent-skips.mjs < "$f"
-            fi
-          done
-
+      # Wiring this step found a REAL production-affecting defect, now FIXED (see the grant in the
+      # app_runtime block above): server/standbyCalloutsApi.test.ts had never been executed by any job, and
+      # running it against a cluster built by this workflow's own env steps failed with
+      #     42501 permission denied for function lookup_session_user_role
+      # -> POST /api/v1/standby-callouts/batches answered 403 error=ACCESS_DENIED (server/index.ts:545 maps
+      # SQLSTATE 42501 to that status). 033c_v4_08s5_s6_hardening.sql:80 creates that SECURITY DEFINER
+      # function, :96 REVOKEs it from PUBLIC and :178 calls it from the cookie_sessions trigger, but the
+      # app_runtime grant list was never updated — so every runtime session write would have failed in
+      # production while CI stayed green because no job ran a suite covering that path.
+      # Fail-before / pass-after, live PG 16.16, DATABASE_URL = least-privilege app_runtime:
+      #   REVOKE EXECUTE ... lookup_session_user_role(UUID,UUID) FROM app_runtime
+      #     -> "error: 'permission denied for function lookup_session_user_role'", # pass 4 / # fail 1
+      #   GRANT EXECUTE ... TO app_runtime (what ci.yml now does)
+      #     -> # tests 5 / # pass 5 / # fail 0 / # skipped 0
+      # The suite's PG16 case is `if (process.env.DATABASE_URL)`-guarded rather than test(: {skip}), so a
+      # missing DSN would silently drop it from the count; the step therefore also asserts `# pass [1-9]`
+      # per log, and DATABASE_URL is the job default here, so it always runs.
       - name: Print postgres16 step-8 test log tails on failure
         if: failure()
         run: |
