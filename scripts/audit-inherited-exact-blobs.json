@@ -3,7 +3,7 @@
     "baseCommit":  "5e29188d7360c474ee6d28c586437440b611f923",
     "auditBranch":  "audit/v4-isolated-slices",
     "note":  "Exact git blob SHAs refreshed after Batch 11 (admin.approvals.inbox, admin.approvals.history, worker.schedule.offers -\u003e WIRED 197/288 = 68.40%, NA 46, IP 19, VERIFIED=0). Also refreshes earlier-batch drift in frozen files. Batch 6-13 mount contracts added; Batch 1/2 PG16 proof markers made letter-encoded (deterministic vs the digit-stripping PII scanner). UI/UX polish refresh: StandbyReplacementsPanel reference-id pickers (human-readable selectors first, no prepopulated refs) + MobileBottomDock label wrap (no truncation at 375px) + the 5-locale feature dictionaries for the new picker copy. Only these edited files were re-hashed.",
-    "count":  1020,
+    "count":  1021,
     "blobs":  {
                   ".env.example":  "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
                   ".github/workflows/ci.yml":  "5847a87ff3f45b0dbebe24d6fb7c50965c3aa25e",
@@ -1024,6 +1024,7 @@
                   "docs/V4_API_ERROR_CODE_REFERENCE_COMPLETE.md":  "2ad49a2d715ee0e84a1ccdc8c051ad0daec4a0f2",
                   "docs/AGENCY_GST_TDS_194C_RECONCILIATION_GUIDE.md":  "c04eac44bace485d263be92b6535074bfe2a9dfb",
                   "docs/WORKER_SAFETY_SOS_AND_GRIEVANCE_SOP.md":  "2d93048327230f5440bbecafc20fef0c61ebf2c7",
-                  "docs/BATCH14_API_AND_SCHEMA_READINESS_CHECKLIST.md":  "9c0f6a699cb100d3c0c001b114d5a88649ad3ec2"
+                  "docs/BATCH14_API_AND_SCHEMA_READINESS_CHECKLIST.md":  "9c0f6a699cb100d3c0c001b114d5a88649ad3ec2",
+                  "docs/LAYERED_INTEGRATION_VERIFICATION_MATRIX.md":  "df84fc4f4c22e00aadb1be3622b3b871fdf7f423"
               }
 }
