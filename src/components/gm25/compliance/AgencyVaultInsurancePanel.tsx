@@ -7,9 +7,14 @@ import { usePilotOpsResource } from '../../../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../../../domain/productApiClient';
 import { pilotOpsFetch } from '../../../domain/pilotOpsClient';
 import {
+  fetchPendingAgencyVault,
+  pendingAgencyVaultPageSchema,
+  type PendingAgencyVaultItem,
+  type PendingAgencyVaultPage,
+} from '../../../domain/waveMClient';
+import {
   complianceDocPageSchema,
   complianceDocRecordSchema,
-  fetchComplianceDocs,
   type ComplianceDocRecord,
   type KeysetPage,
 } from '../../../domain/waveCClient';
@@ -54,19 +59,20 @@ export function AgencyVaultInsurancePanel({
   const isAllowed = authUser?.role === 'AGENCY' || authUser?.role === 'ADMIN';
   const canQuery = Boolean(authToken && isAllowed);
 
-  const docsRes = usePilotOpsResource<KeysetPage<ComplianceDocRecord>>({
+  const docsRes = usePilotOpsResource<PendingAgencyVaultPage>({
     authToken: canQuery ? authToken : null,
     enabled: canQuery,
     resourceKey: `gm25-agency-insurance|${authUser?.tenantId ?? 'anon'}|${cursor ?? ''}`,
-    loader: (tok) => fetchComplianceDocs(tok, { limit: 25, cursor, sort: 'createdAt', dir: 'desc' }),
-    schema: complianceDocPageSchema,
+    loader: (tok) => fetchPendingAgencyVault(tok, 'insurance', { limit: 25, cursor }),
+    schema: pendingAgencyVaultPageSchema,
     previewData: null,
   });
 
-  const insuranceDocs = useMemo(() => {
-    const items = docsRes.status === 'live' && docsRes.data ? docsRes.data.items : [];
-    return items.filter((doc) => doc.docType === 'INSURANCE');
-  }, [docsRes.data, docsRes.status]);
+  // No client-side doc_type filter: the insurance route binds ['INSURANCE'] server-side.
+  const insuranceDocs = useMemo(
+    () => (docsRes.status === 'live' && docsRes.data ? docsRes.data.items : []),
+    [docsRes.data, docsRes.status]
+  );
 
   const handleRefChange = (nextRaw: string) => {
     setFormError(null);
@@ -129,7 +135,7 @@ export function AgencyVaultInsurancePanel({
     }
   };
 
-  const columns = useMemo<ColumnDef<ComplianceDocRecord, unknown>[]>(
+  const columns = useMemo<ColumnDef<PendingAgencyVaultItem, unknown>[]>(
     () => [
       {
         id: 'refMasked',

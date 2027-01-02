@@ -159,6 +159,167 @@ export function fetchComplianceVault(
   );
 }
 
+/**
+ * [PF-ESIC-UI-CONTAINMENT] Destination-scoped vault reads for the three GM25 agency vault panels.
+ *
+ * These panels previously called the GENERIC, unfiltered readiness-views vault
+ * (`/api/v1/readiness-views/agency/compliance-vault` / `fetchComplianceDocs`) and then filtered
+ * doc types CLIENT-SIDE, after server-side pagination. That is a second leak on top of the SQL
+ * cross-bucket leak fixed in server/v4PendingAgencyApi.ts: a 25-row page of mixed doc types was
+ * filtered in the browser, so (a) PF/ESIC chrome could render LABOUR_LICENSE / GST_REG rows, and
+ * (b) a genuine licence or policy could silently vanish past page 1, making "no documents" look
+ * like a fact about the agency when it was an artifact of pagination.
+ *
+ * Each panel now binds to its own destination route — /api/v1/pending/agency/vault/{bucket} —
+ * where the doc_type allowlist is a BOUND SQL predicate server-side (`d.doc_type = ANY($3::text[])`),
+ * so pagination, RBAC, tenant scoping and the empty-bucket containment all stay authoritative.
+ */
+export const PENDING_AGENCY_VAULT_BUCKETS = ['pf-esic', 'licences', 'insurance'] as const;
+export type PendingAgencyVaultBucket = (typeof PENDING_AGENCY_VAULT_BUCKETS)[number];
+
+export const PENDING_AGENCY_VAULT_DESTINATION_BY_BUCKET: Record<PendingAgencyVaultBucket, string> = {
+  'pf-esic': 'agency.vault.pf-esic',
+  licences: 'agency.vault.licences',
+  insurance: 'agency.vault.insurance',
+};
+
+const pendingAgencyVaultDocRowSchema = z.object({
+  id: nonEmptyStr,
+  tenantId: nonEmptyStr,
+  agencyUserId: nonEmptyStr,
+  docType: nonEmptyStr,
+  refMasked: nonEmptyStr,
+  expiryDate: nonEmptyStr,
+  storedStatus: nonEmptyStr,
+  latestReviewDecision: z.nullable(nonEmptyStr),
+  validityStatus: nonEmptyStr,
+  isCurrentlyValid: z.boolean(),
+  daysRemaining: z.nullable(z.number()),
+  createdAt: nonEmptyStr,
+});
+
+const pendingAgencyVaultBodySchema = z.object({
+  ok: z.literal(true),
+  data: z.object({
+    destinationId: nonEmptyStr,
+    items: z.array(pendingAgencyVaultDocRowSchema),
+    hasMore: z.boolean(),
+    nextCursor: z.nullable(z.string()),
+  }),
+});
+
+const pendingAgencyVaultPageItemSchema = z.object({
+  id: nonEmptyStr,
+  docId: nonEmptyStr,
+  tenantId: nonEmptyStr,
+  agencyUserId: nonEmptyStr,
+  docType: nonEmptyStr,
+  refMasked: nonEmptyStr,
+  expiryDate: nonEmptyStr,
+  verificationStatus: nonEmptyStr,
+  status: nonEmptyStr,
+  istStatus: nonEmptyStr,
+  effectiveStatus: nonEmptyStr,
+  latestReviewDecision: z.nullable(nonEmptyStr),
+  isCurrentlyValid: z.boolean(),
+  daysRemaining: z.nullable(z.number()),
+  createdAt: nonEmptyStr,
+});
+
+
+export type PendingAgencyVaultItem = {
+  id: string;
+  docId: string;
+  tenantId: string;
+  agencyUserId: string;
+  docType: string;
+  refMasked: string;
+  expiryDate: string;
+  /** Stored submission state (vault naming). */
+  verificationStatus: string;
+  /** Stored submission state (document naming, used by the insurance panel). */
+  status: string;
+  /** Server-classified validity: VALID | EXPIRING_SOON | EXPIRED | PENDING_REVIEW | REJECTED. */
+  istStatus: string;
+  effectiveStatus: string;
+  latestReviewDecision: string | null;
+  isCurrentlyValid: boolean;
+  daysRemaining: number | null;
+  createdAt: string;
+};
+
+export type PendingAgencyVaultPage = {
+  destinationId: string;
+  items: PendingAgencyVaultItem[];
+  hasMore: boolean;
+  nextCursor: string | null;
+};
+
+export const pendingAgencyVaultPageSchema = z.object({
+  destinationId: nonEmptyStr,
+  items: z.array(pendingAgencyVaultPageItemSchema),
+  hasMore: z.boolean(),
+  nextCursor: z.nullable(z.string()),
+});
+
+function toPendingAgencyVaultPage(body: {
+  ok: true;
+  data: {
+    destinationId: string;
+    items: Array<z.infer<typeof pendingAgencyVaultDocRowSchema>>;
+    hasMore: boolean;
+    nextCursor: string | null;
+  };
+}): PendingAgencyVaultPage {
+  return {
+    destinationId: body.data.destinationId,
+    hasMore: body.data.hasMore,
+    nextCursor: body.data.nextCursor,
+    items: body.data.items.map((row) => ({
+      id: row.id,
+      docId: row.id,
+      tenantId: row.tenantId,
+      agencyUserId: row.agencyUserId,
+      docType: row.docType,
+      refMasked: row.refMasked,
+      expiryDate: row.expiryDate,
+      verificationStatus: row.storedStatus,
+      status: row.storedStatus,
+      istStatus: row.validityStatus,
+      effectiveStatus: row.validityStatus,
+      latestReviewDecision: row.latestReviewDecision,
+      isCurrentlyValid: row.isCurrentlyValid,
+      daysRemaining: row.daysRemaining,
+      createdAt: row.createdAt,
+    })),
+  };
+}
+
+export function fetchPendingAgencyVault(
+  authToken: string,
+  bucket: PendingAgencyVaultBucket,
+  params: KeysetQueryParams = {},
+  fetchImpl?: typeof fetch
+): Promise<PilotOpsResult<PendingAgencyVaultPage>> {
+  // Unknown buckets are refused locally: never build a URL that could reach another destination's
+  // allowlist, and never let a typo degrade into an unfiltered vault read.
+  if (!PENDING_AGENCY_VAULT_BUCKETS.includes(bucket)) {
+    return Promise.resolve({
+      ok: false,
+      mode: 'ERROR',
+      status: 0,
+      code: 'UNKNOWN_VAULT_BUCKET',
+      error: 'Unknown vault bucket; no unfiltered compliance read is permitted.',
+    });
+  }
+  const qs = buildKeysetQueryString({ limit: params.limit, cursor: params.cursor });
+  return pilotOpsFetch(
+    `/api/v1/pending/agency/vault/${bucket}${qs}`,
+    pendingAgencyVaultBodySchema,
+    { authToken, fetchImpl }
+  ).then((res) => (res.ok ? { ...res, data: toPendingAgencyVaultPage(res.data) } : res));
+}
+
 export function fetchStandbyBench(
   authToken: string,
   params: KeysetQueryParams = {},
