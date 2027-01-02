@@ -528,10 +528,20 @@ export async function runPayoutDispatchCycle(
         staleRejectedIds.push(job.id);
       }
     } catch (err) {
+      const pgError = err as { code?: string; constraint?: string } | null;
       if (err instanceof Error && err.message === 'INVALID_PROVIDER_UTR') {
         // P0-01: Provider claimed SUCCEEDED with invalid UTR -> quarantine immediately (never RETRY_WAIT; money may have moved!)
         await quarantineJob(job, 'INVALID_PROVIDER_UTR_ON_SUCCEEDED');
+      } else if (pgError?.code === '23505' && pgError.constraint === 'uq_payout_outbox_norm_utr') {
+        // CPO #006 P1: the fenced SUCCEEDED UPDATE can lose to the unique norm_utr index
+        // (db/migrations/001_atithi_v14.sql:646) when the provider reports a UTR that another
+        // payout already settled with. That conflict is permanent - rethrowing it left the row
+        // leased in DISPATCHING, so every lease reclaim repeated the same failing write forever.
+        // Quarantine it on the spot, exactly like the other ambiguous SUCCEEDED outcomes:
+        // DEAD_LETTER, never RETRY_WAIT, zero further dispatch attempts.
+        await quarantineJob(job, 'DUPLICATE_PROVIDER_UTR_ON_SUCCEEDED');
       } else {
+        // Unrelated 23505s (and every other error) must still surface, never be swallowed here.
         throw err;
       }
     }

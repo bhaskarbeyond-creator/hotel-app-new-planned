@@ -1,0 +1,273 @@
+/**
+ * [P1-PAYOUT-DUPUTR] CPO #006 P1 — `handleSucceeded` must quarantine a duplicate-UTR unique violation
+ * instead of rethrowing it.
+ *
+ * Before the fix, the fenced SUCCEEDED write in `server/payoutWorker.ts` (`completePayoutClaim` ->
+ * `UPDATE atithi_v14.payout_outbox SET status = 'SUCCEEDED' ... provider_utr = $4`) only special-cased the
+ * thrown Error with message `INVALID_PROVIDER_UTR` (P0-01). A Postgres `23505` raised by
+ * `uq_payout_outbox_norm_utr` (`db/migrations/001_atithi_v14.sql:646`) fell through to `throw err`, so the
+ * row stayed leased in `DISPATCHING` and every lease reclaim replayed the same permanently failing write.
+ *
+ * These tests pin the narrow behaviour, in both directions:
+ *  1. the named constraint quarantines immediately to `DEAD_LETTER` with zero retry dispatch;
+ *  2. an unrelated `23505` on a different constraint still rethrows (no silent swallow);
+ *  3. `INVALID_PROVIDER_UTR` still quarantines (P0-01 regression guard);
+ *  4. a non-`23505` database error still rethrows.
+ *
+ * Harness: same in-memory pool style as `payoutWorker.pendingReconciliation.test.ts`, so the pg error shape
+ * (`code` + `constraint`, as `pg` raises it) is asserted against the worker's real control flow. The DDL that
+ * produces that error is pinned by test 05 below, so the two halves cannot drift apart silently.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { runPayoutDispatchCycle, type PayoutProviderAdapter } from './payoutWorker';
+
+const TENANT_ID = '11111111-1111-4111-8111-111111111111';
+const JOB_ID = '22222222-2222-4222-8222-222222222222';
+const AMOUNT_PAISE = 125_000n;
+const VALID_UTR = 'UTR2026000000001';
+const DUP_CONSTRAINT = 'uq_payout_outbox_norm_utr';
+
+interface MockRow {
+  id: string;
+  tenant_id: string;
+  amount_paise: string;
+  channel: string;
+  status: string;
+  attempts: number;
+  max_attempts: number;
+  claim_generation: number;
+  claim_owner: string | null;
+  idempotency_key: string;
+  last_error: string | null;
+}
+
+/** pg raises `23505` as an Error carrying `code` and `constraint`; the worker must read exactly those. */
+function pgUniqueViolation(constraint: string): Error {
+  const err = new Error('duplicate key value violates unique constraint "' + constraint + '"') as Error & {
+    code: string;
+    constraint: string;
+  };
+  err.code = '23505';
+  err.constraint = constraint;
+  return err;
+}
+
+function makeMockPool(initial: MockRow, succeedWrite: () => never | { rows: unknown[]; rowCount: number }) {
+  const row: MockRow = { ...initial };
+  const queries: Array<{ sql: string; params: unknown[] }> = [];
+
+  const client = {
+    async query(sql: string, params: unknown[] = []) {
+      queries.push({ sql, params });
+      const trimmed = sql.trim();
+      if (/^(BEGIN|COMMIT|ROLLBACK|SELECT set_config)/i.test(trimmed)) {
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('lease_expires_at <= now()')) {
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('FROM claimed_rows') || sql.includes('FOR UPDATE SKIP LOCKED')) {
+        row.status = 'DISPATCHING';
+        row.attempts += 1;
+        row.claim_generation += 1;
+        row.claim_owner = 'worker-test';
+        return {
+          rows: [{
+            id: row.id,
+            tenant_id: row.tenant_id,
+            booking_id: '33333333-3333-4333-8333-333333333333',
+            worker_id: '44444444-4444-4444-8444-444444444444',
+            amount_paise: row.amount_paise,
+            worker_fee_paise: '0',
+            channel: row.channel,
+            beneficiary_masked: 'XXXX1234',
+            idempotency_key: row.idempotency_key,
+            attempts: row.attempts,
+            max_attempts: row.max_attempts,
+            claim_generation: row.claim_generation,
+            claim_owner: row.claim_owner,
+            status: row.status,
+            lease_expires_at: new Date(Date.now() + 60_000).toISOString(),
+            next_attempt_at: new Date().toISOString(),
+            last_error: row.last_error,
+            provider_utr: null,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('remaining_ms')) {
+        return {
+          rows: [{
+            claim_owner: row.claim_owner,
+            claim_generation: row.claim_generation,
+            lease_expires_at: new Date(Date.now() + 60_000).toISOString(),
+            remaining_ms: '60000',
+          }],
+          rowCount: 1,
+        };
+      }
+      // The write under test: completePayoutClaim's fenced SUCCEEDED update.
+      if (/UPDATE atithi_v14\.payout_outbox/i.test(sql) && sql.includes("SET status = 'SUCCEEDED'")) {
+        return succeedWrite() as { rows: unknown[]; rowCount: number };
+      }
+      if (/UPDATE atithi_v14\.payout_outbox/i.test(sql) && sql.includes("SET status = 'PENDING_RECONCILIATION'")) {
+        row.status = 'PENDING_RECONCILIATION';
+        row.claim_owner = null;
+        row.last_error = String(params[4] ?? '');
+        return { rows: [{ id: row.id }], rowCount: 1 };
+      }
+      if (/UPDATE atithi_v14\.payout_outbox/i.test(sql) && sql.includes("SET status = 'RETRY_WAIT'")) {
+        row.status = 'RETRY_WAIT';
+        row.claim_owner = null;
+        row.last_error = String(params[4] ?? '');
+        return { rows: [{ id: row.id }], rowCount: 1 };
+      }
+      if (/UPDATE atithi_v14\.payout_outbox/i.test(sql) && sql.includes("SET status = 'DEAD_LETTER'")) {
+        row.status = 'DEAD_LETTER';
+        row.claim_owner = null;
+        row.last_error = String(params[4] ?? '');
+        return { rows: [{ id: row.id }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    release() {},
+  };
+
+  return {
+    row,
+    queries,
+    pool: {
+      async connect() {
+        return client;
+      },
+    },
+  };
+}
+
+function freshJob(idempotencyKey: string): MockRow {
+  return {
+    id: JOB_ID,
+    tenant_id: TENANT_ID,
+    amount_paise: AMOUNT_PAISE.toString(),
+    channel: 'IMPS',
+    status: 'PENDING',
+    attempts: 0,
+    max_attempts: 5,
+    claim_generation: 0,
+    claim_owner: null,
+    idempotency_key: idempotencyKey,
+    last_error: null,
+  };
+}
+
+/** Adapter that reports SUCCEEDED with a valid UTR, counting every dispatch call (retry detector). */
+function succeedingAdapter(succeedWriteError: Error | null, counter: { dispatch: number }): PayoutProviderAdapter {
+  return {
+    name: 'MOCK_RAZORPAYX',
+    supportsProviderIdempotency: true,
+    isConfigured: () => true,
+    isDispatchEnabled: () => true,
+    async dispatchPayout() {
+      counter.dispatch += 1;
+      if (succeedWriteError && succeedWriteError.message === 'INVALID_PROVIDER_UTR') {
+        return { status: 'SUCCEEDED', providerUtr: 'badutr' };
+      }
+      return { status: 'SUCCEEDED', providerUtr: VALID_UTR };
+    },
+    async lookupPayoutStatus() {
+      return { status: 'PENDING' };
+    },
+  };
+}
+
+async function runOnce(succeedWrite: () => never | { rows: unknown[]; rowCount: number }, key: string, error: Error | null) {
+  const counter = { dispatch: 0 };
+  const harness = makeMockPool(freshJob(key), succeedWrite);
+  const summary = await runPayoutDispatchCycle(harness.pool as never, TENANT_ID, 'worker-test', succeedingAdapter(error, counter), {
+    batchLimit: 1,
+    reclaimExpired: false,
+  });
+  return { ...harness, summary, counter };
+}
+
+const throwing = (err: Error) => () => { throw err; };
+
+test('[P1-PAYOUT-DUPUTR-01] 23505 on uq_payout_outbox_norm_utr during the SUCCEEDED write quarantines to DEAD_LETTER with zero retry dispatch', async () => {
+  const { row, queries, summary, counter } = await runOnce(throwing(pgUniqueViolation(DUP_CONSTRAINT)), 'idem-dup-utr-01', null);
+
+  assert.equal(row.status, 'DEAD_LETTER', 'a duplicate UTR is permanent: it must be quarantined, never left leased');
+  assert.equal(counter.dispatch, 1, 'the payout must be dispatched exactly once (no redispatch after the conflict)');
+  assert.deepEqual(summary.ambiguousQuarantinedIds, [JOB_ID], 'the quarantine must be reported as an ambiguous-submission quarantine');
+  assert.deepEqual(summary.deadLetteredIds, [JOB_ID], 'the row must be dead-lettered in this same cycle');
+  assert.deepEqual(summary.retryWaitIds, [], 'a duplicate UTR must never enter RETRY_WAIT (money already moved)');
+  assert.deepEqual(summary.succeededIds, [], 'the write failed, so the payout is not SUCCEEDED');
+  assert.equal(row.claim_owner, null, 'the lease owner must be released, so no reclaim replays the failing write');
+  assert.match(row.last_error ?? '', /SUBMISSION_UNKNOWN_QUARANTINED/);
+  assert.match(row.last_error ?? '', /DUPLICATE_PROVIDER_UTR_ON_SUCCEEDED/, 'the quarantine reason must name the duplicate UTR');
+  assert.equal(queries.some((q) => q.sql.includes("SET status = 'RETRY_WAIT'")), false, 'no RETRY_WAIT write may be issued at all');
+  assert.equal(queries.filter((q) => q.sql.includes("SET status = 'DEAD_LETTER'")).length, 1, 'exactly one DEAD_LETTER transition');
+  assert.equal(BigInt(row.amount_paise), AMOUNT_PAISE, 'BigInt paise amount must remain exact');
+});
+
+test('[P1-PAYOUT-DUPUTR-02] an unrelated 23505 on a different constraint still rethrows (no swallow)', async () => {
+  const { row, queries, counter } = await runOnceThrowing(pgUniqueViolation('uq_payout_outbox_idempotency_key'), 'idem-dup-utr-02');
+
+  assert.equal(counter.dispatch, 1, 'the dispatch happened once before the unrelated conflict');
+  assert.equal(row.status, 'DISPATCHING', 'an unrelated constraint must NOT be quarantined by this branch');
+  assert.equal(queries.some((q) => q.sql.includes("SET status = 'DEAD_LETTER'")), false, 'no quarantine for an unrelated 23505');
+  assert.equal(queries.some((q) => q.sql.includes("SET status = 'RETRY_WAIT'")), false, 'no retry either: the error surfaces');
+});
+
+/** Helper: expect runPayoutDispatchCycle to reject, returning the observable harness state. */
+async function runOnceThrowing(error: Error, key: string) {
+  const counter = { dispatch: 0 };
+  const harness = makeMockPool(freshJob(key), throwing(error));
+  let thrown: unknown = null;
+  try {
+    await runPayoutDispatchCycle(harness.pool as never, TENANT_ID, 'worker-test', succeedingAdapter(error, counter), {
+      batchLimit: 1,
+      reclaimExpired: false,
+    });
+  } catch (err) {
+    thrown = err;
+  }
+  assert.ok(thrown instanceof Error, 'the cycle must reject with the original error');
+  assert.equal(thrown, error, 'the exact error object must propagate, not a wrapper');
+  return { ...harness, counter, thrown };
+}
+
+test('[P1-PAYOUT-DUPUTR-03] INVALID_PROVIDER_UTR still quarantines immediately (P0-01 regression guard)', async () => {
+  const invalid = new Error('INVALID_PROVIDER_UTR');
+  const counter = { dispatch: 0 };
+  const harness = makeMockPool(freshJob('idem-dup-utr-03'), () => { throw invalid; });
+  const summary = await runPayoutDispatchCycle(harness.pool as never, TENANT_ID, 'worker-test', succeedingAdapter(invalid, counter), {
+    batchLimit: 1,
+    reclaimExpired: false,
+  });
+  assert.equal(harness.row.status, 'DEAD_LETTER', 'P0-01 behaviour must survive the new branch');
+  assert.match(harness.row.last_error ?? '', /INVALID_PROVIDER_UTR_ON_SUCCEEDED/);
+  assert.deepEqual(summary.ambiguousQuarantinedIds, [JOB_ID]);
+  assert.deepEqual(summary.retryWaitIds, []);
+});
+
+test('[P1-PAYOUT-DUPUTR-04] a non-23505 database error still rethrows (the catch stays narrow)', async () => {
+  const connLost = Object.assign(new Error('connection was closed'), { code: '08006' }) as Error;
+  const { row, queries } = await runOnceThrowing(connLost, 'idem-dup-utr-04');
+  assert.equal(row.status, 'DISPATCHING', 'no quarantine for an unrelated connection error');
+  assert.equal(queries.some((q) => q.sql.includes("SET status = 'DEAD_LETTER'")), false);
+});
+
+test('[P1-PAYOUT-DUPUTR-05] the schema still raises the constraint the worker now names', () => {
+  const ddl = fs.readFileSync(path.join(process.cwd(), 'db', 'migrations', '001_atithi_v14.sql'), 'utf8');
+  assert.ok(ddl.includes('CREATE UNIQUE INDEX IF NOT EXISTS uq_payout_outbox_norm_utr'), 'the unique norm_utr index must exist');
+  const workerSrc = fs.readFileSync(path.join(process.cwd(), 'server', 'payoutWorker.ts'), 'utf8');
+  assert.ok(workerSrc.includes("pgError.constraint === '" + DUP_CONSTRAINT + "'"), 'the catch must match the constraint name exactly');
+  assert.ok(workerSrc.includes("pgError?.code === '23505'"), 'the catch must be gated on code 23505');
+  assert.ok(workerSrc.includes("quarantineJob(job, 'DUPLICATE_PROVIDER_UTR_ON_SUCCEEDED')"), 'the narrow branch must quarantine, not rethrow');
+  assert.equal(workerSrc.split('throw err;').length - 1, 1, 'handleSucceeded must keep exactly one rethrow for everything else');
+});
