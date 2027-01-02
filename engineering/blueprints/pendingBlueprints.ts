@@ -99,10 +99,8 @@ export type PendingDestinationId =
   | 'worker.earnings.zero-fee'
   | 'worker.earnings.status'
   | 'worker.earnings.history'
-  | 'worker.trust.conduct'
   | 'worker.trust.documents'
   | 'worker.trust.support'
-  | 'worker.appeals.rights'
   | 'worker.safety.emergency'
   | 'worker.safety.guidelines'
   | 'worker.safety.respect'
@@ -625,12 +623,10 @@ export const PENDING_BLUEPRINTS = {
   'worker.earnings.status': bp(PAYOUT_RAILS_GATED_SPEC, 'worker.earnings.status'),
   'worker.earnings.history': bp(COMMERCIAL_FINANCE_SPEC, 'worker.earnings.history'),
 
-  'worker.trust.conduct': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.trust.conduct'),
   'worker.trust.documents': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'worker.trust.documents'),
   'worker.trust.support': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.trust.support'),
 
 
-  'worker.appeals.rights': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.rights'),
 
   'worker.safety.emergency': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.safety.emergency'),
   'worker.safety.guidelines': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.safety.guidelines'),

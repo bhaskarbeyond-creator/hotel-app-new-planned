@@ -33,15 +33,15 @@ test('[V4-PROMO-01] Reconciles exact 288/288 manifest totals with zero fake WIRE
   // Exact 288/288 manifest parity
   assert.equal(report.manifestTotals.totalDestinations, 288);
   assert.equal(report.manifestTotals.reconciledSum, 288);
-  assert.equal(report.manifestTotals.wiredCount, 200);
+  assert.equal(report.manifestTotals.wiredCount, 202);
   assert.equal(report.manifestTotals.notAvailableCount, 43);
   assert.equal(report.manifestTotals.verifiedCount, 0);
   // Manifest carries four delivery statuses; the exact breakdown must cover all 288.
   assert.deepEqual(report.reconciliation288.statusCounts, {
-    WIRED: 200,
+    WIRED: 202,
     NOT_AVAILABLE: 43,
     INTEGRATION_PENDING: 19,
-    STATIC_LOCAL: 26,
+    STATIC_LOCAL: 24,
   });
   assert.equal(
     Object.values(report.reconciliation288.statusCounts).reduce((a, b) => a + b, 0),

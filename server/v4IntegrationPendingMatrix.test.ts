@@ -1153,6 +1153,12 @@ const BATCH9_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
   'worker.account.devices': { handlerFile: 'server/productApi.ts', mountToken: '/api/v1/auth/sessions', probeMethod: 'GET',
     probePath: '/api/v1/auth/sessions', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: [] },
 };
+const BATCH13_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  'worker.trust.conduct': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?destinationId=worker.trust.conduct', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: ['BUYER', 'AGENCY'] },
+  'worker.appeals.rights': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?destinationId=worker.appeals.rights', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: ['BUYER', 'AGENCY'] },
+};
 const BATCH12_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
   'admin.tenants.maintenance': { handlerFile: 'server/waveCE2eApi.ts', mountToken: '/api/v1/wave-c-bindings/', probeMethod: 'GET',
     probePath: '/api/v1/wave-c-bindings/admin/tenants/maintenance', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
@@ -1625,8 +1631,8 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   const unverifiedWiredDests = wiredDests.filter((d) => d.verificationStatus !== 'VERIFIED');
   const plannedDests = allDests.filter((d) => d.deliveryStatus === 'NOT_AVAILABLE');
 
-  assert.equal(wiredDests.length, 200);
-  assert.equal(unverifiedWiredDests.length, 200);
+  assert.equal(wiredDests.length, 202);
+  assert.equal(unverifiedWiredDests.length, 202);
   assert.equal(plannedDests.length, 43);
   const batch2Candidates = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch2-candidates.json'), 'utf8')).candidates as Array<{destinationId: string}>;
   assert.equal(batch2Candidates.length, 14);
@@ -1685,6 +1691,11 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   assert.equal(batch12Ids.length, 3);
   assert.deepEqual(Object.keys(BATCH12_WIRED_ROUTE_MATRIX).sort(), batch12Ids);
   for (const id of batch12Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
+  const batch13Ids = (JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch13-proof.json'), 'utf8')).results as Array<{destinationId: string; verdict: string}>)
+    .filter((r) => r.verdict === 'PASS').map((r) => r.destinationId).sort();
+  assert.equal(batch13Ids.length, 2);
+  assert.deepEqual(Object.keys(BATCH13_WIRED_ROUTE_MATRIX).sort(), batch13Ids);
+  for (const id of batch13Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
   for (const id of batch10Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
 
   const srv = await setupAuditServer();
@@ -1706,6 +1717,7 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
     for (const dest of wiredDests) {
       const spec =
         BATCH4_WIRED_ROUTE_MATRIX[dest.id] ??
+        BATCH13_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH12_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH11_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH10_WIRED_ROUTE_MATRIX[dest.id] ??

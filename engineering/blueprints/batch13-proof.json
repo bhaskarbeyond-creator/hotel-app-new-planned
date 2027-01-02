@@ -1,0 +1,138 @@
+{
+  "batch": 13,
+  "runtime": "PostgreSQL 16 app_runtime (NOBYPASSRLS)",
+  "results": [
+    {
+      "destinationId": "worker.trust.conduct",
+      "verdict": "PASS",
+      "summary": {
+        "pass": 9,
+        "fail": 0,
+        "na": 0,
+        "skips": 0,
+        "vacuous": 0
+      },
+      "checks": [
+        {
+          "id": "C1-unauth-401",
+          "pass": true,
+          "status": 401,
+          "detail": "anonymous GET returns 401"
+        },
+        {
+          "id": "C2-wrong-role-403",
+          "pass": true,
+          "status": 403,
+          "detail": "BUYER GET worker.trust.conduct returns 403 (FORBIDDEN)"
+        },
+        {
+          "id": "C3-csrf-403",
+          "pass": true,
+          "status": 403,
+          "detail": "POST without X-CSRF-Token returns 403"
+        },
+        {
+          "id": "C4-own-tenant-write-applied",
+          "pass": true,
+          "status": 201,
+          "detail": "own POST 201; readback contains id=true; db rows=1 owner=self:true"
+        },
+        {
+          "id": "C5-cross-tenant-zero-leak",
+          "pass": true,
+          "status": 200,
+          "detail": "tenant B read 200 sees 0 of A's record; B own write 201; A row count unchanged=true"
+        },
+        {
+          "id": "C6-same-tenant-other-worker-zero-leak",
+          "pass": true,
+          "status": 200,
+          "detail": "worker2 read 200 sees 0 of worker1's record"
+        },
+        {
+          "id": "C7-zero-worker-fee-and-economic-lock",
+          "pass": true,
+          "status": 422,
+          "detail": "workerFeePaise=100 rejected with 422; fee fields seen=8, nonzero=0; wallet prohibited=true"
+        },
+        {
+          "id": "C8-zero-pii",
+          "pass": true,
+          "detail": "pii keys=0 leaked seeded values=0"
+        },
+        {
+          "id": "V1-unknown-destination-400",
+          "pass": true,
+          "status": 400,
+          "detail": "unknown destinationId returns 400"
+        }
+      ]
+    },
+    {
+      "destinationId": "worker.appeals.rights",
+      "verdict": "PASS",
+      "summary": {
+        "pass": 9,
+        "fail": 0,
+        "na": 0,
+        "skips": 0,
+        "vacuous": 0
+      },
+      "checks": [
+        {
+          "id": "C1-unauth-401",
+          "pass": true,
+          "status": 401,
+          "detail": "anonymous GET returns 401"
+        },
+        {
+          "id": "C2-wrong-role-403",
+          "pass": true,
+          "status": 403,
+          "detail": "BUYER GET worker.appeals.rights returns 403 (FORBIDDEN)"
+        },
+        {
+          "id": "C3-csrf-403",
+          "pass": true,
+          "status": 403,
+          "detail": "POST without X-CSRF-Token returns 403"
+        },
+        {
+          "id": "C4-own-tenant-write-applied",
+          "pass": true,
+          "status": 201,
+          "detail": "own POST 201; readback contains id=true; db rows=1 owner=self:true"
+        },
+        {
+          "id": "C5-cross-tenant-zero-leak",
+          "pass": true,
+          "status": 200,
+          "detail": "tenant B read 200 sees 0 of A's record; B own write 201; A row count unchanged=true"
+        },
+        {
+          "id": "C6-same-tenant-other-worker-zero-leak",
+          "pass": true,
+          "status": 200,
+          "detail": "worker2 read 200 sees 0 of worker1's record"
+        },
+        {
+          "id": "C7-zero-worker-fee-and-economic-lock",
+          "pass": true,
+          "status": 422,
+          "detail": "workerFeePaise=100 rejected with 422; fee fields seen=8, nonzero=0; wallet prohibited=true"
+        },
+        {
+          "id": "C8-zero-pii",
+          "pass": true,
+          "detail": "pii keys=0 leaked seeded values=0"
+        },
+        {
+          "id": "V1-unknown-destination-400",
+          "pass": true,
+          "status": 400,
+          "detail": "unknown destinationId returns 400"
+        }
+      ]
+    }
+  ]
+}

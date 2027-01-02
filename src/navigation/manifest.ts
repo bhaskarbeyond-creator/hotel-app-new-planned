@@ -156,7 +156,7 @@ export function createWiredDestination(
 
 const wired = createWiredDestination;
 
-const WAVE_C_STATIC_IDS = new Set(["worker.shift.reporting", "worker.scan.tips", "worker.trust.conduct", "worker.appeals.rights", "worker.safety.guidelines", "worker.safety.respect", "public.overview.how-it-works", "public.overview.roles", "public.hotels.qr-gate", "public.hotels.reconciliation", "public.hotels.chains", "public.agencies.csv", "public.agencies.replacements", "public.agencies.settlements", "public.workers.overview", "public.workers.safety", "public.workers.appeals", "public.workers.privacy", "public.workers.guides", "public.security.dpdp", "public.security.disclosures", "public.security.terms", "public.pricing.gst", "public.pricing.enterprise", "public.pricing.faq", "public.access.sign-in"]);
+const WAVE_C_STATIC_IDS = new Set(["worker.shift.reporting", "worker.scan.tips", "worker.safety.guidelines", "worker.safety.respect", "public.overview.how-it-works", "public.overview.roles", "public.hotels.qr-gate", "public.hotels.reconciliation", "public.hotels.chains", "public.agencies.csv", "public.agencies.replacements", "public.agencies.settlements", "public.workers.overview", "public.workers.safety", "public.workers.appeals", "public.workers.privacy", "public.workers.guides", "public.security.dpdp", "public.security.disclosures", "public.security.terms", "public.pricing.gst", "public.pricing.enterprise", "public.pricing.faq", "public.access.sign-in"]);
 
 function planned(
   surface: AppSurface,
@@ -788,7 +788,7 @@ const WORKER_MODULES: readonly NavModule[] = [
     destinations: [
       wired('WORKER', 'worker-trust', 1, 'worker.trust.overview', 'Trust & KYC', 'Verification readiness, consent status, and work profile.', 'trust-kyc', { shortLabel: 'Trust & KYC', mobilePrimary: true }),
       wired('WORKER', 'worker-trust', 2, 'worker.trust.badges', 'Verified Badges', 'Role skill tags and completed shift milestones.', 'worker.trust.badges'),
-      planned('WORKER', 'worker-trust', 3, 'worker.trust.conduct', 'Rights & Conduct', 'Worker protections, fair pay, and safe-work rules.'),
+      wired('WORKER', 'worker-trust', 3, 'worker.trust.conduct', 'Rights & Conduct', 'Worker protections, fair pay, and safe-work rules.', 'worker.trust.conduct'),
       wired('WORKER', 'worker-trust', 4, 'worker.trust.consent', 'Privacy Consent', 'View, grant, or withdraw DPDP consent and submit privacy requests.', 'dpdp-privacy', { shortLabel: 'Privacy' }),
       planned('WORKER', 'worker-trust', 5, 'worker.trust.documents', 'Verification Status', 'Masked pass/fail verification status with zero raw IDs.'),
       planned('WORKER', 'worker-trust', 6, 'worker.trust.support', 'Help & Escalation', 'Direct worker support desk contact pathways.'),
@@ -821,7 +821,7 @@ const WORKER_MODULES: readonly NavModule[] = [
       wired('WORKER', 'worker-appeals', 3, 'worker.appeals.resolved', 'Past Outcomes', 'Written outcome summary for closed appeals.', 'worker.appeals.resolved'),
       wired('WORKER', 'worker-appeals', 4, 'worker.appeals.evidence', 'Add Evidence Note', 'Submit shift timing or witness context safely.', 'worker.appeals.evidence'),
       wired('WORKER', 'worker-appeals', 5, 'worker.appeals.sla', 'Appeal Timeline', 'Clear SLA milestones from intake to decision.', 'worker.appeals.sla'),
-      planned('WORKER', 'worker-appeals', 6, 'worker.appeals.rights', 'Fairness Policy', 'Plain-language guide to worker protection rules.'),
+      wired('WORKER', 'worker-appeals', 6, 'worker.appeals.rights', 'Fairness Policy', 'Plain-language guide to worker protection rules.', 'worker.appeals.rights'),
     ],
   },
   {
