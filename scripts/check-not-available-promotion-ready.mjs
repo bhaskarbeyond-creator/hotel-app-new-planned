@@ -730,6 +730,7 @@ export function evaluateNotAvailablePromotionReadiness({
   );
   const reconciliationClauses = {
     statusAccountingCovers288: allDestinations.length === accountedCount,
+    exactNotAvailableCohort: notAvailableDests.length === 123,
     noUnknownDeliveryStatus: unknownStatusDests.length === 0,
     sliceManifestTotalMatches: sliceRecon.manifestTotal === allDestinations.length,
     sliceCoverageSumsToTotal:
@@ -756,7 +757,7 @@ export function evaluateNotAvailablePromotionReadiness({
       wiredCount: wiredDests.length,
       notAvailableCount: notAvailableDests.length,
       verifiedCount: verifiedDests.length,
-      reconciledSum: wiredDests.length + notAvailableDests.length,
+      reconciledSum: accountedCount,
       surfaceTotals,
     },
     reconciliation288: {

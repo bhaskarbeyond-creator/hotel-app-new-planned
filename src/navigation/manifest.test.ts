@@ -345,6 +345,16 @@ test('[V4-08C.4a-01] AGENCY rail derives strictly from API_READY + WIRED manifes
     'confirmation-queue',
     'standby-zones',
     'standby-history',
+    'agency.disputes.appeals',
+    'agency.disputes.evidence',
+    'agency.disputes.history',
+    'agency.disputes.sla',
+    'agency.disputes.splits',
+    'agency.onboarding.service-cities',
+    'agency.settings.notifications',
+    'agency.settings.profile',
+    'agency.settings.team',
+    'agency.settings.templates',
   ];
   assert.equal(liveAgencyTabs.size, expectedAgencyTabs.length);
   for (const tabId of expectedAgencyTabs) {
@@ -586,7 +596,7 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 4 active Standby, Swap & Quote destinat
   assert.ok(shellSrc.includes("'standby-pool':"));
 });
 
-test('[V4-08NAV.1-01] Wave V4-08NAV.1: 216/216 pending blueprint & localized customer copy parity with zero wired leakage and 0 VERIFIED', async () => {
+test('[V4-08NAV.1-01] Wave V4-08NAV.1: 184/184 pending blueprint & localized customer copy parity with zero wired leakage and 0 VERIFIED', async () => {
   const { PENDING_BLUEPRINTS } = await import('../../engineering/blueprints/pendingBlueprints');
   const {
     PENDING_PUBLIC_BY_ID,
@@ -599,11 +609,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 216/216 pending blueprint & localized cus
   const wired = allDestinationsCount(allDests);
 
   assert.equal(allDests.length, 288);
-  assert.equal(wired.length, 72);
-  assert.equal(nonWired.length, 216);
+  assert.equal(wired.length, 104);
+  assert.equal(nonWired.length, 184);
   assert.equal(allDests.filter((d) => d.verificationStatus === 'VERIFIED').length, 0);
-  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 216);
-  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 216);
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 184);
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 184);
 
   for (const dest of nonWired) {
     const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
@@ -634,11 +644,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 216/216 pending blueprint & localized cus
 });
 
 test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
-  assert.equal(getPendingDestinations().length, 216);
-  assert.equal(getPendingDestinations('ADMIN').length, 47);
-  assert.equal(getPendingDestinations('BUYER').length, 51);
-  assert.equal(getPendingDestinations('AGENCY').length, 46);
-  assert.equal(getPendingDestinations('WORKER').length, 39);
+  assert.equal(getPendingDestinations().length, 184);
+  assert.equal(getPendingDestinations('ADMIN').length, 40);
+  assert.equal(getPendingDestinations('BUYER').length, 39);
+  assert.equal(getPendingDestinations('AGENCY').length, 36);
+  assert.equal(getPendingDestinations('WORKER').length, 36);
   assert.equal(getPendingDestinations('PUBLIC').length, 33);
 
   const workerDock = getMobileDockItems('WORKER');
@@ -760,7 +770,7 @@ test('[V4-08F.1-01] Wave V4-08F.1 (2/2): Unified Approvals stays scoped to AGENC
   );
 });
 
-test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinations remain wired (55/288 total wired, 0 VERIFIED) with WORKER dock & role isolation intact', () => {
+test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinations remain wired (104/288 total wired, 0 VERIFIED) with WORKER dock & role isolation intact', () => {
   const counts = getManifestCounts();
   assert.equal(counts.totalModules, 51);
   assert.equal(counts.totalDestinations, 288);
@@ -792,12 +802,13 @@ test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinat
     assert.equal(resolveDestinationIdToLegacyTab(destId), legacyTabId);
   }
 
-  // BUYER and AGENCY must never see worker-appeals; agency.disputes.appeals stays NOT_AVAILABLE
+  // BUYER and AGENCY must never see the WORKER appeal tab; AGENCY has its own scoped response rail.
   const agencyAppeals = NAVIGATION_MODULES_BY_SURFACE.AGENCY.flatMap((m) => m.destinations).find(
     (d) => d.id === 'agency.disputes.appeals'
   );
   assert.ok(agencyAppeals);
-  assert.equal(agencyAppeals.deliveryStatus, 'NOT_AVAILABLE');
+  assert.equal(agencyAppeals.deliveryStatus, 'WIRED');
+  assert.equal(agencyAppeals.legacyTabId, 'agency.disputes.appeals');
   assert.equal(agencyAppeals.verificationStatus, 'UNVERIFIED');
   assert.equal(resolveLegacyTabToDestinationId('BUYER', 'worker-appeals'), null);
   assert.equal(resolveLegacyTabToDestinationId('AGENCY', 'worker-appeals'), null);
@@ -821,7 +832,7 @@ test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinat
   );
 });
 
-test('[V4-08H.2-01] Wave V4-08H.2: +17 Team Reliability & Standby Callout destinations wired (72/288 total wired, 0 VERIFIED) with Light Mode purity', () => {
+test('[V4-08H.2-01] Wave V4-08H.2: +17 Team Reliability & Standby Callout destinations wired (104/288 total wired, 0 VERIFIED) with Light Mode purity', () => {
   const counts = getManifestCounts();
   assert.equal(counts.totalModules, 51);
   assert.equal(counts.totalDestinations, 288);
@@ -902,8 +913,65 @@ test('GM25 35 canonical destinations are integration-pending and never falsely v
     assert.equal(dest.verificationStatus, 'UNVERIFIED');
   }
   const counts = getManifestCounts();
-  assert.equal(counts.byDelivery.WIRED, 72);
+  assert.equal(counts.byDelivery.WIRED, 104);
   assert.equal(counts.byDelivery.INTEGRATION_PENDING, 35);
-  assert.equal(counts.byDelivery.NOT_AVAILABLE, 155);
+  assert.equal(counts.byDelivery.NOT_AVAILABLE, 123);
   assert.equal(counts.byDelivery.STATIC_LOCAL, 26);
+});
+
+
+test('Batch 1: exactly 32 role-scoped lazy rail mounts with exact initial destination and no false VERIFIED', () => {
+  const candidates = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'engineering/blueprints/batch1-candidates.json'), 'utf8')).candidates as Array<{
+    destinationId: string; surface: AppSurface; panel: string; panelFile: string;
+  }>;
+  const shell = fs.readFileSync(path.join(process.cwd(), 'src/views/ProductShellView.tsx'), 'utf8');
+  const mountBlock = shell.split('const BATCH1_MOUNTS = ')[1].split(']);')[0];
+  const rows = [...mountBlock.matchAll(/\['([^']+)', \{ role: '([^']+)', render: .*?<Lazy(\w+) (.*?) \/> \}\],/g)];
+  assert.equal(candidates.length, 32);
+  assert.equal(rows.length, 32);
+  assert.equal(new Set(rows.map((row) => row[1])).size, 32);
+  const roles = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'PUBLIC'] as const;
+  assert.deepEqual(roles.map((role) => rows.filter((row) => row[2] === role).length), [7, 12, 10, 3, 0]);
+  const directDestinationPanels = new Set(['V4AdminDisputeDeskPanel', 'V4BuyerSettingsOpsPanel', 'V4BuyerVenueOpsPanel']);
+  for (const candidate of candidates) {
+    const { destinationId: id, surface, panel, panelFile } = candidate;
+    const row = rows.find((r) => r[1] === id);
+    assert.ok(row, id);
+    assert.equal(row[2], surface);
+    assert.equal(row[3], panel);
+    assert.ok(shell.includes(`lazy(() => import('../components/${panel}'))`));
+    assert.ok(fs.existsSync(path.join(process.cwd(), panelFile)));
+    if (directDestinationPanels.has(panel)) {
+      assert.ok(row[4].includes(`activeDestinationId="${id}"`), id);
+      assert.ok(row[4].includes('user={user}'), id);
+      assert.ok(row[4].includes('onSessionExpired={onSessionExpired}'), id);
+      if (surface === 'BUYER') assert.ok(row[4].includes('propertyId={user.propertyId ?? null}'), id);
+    } else {
+      const initialTab = panel === 'V4AgencySettingsOpsPanel' && id.startsWith('agency.disputes.')
+        ? id.slice('agency.'.length)
+        : id.split('.').at(-1);
+      assert.ok(row[4].includes(`initialTab="${initialTab}"`), id);
+      assert.ok(row[4].includes('authUser={user}'), id);
+      assert.ok(row[4].includes('authToken={token}'), id);
+      assert.ok(row[4].includes('onCurrentSessionRevoked={onCurrentSessionRevoked}'), id);
+    }
+    const dest = NAVIGATION_MODULES_BY_SURFACE[surface].flatMap((mod) => mod.destinations).find((d) => d.id === id);
+    assert.ok(dest, id);
+    assert.equal(dest.deliveryStatus, 'WIRED', id);
+    assert.equal(dest.capabilityStatus, 'API_READY', id);
+    assert.equal(dest.verificationStatus, 'UNVERIFIED', id);
+    assert.equal(dest.legacyTabId, id);
+    assert.equal((dest as ManifestDestination).evidenceRef, undefined);
+    for (const role of roles) {
+      assert.equal(getVisibleRailModules(role).flatMap((m) => m.destinations).some((d) => d.id === id), role === surface, id);
+      assert.equal(getCommandPaletteDestinations(role).some((d) => d.id === id), role === surface, id);
+      assert.equal(resolveLegacyTabToDestinationId(role, id), role === surface ? id : null, id);
+    }
+  }
+  assert.ok(shell.includes('dest.legacyTabId === dest.id && BATCH1_MOUNTS.get(dest.id)?.role === user.role'));
+  assert.ok(shell.includes('batch1Mount && batch1Mount.role === user.role'));
+  assert.ok(shell.includes('batch1RailItems.some((item) => item.id === effectiveNavId)'));
+  assert.ok(shell.includes('hideErrorDetail'));
+  assert.ok(shell.includes('data-testid="batch1-live-destination"'));
+  assert.ok(shell.includes('standalone && batch1RailItems.length > 0'));
 });

@@ -4,14 +4,19 @@ import { NAVIGATION_MANIFEST } from '../manifest';
 import { WAVE_C_REGISTRY, loadWaveCDictionary, WAVE_C_CONTENT_PUBLIC_KEY } from './registry';
 import { WAVE_C_LOCALES, paiseSchema } from './contracts';
 import { createHash, createPublicKey, verify } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 test('Wave C exact disjoint catalog and status counts',()=>{
  const all=NAVIGATION_MANIFEST.flatMap(m=>m.destinations);
  assert.equal(all.length,288);assert.equal(new Set(all.map(x=>x.id)).size,288);
  assert.equal(WAVE_C_REGISTRY.length,181); assert.equal(new Set(WAVE_C_REGISTRY.map(x=>x.id)).size,181);
  for (const [phase,count] of Object.entries({C0:26,C1:15,C2:23,RESIDUAL:117})) assert.equal(WAVE_C_REGISTRY.filter(x=>x.phase===phase).length,count);
  for (const [shell,count] of Object.entries({content:26,table:63,queue:17,intake:28,metric:20,preference:27})) assert.equal(WAVE_C_REGISTRY.filter(x=>x.shell===shell).length,count);
- for(const c of WAVE_C_REGISTRY){const d=all.find(d=>d.id===c.id);assert.ok(d);assert.equal(d.surface,c.surface);assert.equal(d.deliveryStatus,c.phase==='C0'?'STATIC_LOCAL':'NOT_AVAILABLE');assert.equal(d.verificationStatus,'UNVERIFIED');}
- assert.equal(all.filter(d=>d.deliveryStatus==='WIRED').length,72);assert.equal(all.filter(d=>d.deliveryStatus==='INTEGRATION_PENDING').length,35);
+ const batch1Ids=new Set<string>(JSON.parse(readFileSync('engineering/blueprints/batch1-candidates.json','utf8')).candidates.map((c: {destinationId:string})=>c.destinationId));
+ assert.equal(batch1Ids.size,32);
+ assert.equal(WAVE_C_REGISTRY.filter(c=>batch1Ids.has(c.id)&&c.phase!=='C0').length,32);
+ for(const c of WAVE_C_REGISTRY){const d=all.find(d=>d.id===c.id);assert.ok(d);assert.equal(d.surface,c.surface);assert.equal(d.deliveryStatus,c.phase==='C0'?'STATIC_LOCAL':batch1Ids.has(c.id)?'WIRED':'NOT_AVAILABLE');if(batch1Ids.has(c.id))assert.equal(d.legacyTabId,c.id);assert.equal(d.verificationStatus,'UNVERIFIED');}
+ assert.equal(all.filter(d=>d.deliveryStatus==='WIRED').length,104);assert.equal(all.filter(d=>d.deliveryStatus==='INTEGRATION_PENDING').length,35);
+ assert.equal(all.filter(d=>d.deliveryStatus==='NOT_AVAILABLE').length,123);assert.equal(all.filter(d=>d.deliveryStatus==='STATIC_LOCAL').length,26);
 });
 test('5 independent dictionaries and field labels; candidate integrity signatures',async()=>{
  const dictionaries=await Promise.all(WAVE_C_LOCALES.map(loadWaveCDictionary));

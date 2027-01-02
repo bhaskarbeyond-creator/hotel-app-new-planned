@@ -51,7 +51,7 @@ export interface PendingBlueprint {
 }
 
 export type PendingDestinationId =
-  // ADMIN (47 pending)
+  // ADMIN (40 pending)
   | 'admin.command.city-board'
   | 'admin.command.sla-timers'
   | 'admin.command.broadcasts'
@@ -73,10 +73,6 @@ export type PendingDestinationId =
   | 'admin.reports.scheduled-exports'
   | 'admin.reports.board-pack'
   | 'admin.team-leads.briefings'
-  | 'admin.team-leads.escalations'
-  | 'admin.disputes.arbitration'
-  | 'admin.disputes.evidence-hashes'
-  | 'admin.disputes.recovery-ledger'
   | 'admin.disputes.preventive-actions'
   | 'admin.compliance.retention'
   | 'admin.compliance.vendor-docs'
@@ -91,15 +87,12 @@ export type PendingDestinationId =
   | 'admin.adapters.messaging'
   | 'admin.adapters.payments'
   | 'admin.adapters.api-clients'
-  | 'admin.tenants.provisioning'
-  | 'admin.tenants.rollouts'
-  | 'admin.tenants.quotas'
   | 'admin.tenants.maintenance'
   | 'admin.access.invitations'
   | 'admin.access.audit-stream'
   | 'admin.access.mfa-policy'
   | 'admin.access.ip-rules'
-  // BUYER (51 pending)
+  // BUYER (39 pending)
   | 'buyer.home.today-shifts'
   | 'buyer.home.alerts'
   | 'buyer.home.quick-rebook'
@@ -116,12 +109,6 @@ export type PendingDestinationId =
   | 'buyer.approvals.break-rules'
   | 'buyer.approvals.headcount-edits'
   | 'buyer.approvals.history'
-  | 'buyer.venues.map'
-  | 'buyer.venues.zones'
-  | 'buyer.venues.check-in-rules'
-  | 'buyer.venues.walkthrough'
-  | 'buyer.venues.multi-property'
-  | 'buyer.venues.assets'
   | 'buyer.leads.briefing-notes'
   | 'buyer.invoices.fy-schedule'
   | 'buyer.invoices.gst-downloads'
@@ -139,19 +126,13 @@ export type PendingDestinationId =
   | 'buyer.analytics.fill-speed'
   | 'buyer.analytics.exports'
   | 'buyer.agencies.scorecards'
-  | 'buyer.agencies.preferences'
   | 'buyer.agencies.agreements'
-  | 'buyer.agencies.restrictions'
   | 'buyer.compliance.records'
   | 'buyer.compliance.safety'
   | 'buyer.compliance.muster-archive'
-  | 'buyer.settings.profile'
-  | 'buyer.settings.team'
-  | 'buyer.settings.approvals'
-  | 'buyer.settings.notifications'
   | 'buyer.settings.integrations'
   | 'buyer.settings.sessions'
-  // AGENCY (46 pending)
+  // AGENCY (36 pending)
   | 'agency.home.urgent-fill'
   | 'agency.home.check-in-live'
   | 'agency.home.notifications'
@@ -177,13 +158,7 @@ export type PendingDestinationId =
   | 'agency.onboarding.kyb'
   | 'agency.onboarding.bank'
   | 'agency.onboarding.agreements'
-  | 'agency.onboarding.service-cities'
   | 'agency.onboarding.go-live'
-  | 'agency.disputes.evidence'
-  | 'agency.disputes.appeals'
-  | 'agency.disputes.sla'
-  | 'agency.disputes.splits'
-  | 'agency.disputes.history'
   | 'agency.settlements.summary'
   | 'agency.settlements.invoices'
   | 'agency.settlements.holds'
@@ -192,13 +167,9 @@ export type PendingDestinationId =
   | 'agency.reliability.metrics'
   | 'agency.reliability.variance'
   | 'agency.reliability.actions'
-  | 'agency.settings.profile'
-  | 'agency.settings.team'
-  | 'agency.settings.notifications'
-  | 'agency.settings.templates'
   | 'agency.settings.privacy'
   | 'agency.settings.sessions'
-  // WORKER (38 pending)
+  // WORKER (36 pending)
   | 'worker.shift.reporting'
   | 'worker.shift.captain'
   | 'worker.shift.checklist'
@@ -223,9 +194,6 @@ export type PendingDestinationId =
   | 'worker.schedule.past'
   | 'worker.schedule.reminders'
   | 'worker.schedule.cancellation'
-  | 'worker.appeals.resolved'
-  | 'worker.appeals.evidence'
-  | 'worker.appeals.sla'
   | 'worker.appeals.rights'
   | 'worker.safety.emergency'
   | 'worker.safety.guidelines'
@@ -674,7 +642,7 @@ const PUBLIC_WEB_SPEC: BlueprintTemplateSpec = {
 };
 
 export const PENDING_BLUEPRINTS = {
-  // ── ADMIN (50 pending) ──
+  // ── ADMIN (40 pending) ──
   'admin.command.city-board': bp(OPS_COMMAND_SPEC, 'admin.command.city-board'),
   'admin.command.sla-timers': bp(OPS_COMMAND_SPEC, 'admin.command.sla-timers'),
   'admin.command.broadcasts': bp(OPS_COMMAND_SPEC, 'admin.command.broadcasts'),
@@ -700,11 +668,7 @@ export const PENDING_BLUEPRINTS = {
   'admin.reports.board-pack': bp(ANALYTICS_INSIGHTS_SPEC, 'admin.reports.board-pack'),
 
   'admin.team-leads.briefings': bp(SHIFT_GATE_DISPATCH_SPEC, 'admin.team-leads.briefings'),
-  'admin.team-leads.escalations': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.team-leads.escalations'),
 
-  'admin.disputes.arbitration': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.disputes.arbitration'),
-  'admin.disputes.evidence-hashes': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.disputes.evidence-hashes'),
-  'admin.disputes.recovery-ledger': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.disputes.recovery-ledger'),
   'admin.disputes.preventive-actions': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.disputes.preventive-actions'),
 
   'admin.compliance.retention': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.compliance.retention'),
@@ -723,9 +687,6 @@ export const PENDING_BLUEPRINTS = {
   'admin.adapters.payments': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.adapters.payments'),
   'admin.adapters.api-clients': bp(ADAPTER_MESSAGING_EXTERNAL_SPEC, 'admin.adapters.api-clients'),
 
-  'admin.tenants.provisioning': bp(VENUES_SETTINGS_TENANTS_SPEC, 'admin.tenants.provisioning'),
-  'admin.tenants.rollouts': bp(VENUES_SETTINGS_TENANTS_SPEC, 'admin.tenants.rollouts'),
-  'admin.tenants.quotas': bp(VENUES_SETTINGS_TENANTS_SPEC, 'admin.tenants.quotas'),
   'admin.tenants.maintenance': bp(VENUES_SETTINGS_TENANTS_SPEC, 'admin.tenants.maintenance'),
 
   'admin.access.invitations': bp(VENUES_SETTINGS_TENANTS_SPEC, 'admin.access.invitations'),
@@ -733,7 +694,7 @@ export const PENDING_BLUEPRINTS = {
   'admin.access.mfa-policy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.mfa-policy'),
   'admin.access.ip-rules': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.ip-rules'),
 
-  // ── BUYER (51 pending) ──
+  // ── BUYER (39 pending) ──
   'buyer.home.today-shifts': bp(OPS_COMMAND_SPEC, 'buyer.home.today-shifts'),
   'buyer.home.alerts': bp(OPS_COMMAND_SPEC, 'buyer.home.alerts'),
   'buyer.home.quick-rebook': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.home.quick-rebook'),
@@ -754,12 +715,6 @@ export const PENDING_BLUEPRINTS = {
   'buyer.approvals.headcount-edits': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.approvals.headcount-edits'),
   'buyer.approvals.history': bp(OPS_COMMAND_SPEC, 'buyer.approvals.history'),
 
-  'buyer.venues.map': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.venues.map'),
-  'buyer.venues.zones': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.venues.zones'),
-  'buyer.venues.check-in-rules': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.venues.check-in-rules'),
-  'buyer.venues.walkthrough': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.venues.walkthrough'),
-  'buyer.venues.multi-property': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.venues.multi-property'),
-  'buyer.venues.assets': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.venues.assets'),
 
   'buyer.leads.briefing-notes': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.leads.briefing-notes'),
 
@@ -782,22 +737,16 @@ export const PENDING_BLUEPRINTS = {
   'buyer.analytics.exports': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.analytics.exports'),
 
   'buyer.agencies.scorecards': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.agencies.scorecards'),
-  'buyer.agencies.preferences': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.agencies.preferences'),
   'buyer.agencies.agreements': bp(COMMERCIAL_FINANCE_SPEC, 'buyer.agencies.agreements'),
-  'buyer.agencies.restrictions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.agencies.restrictions'),
 
   'buyer.compliance.records': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'buyer.compliance.records'),
   'buyer.compliance.safety': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.compliance.safety'),
   'buyer.compliance.muster-archive': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'buyer.compliance.muster-archive'),
 
-  'buyer.settings.profile': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.profile'),
-  'buyer.settings.team': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.team'),
-  'buyer.settings.approvals': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.approvals'),
-  'buyer.settings.notifications': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.notifications'),
   'buyer.settings.integrations': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.integrations'),
   'buyer.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.sessions'),
 
-  // ── AGENCY (46 pending) ──
+  // ── AGENCY (36 pending) ──
   'agency.home.urgent-fill': bp(OPS_COMMAND_SPEC, 'agency.home.urgent-fill'),
   'agency.home.check-in-live': bp(OPS_COMMAND_SPEC, 'agency.home.check-in-live'),
   'agency.home.notifications': bp(OPS_COMMAND_SPEC, 'agency.home.notifications'),
@@ -829,14 +778,8 @@ export const PENDING_BLUEPRINTS = {
   'agency.onboarding.kyb': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.onboarding.kyb'),
   'agency.onboarding.bank': bp(PAYOUT_RAILS_GATED_SPEC, 'agency.onboarding.bank'),
   'agency.onboarding.agreements': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.onboarding.agreements'),
-  'agency.onboarding.service-cities': bp(VENUES_SETTINGS_TENANTS_SPEC, 'agency.onboarding.service-cities'),
   'agency.onboarding.go-live': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.onboarding.go-live'),
 
-  'agency.disputes.evidence': bp(DISPUTES_SAFETY_TRUST_SPEC, 'agency.disputes.evidence'),
-  'agency.disputes.appeals': bp(DISPUTES_SAFETY_TRUST_SPEC, 'agency.disputes.appeals'),
-  'agency.disputes.sla': bp(DISPUTES_SAFETY_TRUST_SPEC, 'agency.disputes.sla'),
-  'agency.disputes.splits': bp(DISPUTES_SAFETY_TRUST_SPEC, 'agency.disputes.splits'),
-  'agency.disputes.history': bp(DISPUTES_SAFETY_TRUST_SPEC, 'agency.disputes.history'),
 
   'agency.settlements.summary': bp(PAYOUT_RAILS_GATED_SPEC, 'agency.settlements.summary'),
   'agency.settlements.invoices': bp(COMMERCIAL_FINANCE_SPEC, 'agency.settlements.invoices'),
@@ -848,14 +791,10 @@ export const PENDING_BLUEPRINTS = {
   'agency.reliability.variance': bp(ANALYTICS_INSIGHTS_SPEC, 'agency.reliability.variance'),
   'agency.reliability.actions': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.reliability.actions'),
 
-  'agency.settings.profile': bp(VENUES_SETTINGS_TENANTS_SPEC, 'agency.settings.profile'),
-  'agency.settings.team': bp(VENUES_SETTINGS_TENANTS_SPEC, 'agency.settings.team'),
-  'agency.settings.notifications': bp(VENUES_SETTINGS_TENANTS_SPEC, 'agency.settings.notifications'),
-  'agency.settings.templates': bp(VENUES_SETTINGS_TENANTS_SPEC, 'agency.settings.templates'),
   'agency.settings.privacy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.settings.privacy'),
   'agency.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'agency.settings.sessions'),
 
-  // ── WORKER (38 pending) ──
+  // ── WORKER (36 pending) ──
   'worker.shift.reporting': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.reporting'),
   'worker.shift.captain': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.captain'),
   'worker.shift.checklist': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.checklist'),
@@ -885,9 +824,6 @@ export const PENDING_BLUEPRINTS = {
   'worker.schedule.reminders': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.reminders'),
   'worker.schedule.cancellation': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.cancellation'),
 
-  'worker.appeals.resolved': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.resolved'),
-  'worker.appeals.evidence': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.evidence'),
-  'worker.appeals.sla': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.sla'),
   'worker.appeals.rights': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.rights'),
 
   'worker.safety.emergency': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.safety.emergency'),

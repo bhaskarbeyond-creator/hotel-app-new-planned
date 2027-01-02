@@ -546,13 +546,53 @@ export function reconcileAllSlices({
   const h2Mounted=loadMountedDeclaration('src/navigation/v4StandbyH2MountedBindings.ts','H2_MOUNTED_BINDINGS','db/migrations/032_v4_08h2_standby_callouts.sql','server/standbyCalloutsApi.ts','/api/v1/standby-callouts/','handleStandbyCalloutsRequest',true);
   const govMounted=loadMountedDeclaration('src/navigation/v4Governance034MountedBindings.ts','GOVERNANCE034_BINDINGS','db/migrations/034_v4_08h3_settings_governance.sql','server/governanceSettingsApi.ts','/api/v1/governance-settings/','handleGovernanceSettingsRequest',false);
   const h2Owned=new Set(h2Mounted?.ids??[]);
+  // Batch 1 changes delivery, not slice ownership. Exclude only the exact audited
+  // cohort from Base after checking its manifest and explicit shell mount.
+  // All original slice declarations and overlap rules remain in force.
+  const batch1Owners = new Map();
+  const batch1File = path.join(resolvedRoot, 'engineering/blueprints/batch1-candidates.json');
+  if (fs.existsSync(batch1File)) {
+    const { candidates } = JSON.parse(fs.readFileSync(batch1File, 'utf8'));
+    if (!Array.isArray(candidates) || candidates.length !== 32 ||
+        new Set(candidates.map((row) => row.destinationId)).size !== 32) {
+      throw new Error('Invalid Batch 1 candidate cohort');
+    }
+    const active = candidates.filter((row) => allDestinations.some((d) =>
+      d.id === row.destinationId && d.deliveryStatus === 'WIRED'));
+    if (active.length !== 0) {
+      if (active.length !== 32) throw new Error('Partial Batch 1 shell promotion');
+      const shell = fs.readFileSync(path.join(resolvedRoot, 'src/views/ProductShellView.tsx'), 'utf8');
+      const declaredOwners = {
+        batch1: ['037_batch1'],
+        batch2: ['037_batch2'],
+        ext038: ['038_'],
+        'ext038+batch1': ['038_', '037_batch1'],
+      };
+      for (const row of active) {
+        const dest = allDestinations.find((d) => d.id === row.destinationId);
+        const owners = declaredOwners[row.declaredIn];
+        const mountLine = shell.split('\n').find((line) =>
+          line.includes(`['${row.destinationId}', { role: '${row.surface}', render:`) &&
+          line.includes(`<Lazy${row.panel} `));
+        if (!owners || !dest || dest.surface !== row.surface ||
+            dest.capabilityStatus !== 'API_READY' || dest.legacyTabId !== dest.id ||
+            dest.verificationStatus !== 'UNVERIFIED' || !mountLine ||
+            !shell.includes(`lazy(() => import('../components/${row.panel}'))`) ||
+            !fs.existsSync(path.join(resolvedRoot, row.panelFile))) {
+          throw new Error('Invalid Batch 1 mounted destination ' + row.destinationId);
+        }
+        batch1Owners.set(row.destinationId, owners);
+      }
+    }
+  }
+
   // Define expected slice loaders cleanly across Base + H.2 + 034_ + 035_ + 036_ + 037_batch1/2/3 + 038_
   const sliceLoaders = [
     {
       sliceId: 'Base',
       load: () => {
         const wiredIds = allDestinations
-          .filter((d) => d.deliveryStatus === 'WIRED' && !h2Owned.has(d.id))
+          .filter((d) => d.deliveryStatus === 'WIRED' && !h2Owned.has(d.id) && !batch1Owners.has(d.id))
           .map((d) => d.id);
         return {
           present: true,
@@ -828,6 +868,15 @@ export function reconcileAllSlices({
       overlapsLost: 0,
       sources: loaded.sources,
     });
+  }
+
+  // A mounted candidate must still be declared by its original slice(s). Do
+  // not allow supplemental catalogs to hide missing original slice ownership.
+  for (const [id, owners] of batch1Owners) {
+    const actual = declaringSlicesById.get(id) ?? [];
+    if (owners.some((owner) => !actual.includes(owner))) {
+      throw new Error('Missing original Batch 1 slice ownership for ' + id);
+    }
   }
 
   // A canonical catalog declaration closes inventory coverage only, never runtime WIRED or VERIFIED.
