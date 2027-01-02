@@ -63,10 +63,11 @@ function parseMounts(name: string): MountEntry[] {
 }
 
 const B4 = parseMounts('BATCH4_MOUNTS');
+const B5 = parseMounts('BATCH5_MOUNTS');
 const B3 = parseMounts('BATCH3_MOUNTS');
 const B2 = parseMounts('BATCH2_MOUNTS');
 const B1 = parseMounts('BATCH1_MOUNTS');
-const IDS = { BATCH4_MOUNTS: new Set(B4.map((m) => m.id)), BATCH3_MOUNTS: new Set(B3.map((m) => m.id)), BATCH2_MOUNTS: new Set(B2.map((m) => m.id)), BATCH1_MOUNTS: new Set(B1.map((m) => m.id)) };
+const IDS = { BATCH5_MOUNTS: new Set(B5.map((m) => m.id)), BATCH4_MOUNTS: new Set(B4.map((m) => m.id)), BATCH3_MOUNTS: new Set(B3.map((m) => m.id)), BATCH2_MOUNTS: new Set(B2.map((m) => m.id)), BATCH1_MOUNTS: new Set(B1.map((m) => m.id)) };
 const ALL_MOUNTED = new Set<string>(Object.values(IDS).flatMap((set) => [...set]));
 
 type Row = { id: string; surface: AppSurface; label: string; legacyTabId?: string; deliveryStatus: string; capabilityStatus: string; verificationStatus: string };
@@ -81,6 +82,7 @@ const ROW_BY_ID = new Map(ROWS.map((r) => [r.id, r]));
 const PROMOTED = ROWS.filter((r) => r.legacyTabId === r.id);
 
 function mountFor(id: string): MountEntry | undefined {
+  if (IDS.BATCH5_MOUNTS.has(id)) return B5.find((m) => m.id === id);
   if (IDS.BATCH4_MOUNTS.has(id)) return B4.find((m) => m.id === id);
   if (IDS.BATCH3_MOUNTS.has(id)) return B3.find((m) => m.id === id);
   if (IDS.BATCH2_MOUNTS.has(id)) return B2.find((m) => m.id === id);
@@ -197,8 +199,8 @@ test('[V4-B4M-05] a wrong role never renders a Batch 4 tab, and all four batches
   }
   assert.deepEqual(
     { ADMIN: combined.ADMIN, BUYER: combined.BUYER, AGENCY: combined.AGENCY, WORKER: combined.WORKER, PUBLIC: combined.PUBLIC },
-    { ADMIN: 21, BUYER: 30, AGENCY: 33, WORKER: 3, PUBLIC: 0 },
-    'Batches 1-4 combined rail must expose 21/30/33/3/0 = 87 promoted tabs'
+    { ADMIN: 26, BUYER: 36, AGENCY: 33, WORKER: 3, PUBLIC: 0 },
+    'Batches 1-5 combined rail must expose 26/36/33/3/0 = 98 promoted tabs'
   );
 });
 

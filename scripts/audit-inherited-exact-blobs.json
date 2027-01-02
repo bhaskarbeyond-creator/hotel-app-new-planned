@@ -939,6 +939,6 @@
     "e2e/fixtures/v4ShellNav.ts": "2243a569e809df0f16cbd3b28ba15cda3ad142d6",
     "e2e/v4Batch4WiredMount.spec.ts": "c5dfe5ed733bdb0f7111321422ba2e4282a5435f",
     "scripts/check-isolated-hardening.test.mjs": "05f968ccb889e87060f2b25f57e63a8f2c685817",
-    "server/v4Batch4MountContract.test.ts": "820d8589bc8cd32ba70e81d23214ecf3d3885fe9"
+    "server/v4Batch4MountContract.test.ts": "c3217447e3573bbf06bd1ee6473ff14824ceb109"
   }
 }
