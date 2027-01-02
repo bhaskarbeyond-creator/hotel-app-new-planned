@@ -292,6 +292,72 @@ interface BlueprintTemplateSpec {
   readonly externalGates: readonly string[];
 }
 
+/**
+ * [PG16-RENAME] Turn-5 sanctioned rename, per `docs/PG16_MISSING_TABLE_QUERY_AUDIT.md`.
+ *
+ * `atithi_product_v1.compliance_reviews` is a single placeholder that 29 destinations share, but it names no
+ * real table: the shipped schema stores review state per SUBJECT, in tables that already exist with
+ * `relrowsecurity=true` and `relforcerowsecurity=true` and are already queried by production routes. So this
+ * map replaces the placeholder **only** for the destinations whose subject table is individually evidenced, and
+ * it is applied by `renameStaleComplianceReviews()` to that one citation — never to any other entry, so the
+ * remaining tables of a blueprint cannot be rewritten as a side effect.
+ *
+ * Deliberately ABSENT (they keep `compliance_reviews` and stay honestly blocked, per the audit):
+ *   - `admin.compliance.retention`     — no retention-schedule table exists (`policy_proposals` /
+ *                                        `policy_approvals` are policy sign-offs, not record retention).
+ *   - `admin.governance.risk-register` — no risk table exists.
+ *   - `admin.access.ip-rules`          — `wave_c_webhook_host_allowlist` is egress control, not admin login ACL.
+ *   - `agency.onboarding.go-live`      — no go-live checklist table; nearest rows are `wave_c_ceb_*`.
+ *   - `admin.governance.rbac-matrix`   — `agency_staff_permissions` exists but is AGENCY-scoped; binding a
+ *                                        platform RBAC matrix to it would overstate the destination.
+ *   - `admin.governance.rls-register`  — the RLS register IS the catalog (`pg_class` / `pg_policies`), attested
+ *                                        by `server/v4RlsPolicyVerifier.ts`; there is no table to cite.
+ * Right schema, right name, and never a table that merely "sounds like" the concept.
+ */
+const COMPLIANCE_REVIEW_SUBJECT_TABLES: Readonly<Record<string, readonly string[]>> = {
+  'admin.compliance.grievance-log': ['atithi_product_v1.grievance_events', 'atithi_product_v1.worker_grievances'],
+  'admin.compliance.certifications': ['atithi_product_v1.wave_c_ceb_certification_reviews'],
+  'admin.governance.change-log': ['atithi_product_v1.governance_setting_proposals'],
+  'admin.governance.board-evidence': ['atithi_product_v1.governance_evidence_events'],
+  'admin.access.audit-stream': ['atithi_product_v1.audit_events'],
+  'admin.access.mfa-policy': [
+    'atithi_product_v1.admin_mfa',
+    'atithi_product_v1.admin_mfa_recovery_codes',
+    'atithi_product_v1.admin_mfa_sessions',
+  ],
+  'agency.vault.audits': ['atithi_product_v1.agency_compliance_doc_reviews'],
+  'agency.onboarding.kyb': ['atithi_product_v1.wave_c_kyb_requests'],
+  'agency.onboarding.agreements': ['atithi_product_v1.wave_c_ceb_signed_agreements'],
+  'agency.settings.privacy': ['atithi_product_v1.dpdp_consents'],
+  'worker.trust.documents': ['atithi_product_v1.worker_kyc_docs', 'atithi_product_v1.specialist_licences'],
+  'worker.account.data-copy': ['atithi_product_v1.report_export_jobs'],
+};
+
+const STALE_COMPLIANCE_REVIEWS = 'atithi_product_v1.compliance_reviews';
+
+/**
+ * Substitutes ONLY `atithi_product_v1.compliance_reviews` with the destination's evidenced subject tables.
+ * Unmapped slugs keep the stale name, so they remain blocked instead of silently passing.
+ */
+function renameStaleComplianceReviews(slug: string, tables: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const table of tables) {
+    if (table === STALE_COMPLIANCE_REVIEWS) {
+      const subjects = COMPLIANCE_REVIEW_SUBJECT_TABLES[slug];
+      if (!subjects) {
+        if (!out.includes(table)) out.push(table);
+        continue;
+      }
+      for (const subject of subjects) {
+        if (!out.includes(subject)) out.push(subject);
+      }
+      continue;
+    }
+    if (!out.includes(table)) out.push(table);
+  }
+  return out;
+}
+
 function bp(spec: BlueprintTemplateSpec, slug: string): PendingBlueprint {
   const testSlug = slug.replace(/[^a-z0-9]+/gi, '-').toUpperCase();
   return {
@@ -302,7 +368,7 @@ function bp(spec: BlueprintTemplateSpec, slug: string): PendingBlueprint {
     whatToBuild: {
       ui: `${spec.ui} (${slug})`,
       api: `${spec.api} [${slug}]`,
-      reuseTables: spec.reuseTables,
+      reuseTables: renameStaleComplianceReviews(slug, spec.reuseTables),
       ...(spec.additiveMigration ? { additiveMigration: spec.additiveMigration } : {}),
       invariants: spec.invariants,
     },
@@ -350,7 +416,7 @@ const SHIFT_GATE_DISPATCH_SPEC: BlueprintTemplateSpec = {
   dependencies: ['V4-08E.1', 'V4-08E.4', 'V4-08F.1'],
   ui: 'Lazy shift dispatch & gate verification surface with optimistic rowVersion CAS and offline queue awareness',
   api: 'POST/GET booking-scoped dispatch, gate sign-off, and checklist endpoints under single-tx advisory locks',
-  reuseTables: ['atithi_product_v1.bookings', 'atithi_product_v1.assignments', 'atithi_product_v1.qr_grants', 'atithi_product_v1.shift_closes'],
+  reuseTables: ['atithi_product_v1.bookings', 'atithi_product_v1.assignments', 'atithi_product_v1.qr_grants', 'atithi_product_v1.finance_shift_closes'],
   additiveMigration: 'db/migrations/031_v4_08f2_dispatch_gate.sql',
   invariants: [
     'Single-use QR jti consumption locked BEFORE clock mutation',
@@ -373,7 +439,7 @@ const CREW_SCHEDULE_REPORTING_SPEC: BlueprintTemplateSpec = {
   dependencies: ['V4-08E.1', 'V4-08F.2'],
   ui: 'Role-scoped crew availability, shift summary, and offline retry queue panel in en/te/hi',
   api: 'GET/PATCH worker schedule & masked crew skill endpoints with keyset cursors',
-  reuseTables: ['atithi_product_v1.workers', 'atithi_product_v1.assignments', 'atithi_product_v1.worker_availability'],
+  reuseTables: ['atithi_product_v1.workers', 'atithi_product_v1.assignments', 'atithi_product_v1.worker_availability_events'],
   additiveMigration: 'db/migrations/032_v4_08f3_crew_schedules.sql',
   invariants: [
     'Worker phone remains hashed (phone_hash); masked label only',
@@ -396,7 +462,13 @@ const COMMERCIAL_FINANCE_SPEC: BlueprintTemplateSpec = {
   dependencies: ['V4-08E.3', 'V4-08F.2'],
   ui: 'Read-only GST/TDS commercial ledger, quote comparison, and shift statement views using compact INR paise formatters',
   api: 'GET/POST commercial finance, quote comparison, and adjustment note endpoints with mandatory Idempotency-Key',
-  reuseTables: ['atithi_v14.ledger_entries', 'atithi_product_v1.shift_quotes', 'atithi_product_v1.shift_closes', 'atithi_v14.payout_outbox'],
+  reuseTables: [
+    'atithi_v14.journal_entries',
+    'atithi_v14.journal_lines',
+    'atithi_product_v1.shift_quotes',
+    'atithi_product_v1.finance_shift_closes',
+    'atithi_v14.payout_outbox',
+  ],
   additiveMigration: 'db/migrations/033_v4_08g1_commercial_ledgers.sql',
   invariants: [
     'All monetary amounts stored & validated as integer paise >= 0 (or workerFeePaise === 0)',
@@ -490,7 +562,7 @@ const ANALYTICS_INSIGHTS_SPEC: BlueprintTemplateSpec = {
   dependencies: ['V4-08F.2', 'V4-08G.1'],
   ui: 'Lazy analytics & trend dashboards reusing isolated Recharts chunk excluded from SW precache',
   api: 'GET aggregated fill-rate, overtime, and variance endpoints bounded by date window',
-  reuseTables: ['atithi_product_v1.bookings', 'atithi_product_v1.attendance_events', 'atithi_product_v1.shift_closes'],
+  reuseTables: ['atithi_product_v1.bookings', 'atithi_product_v1.attendance_events', 'atithi_product_v1.finance_shift_closes'],
   invariants: [
     'Max 90-day query window & strict k>=5 anonymity suppression',
     'IST day bucketing via AT TIME ZONE Asia/Kolkata',

@@ -81,6 +81,40 @@ Cumulative unlock as renames land:
 | + `worker_availability` | **60** |
 | + `compliance_reviews` (all 18) | **78** → 155 `NOT_AVAILABLE` would become 77 `provenLive` + 0 blocked |
 
+## Outcome of the executed rename (Turn 5, measured — supersedes the prediction above)
+
+The rename landed in `engineering/blueprints/pendingBlueprints.ts` and the evidence file was regenerated against
+the live PG16 catalog. Measured, not extrapolated:
+
+| Metric | Before | After |
+| --- | --- | --- |
+| `summary.notAvailable` | 155 | 155 |
+| `summary.provenLive` | 77 | **149** |
+| `summary.blockedByMissingOrNonForcedTable` | 78 | **6** |
+
+The predicted 151 was too low: `shift_closes` is cited by **56** blueprint destinations, not 46, because
+`reuseTables` lives on shared template objects (`bp(COMMERCIAL_FINANCE_SPEC, …)` etc.) that fan out —
+21 + 14 + 21 — so the rename reached further than the registry's per-destination grouping suggested.
+
+**The remaining 6 are exactly the honest set**, each still citing `atithi_product_v1.compliance_reviews` because
+no equivalent of the right scope exists: `admin.compliance.retention`, `admin.governance.rbac-matrix`,
+`admin.governance.rls-register`, `admin.governance.risk-register`, `admin.access.ip-rules`,
+`agency.onboarding.go-live`. Two of them were left blocked even though a same-named-sounding table exists, and
+that is deliberate: `rbac-matrix` would have gained `agency_staff_permissions`, which is **agency**-scoped while
+the destination is a platform RBAC matrix, and `rls-register` has no table at all (the RLS register is
+`pg_class`/`pg_policies`, attested by `server/v4RlsPolicyVerifier.ts`). Binding either would have produced a
+`provenLive` of 151 by claiming a table that is not the one the destination needs. `server/v4ManifestPromotionDryRun.test.ts`
+test 8 now pins the exact 6-member set, and test 8b proves each is refused by `MISSING_LIVE_TABLE` on
+`atithi_product_v1.compliance_reviews` once the unrelated absent-migration citation is removed.
+
+**`provenLive` is still not promotable.** `runManifestPromotionDryRun` reports `rlsVerifiedBindingCount = 91` of
+the 149 proven destinations: the other 58 cite a planned `additiveMigration` file (`db/migrations/033_…`,
+`038_…`) that does not exist yet, so they are held by `INVALID_PG16_BINDING` — pre-existing behaviour, unchanged
+by this rename. Verdict remains `HOLD` with 0 transitions.
+
+Reproduce: `PG16_DSN="postgres://postgres:…@127.0.0.1:5432/atithi_live_ci" npx tsx engineering/blueprints/regen-pg16-evidence.ts`
+→ `{"notAvailable":155,"provenLive":149,"blockedByMissingOrNonForcedTable":6}`.
+
 ## Per-name evidence
 
 ### 1. `shift_closes` → `atithi_product_v1.finance_shift_closes` (created by `034c_finance_shift_close_integrity.sql`)
@@ -167,7 +201,32 @@ scope decision rather than a table.
    exactly the class of defect the live-API Playwright job found in turn 3 (three journey specs on an unrouted
    `/api/v1/{role}/...` prefix passed their `401` halves because the auth gate runs before routing).
 
+## Cross-workstream interlock this rename now depends on
+
+`docs/MISSING_7_TABLES_DDL_DRAFT.md` (owned by another workstream, untouched here) drafts migrations that
+`CREATE TABLE IF NOT EXISTS` the four canonical names: `atithi_product_v1.compliance_reviews`,
+`atithi_product_v1.shift_closes`, `atithi_product_v1.worker_availability`, `atithi_v14.ledger_entries`.
+Verified state at this commit: **none of them exists in the live catalog and none is created by any file under
+`db/migrations` or `db/migration-slices`** (`037_batch3.sql` creates `worker_availability_events`, a different
+table — an earlier grep of mine matched it only because the pattern lacked a word boundary).
+
+If that draft is ever landed as a real migration, two things break by design, not by accident:
+
+- `[V4-BPM-T10-R1]` fails — it rejects any migration or slice that creates a canonical name, whose stated
+  remedy is "remap instead of duplicating".
+- `[V4-BPM-T10-R5]` fails — it asserts against the live catalog that those names stay absent.
+
+Both guards pass today (5/5, 0 skips, live `atithi_live_ci`). So the rename path taken here and a
+create-the-canonical-table path are mutually exclusive; whoever lands the DDL draft must either drop those four
+names or accept the R1/R5 failures. This section exists so that collision is on the record rather than discovered
+in a red CI run.
+
 ## Reproduce this audit
+
+> Note on step 3: the `psql` binary available in the authoring sandbox exits 0 while printing nothing at all, so
+> a `psql`-based catalog check gives a false "no rows" result there. It works on a normal runner; the node variant
+> below is the one actually used to confirm `0` canonical tables, `4` structural equivalents and `16` compliance
+> subject tables all with `relforcerowsecurity = true`.
 
 ```bash
 # 1. the registry's own numbers
@@ -191,4 +250,16 @@ where c.relkind='r' and c.relname in ('finance_shift_closes','worker_availabilit
   'governance_setting_proposals','governance_evidence_events','audit_events','admin_mfa',
   'agency_compliance_doc_reviews','dpdp_consents','worker_kyc_docs','specialist_licences',
   'report_export_jobs','agency_staff_permissions') order by 1"
+```
+
+```bash
+# 4. node variant of the catalog check (works where psql is unavailable or silent)
+node -e "
+const {Client}=require('pg');
+(async()=>{const c=new Client({connectionString:'postgres://postgres:ci_test_password@127.0.0.1:5432/atithi_live_ci'});
+await c.connect();
+const q=async(sql)=> (await c.query(sql)).rows;
+console.log('canonical present:', await q(\"select c.oid::regclass q from pg_class c where c.relname in ('compliance_reviews','shift_closes','worker_availability','ledger_entries')\"));
+console.log('equivalents:', await q(\"select n.nspname||'.'||c.relname q, c.relforcerowsecurity f from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relname in ('finance_shift_closes','worker_availability_events','journal_entries','journal_lines')\"));
+await c.end();})()"
 ```

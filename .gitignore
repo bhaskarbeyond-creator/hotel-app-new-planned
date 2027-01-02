@@ -11,3 +11,6 @@ playwright/.cache/
 /deploy/staging/staging.env
 deploy/staging/*.env
 !deploy/staging/staging.env.example
+
+# HTML report emitted by playwright.core15.config.ts (now executed by the postgres16 job).
+playwright-report-core15/
