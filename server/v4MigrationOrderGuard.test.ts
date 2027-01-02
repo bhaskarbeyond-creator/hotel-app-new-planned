@@ -209,7 +209,11 @@ test('[MIG-GUARD-08] Real workspace db/migrations/*.sql and db/rollback.sql pass
   // 63 = prior 62 + 034c_finance_shift_close_integrity.sql (shift-close tenant-scoped UNIQUE + payout FK).
   // Exact equality is the point: any further migration must be declared here.
   // 64 adds the tenant-scoped canonical UTR unique-index migration.
-  assert.equal(report.stats.migrationCount, 64);
+  // 65 adds 034e_payout_outbox_pending_reconciliation.sql. This test's own invariants already pass on
+  // 034e (report.ok === true above: sequence gap-free with allowGaps:[32], idempotent, ENABLE==FORCE RLS,
+  // child-before-parent rollback order, no CASCADE), and rollbackDrop* / rollbackDropSchemas===1 below are
+  // unchanged by it. Exact equality is still the point: this line must be edited for every new migration.
+  assert.equal(report.stats.migrationCount, 65);
   assert.equal(report.stats.enableRlsStatements, report.stats.forceRlsStatements);
   assert.ok(report.stats.rollbackDropTriggers > 0);
   assert.ok(report.stats.rollbackDropTables > 0);
