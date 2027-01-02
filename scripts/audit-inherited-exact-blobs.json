@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
-  "note": "Exact git blob SHAs refreshed after verify-core15 #new-booking-role input fill fix (waveCE2e already 57/57 GREEN in CI #592!).",
+  "note": "Exact git blob SHAs refreshed after scoping Retry button locator to alertBanner in v4-market-ready-19cat.spec.ts (fixes CI #595 strict mode violation).",
   "count": 916,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
@@ -210,7 +210,7 @@
     "docs/i18n-drafts/worker_trust_5locales.json": "cbd978ac1de670ea056567f7fdfa3e12061ee899",
     "e2e/smoke.spec.ts": "e4201eb9d60233a39bc2d45f2241edef26e310ac",
     "e2e/v4-19cat-accessibility-compat.spec.ts": "11f20f3e93ef77f2839268911f9d851a10e2e642",
-    "e2e/v4-market-ready-19cat.spec.ts": "c63acd92a811f71d20c254d54ffa1b02530f1f66",
+    "e2e/v4-market-ready-19cat.spec.ts": "7f6979a64b864752e7183981d076d9fd8aebec69",
     "e2e/v4FinalBatch3.spec.ts": "2e4f36f6ae4efbd804a52007d1d415649058e247",
     "e2e/v4FiveLocaleParity.spec.ts": "e584d3c6a5bfaad803b07931423223d509e3620d",
     "e2e/v4Wcag21AaLightMode.spec.ts": "673dbbf44088e50b7d71bec33c071be08ea9fafd",

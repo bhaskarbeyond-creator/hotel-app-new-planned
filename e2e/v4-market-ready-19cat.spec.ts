@@ -638,7 +638,7 @@ test.describe('AtithiOps V4 Market-Ready 19-Category Suite', () => {
     await page.goto('/buyer');
     const alertBanner = page.locator('[role="alert"]').first();
     await expect(alertBanner).toBeVisible();
-    const retryBtn = page.getByRole('button', { name: /^Retry$/i });
+    const retryBtn = alertBanner.getByRole('button', { name: /^Retry$/i });
     await expect(retryBtn).toBeVisible();
 
     await retryBtn.click();
