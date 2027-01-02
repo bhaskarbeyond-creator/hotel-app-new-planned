@@ -358,3 +358,77 @@ gap that §8 recorded as "2 named pg16 specs unexecuted".
 **Honest limit.** Chromium cannot be downloaded in the authoring sandbox, so these two specs have never been
 *executed* here — only their collection is proven (`--list`). Wiring makes the `postgres16` job their first real
 executor; if they fail there, that failure stays red and §9 must be corrected, not the assertion relaxed.
+
+---
+
+## 10. Batch 1 shell mount: 32 promoted destinations verified (turn 6)
+
+Batch 1 (`226b3e6`) promoted 32 destinations `planned → wired` (`WIRED 72 → 104/288`, `NOT_AVAILABLE 155 → 123`,
+`VERIFIED=0`). A promotion is a three-way join — manifest row × `BATCH1_MOUNTS` entry × lazy component — and
+counting WIRED rows proves none of it, so both halves are now pinned.
+
+### 10.1 Static half — `server/v4Batch1MountContract.test.ts` (10 tests, 0 skips)
+
+| Check | Result |
+| --- | --- |
+| `BATCH1_MOUNTS` entries | **32**, unique, and identical to the manifest rows where `legacyTabId === id` |
+| Each row | `deliveryStatus=WIRED`, `capabilityStatus=API_READY`, `verificationStatus=UNVERIFIED` |
+| Role distribution | **ADMIN 7 / BUYER 12 / AGENCY 10 / WORKER 3**; mount role === manifest surface for all 32 |
+| Wrong role | all **128** role × destination combinations evaluated through the real `getVisibleRailModules()`: exactly **32** render, `PUBLIC` renders **0** |
+| Mount target | **10** distinct `lazy(() => import('../components/V4*Panel'))` components, all files exist; props carry `activeDestinationId="<id>"` (exact) or a destination-specific `initialTab`; **zero** `Fallback/Pending/Unified/Placeholder/Generic/Stub` |
+| `dark:*` | 0 occurrences in the 10 panels and in the mount block |
+| Touch targets | every panel declares ≥44px (`h-11` / `min-h-[44px]` / `min-w-[44px]`), 0 sub-44 (`h-6..h-10`) |
+| Rail plumbing | `batch1RailItems` gated on `standalone && user`; `railItems = [...legacy, ...batch1]`; mount re-gated on `batch1RailItems.some(id === effectiveNavId)`; mobile dock filtered through `railItemById` |
+| Label uniqueness | all 32 rail labels pairwise distinct (the browser scoping assertions match buttons by accessible name) |
+| Census | `288 = WIRED 104 + NOT_AVAILABLE 123 + INTEGRATION_PENDING 35 + STATIC_LOCAL 26` |
+
+Executed with **no** `DATABASE_URL`/`MIGRATION_DATABASE_URL` (53 tests across the six static V4 files, 0 skips) and
+again under the owner DSN — it is environment-free, and `scripts/run-all-v4-contract-tests.mjs` discovers every
+`server/v4*.test.ts` by directory listing, so GATE-A (app_runtime) and GATE-B (owner) both execute it with the
+undocumented-skip rule attached. It did **not** need to be added to `ci.yml` by name.
+
+### 10.2 Browser half — `e2e/v4Batch1WiredMount.spec.ts` (18 tests in 1 file = 9 × {desktop, mobile})
+
+Wired as a new step in the `e2e` job, **against the built `dist/` preview** (`npx playwright test
+e2e/v4Batch1WiredMount.spec.ts`, no `PW_SERVER_MODE=dev`): the claim is that each destination's lazy **chunk**
+resolves, and the dev workbench never code-splits, so `/dev` could not falsify a mount failure.
+
+Per role it asserts, in Chromium: exactly its promoted tabs visible by manifest label; every foreign-role
+promoted label absent (`32 − n` per role); then click-through of each tab requiring
+`[data-testid="batch1-live-destination"][data-destination-id="<id>"]` to appear, no *other* batch1 region
+mounted, no `Back to overview` / `Failed to load view.` (the `LazyDestinationErrorBoundary` never fired), a
+visible heading plus destination UI (`[role=tablist]` / `section[aria-label]` / `[data-testid^="v4-"]`), no
+rendered `dark:` class, rail button ≥44px **measured by bounding box**, and `documentElement.scrollWidth`
+≤ viewport at 1280 and at 375 (including a 1280 → 375 reflow of the mounted panel). Zero `pageerror`, zero
+console `error`. `serviceWorkers: 'block'` keeps the SW from intercepting fixtures.
+
+**Session model, stated plainly:** `vite.config.ts` defines no preview proxy and the client fetches `/api/...`
+relatively, so this spec installs the session with `page.route('**/api/**')` — `GET /api/v1/auth/session`
+answers the real `authenticatedSessionProbeSchema` shape for the role under test, everything else returns an
+empty schema-shaped body. That proves **shell** behaviour (role scoping, exact legacyTabId resolution, lazy
+mount, layout, console cleanliness) and makes **no** claim about panel data endpoints; those stay with the
+`playwright.live.config.ts` live-API specs. Intercepting all `/api` traffic also means no request 404s, so the
+zero-console-error assertions filter nothing.
+
+### 10.3 Inventory and two CI bugs fixed on the way
+
+* `e2e/*.spec.ts` on disk is now **33**, and `[V4-LIVE-E2E-13]` pins that count with `uncovered = []`.
+* **Coverage was derivable from prose.** Both `[V4-LIVE-E2E-13]` and my own `[V4-B1M-09]` matched spec paths
+  anywhere in `ci.yml` — including `echo` text and YAML comments. Deleting the Batch 1 `run:` step while leaving
+  the honest-report echo kept the old guard satisfied. `ci.yml` is now filtered through `CI_EXECUTABLE` (comment
+  and `echo` lines removed) before any coverage arithmetic, and `[V4-B1M-09]` requires the literal invocation
+  line. Mutation-proved: deleting the step now fails **both** guards naming the spec; moving it into a
+  `PW_SERVER_MODE: dev` step fails the built-dist assertion.
+* **The merge left 7 type errors** in `server/v4ManifestPromotionDryRun.test.ts`: upstream narrowed
+  `buildSyntheticCohort`'s default to the literal cohort (`123`) while tests 2/3/5/6/9b still pass 155/140
+  deliberately to exercise deviation. Fixed by typing both parameters `number` (behaviour unchanged);
+  `npx tsc --noEmit` is clean again.
+
+### 10.4 Not claimed
+
+Chromium still cannot be installed in this sandbox, so `e2e/v4Batch1WiredMount.spec.ts` has **never executed**
+here — its structure is proven (`--list`: 18 tests in 1 file, both projects) and its fixtures follow the
+documented schemas, but the rail/mount/layout verdicts are the `e2e` job's to deliver. A failure there stays
+red; §10 gets corrected, the assertions do not get relaxed. `v4Batch1WiredProof.pg16.test.ts` (Arena #4) also
+passes **41/41, 0 skips** here — after correcting my own exported `DATABASE_URL`, which named a role
+(`atithi_app`) that exists in neither local cluster; the local least-privilege role is `app_runtime`.

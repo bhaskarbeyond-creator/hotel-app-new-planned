@@ -33,7 +33,9 @@ const SYNTH_CATALOG: readonly LiveCatalogTable[] = [
 
 const SURFACES: readonly AppSurface[] = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'PUBLIC'];
 
-function buildSyntheticCohort(notAvailableCount = TARGET_NOT_AVAILABLE_COHORT, wiredCount = 288 - notAvailableCount): {
+// `number`, not the literal: tests 2/3/5/6/9b intentionally pass a cohort that DEVATES from the target to
+// prove the dry-run fails closed on that deviation, and test 7 passes a larger one.
+function buildSyntheticCohort(notAvailableCount: number = TARGET_NOT_AVAILABLE_COHORT, wiredCount: number = 288 - notAvailableCount): {
   entries: ManifestEntryInput[];
   bindings: Pg16BindingRecord[];
 } {

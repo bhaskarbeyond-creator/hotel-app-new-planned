@@ -1038,6 +1038,14 @@ jobs:
       - name: Run production dist/ Playwright E2E smoke
         run: npm run test:e2e -- e2e/v4-09-isolated-smoke.spec.ts e2e/v4FinalBatch3.spec.ts
 
+      # [V4-B1MOUNT] Batch 1's 32 promoted destinations must mount their OWN lazy panel in a real browser.
+      # Deliberately on the BUILT dist/ preview (no PW_SERVER_MODE=dev): the claim being tested is that the
+      # lazy chunk for each destination resolves, which the dev workbench cannot show because it never
+      # code-splits. Runs both projects, so 1280 and 375 are both measured. Session is installed with
+      # page.route() because vite.config.ts declares no preview proxy for /api (see the spec header).
+      - name: Run Batch 1 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch1WiredMount.spec.ts
+
       - name: Run dev-workbench (/dev) Playwright E2E & axe-core suite
         env:
           PW_SERVER_MODE: dev
@@ -1072,6 +1080,10 @@ jobs:
       - name: Report remaining deferred Playwright E2E specs honestly
         run: |
           echo "=== Deferred Playwright specs NOT run in this frontend-only e2e job ==="
+          echo "Batch 1: e2e/v4Batch1WiredMount.spec.ts RUNS in this job against built dist/ (both the"
+          echo "desktop and mobile projects), asserting all 32 promoted tabs, their role scoping, exact"
+          echo "data-destination-id mounts, >=44px targets and zero overflow at 1280 and 375. Its static half"
+          echo "is server/v4Batch1MountContract.test.ts; neither has run in the authoring sandbox (no Chromium)."
           echo "PG16: all 3 *.pg16.spec.ts browser specs RUN in the postgres16 job (gm25 + waveC +"
           echo "waveCE2e via playwright.gm25.config.ts, verify-core15 via playwright.core15.config.ts,"
           echo "and neither config is invoked with file args, so its own testMatch decides the set."

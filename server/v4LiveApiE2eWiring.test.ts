@@ -43,6 +43,17 @@ const stripComments = (src: string): string =>
 const read = (rel: string): string => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const CI = read('.github/workflows/ci.yml');
+
+/**
+ * ci.yml with YAML comments and `echo` statements removed, for coverage arithmetic.
+ *
+ * A spec named in a comment or printed by an echo is not a spec any job RUNS. Turn 5's gap existed precisely
+ * because the workflow's prose claimed pg16 coverage the invocation did not deliver, so coverage must never be
+ * derived from prose — including the honest-report echoes and my own explanatory comments.
+ */
+const CI_EXECUTABLE = CI.split('\n')
+  .filter((line) => !/^\s*#/.test(line) && !/\becho\b/.test(line))
+  .join('\n');
 const CONFIG = read('playwright.live.config.ts');
 const PROVISION = read('scripts/ci-apply-database.sh');
 const FIXTURE = read('scripts/e2e-live-auth-fixture.mts');
@@ -356,14 +367,17 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
     .filter((f) => f.endsWith('.spec.ts'))
     .map((f) => `e2e/${f}`)
     .sort();
-  assert.ok(onDisk.length >= 30, `expected the full e2e inventory, found ${onDisk.length}`);
+  // Batch 1 added e2e/v4Batch1WiredMount.spec.ts, so the whole-repo inventory is 33 files and every one of
+  // them must have an executor. Pinning the count is the point: a new spec that nobody runs would otherwise
+  // only show up as a missing entry in the uncovered list, and a deleted spec would vanish silently.
+  assert.equal(onDisk.length, 33, `expected the full 33-spec e2e inventory, found ${onDisk.length}`);
 
-  // Files named literally by some step.
-  const literal = new Set([...CI.matchAll(/(e2e\/[A-Za-z0-9._-]+\.spec\.ts)/g)].map((m) => m[1]));
+  // Files named literally by some RUN step: comments and echo text are excluded by CI_EXECUTABLE.
+  const literal = new Set([...CI_EXECUTABLE.matchAll(/(e2e\/[A-Za-z0-9._-]+\.spec\.ts)/g)].map((m) => m[1]));
 
   // A `--config=C` invocation with NO file args runs C's whole testMatch; with file args it runs only those.
   // That distinction is the entire bug above, so it is modelled rather than assumed.
-  for (const m of CI.matchAll(/--config=(playwright\.[a-z0-9]+\.config\.ts)([^\n]*)/g)) {
+  for (const m of CI_EXECUTABLE.matchAll(/--config=(playwright\.[a-z0-9]+\.config\.ts)([^\n]*)/g)) {
     const cfgRel = m[1];
     const tail = m[2];
     if (/(e2e\/[A-Za-z0-9._-]+\.spec\.ts)/.test(tail)) continue;
@@ -418,6 +432,20 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
     'ci.yml must not claim pg16 browser coverage in a way that is not computed from the invocations'
   );
   assert.ok(!/PG16 KNOWN GAP/.test(CI), 'the 2-spec gap is closed; the workflow must not keep advertising it');
-  assert.match(CI, /npx playwright test --config=playwright\.gm25\.config\.ts\n/, 'gm25 config must run file-arg-free');
-  assert.match(CI, /npx playwright test --config=playwright\.core15\.config\.ts\n/, 'core15 config must run');
+  assert.match(CI_EXECUTABLE, /npx playwright test --config=playwright\.gm25\.config\.ts\n/, 'gm25 config must run file-arg-free');
+  assert.match(CI_EXECUTABLE, /npx playwright test --config=playwright\.core15\.config\.ts\n/, 'core15 config must run');
+
+  // Batch 1's mount spec must run against the BUILT dist/ preview: the claim it makes is that each promoted
+  // destination's lazy CHUNK resolves, which the /dev workbench cannot demonstrate (no code-splitting there).
+  assert.match(
+    CI_EXECUTABLE,
+    /npx playwright test e2e\/v4Batch1WiredMount\.spec\.ts\n/,
+    'e2e/v4Batch1WiredMount.spec.ts must be invoked against built dist/, not merely mentioned',
+  );
+  const devModeSteps = [...CI_EXECUTABLE.matchAll(/PW_SERVER_MODE: dev\n\s*run: ([^\n]+)/g)].map((m) => m[1]);
+  assert.equal(
+    devModeSteps.some((line) => line.includes('v4Batch1WiredMount')),
+    false,
+    'the Batch 1 mount spec must not be moved into a /dev-workbench step',
+  );
 });
