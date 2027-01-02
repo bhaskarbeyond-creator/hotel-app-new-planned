@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { NAVIGATION_MODULES_BY_SURFACE } from '../src/navigation/manifest';
+import { getVisibleRailModules } from '../src/navigation/selectors';
 
 /**
  * [V4-B1MOUNT] Batch 1 shell mount — real browser click-through of all 32 promoted WIRED destinations.
@@ -263,12 +264,7 @@ test.describe('Batch 1 WIRED destinations mount in the real shell', () => {
       let tappedCount = 0;
       const unreachable: string[] = [];
       for (const { id, label } of mine) {
-        // Reach the destination through the affordance this viewport actually offers. The result is deliberately
-        // two-way: `ProductShellView.tsx` reads no destination query parameter at all (only `?wave-c=`, and that
-        // renders the pending-blueprint view), so WORKER's drawer-free dock below 1024px genuinely cannot select
-        // these 3 destinations. That is asserted as the shipped contract instead of being papered over with a
-        // goto that never mounts anything - the original draft of this loop did exactly that, and CI's Batch 1
-        // step failed on it.
+        // The worker's inline sheet is a real tap affordance, not a deep link or dock overflow.
         const result = await selectDestination(page, role, { id, label }, BATCH1_REGION);
         if (result.kind === 'unreachable') {
           expect(
@@ -343,17 +339,9 @@ test.describe('Batch 1 WIRED destinations mount in the real shell', () => {
         }
       }
 
-      // Anti-vacuity: the walk must have tapped everything the shell can reach, and any destination it could not
-      // reach must be a documented affordance gap rather than a silent skip.
-      expect(tappedCount, `${role}: tapped + unreachable must account for every promoted destination`).toBe(
-        mine.length - unreachable.length
-      );
-      if (role === 'WORKER') {
-        const mobile = (await page.viewportSize())?.width === 375;
-        expect(unreachable.length, `WORKER unreachable set on ${mobile ? 'mobile' : 'desktop'}`).toBe(mobile ? 3 : 0);
-      } else {
-        expect(unreachable, `${role}: every promoted destination has a tap affordance`).toEqual([]);
-      }
+      // Every promoted WIRED destination now has a real tap affordance at either viewport.
+      expect(tappedCount, `${role}: tapped every promoted destination`).toBe(mine.length);
+      expect(unreachable, `${role}: no WIRED navigation gaps`).toEqual([]);
 
       expect(pageErrors, `${role} page errors: ${pageErrors.join(' | ')}`).toEqual([]);
       expect(consoleErrors, `${role} console errors: ${consoleErrors.join(' | ')}`).toEqual([]);
@@ -432,5 +420,104 @@ test.describe('Batch 1 WIRED destinations mount in the real shell', () => {
 
     expect(pageErrors, `page errors: ${pageErrors.join(' | ')}`).toEqual([]);
     expect(consoleErrors, `console errors: ${consoleErrors.join(' | ')}`).toEqual([]);
+  });
+});
+
+test.describe('WORKER mobile inline navigation sheet', () => {
+  test.use({ serviceWorkers: 'block' });
+  const rows = getVisibleRailModules('WORKER').flatMap((mod) => mod.destinations);
+  test('all WIRED targets selectable at 375px; focus, tap size, exact mount and 1024px boundary', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openShellAs(page, 'WORKER');
+    const root = page.getByTestId('worker-mobile-navigation');
+    const trigger = page.getByTestId('worker-mobile-sheet-toggle');
+    const sheet = page.getByTestId('worker-mobile-sheet');
+    await expect(page.locator(RAIL)).toBeHidden();
+    await expect(page.locator(DOCK).getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'More workspace sections' })).toHaveCount(0);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(sheet).toBeHidden();
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(sheet).toBeVisible();
+    expect(await trigger.getAttribute('aria-controls')).toBe(await sheet.getAttribute('id'));
+    await expect(sheet.getByRole('button')).toHaveCount(rows.length);
+    expect(rows.length).toBeGreaterThan(4);
+    const actualIds = await sheet.getByRole('button').evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute('data-testid')));
+    expect(actualIds).toEqual(rows.map((dest) => 'worker-mobile-destination-' + dest.id));
+    const sizes = await root.getByRole('button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const box = button.getBoundingClientRect();
+        return { width: box.width, height: box.height, label: button.getAttribute('aria-label') };
+      }));
+    expect(sizes.length).toBe(rows.length + 1);
+    for (const size of sizes) {
+      expect(size.width, size.label ?? '').toBeGreaterThanOrEqual(44);
+      expect(size.height, size.label ?? '').toBeGreaterThanOrEqual(44);
+    }
+    expect(await root.evaluate((el) => [el, ...el.querySelectorAll('[class]')]
+      .flatMap((node) => [...node.classList]).filter((token) => token.startsWith('dark:')))).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    await page.keyboard.press('Tab');
+    await expect(sheet.getByRole('button').first()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(sheet).toBeHidden();
+
+    for (const dest of rows) {
+      await trigger.click();
+      const target = sheet.getByTestId('worker-mobile-destination-' + dest.id);
+      await expect(target).toBeVisible();
+      await expect(target).toHaveAccessibleName(dest.label);
+      await target.click();
+      await expect(sheet).toBeHidden();
+      await expect(trigger).toBeFocused();
+      // The actual shell dispatches promoted identifiers to their existing
+      // Batch-N mounted region, not NOT_AVAILABLE or a fabricated screen.
+      if (dest.legacyTabId === dest.id) {
+        await expect(page.locator(`[data-testid^="batch"][data-testid$="-live-destination"][data-destination-id="${dest.id}"]`)).toBeVisible();
+      }
+      // For both legacy aliases and promotions, confirm the effective shell
+      // selection (not a local button-only selection in the sheet).
+      await trigger.click();
+      await expect(target).toHaveAttribute('aria-current', 'page');
+      await expect(sheet.locator('[aria-current="page"]')).toHaveCount(1);
+      await trigger.click();
+    }
+
+    await page.setViewportSize({ width: 1023, height: 812 });
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+    await expect(sheet.getByRole('button')).toHaveCount(rows.length);
+    await page.setViewportSize({ width: 1024, height: 812 });
+    await expect(root).toBeHidden();
+    await expect(page.locator(RAIL)).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  for (const role of ['ADMIN', 'BUYER', 'AGENCY'] as const) {
+    test(`${role} has no WORKER disclosure or entries`, async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await openShellAs(page, role);
+      await expect(page.getByTestId('worker-mobile-navigation')).toHaveCount(0);
+      await expect(page.getByTestId('worker-mobile-sheet-toggle')).toHaveCount(0);
+      await expect(page.locator('[data-testid^="worker-mobile-destination-"]')).toHaveCount(0);
+    });
+  }
+
+  test('unauthenticated worker route has no disclosure or entries', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.route('**/api/**', (route) => route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ authenticated: false, user: null, csrfToken: null }),
+    }));
+    await page.goto('/worker', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#product-email')).toBeVisible();
+    await expect(page.getByTestId('worker-mobile-sheet-toggle')).toHaveCount(0);
   });
 });

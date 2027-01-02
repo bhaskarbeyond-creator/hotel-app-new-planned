@@ -48,6 +48,7 @@ import {
   ZeroResultsCard,
 } from '../components/AppStates';
 import { OfflineQrTokenCard, type QrTokenLifecycleStatus } from '../components/OfflineQrTokenCard';
+import { WorkerMobileNavigationSheet } from '../components/WorkerMobileNavigationSheet';
 import { CITY_LAUNCH_REGISTRY, getPilotCity } from '../data/cityLaunchConfig';
 import type { SupervisorSignOffCapture } from '../components/SupervisorSignOffPad';
 import {
@@ -2865,6 +2866,7 @@ export function ProductShellView({
       return;
     }
     if (id === '__more__') {
+      if (!hasOverflowDockItems) return;
       setMoreDrawerOpen((prev) => !prev);
       return;
     }
@@ -3500,6 +3502,16 @@ export function ProductShellView({
             />
           </div>
           <div className={standalone ? 'flex-1 min-w-0 w-full px-3 py-3 sm:p-5 space-y-5' : 'flex-1 min-w-0 w-full space-y-6'}>
+          {isWorkerStandalone && (
+            <WorkerMobileNavigationSheet
+              key={`${user.tenantId}:${user.sub}:${user.role}`}
+              surface={user.role}
+              railItems={railItems}
+              activeNavId={selectedPendingDest ? selectedPendingDest.legacyTabId ?? '' : effectiveNavId}
+              label={t('nav.primaryLabel')}
+              onSelect={handleShellNavSelect}
+            />
+          )}
           {!standalone && (
             <SurfaceCard elevation={1} padding="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
