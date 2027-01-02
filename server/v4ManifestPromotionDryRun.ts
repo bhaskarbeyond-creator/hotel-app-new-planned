@@ -57,6 +57,15 @@ export interface Pg16BindingRecord {
   readonly runtimeTargetStatus?: string;
 }
 
+/**
+ * One row of a live PostgreSQL catalog snapshot (pg_class + pg_namespace).
+ * `qualifiedName` is `schema.table`. `forceRls` mirrors relforcerowsecurity.
+ */
+export interface LiveCatalogTable {
+  readonly qualifiedName: string;
+  readonly forceRls: boolean;
+}
+
 export interface PromotionGateSignals {
   readonly remoteCi3of3: boolean;
   readonly staticP0: number;
@@ -69,6 +78,12 @@ export interface PromotionDryRunInput {
   readonly manifestRelPath?: string;
   readonly entries?: readonly ManifestEntryInput[];
   readonly pg16Bindings: readonly Pg16BindingRecord[] | Readonly<Record<string, Pg16BindingRecord>>;
+  /**
+   * Live catalog snapshot. REQUIRED for any binding with `rlsVerified: true`: an attestation is
+   * accepted only when every bound table is present here with `forceRls: true`. Omitted -> every
+   * attestation fails closed (UNVERIFIED_PG16_RLS_BINDING).
+   */
+  readonly liveCatalog?: readonly LiveCatalogTable[];
   readonly gates: PromotionGateSignals;
   readonly targetDeliveryStatus?: string;
   readonly targetVerificationStatus?: string;
@@ -92,6 +107,8 @@ export interface PromotionBlocker {
     | 'MISSING_PG16_BINDING'
     | 'INVALID_PG16_BINDING'
     | 'UNVERIFIED_PG16_RLS_BINDING'
+    | 'MISSING_LIVE_TABLE'
+    | 'NON_FORCED_RLS_TABLE'
     | 'FAKE_PROMOTION_TARGET';
   readonly target: string;
   readonly message: string;
@@ -355,6 +372,35 @@ export function buildPg16BindingsFromBlueprints(
     };
   }
   return out;
+}
+
+export const PG16_EVIDENCE_REL_PATH = 'engineering/blueprints/pg16-not-available-binding-evidence.json';
+
+/**
+ * Builds a catalog snapshot from the committed PG16 evidence file (generated from a live
+ * pg_class query by engineering/blueprints/regen-pg16-evidence.ts). Returns [] if absent.
+ */
+export function loadLiveCatalogFromEvidence(
+  workspaceRoot = process.cwd(),
+  relPath = PG16_EVIDENCE_REL_PATH,
+): LiveCatalogTable[] {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(resolveSafeWorkspaceFile(workspaceRoot, relPath), 'utf8');
+  } catch {
+    return [];
+  }
+  const doc = JSON.parse(raw) as { destinations?: Array<{ tables?: Array<{ table: string; liveExists: boolean; liveForcedRls: boolean }> }> };
+  const seen = new Map<string, LiveCatalogTable>();
+  for (const d of doc.destinations ?? []) {
+    for (const t of d.tables ?? []) {
+      if (!t.liveExists) continue;
+      const prev = seen.get(t.table);
+      const forceRls = t.liveForcedRls === true || prev?.forceRls === true;
+      seen.set(t.table, { qualifiedName: t.table, forceRls });
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.qualifiedName.localeCompare(b.qualifiedName));
 }
 
 function migrationFileExists(workspaceRoot: string, migrationRelPath: string): boolean {
@@ -685,6 +731,51 @@ export function runManifestPromotionDryRun(input: PromotionDryRunInput): Promoti
       });
       continue;
     }
+
+    // Fail closed: an attestation is honoured only against a live catalog that proves each table
+    // exists and has FORCE RLS. A caller boolean alone is never sufficient.
+    if (input.liveCatalog === undefined) {
+      blockers.push({
+        code: 'UNVERIFIED_PG16_RLS_BINDING',
+        target: entry.id,
+        message: `Binding '${entry.id}' attests rlsVerified but no live catalog was supplied; attestation refused.`,
+      });
+      continue;
+    }
+    const catalogByName = new Map(input.liveCatalog.map((c) => [c.qualifiedName, c] as const));
+    let catalogOk = true;
+    for (const t of cleanTables) {
+      // Unqualified names are ambiguous under search_path and can never prove a specific catalog row.
+      if (!t.includes('.')) {
+        blockers.push({
+          code: 'MISSING_LIVE_TABLE',
+          target: entry.id,
+          message: `Binding '${entry.id}' attests RLS on unqualified table '${t}'; a schema-qualified name is required.`,
+        });
+        catalogOk = false;
+        break;
+      }
+      const rec = catalogByName.get(t);
+      if (!rec) {
+        blockers.push({
+          code: 'MISSING_LIVE_TABLE',
+          target: entry.id,
+          message: `Binding '${entry.id}' attests RLS on '${t}', which is not present in the live catalog.`,
+        });
+        catalogOk = false;
+        break;
+      }
+      if (rec.forceRls !== true) {
+        blockers.push({
+          code: 'NON_FORCED_RLS_TABLE',
+          target: entry.id,
+          message: `Binding '${entry.id}' table '${t}' exists but does not have FORCE ROW LEVEL SECURITY.`,
+        });
+        catalogOk = false;
+        break;
+      }
+    }
+    if (!catalogOk) continue;
 
     rlsVerifiedBindingCount += 1;
     candidateTransitions.push({

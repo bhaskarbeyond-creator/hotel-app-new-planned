@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
   TARGET_NOT_AVAILABLE_COHORT,
   buildPg16BindingsFromBlueprints,
+  loadLiveCatalogFromEvidence,
   loadManifestDestinationsFromFile,
+  PG16_EVIDENCE_REL_PATH,
   renderPromotionDiffJson,
   runManifestPromotionDryRun,
   verifyPromotionDryRunReport,
   type AppSurface,
+  type LiveCatalogTable,
   type ManifestEntryInput,
   type Pg16BindingRecord,
   type PromotionGateSignals,
@@ -19,6 +24,12 @@ const ALL_GREEN_GATES: PromotionGateSignals = {
   staticP1: 0,
   pg16Suites54: true,
 };
+
+/** Synthetic live catalog: every table the synthetic cohort attests, all with FORCE RLS. */
+const SYNTH_CATALOG: readonly LiveCatalogTable[] = [
+  { qualifiedName: 'atithi_product_v1.shift_bookings', forceRls: true },
+  { qualifiedName: 'atithi_product_v1.tenant_audit_log', forceRls: true },
+];
 
 const SURFACES: readonly AppSurface[] = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'PUBLIC'];
 
@@ -57,7 +68,7 @@ function buildSyntheticCohort(notAvailableCount = 155, wiredCount = 133): {
     });
     bindings.push({
       destinationId: id,
-      tables: ['shift_bookings', 'tenant_audit_log'],
+      tables: ['atithi_product_v1.shift_bookings', 'atithi_product_v1.tenant_audit_log'],
       migrationId: 'db/migrations/033c_v4_08s5_s6_hardening.sql',
       rlsVerified: true,
     });
@@ -71,6 +82,7 @@ test('1. Emits READY_TO_PROMOTE and deterministic 155-item diff ONLY when all 4 
   const report = runManifestPromotionDryRun({
     entries,
     pg16Bindings: bindings,
+    liveCatalog: SYNTH_CATALOG,
     gates: ALL_GREEN_GATES,
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
@@ -109,6 +121,7 @@ test('2. Fail-closed HOLD when any required gate fails (remoteCi3of3, staticP0, 
     const report = runManifestPromotionDryRun({
       entries,
       pg16Bindings: bindings,
+      liveCatalog: SYNTH_CATALOG,
       gates: fc.gates,
       generatedAtIso: '2027-01-01T08:00:00.000Z',
     });
@@ -130,6 +143,7 @@ test('3. Fails closed on missing local PG16 binding or unverified FORCE RLS stat
   const missingReport = runManifestPromotionDryRun({
     entries,
     pg16Bindings: missingOne,
+    liveCatalog: SYNTH_CATALOG,
     gates: ALL_GREEN_GATES,
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
@@ -143,6 +157,7 @@ test('3. Fails closed on missing local PG16 binding or unverified FORCE RLS stat
   const rlsReport = runManifestPromotionDryRun({
     entries,
     pg16Bindings: unverifiedRlsBindings,
+    liveCatalog: SYNTH_CATALOG,
     gates: ALL_GREEN_GATES,
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
@@ -159,6 +174,7 @@ test('4. Rejects fake WIRED or VERIFIED promotions in entries, target overrides,
   const fakeEntryReport = runManifestPromotionDryRun({
     entries: fakeVerifiedEntry,
     pg16Bindings: bindings,
+    liveCatalog: SYNTH_CATALOG,
     gates: ALL_GREEN_GATES,
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
@@ -168,6 +184,7 @@ test('4. Rejects fake WIRED or VERIFIED promotions in entries, target overrides,
   const fakeOverrideReport = runManifestPromotionDryRun({
     entries,
     pg16Bindings: bindings,
+    liveCatalog: SYNTH_CATALOG,
     gates: ALL_GREEN_GATES,
     targetDeliveryStatus: 'WIRED',
     targetVerificationStatus: 'VERIFIED',
@@ -183,6 +200,7 @@ test('4. Rejects fake WIRED or VERIFIED promotions in entries, target overrides,
   const bindingTargetReport = runManifestPromotionDryRun({
     entries,
     pg16Bindings: fakeBindingTarget,
+    liveCatalog: SYNTH_CATALOG,
     gates: ALL_GREEN_GATES,
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
@@ -195,6 +213,7 @@ test('5. Fails closed if NOT_AVAILABLE count deviates from 155 or caller tries t
   const report = runManifestPromotionDryRun({
     entries,
     pg16Bindings: bindings,
+    liveCatalog: SYNTH_CATALOG,
     gates: ALL_GREEN_GATES,
     expectedNotAvailableCount: 140,
     generatedAtIso: '2027-01-01T08:00:00.000Z',
@@ -211,6 +230,7 @@ test('6. Deterministic diff & digest are invariant to input entry and binding or
   const reportA = runManifestPromotionDryRun({
     entries,
     pg16Bindings: bindings,
+    liveCatalog: SYNTH_CATALOG,
     gates: ALL_GREEN_GATES,
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
@@ -221,6 +241,7 @@ test('6. Deterministic diff & digest are invariant to input entry and binding or
   const reportB = runManifestPromotionDryRun({
     entries: [...entries].reverse(),
     pg16Bindings: reversedBindings,
+    liveCatalog: SYNTH_CATALOG,
     gates: ALL_GREEN_GATES,
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
@@ -235,6 +256,7 @@ test('7. Detects tampered PromotionDryRunReport digest or inconsistent HOLD tran
   const clean = runManifestPromotionDryRun({
     entries,
     pg16Bindings: bindings,
+    liveCatalog: SYNTH_CATALOG,
     gates: ALL_GREEN_GATES,
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
@@ -249,6 +271,7 @@ test('7. Detects tampered PromotionDryRunReport digest or inconsistent HOLD tran
   const holdReport = runManifestPromotionDryRun({
     entries,
     pg16Bindings: bindings,
+    liveCatalog: SYNTH_CATALOG,
     gates: { ...ALL_GREEN_GATES, remoteCi3of3: false },
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
@@ -267,28 +290,53 @@ test('7. Detects tampered PromotionDryRunReport digest or inconsistent HOLD tran
 // ---------------------------------------------------------------------------
 
 /** Real blueprint bindings with the migrationId stripped and RLS explicitly attested by the TEST (not by disk). */
-function attestedDiskBindings(root: string): Pg16BindingRecord[] {
-  const raw = buildPg16BindingsFromBlueprints(root, 'engineering/blueprints/pendingBlueprints.ts', true);
+/**
+ * Attests RLS only for destinations the committed live PG16 evidence proves (every bound table
+ * exists with FORCE RLS). Every other destination is left unattested.
+ */
+function liveProvenAttestedBindings(root: string): Pg16BindingRecord[] {
+  const evidence = JSON.parse(fs.readFileSync(path.join(root, PG16_EVIDENCE_REL_PATH), 'utf8')) as {
+    destinations: Array<{ destinationId: string; provenLive: boolean }>;
+  };
+  const proven = new Set(evidence.destinations.filter((d) => d.provenLive).map((d) => d.destinationId));
+  const raw = buildPg16BindingsFromBlueprints(root, 'engineering/blueprints/pendingBlueprints.ts', false);
   return Object.values(raw).map((b) => ({
     destinationId: b.destinationId,
     tables: [...b.tables],
-    rlsVerified: true,
+    ...(b.migrationId ? { migrationId: b.migrationId } : {}),
+    rlsVerified: proven.has(b.destinationId),
   }));
 }
 
-test('8. Real disk manifest + blueprints: CI-false HOLD and CI-true READY_TO_PROMOTE, verified on real workspace files', () => {
+/** Attests RLS for EVERY destination (the pre-hardening behaviour). Used only for negative tests. */
+function allAttestedDiskBindings(root: string): Pg16BindingRecord[] {
+  return liveProvenAttestedBindings(root).map((b) => ({ ...b, rlsVerified: true }));
+}
+
+test('8. Real disk manifest + blueprints: default HOLD, live-proven attestation HOLD, no READY while 78 destinations lack live tables', () => {
   const workspaceRoot = process.cwd();
+  const liveCatalog = loadLiveCatalogFromEvidence(workspaceRoot);
   const diskEntries = loadManifestDestinationsFromFile(workspaceRoot);
   assert.equal(diskEntries.length, 288);
   const staticLocalIds = diskEntries.filter((e) => e.deliveryStatus === 'STATIC_LOCAL').map((e) => e.id);
   assert.equal(staticLocalIds.length, 26, 'manifest must carry 26 preserved STATIC_LOCAL entries');
 
-  // (a) Default disk bindings: RLS is NOT attested by default and the cited migrations are absent -> HOLD.
+  const evidence = JSON.parse(fs.readFileSync(path.join(workspaceRoot, PG16_EVIDENCE_REL_PATH), 'utf8')) as {
+    destinations: Array<{ destinationId: string; provenLive: boolean }>;
+  };
+  const provenIds = new Set(evidence.destinations.filter((d) => d.provenLive).map((d) => d.destinationId));
+  const unprovenIds = evidence.destinations.filter((d) => !d.provenLive).map((d) => d.destinationId);
+  assert.equal(evidence.destinations.length, 155);
+  assert.equal(provenIds.size, 77, 'live evidence must prove exactly 77 destinations');
+  assert.equal(unprovenIds.length, 78);
+
+  // (a) Default disk bindings: RLS never attested by default -> HOLD.
   const defaultBindings = buildPg16BindingsFromBlueprints(workspaceRoot);
   assert.ok(Object.values(defaultBindings).every((b) => b.rlsVerified === false), 'builder must not attest RLS by default');
   const defaultReport = runManifestPromotionDryRun({
     workspaceRoot,
     pg16Bindings: defaultBindings,
+    liveCatalog,
     gates: ALL_GREEN_GATES,
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
@@ -298,35 +346,97 @@ test('8. Real disk manifest + blueprints: CI-false HOLD and CI-true READY_TO_PRO
   assert.equal(defaultReport.counts.boundNotAvailableCount, 155);
   assert.equal(defaultReport.counts.rlsVerifiedBindingCount, 0);
   assert.equal(defaultReport.diffPreview.transitions.length, 0);
-  assert.ok(defaultReport.blockers.some((b) => b.code === 'UNVERIFIED_PG16_RLS_BINDING'));
-  assert.ok(defaultReport.blockers.some((b) => b.code === 'INVALID_PG16_BINDING'));
 
-  // (b) CI-false path on real entries + real tables, with RLS attested: HOLD solely because CI is not green.
+  // (b) CI-false on the live-proven attestation: HOLD solely due to CI (plus the 78 unproven).
   const ciFalse = runManifestPromotionDryRun({
     workspaceRoot,
-    pg16Bindings: attestedDiskBindings(workspaceRoot),
+    pg16Bindings: liveProvenAttestedBindings(workspaceRoot),
+    liveCatalog,
     gates: { ...ALL_GREEN_GATES, remoteCi3of3: false },
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
   assert.equal(ciFalse.verdict, 'HOLD');
-  assert.equal(ciFalse.eligible, false);
   assert.ok(ciFalse.blockers.some((b) => b.code === 'REMOTE_CI_NOT_GREEN'));
   assert.equal(ciFalse.diffPreview.transitions.length, 0);
 
-  // (c) CI-true path on the same real files: READY_TO_PROMOTE, exactly the 155 cohort, no STATIC_LOCAL touched.
-  const ciTrue = runManifestPromotionDryRun({
+  // (c) Live-proven attestation on real files: exactly the 77 proven destinations are RLS-verified,
+  // the 78 unproven ones each carry a blocker, and the verdict is HOLD (never READY while tables are missing).
+  const proven = runManifestPromotionDryRun({
     workspaceRoot,
-    pg16Bindings: attestedDiskBindings(workspaceRoot),
+    pg16Bindings: liveProvenAttestedBindings(workspaceRoot),
+    liveCatalog,
     gates: ALL_GREEN_GATES,
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
-  assert.equal(ciTrue.verdict, 'READY_TO_PROMOTE', JSON.stringify(ciTrue.blockers.slice(0, 3)));
-  assert.equal(ciTrue.eligible, true);
-  assert.equal(ciTrue.blockers.length, 0);
-  assert.equal(ciTrue.diffPreview.transitions.length, 155);
-  const transitionIds = new Set(ciTrue.diffPreview.transitions.map((t) => t.id));
-  assert.equal(staticLocalIds.filter((id) => transitionIds.has(id)).length, 0, 'STATIC_LOCAL must never be promoted');
-  assert.ok(verifyPromotionDryRunReport(ciTrue), 'READY report must verify');
+  assert.equal(proven.verdict, 'HOLD', JSON.stringify(proven.blockers.slice(0, 3)));
+  assert.equal(proven.eligible, false);
+  assert.equal(proven.counts.rlsVerifiedBindingCount, 77);
+  assert.equal(proven.diffPreview.transitions.length, 0);
+  const blockedTargets = new Set(proven.blockers.map((b) => b.target));
+  for (const id of unprovenIds) assert.ok(blockedTargets.has(id), `unproven destination '${id}' must carry a blocker`);
+  for (const id of provenIds) assert.equal(blockedTargets.has(id), false, `proven destination '${id}' must not be blocked`);
+  assert.equal(proven.blockers.filter((b) => b.code === 'MISSING_LIVE_TABLE' || b.code === 'NON_FORCED_RLS_TABLE').length, 0,
+    'no attested binding may reference a missing or non-forced table');
+  assert.ok(verifyPromotionDryRunReport(proven), 'HOLD report must verify');
+});
+
+test('8b. Fail-closed: attesting RLS for every destination on real files is refused for the 78 missing-table destinations', () => {
+  const workspaceRoot = process.cwd();
+  const liveCatalog = loadLiveCatalogFromEvidence(workspaceRoot);
+  const report = runManifestPromotionDryRun({
+    workspaceRoot,
+    pg16Bindings: allAttestedDiskBindings(workspaceRoot),
+    liveCatalog,
+    gates: ALL_GREEN_GATES,
+    generatedAtIso: '2027-01-01T08:00:00.000Z',
+  });
+  assert.equal(report.verdict, 'HOLD');
+  assert.equal(report.counts.rlsVerifiedBindingCount, 77, 'only live-proven destinations may count as RLS-verified');
+  assert.equal(report.diffPreview.transitions.length, 0);
+  assert.ok(report.blockers.some((b) => b.code === 'MISSING_LIVE_TABLE'), 'a caller attestation over a missing table must be refused');
+});
+
+test('8c. Fail-closed: nonexistent tables, non-FORCE tables, and attestation without a live catalog never verify RLS', () => {
+  const { entries, bindings } = buildSyntheticCohort();
+  const attestAll = bindings.map((b) => ({ ...b, tables: ['atithi_product_v1.ghost_table'] }));
+  const run = (catalog: readonly LiveCatalogTable[] | undefined, pg16Bindings = attestAll) =>
+    runManifestPromotionDryRun({
+      pg16Bindings,
+      ...(catalog === undefined ? {} : { liveCatalog: catalog }),
+      gates: ALL_GREEN_GATES,
+      workspaceRoot: process.cwd(),
+      entries,
+      generatedAtIso: '2027-01-01T08:00:00.000Z',
+    } as never);
+
+  // 1. Table absent from the live catalog -> MISSING_LIVE_TABLE, nothing verified.
+  const missing = run(SYNTH_CATALOG);
+  assert.equal(missing.verdict, 'HOLD');
+  assert.equal(missing.counts.rlsVerifiedBindingCount, 0);
+  assert.equal(missing.blockers.filter((b) => b.code === 'MISSING_LIVE_TABLE').length, bindings.length);
+  assert.equal(missing.diffPreview.transitions.length, 0);
+
+  // 2. Table exists but relforcerowsecurity is false -> NON_FORCED_RLS_TABLE.
+  const nonForced = run([{ qualifiedName: 'atithi_product_v1.ghost_table', forceRls: false }]);
+  assert.equal(nonForced.verdict, 'HOLD');
+  assert.equal(nonForced.counts.rlsVerifiedBindingCount, 0);
+  assert.equal(nonForced.blockers.filter((b) => b.code === 'NON_FORCED_RLS_TABLE').length, bindings.length);
+
+  // 3. Attestation with NO live catalog supplied -> refused outright.
+  const noCatalog = run(undefined);
+  assert.equal(noCatalog.verdict, 'HOLD');
+  assert.equal(noCatalog.counts.rlsVerifiedBindingCount, 0);
+  assert.ok(noCatalog.blockers.some((b) => b.code === 'UNVERIFIED_PG16_RLS_BINDING' && /no live catalog/.test(b.message)));
+
+  // 4. Bare (unqualified) table name never matches a schema-qualified catalog row.
+  const bare = run([{ qualifiedName: 'ghost_table', forceRls: true }], bindings.map((b) => ({ ...b, tables: ['ghost_table'] })));
+  assert.equal(bare.counts.rlsVerifiedBindingCount, 0);
+  assert.equal(bare.blockers.filter((b) => b.code === 'MISSING_LIVE_TABLE').length, bindings.length);
+
+  // 5. Control: the same attestation against a matching FORCE RLS catalog row IS accepted.
+  const ok = run([{ qualifiedName: 'atithi_product_v1.ghost_table', forceRls: true }]);
+  assert.equal(ok.counts.rlsVerifiedBindingCount, bindings.length);
+  assert.equal(ok.verdict, 'READY_TO_PROMOTE', JSON.stringify(ok.blockers.slice(0, 2)));
 });
 
 test('9. PG16 table grammar accepts only schema.table or table; rejects SQLi, whitespace, uppercase, quoting, extra dots', () => {
@@ -334,13 +444,13 @@ test('9. PG16 table grammar accepts only schema.table or table; rejects SQLi, wh
   const valid = ['atithi_product_v1.audit_events', 'shift_bookings', 'a.b', 'x9_y.z_1'];
   for (const table of valid) {
     const b = bindings.map((x) => ({ ...x, tables: [table] }));
-    const r = runManifestPromotionDryRun({ pg16Bindings: b, gates: ALL_GREEN_GATES, workspaceRoot: process.cwd(), entries, generatedAtIso: '2027-01-01T08:00:00.000Z' } as never);
+    const r = runManifestPromotionDryRun({ pg16Bindings: b, liveCatalog: SYNTH_CATALOG, gates: ALL_GREEN_GATES, workspaceRoot: process.cwd(), entries, generatedAtIso: '2027-01-01T08:00:00.000Z' } as never);
     assert.equal(r.blockers.filter((x) => x.code === 'INVALID_PG16_BINDING').length, 0, `valid table '${table}' must be accepted`);
   }
   const invalid = ['Audit.events', 'a.b.c', '"a".b', 'a b', ' shift_bookings', 'shift_bookings ', 'x; DROP TABLE y', '1abc', 'a.', '.a', 'a-b', ''];
   for (const table of invalid) {
     const b = bindings.map((x) => ({ ...x, tables: [table] }));
-    const r = runManifestPromotionDryRun({ pg16Bindings: b, gates: ALL_GREEN_GATES, workspaceRoot: process.cwd(), entries, generatedAtIso: '2027-01-01T08:00:00.000Z' } as never);
+    const r = runManifestPromotionDryRun({ pg16Bindings: b, liveCatalog: SYNTH_CATALOG, gates: ALL_GREEN_GATES, workspaceRoot: process.cwd(), entries, generatedAtIso: '2027-01-01T08:00:00.000Z' } as never);
     assert.equal(r.verdict, 'HOLD', `invalid table '${JSON.stringify(table)}' must HOLD`);
     assert.ok(r.blockers.some((x) => x.code === 'INVALID_PG16_BINDING'), `invalid table '${JSON.stringify(table)}' must be blocked`);
   }
@@ -350,7 +460,7 @@ test('9b. Non-string table values (null, numbers, undefined) are rejected, never
   const { entries, bindings } = buildSyntheticCohort();
   for (const bad of [null, 42, undefined]) {
     const b = bindings.map((x) => ({ ...x, tables: [bad as unknown as string] }));
-    const r = runManifestPromotionDryRun({ pg16Bindings: b, gates: ALL_GREEN_GATES, workspaceRoot: process.cwd(), entries, generatedAtIso: '2027-01-01T08:00:00.000Z' } as never);
+    const r = runManifestPromotionDryRun({ pg16Bindings: b, liveCatalog: SYNTH_CATALOG, gates: ALL_GREEN_GATES, workspaceRoot: process.cwd(), entries, generatedAtIso: '2027-01-01T08:00:00.000Z' } as never);
     assert.equal(r.verdict, 'HOLD', `table ${String(bad)} must HOLD`);
     assert.ok(r.blockers.some((x) => x.code === 'INVALID_PG16_BINDING'));
   }
@@ -369,14 +479,15 @@ test('10. STATIC_LOCAL is a valid preserved status: never promoted, never transi
   };
   const withStatic = [...entries, staticEntry];
   // Even with a binding aimed at the STATIC_LOCAL id, it must not become a transition.
-  const bindingsWithStatic = [...bindings, { destinationId: staticEntry.id, tables: ['shift_bookings'], rlsVerified: true }];
-  const ok = runManifestPromotionDryRun({ pg16Bindings: bindingsWithStatic, gates: ALL_GREEN_GATES, workspaceRoot: process.cwd(), entries: withStatic, generatedAtIso: '2027-01-01T08:00:00.000Z' } as never);
+  const bindingsWithStatic = [...bindings, { destinationId: staticEntry.id, tables: ['atithi_product_v1.shift_bookings'], rlsVerified: true }];
+  const ok = runManifestPromotionDryRun({ pg16Bindings: bindingsWithStatic, liveCatalog: SYNTH_CATALOG, gates: ALL_GREEN_GATES, workspaceRoot: process.cwd(), entries: withStatic, generatedAtIso: '2027-01-01T08:00:00.000Z' } as never);
   assert.equal(ok.verdict, 'READY_TO_PROMOTE', JSON.stringify(ok.blockers.slice(0, 2)));
   assert.equal(ok.counts.notAvailableCount, 155, 'STATIC_LOCAL must not join the NOT_AVAILABLE cohort');
   assert.equal(ok.diffPreview.transitions.some((t) => t.id === staticEntry.id), false);
 
   const fake = runManifestPromotionDryRun({
     pg16Bindings: bindings,
+    liveCatalog: SYNTH_CATALOG,
     gates: ALL_GREEN_GATES,
     workspaceRoot: process.cwd(),
     entries: [...entries, { ...staticEntry, verificationStatus: 'VERIFIED', evidenceRef: 'fake' }],
@@ -391,6 +502,7 @@ test('11. Migration citations must match the repo path format AND exist in the w
   const run = (migrationId: string) =>
     runManifestPromotionDryRun({
       pg16Bindings: bindings.map((x) => ({ ...x, migrationId })),
+      liveCatalog: SYNTH_CATALOG,
       gates: ALL_GREEN_GATES,
       workspaceRoot: process.cwd(),
       entries,

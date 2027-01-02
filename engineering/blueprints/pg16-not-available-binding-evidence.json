@@ -1,17 +1,16 @@
 {
- "schema": "ATITHIOPS_V4_PG16_NOT_AVAILABLE_BINDING_EVIDENCE_V1",
- "generatedOn": "2027-01-02",
+ "schema": "ATITHIOPS_V4_PG16_NOT_AVAILABLE_BINDING_EVIDENCE_V2",
+ "generatedBy": "engineering/blueprints/regen-pg16-evidence.ts",
  "liveDatabase": {
   "engine": "PostgreSQL",
   "version": "16.16",
-  "source": "@embedded-postgres/linux-x64@16.16.0-beta.19 (local sandbox)",
-  "migrationOrder": "CI order from .github/workflows/ci.yml plus 034-038 prefix loop over db/migrations and db/migration-slices; 71 files applied, 0 failed"
+  "migrationOrder": "CI order (.github/workflows/ci.yml) plus 034-038 prefix loop over db/migrations and db/migration-slices"
  },
- "method": "Live: pg_class.relrowsecurity and relforcerowsecurity per bound table (schema-qualified match). Static: CREATE TABLE and ALTER TABLE ... ROW LEVEL SECURITY statements scanned in the same migration files; static FORCE scan is incomplete for tables enabled via dynamic SQL, so live catalog is authoritative.",
+ "method": "Per bound table: schema-qualified pg_class lookup in the live catalog (relforcerowsecurity). createdIn is a static CREATE TABLE scan of the migration files. provenLive requires every bound table to exist with FORCE RLS.",
  "summary": {
   "notAvailable": 155,
-  "provenLive": 51,
-  "blockedMissingTable": 104
+  "provenLive": 77,
+  "blockedByMissingOrNonForcedTable": 78
  },
  "destinations": [
   {
@@ -465,7 +464,7 @@
   {
    "destinationId": "admin.reports.fill-rate",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -495,7 +494,7 @@
   {
    "destinationId": "admin.reports.attendance-sla",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -525,7 +524,7 @@
   {
    "destinationId": "admin.reports.dispute-ratios",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -555,7 +554,7 @@
   {
    "destinationId": "admin.reports.scheduled-exports",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -585,7 +584,7 @@
   {
    "destinationId": "admin.reports.board-pack",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -652,9 +651,9 @@
   },
   {
    "destinationId": "admin.team-leads.escalations",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -673,18 +672,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "admin.disputes.arbitration",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -703,18 +704,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "admin.disputes.evidence-hashes",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -733,18 +736,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "admin.disputes.recovery-ledger",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -763,18 +768,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "admin.disputes.preventive-actions",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -793,10 +800,12 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
@@ -807,10 +816,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -835,10 +846,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -863,10 +876,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -891,10 +906,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -919,10 +936,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -947,10 +966,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -975,10 +996,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -1003,10 +1026,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -1026,7 +1051,7 @@
   },
   {
    "destinationId": "admin.adapters.webhooks",
-   "citedMigration": "db/migrations/039_external_adapters.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -1050,7 +1075,7 @@
   },
   {
    "destinationId": "admin.adapters.messaging",
-   "citedMigration": "db/migrations/039_external_adapters.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -1098,7 +1123,7 @@
   },
   {
    "destinationId": "admin.adapters.api-clients",
-   "citedMigration": "db/migrations/039_external_adapters.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -1122,7 +1147,7 @@
   },
   {
    "destinationId": "admin.tenants.provisioning",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -1154,7 +1179,7 @@
   },
   {
    "destinationId": "admin.tenants.rollouts",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -1186,7 +1211,7 @@
   },
   {
    "destinationId": "admin.tenants.quotas",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -1218,7 +1243,7 @@
   },
   {
    "destinationId": "admin.tenants.maintenance",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -1250,7 +1275,7 @@
   },
   {
    "destinationId": "admin.access.invitations",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -1287,10 +1312,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -1315,10 +1342,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -1343,10 +1372,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -1764,7 +1795,7 @@
   },
   {
    "destinationId": "buyer.venues.map",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -1796,7 +1827,7 @@
   },
   {
    "destinationId": "buyer.venues.zones",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -1828,7 +1859,7 @@
   },
   {
    "destinationId": "buyer.venues.check-in-rules",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -1860,7 +1891,7 @@
   },
   {
    "destinationId": "buyer.venues.walkthrough",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -1892,7 +1923,7 @@
   },
   {
    "destinationId": "buyer.venues.multi-property",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -1924,7 +1955,7 @@
   },
   {
    "destinationId": "buyer.venues.assets",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -2138,9 +2169,9 @@
   },
   {
    "destinationId": "buyer.disputes.new-case",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -2159,18 +2190,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "buyer.disputes.sla-status",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -2189,18 +2222,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "buyer.disputes.outcomes",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -2219,18 +2254,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "buyer.disputes.appeals",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -2249,17 +2286,19 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "buyer.disputes.patterns",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -2289,7 +2328,7 @@
   {
    "destinationId": "buyer.analytics.spend",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -2319,7 +2358,7 @@
   {
    "destinationId": "buyer.analytics.role-mix",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -2349,7 +2388,7 @@
   {
    "destinationId": "buyer.analytics.overtime",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -2379,7 +2418,7 @@
   {
    "destinationId": "buyer.analytics.fill-speed",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -2409,7 +2448,7 @@
   {
    "destinationId": "buyer.analytics.exports",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -2439,7 +2478,7 @@
   {
    "destinationId": "buyer.agencies.scorecards",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -2468,7 +2507,7 @@
   },
   {
    "destinationId": "buyer.agencies.preferences",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -2536,7 +2575,7 @@
   },
   {
    "destinationId": "buyer.agencies.restrictions",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -2568,9 +2607,9 @@
   },
   {
    "destinationId": "buyer.compliance.safety",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -2589,16 +2628,18 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "buyer.settings.profile",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -2630,7 +2671,7 @@
   },
   {
    "destinationId": "buyer.settings.team",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -2662,7 +2703,7 @@
   },
   {
    "destinationId": "buyer.settings.approvals",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -2694,7 +2735,7 @@
   },
   {
    "destinationId": "buyer.settings.notifications",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -2726,7 +2767,7 @@
   },
   {
    "destinationId": "buyer.settings.integrations",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -2758,7 +2799,7 @@
   },
   {
    "destinationId": "buyer.settings.sessions",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -3283,10 +3324,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -3311,10 +3354,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -3363,10 +3408,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -3386,7 +3433,7 @@
   },
   {
    "destinationId": "agency.onboarding.service-cities",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -3423,10 +3470,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -3446,9 +3495,9 @@
   },
   {
    "destinationId": "agency.disputes.evidence",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -3467,18 +3516,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "agency.disputes.appeals",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -3497,18 +3548,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "agency.disputes.sla",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -3527,18 +3580,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "agency.disputes.splits",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -3557,18 +3612,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "agency.disputes.history",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -3587,10 +3644,12 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
@@ -3729,7 +3788,7 @@
   {
    "destinationId": "agency.reliability.metrics",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -3759,7 +3818,7 @@
   {
    "destinationId": "agency.reliability.variance",
    "citedMigration": null,
-   "citedMigrationOnDisk": null,
+   "citedMigrationOnDisk": false,
    "provenLive": false,
    "tables": [
     {
@@ -3788,7 +3847,7 @@
   },
   {
    "destinationId": "agency.reliability.actions",
-   "citedMigration": "db/migrations/036_v4_08h2_standby_callouts.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -3820,7 +3879,7 @@
   },
   {
    "destinationId": "agency.settings.profile",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -3852,7 +3911,7 @@
   },
   {
    "destinationId": "agency.settings.team",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -3884,7 +3943,7 @@
   },
   {
    "destinationId": "agency.settings.notifications",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -3916,7 +3975,7 @@
   },
   {
    "destinationId": "agency.settings.templates",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -3953,10 +4012,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -3976,7 +4037,7 @@
   },
   {
    "destinationId": "agency.settings.sessions",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -4251,10 +4312,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -4274,9 +4337,9 @@
   },
   {
    "destinationId": "worker.trust.support",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -4295,10 +4358,12 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
@@ -4424,9 +4489,9 @@
   },
   {
    "destinationId": "worker.appeals.resolved",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -4445,18 +4510,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "worker.appeals.evidence",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -4475,18 +4542,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "worker.appeals.sla",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -4505,18 +4574,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "worker.safety.emergency",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -4535,18 +4606,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "worker.safety.check-in",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -4565,18 +4638,20 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "worker.safety.training",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -4595,16 +4670,18 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "worker.account.language",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -4636,7 +4713,7 @@
   },
   {
    "destinationId": "worker.account.profile",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -4668,7 +4745,7 @@
   },
   {
    "destinationId": "worker.account.notifications",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -4705,10 +4782,12 @@
    "provenLive": false,
    "tables": [
     {
-     "table": "atithi_v14.dpdp_consents",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
     },
     {
      "table": "atithi_product_v1.audit_events",
@@ -4728,7 +4807,7 @@
   },
   {
    "destinationId": "worker.account.devices",
-   "citedMigration": "db/migrations/037_v4_09b_settings_zones.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
    "provenLive": true,
    "tables": [
@@ -4760,9 +4839,9 @@
   },
   {
    "destinationId": "worker.account.help",
-   "citedMigration": "db/migrations/035_v4_08h1_disputes_safety.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
      "table": "atithi_product_v1.disputes",
@@ -4781,23 +4860,25 @@
      ]
     },
     {
-     "table": "atithi_product_v1.shift_messages",
-     "liveExists": false,
-     "liveForcedRls": false,
-     "createdIn": []
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
     }
    ]
   },
   {
    "destinationId": "public.agencies.apply",
-   "citedMigration": "db/migrations/040_v4_09d_public_intake.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
-     "table": "atithi_product_v1.tenants",
-     "liveExists": false,
-     "liveForcedRls": false,
+     "table": "atithi_v14.tenants",
+     "liveExists": true,
+     "liveForcedRls": true,
      "createdIn": []
     },
     {
@@ -4812,14 +4893,14 @@
   },
   {
    "destinationId": "public.access.invite",
-   "citedMigration": "db/migrations/040_v4_09d_public_intake.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
-     "table": "atithi_product_v1.tenants",
-     "liveExists": false,
-     "liveForcedRls": false,
+     "table": "atithi_v14.tenants",
+     "liveExists": true,
+     "liveForcedRls": true,
      "createdIn": []
     },
     {
@@ -4834,14 +4915,14 @@
   },
   {
    "destinationId": "public.access.status",
-   "citedMigration": "db/migrations/040_v4_09d_public_intake.sql",
+   "citedMigration": null,
    "citedMigrationOnDisk": false,
-   "provenLive": false,
+   "provenLive": true,
    "tables": [
     {
-     "table": "atithi_product_v1.tenants",
-     "liveExists": false,
-     "liveForcedRls": false,
+     "table": "atithi_v14.tenants",
+     "liveExists": true,
+     "liveForcedRls": true,
      "createdIn": []
     },
     {

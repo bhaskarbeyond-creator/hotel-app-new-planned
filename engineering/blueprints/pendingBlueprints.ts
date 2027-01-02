@@ -442,8 +442,9 @@ const DISPUTES_SAFETY_TRUST_SPEC: BlueprintTemplateSpec = {
   dependencies: ['V4-08F.2'],
   ui: 'Accessible dispute evidence, zero-fee worker fairness appeal, and venue safety escalation views',
   api: 'GET/POST/PATCH disputes, SHA-256 evidence metadata, and confidential worker safety reports',
-  reuseTables: ['atithi_product_v1.disputes', 'atithi_product_v1.audit_events', 'atithi_product_v1.shift_messages'],
-  additiveMigration: 'db/migrations/035_v4_08h1_disputes_safety.sql',
+  reuseTables: ['atithi_product_v1.disputes', 'atithi_product_v1.audit_events', 'atithi_v14.shift_messages'],
+  // additiveMigration removed: 'db/migrations/035_v4_08h1_disputes_safety.sql' does not exist in db/migrations or db/migration-slices.
+  // Live-proven bound tables are verified on PostgreSQL 16.16 with FORCE RLS; see pg16-not-available-binding-evidence.json.
   invariants: [
     '55/45 recovery split invariants verified server-side only',
     'Zero-fee worker appeals never blocked by balance or fee gates',
@@ -535,7 +536,7 @@ const COMPLIANCE_GOVERNANCE_LEGAL_SPEC: BlueprintTemplateSpec = {
   dependencies: ['V4-08A.3', 'V4-08S.4'],
   ui: 'DPDP privacy requests, consent management, statutory vault, and governance evidence packs',
   api: 'GET/POST DSAR lifecycle, retention rules, and governance audit registers',
-  reuseTables: ['atithi_v14.dpdp_consents', 'atithi_product_v1.audit_events', 'atithi_product_v1.compliance_reviews'],
+  reuseTables: ['atithi_product_v1.dpdp_consents', 'atithi_product_v1.audit_events', 'atithi_product_v1.compliance_reviews'],
   additiveMigration: 'db/migrations/038_v4_09c_dpdp_governance.sql',
   invariants: [
     'DPDP Act 2023 purpose-bound consent withdrawal & data summary export with zero raw third-party PII',
@@ -582,8 +583,9 @@ const PUBLIC_WEB_SPEC: BlueprintTemplateSpec = {
   dependencies: ['V4-08C.6', 'V4-09C'],
   ui: 'Lightweight public marketing, onboarding intake, and legal disclosure pages using AtithiOps editorial tokens',
   api: 'Public rate-limited demo/partner application & invite redemption endpoints with anti-abuse protection',
-  reuseTables: ['atithi_product_v1.tenants', 'atithi_product_v1.audit_events'],
-  additiveMigration: 'db/migrations/040_v4_09d_public_intake.sql',
+  reuseTables: ['atithi_v14.tenants', 'atithi_product_v1.audit_events'],
+  // additiveMigration removed: 'db/migrations/040_v4_09d_public_intake.sql' does not exist in db/migrations or db/migration-slices.
+  // Live-proven bound tables are verified on PostgreSQL 16.16 with FORCE RLS; see pg16-not-available-binding-evidence.json.
   invariants: [
     'Zero /dev or /admin links exposed on any public route',
     'Zero worker fees pledged across public pricing & role pages',
