@@ -15,6 +15,7 @@ import {
 } from '../domain/productApiClient';
 import { useI18n, type SupportedLang } from '../i18n';
 import { Button, StatusPill, SurfaceCard } from '../ui';
+import { parseStrictPaiseInput } from '../domain/strictPaiseInput';
 
 const DESTINATIONS = [
   'buyer.bookings.templates',
@@ -214,7 +215,7 @@ export function V4BuyerBookingOpsPanel({
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const parsedAmt = Number.parseInt(amountPaise, 10);
+      const parsedAmt = parseStrictPaiseInput(amountPaise) ?? Number.NaN;
       const res = await fetch('/api/v1/final-ops/buyer/commercial-terms', {
         method: 'POST',
         credentials: 'include',

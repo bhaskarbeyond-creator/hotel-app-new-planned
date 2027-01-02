@@ -17,6 +17,7 @@ import {
 } from '../domain/productApiClient';
 import { useI18n, type SupportedLang } from '../i18n';
 import { Button, StatusPill, SurfaceCard } from '../ui';
+import { parseStrictPaiseInput } from '../domain/strictPaiseInput';
 
 const DESTINATIONS = [
   'admin.disputes.arbitration',
@@ -235,7 +236,7 @@ export function V4AdminDisputeDeskPanel({
           : activeTab === 'admin.disputes.recovery-ledger'
             ? 'RECOVERY_LEDGER_PROPOSED'
             : 'DISPUTE_ARBITRATION_PROPOSED';
-      const parsedAmount = Number.parseInt(amountPaise, 10);
+      const parsedAmount = parseStrictPaiseInput(amountPaise) ?? Number.NaN;
       const res = await fetch('/api/v1/final-ops/admin/disputes/propose', {
         method: 'POST',
         credentials: 'include',
