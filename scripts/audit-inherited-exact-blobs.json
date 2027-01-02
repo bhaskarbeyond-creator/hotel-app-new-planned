@@ -2,8 +2,8 @@
   "schemaVersion": "1.0.0",
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
-  "note": "Exact git blob SHAs refreshed after CI #580 fixes (build dist before GATE-A, UUID redaction before Aadhaar regex, env/secrets expr in URL, booking-balance copy), Arena #4 T16 (1c2e49e: 84->82 standalone, 20k SOS equivalence), and 4 caveated STUB->WIRED Batch 1-3 blueprints.",
-  "count": 840,
+  "note": "Exact git blob SHAs refreshed after Step 12 live-e2e fixes (all 10 browser-backed dist/ tests green locally) and Arena #4 e97d8e7 (evidence-based NOT_AVAILABLE PG16 registry: 51 live-proven FORCE RLS, 104 missing tables).",
+  "count": 843,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
     ".github/workflows/ci.yml": "43fd067e346009b32ac40b798dedd876aeba9103",
@@ -837,13 +837,16 @@
     "docs/INCIDENT_RESPONSE_AND_ONCALL_RUNBOOK.md": "68408659e5f328154b3f9354639b410a024cb2f8",
     "docs/PERF_BUNDLE_AND_SQL_INDEX_AUDIT.md": "3cec8a63251662517896d7a8807941624fb6bdb4",
     "docs/VAPT_PENTEST_SCOPE_AND_CHECKLIST.md": "91704f04d5ca810d732ca6750d0c4a97310ebe03",
-    "e2e/v4ErrorHandlingAndOfflineState.spec.ts": "b66679c413c91aade79d76c5472551c49918e975",
-    "e2e/v4MobileViewportTouchTargets.spec.ts": "322bf6b3aea17a499b86de449df9c969c23a83cf",
-    "e2e/v4PanIndiaComplianceAndZeroFee.spec.ts": "9e48cca1c94310e8c91fcce0b408781a6442f544",
+    "e2e/v4ErrorHandlingAndOfflineState.spec.ts": "f08e4fe8d79e4141e82bf05bcdcea1a2dca75ef3",
+    "e2e/v4MobileViewportTouchTargets.spec.ts": "fa4118300f5b24002b5ac595a7877551b5235c51",
+    "e2e/v4PanIndiaComplianceAndZeroFee.spec.ts": "c9cbe3abf4bc588416ae1937f25f7984f46a9b5c",
     "docs/BATCH1_PLAYWRIGHT_E2E_SPECS_BLUEPRINT.md": "ce92278a337aefb008992fd694b75a870d7a3d90",
     "docs/STUB_TO_WIRED_BATCH1_BLUEPRINT.md": "6e4ff57498ca6ac019d7105abd4083ed4d25fd8d",
     "docs/STUB_TO_WIRED_BATCH2_NOT_AVAILABLE_AUDIT.md": "3fd7484cbcd1774309fe4cfe57735d8877504589",
     "docs/STUB_TO_WIRED_BATCH3_BUYER_WORKER_AUDIT.md": "7d3fe24e9e28b548ce6ed4b433bd86f780190533",
-    "e2e/v4AgencyWorkerSurfaceContract.spec.ts": "0d137e28dec9de717006b55d99b2c71e448eb5d5"
+    "e2e/v4AgencyWorkerSurfaceContract.spec.ts": "0d137e28dec9de717006b55d99b2c71e448eb5d5",
+    "e2e/v4SessionAndCsrfFlow.spec.ts": "770bc91a762e5dfed881e8459a1d1814b64d3adf",
+    "engineering/blueprints/pendingBlueprints.ts": "4a34882f580c55c4b464db571e3e8231785f2f31",
+    "engineering/blueprints/pg16-not-available-binding-evidence.json": "96995a744d45b8e5528ae835bd2baa8b66a8f387"
   }
 }

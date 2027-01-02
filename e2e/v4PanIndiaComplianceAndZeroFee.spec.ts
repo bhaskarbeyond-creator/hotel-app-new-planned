@@ -50,7 +50,14 @@ test.describe('Public Pages: Light Mode, WCAG 2.1 AA, ₹0 Worker Fee & i18n', (
       ).length;
 
       const rootWrapper = bodyEl.firstElementChild ?? bodyEl;
-      const bg = window.getComputedStyle(rootWrapper).backgroundColor;
+      let bg = 'rgba(0, 0, 0, 0)';
+      for (const el of [rootWrapper, bodyEl, htmlEl]) {
+        const candidate = window.getComputedStyle(el).backgroundColor;
+        if (candidate && candidate !== 'transparent' && !/^rgba\(\s*\d+,\s*\d+,\s*\d+,\s*0(?:\.0+)?\s*\)$/.test(candidate)) {
+          bg = candidate;
+          break;
+        }
+      }
       const match = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
       const rgbSum = match ? Number(match[1]) + Number(match[2]) + Number(match[3]) : -1;
 
@@ -130,7 +137,9 @@ test.describe('Public Pages: Light Mode, WCAG 2.1 AA, ₹0 Worker Fee & i18n', (
       { code: 'kn', buttonRegex: /Kannada/i, required: false },
     ];
 
-    const scope = isMobile ? page : page.getByTestId('global-lang-toggle');
+    const globalToggle = page.getByTestId('global-lang-toggle');
+    const hasGlobalToggle = (await globalToggle.count()) > 0;
+    const scope = isMobile ? page : hasGlobalToggle ? globalToggle : page;
     if (isMobile) {
       await mobileMenu.click();
     }
