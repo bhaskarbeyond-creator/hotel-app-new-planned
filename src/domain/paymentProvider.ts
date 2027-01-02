@@ -5,6 +5,7 @@
  */
 
 import { assertIntegerPaise, type Paise } from './commercial';
+import { rupeesToPaiseRounded } from './decimalShift';
 
 export type ProviderCode = 'DIRECT_BANK_B2B' | 'RAZORPAY_ROUTE' | 'CASHFREE_EASY_SPLIT' | 'MOCK_SANDBOX';
 
@@ -89,7 +90,7 @@ export function checkPaymentProviderEligibility(
   }
 
   if (provider === 'RAZORPAY_ROUTE') {
-    const minTurnoverPaise = 40_00_000 * 100; // ₹40 Lakh GSTR-3B requirement
+    const minTurnoverPaise = rupeesToPaiseRounded(40_00_000); // ₹40 Lakh GSTR-3B requirement
     const blockers: string[] = [];
     if (annualDomesticTurnoverPaise <= minTurnoverPaise) {
       blockers.push(
