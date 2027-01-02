@@ -689,6 +689,64 @@ jobs:
               exit 1
             fi
           done
+      # [PG16-DUPUTR-LIFECYCLE] CPO P1-018-01: server/payoutReconcilePendingReconciliation.pg16.test.ts is
+      # tracked and blob-pinned, but NOTHING named it — not ci.yml, not package.json, not scripts/, and the two
+      # aggregate gates discover only server/v4*.test.ts (scripts/run-all-v4-contract-tests.mjs:6 and :73), so
+      # this file was green-looking and never executed. It is the ONLY end-to-end proof of CPO P0-01 + P0-02:
+      # real Postgres 23505 from the real uq_payout_outbox_norm_utr index -> job parked PENDING_RECONCILIATION
+      # (lease released, never re-claimed, never DEAD_LETTER) -> GET /api/payouts/reconcile counts it and
+      # refuses fullySettled/reconciled -> the authoritative payout.processed webhook can still settle it ->
+      # the unresolved bucket empties and the amount moves to SUCCEEDED.
+      #
+      # Both DSNs are required and they are NOT interchangeable, and the skip is silent: the suite guards itself
+      # with test(..., { skip: skipReason }) (line 67) unless BOTH DATABASE_URL and MIGRATION_DATABASE_URL are
+      # set, and a skipped run still exits 0. Measured against live PG 16.16:
+      #   both URLs         -> # tests 1 / # pass 1 / # fail 0 / # skipped 0   (RC 0)  real lifecycle run
+      #   DATABASE_URL only -> # tests 1 / # pass 0 / # fail 0 / # skipped 1   (RC 0)  SILENT NO-OP
+      # so zero-skip enforcement is mandatory here, not cosmetic. DATABASE_URL stays the job-level
+      # least-privilege app_runtime URL because the product surfaces under test (reconcile endpoint, payout
+      # worker, guard trigger) must never be exercised as superuser; MIGRATION_DATABASE_URL is scoped to this
+      # step only and is used only to mint the suite's own tenant row and drop its own rows.
+      - name: Duplicate-UTR PENDING_RECONCILIATION lifecycle suite (PG16, zero-skip enforced)
+        env:
+          MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
+        run: |
+          set -euo pipefail
+          suite="server/payoutReconcilePendingReconciliation.pg16.test.ts"
+          log="/tmp/pg-step8-duputr-lifecycle.log"
+          if [ ! -f "$suite" ]; then
+            echo "FAIL: required PG16 lifecycle suite missing: $suite"
+            exit 1
+          fi
+          case "${DATABASE_URL-}" in
+            postgresql://app_runtime:*) ;;
+            *)
+              echo "FAIL: $suite must run on the least-privilege app_runtime DATABASE_URL; owner DSN would mask privilege defects"
+              exit 1
+              ;;
+          esac
+          if [ -z "${MIGRATION_DATABASE_URL-}" ]; then
+            echo "FAIL: $suite needs MIGRATION_DATABASE_URL; without it the suite skips itself and still exits 0"
+            exit 1
+          fi
+          echo "=== running $suite (DATABASE_URL=app_runtime, MIGRATION_DATABASE_URL scoped to this step) ==="
+          npx tsx --test --test-reporter=tap "$suite" 2>&1 | tee "$log"
+          if grep -qE '^# (skipped|todo) [1-9]' "$log"; then
+            echo "FAIL: silent skip/todo while PG16 is active in $suite — the DSN pair did not reach the suite"
+            grep -E '^# (tests|pass|fail|skipped|todo)' "$log" | cat
+            exit 1
+          fi
+          if ! grep -qE '^# fail 0$' "$log"; then
+            echo "FAIL: $suite did not report a clean fail count"
+            grep -E '^# (tests|pass|fail|skipped|todo)' "$log" | cat
+            exit 1
+          fi
+          if ! grep -qE '^# pass [1-9]' "$log"; then
+            echo "FAIL: $suite must report at least one passing test, not an empty run"
+            grep -E '^# (tests|pass|fail|skipped|todo)' "$log" | cat
+            exit 1
+          fi
+          node scripts/check-silent-skips.mjs < "$log"
       # Previously these suites existed in the tree but were referenced by NOTHING: not ci.yml, not
       # package.json, not scripts/, and not imported by any other suite (measured against the session base
       # 3391043: 14 of the 72 non-v4 server suites were never named anywhere). The V4 contract gate only

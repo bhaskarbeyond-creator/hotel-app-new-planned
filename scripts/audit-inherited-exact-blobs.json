@@ -6,7 +6,7 @@
     "count":  1038,
     "blobs":  {
                   ".env.example":  "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
-                  ".github/workflows/ci.yml":  "5847a87ff3f45b0dbebe24d6fb7c50965c3aa25e",
+                  ".github/workflows/ci.yml":  "1c2f85f083230e8c1048c1964391f2ae058b1823",
                   ".gitignore":  "009935eb48e18a0c50931acf61564453cbdd1e8a",
                   "db/migration-slices/035_v4_09a_finance_gst_tally.sql":  "3d31cad566a14feb1d41904e05de1586fda2d6ef",
                   "db/migration-slices/035c_v4_09a_closing_guards.sql":  "1342d909fef3d58c481eb495e42a30df517da0ff",
