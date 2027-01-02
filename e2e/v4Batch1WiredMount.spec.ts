@@ -378,11 +378,66 @@ test.describe('Batch 1 WIRED destinations mount in the real shell', () => {
 
       await expect(more, `${role}: dock must offer More`).toBeVisible();
       await expectTouchTarget(more, `${role}/More`);
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
+      const controlledId = await more.getAttribute('aria-controls');
+      expect(controlledId).toBeTruthy();
+      await expect(page.locator(`[id="${controlledId}"]`)).toHaveCount(1);
       await more.click();
 
       const dialog = page.locator(MORE_DIALOG);
+      const close = dialog.getByRole('button', { name: 'Close more menu', exact: true });
       await expect(dialog, `${role}: More must open the overflow drawer`).toBeVisible();
       await expect(dialog.getByText('More Sections', { exact: true })).toBeVisible();
+      await expect(more).toHaveAttribute('aria-expanded', 'true');
+      await expect(close).toBeFocused();
+
+      // Every current WIRED target, not just the Batch 1 cohort, has a unique
+      // enabled control on the real mobile dock or the open overflow dialog.
+      const expectedTargets = NAVIGATION_MODULES_BY_SURFACE[role].flatMap((mod) => mod.destinations)
+        .filter((dest) => dest.deliveryStatus === 'WIRED').map((dest) => dest.legacyTabId);
+      const liveControls = await page.locator(`${DOCK} button[data-nav-id], ${MORE_DIALOG} button[data-nav-id]`)
+        .evaluateAll((nodes) => nodes.map((node) => ({
+          id: node.getAttribute('data-nav-id'),
+          label: node.getAttribute('aria-label'),
+          disabled: (node as HTMLButtonElement).disabled,
+        })));
+      expect(liveControls.filter((row) => row.id === '__more__')).toHaveLength(1);
+      expect(liveControls.filter((row) => row.id === 'roadmap-browser')).toHaveLength(role === 'ADMIN' ? 1 : 0);
+      const actualTargets = liveControls.filter((row) => row.id !== '__more__' && row.id !== 'roadmap-browser');
+      expect(actualTargets.map((row) => row.id).sort()).toEqual([...expectedTargets].sort());
+      expect(liveControls.filter((row) => row.disabled || !row.label)).toEqual([]);
+
+      const checkMobileGeometry = async () => {
+        const sizes = await page.locator(`${DOCK} button:visible, ${MORE_DIALOG} button:visible, ${MORE_DIALOG} summary:visible`)
+          .evaluateAll((nodes) => nodes.map((node) => {
+            const { width, height } = node.getBoundingClientRect();
+            return { label: node.getAttribute('aria-label') ?? node.textContent, width, height };
+          }));
+        expect(sizes.length).toBeGreaterThan(4);
+        for (const { label, width, height } of sizes) {
+          expect(width, `${role}/${label} width`).toBeGreaterThanOrEqual(44);
+          expect(height, `${role}/${label} height`).toBeGreaterThanOrEqual(44);
+        }
+      };
+      await checkMobileGeometry();
+      const comingSoon = dialog.getByTestId('more-coming-soon-section').locator('summary');
+      if (await comingSoon.count()) {
+        await comingSoon.click();
+        await checkMobileGeometry();
+      }
+
+      // Escape works from within the dialog, not just while its opener is focused.
+      await dialog.locator('button[data-nav-id]').first().focus();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
+      await expect(more).toBeFocused();
+      await more.click();
+      await expect(close).toBeFocused();
+      await close.click();
+      await expect(dialog).toHaveCount(0);
+      await expect(more).toBeFocused();
+      await more.click();
 
       const mine = batch1RowsFor(role);
       for (const { id, label } of mine) {
@@ -405,6 +460,8 @@ test.describe('Batch 1 WIRED destinations mount in the real shell', () => {
       const first = mine[0];
       await dialog.getByRole('button', { name: first.label, exact: true }).click();
       await expect(page.locator(MORE_DIALOG)).toHaveCount(0);
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
+      await expect(more).toBeFocused();
       await expect(
         page.locator(`${BATCH1_REGION}[data-destination-id="${first.id}"]`),
         `${role}/${first.id}: drawer tap must mount the exact destination`
@@ -416,6 +473,18 @@ test.describe('Batch 1 WIRED destinations mount in the real shell', () => {
       await more.click();
       await expect(dialog).toBeVisible();
       await closeDrawer(page);
+      await expect(more).toBeFocused();
+
+      // The drawer is still usable at 1023px and is reset when the rail becomes visible.
+      await more.click();
+      await page.setViewportSize({ width: 1023, height: 812 });
+      await expect(dialog).toBeVisible();
+      await expect(page.locator(RAIL)).toBeHidden();
+      await page.setViewportSize({ width: 1024, height: 812 });
+      await expect(page.locator(RAIL)).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await page.setViewportSize({ width: 375, height: 812 });
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
     }
 
     expect(pageErrors, `page errors: ${pageErrors.join(' | ')}`).toEqual([]);

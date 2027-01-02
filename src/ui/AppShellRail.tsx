@@ -86,6 +86,7 @@ export function AppShellRail({
       <button
         type="button"
         disabled={item.disabled}
+        data-nav-id={item.id}
         title={railCollapsed ? item.label : undefined}
         aria-label={item.label}
         aria-describedby={describedBy}

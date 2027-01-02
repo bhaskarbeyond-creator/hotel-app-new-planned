@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -778,6 +778,20 @@ export function ProductShellView({
     standalone && authUser ? DEFAULT_NAV_BY_ROLE[authUser.role] : 'bookings'
   );
   const [moreDrawerOpen, setMoreDrawerOpen] = useState(false);
+  const moreDrawerId = useId();
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const moreCloseRef = useRef<HTMLButtonElement>(null);
+
+  // Do not carry open navigation across identity changes or into the desktop rail.
+  useEffect(() => setMoreDrawerOpen(false), [standalone, user?.role, user?.sub, user?.tenantId]);
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setMoreDrawerOpen(false);
+    };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, []);
   const [selectedPendingDest, setSelectedPendingDest] = useState<NavDestination | null>(null);
   const [waveCDeepLinkId, setWaveCDeepLinkId] = useState<string | null>(null);
   useEffect(() => {
@@ -2836,6 +2850,13 @@ export function ProductShellView({
       ? explicitHasMore && dockOverflowItems.length > 0
       : dockOverflowItems.length > 0;
   const isOverflowActive = dockOverflowItems.some((item) => item.id === effectiveNavId);
+  const closeMoreDrawer = () => {
+    setMoreDrawerOpen(false);
+    moreTriggerRef.current?.focus();
+  };
+  useEffect(() => {
+    if (moreDrawerOpen && hasOverflowDockItems) moreCloseRef.current?.focus();
+  }, [moreDrawerOpen, hasOverflowDockItems]);
 
   const isWorkerStandalone = Boolean(standalone && user?.role === 'WORKER');
   const dockItems: MobileBottomDockItem[] = [
@@ -2844,6 +2865,7 @@ export function ProductShellView({
       label: standalone && user && explicitPrimarySpecs.length > 0 ? item.label : toShortDockLabel(item.label),
       icon: item.icon ?? <ClipboardList className="h-4 w-4" />,
       badgeCount: item.badgeCount,
+      disabled: item.disabled,
     })),
     ...(isWorkerStandalone && !hasOverflowDockItems
       ? [
@@ -2859,6 +2881,9 @@ export function ProductShellView({
           {
             id: '__more__',
             label: 'More',
+            ariaExpanded: moreDrawerOpen,
+            ariaControls: moreDrawerId,
+            buttonRef: moreTriggerRef,
             icon: <Menu className="h-4 w-4" />,
             badgeCount: dockOverflowItems.reduce((sum, item) => sum + (item.badgeCount ?? 0), 0) || undefined,
           },
@@ -2873,7 +2898,8 @@ export function ProductShellView({
     }
     if (id === '__more__') {
       if (!hasOverflowDockItems) return;
-      setMoreDrawerOpen((prev) => !prev);
+      if (moreDrawerOpen) closeMoreDrawer();
+      else setMoreDrawerOpen(true);
       return;
     }
     setActiveNavId(id);
@@ -5313,7 +5339,17 @@ export function ProductShellView({
             </>
           )}
           </div>
-          <div className="lg:hidden sticky bottom-0 z-[var(--ao-z-header)] w-full">
+          <div
+            className="lg:hidden sticky bottom-0 z-[var(--ao-z-header)] w-full"
+            onKeyDown={(event) => {
+              if (moreDrawerOpen && event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                closeMoreDrawer();
+              }
+            }}
+          >
+            <div id={moreDrawerId}>
             {moreDrawerOpen && hasOverflowDockItems && (
               <div
                 role="dialog"
@@ -5324,7 +5360,8 @@ export function ProductShellView({
                   <span className="text-xs font-semibold text-[var(--ao-ink)]">{t('shell.more.title')}</span>
                   <button
                     type="button"
-                    onClick={() => setMoreDrawerOpen(false)}
+                    ref={moreCloseRef}
+                    onClick={closeMoreDrawer}
                     aria-label={t('shell.more.close')}
                     className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-sm)] text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)]"
                   >
@@ -5338,9 +5375,15 @@ export function ProductShellView({
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => handleShellNavSelect(item.id)}
+                        data-nav-id={item.id}
+                        disabled={item.disabled}
+                        aria-label={item.label}
+                        onClick={() => {
+                          closeMoreDrawer();
+                          handleShellNavSelect(item.id);
+                        }}
                         aria-current={isActive ? 'page' : undefined}
-                        className={`ao-focus flex items-center gap-2 min-h-11 min-w-0 px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-md)] border text-left ${
+                        className={`ao-focus flex items-center gap-2 min-h-11 min-w-11 px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-md)] border text-left ${
                           isActive
                             ? 'border-[var(--ao-petrol)] bg-[var(--ao-petrol-tint)] text-[var(--ao-petrol)]'
                             : 'border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)]'
@@ -5357,7 +5400,7 @@ export function ProductShellView({
                     data-testid="more-coming-soon-section"
                     className="pt-2 border-t border-[var(--ao-border)] space-y-2"
                   >
-                    <summary className="ao-focus cursor-pointer min-h-11 flex items-center justify-between gap-2 text-xs font-semibold text-[var(--ao-ink)] rounded-[var(--ao-radius-sm)]">
+                    <summary className="ao-focus cursor-pointer min-h-11 min-w-11 flex items-center justify-between gap-2 text-xs font-semibold text-[var(--ao-ink)] rounded-[var(--ao-radius-sm)]">
                       <span>{t('shell.more.comingSoon')}</span>
                       <StatusPill tone="neutral" label={`${rolePendingDestinations.length}`} mono showDot={false} />
                     </summary>
@@ -5367,11 +5410,12 @@ export function ProductShellView({
                           key={dest.id}
                           type="button"
                           data-testid={`more-coming-soon-item-${dest.id}`}
+                          aria-label={`${dest.label} — ${t('shell.more.comingSoon')}`}
                           onClick={() => {
                             setSelectedPendingDest(dest);
-                            setMoreDrawerOpen(false);
+                            closeMoreDrawer();
                           }}
-                          className="ao-focus min-h-11 px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-hover-tint)] text-left flex items-center justify-between gap-2"
+                          className="ao-focus min-h-11 min-w-11 px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-hover-tint)] text-left flex items-center justify-between gap-2"
                         >
                           <span className="truncate">{dest.label}</span>
                           <StatusPill tone="neutral" label="Soon" showDot={false} className="shrink-0" />
@@ -5382,6 +5426,7 @@ export function ProductShellView({
                 )}
               </div>
             )}
+            </div>
             <MobileBottomDock
               items={dockItems}
               activeId={isOverflowActive ? '__more__' : effectiveNavId}

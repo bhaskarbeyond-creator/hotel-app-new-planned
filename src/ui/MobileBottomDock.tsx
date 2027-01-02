@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 export interface MobileBottomDockItem {
   id: string;
@@ -6,6 +6,9 @@ export interface MobileBottomDockItem {
   icon: React.ReactNode;
   badgeCount?: number;
   disabled?: boolean;
+  ariaExpanded?: boolean;
+  ariaControls?: string;
+  buttonRef?: React.Ref<HTMLButtonElement>;
 }
 
 export interface MobileBottomDockProps {
@@ -27,6 +30,7 @@ export function MobileBottomDock({
   ariaLabel = 'Mobile bottom navigation',
   className = '',
 }: MobileBottomDockProps) {
+  const badgeIdBase = useId();
   return (
     <nav
       aria-label={ariaLabel}
@@ -36,12 +40,19 @@ export function MobileBottomDock({
         {items.map((item) => {
           const isActive = item.id === activeId;
           const showBadge = typeof item.badgeCount === 'number' && item.badgeCount > 0;
+          const describedBy = showBadge ? `${badgeIdBase}-${item.id}-badge` : undefined;
           return (
             <li key={item.id} className="flex-1 min-w-0">
               <button
                 type="button"
                 disabled={item.disabled}
-                aria-current={isActive ? 'page' : undefined}
+                ref={item.buttonRef}
+                data-nav-id={item.id}
+                aria-label={item.label}
+                aria-expanded={item.ariaExpanded}
+                aria-controls={item.ariaControls}
+                aria-describedby={describedBy}
+                aria-current={isActive && item.ariaExpanded === undefined ? 'page' : undefined}
                 onClick={() => onSelect(item.id)}
                 className={`ao-focus relative w-full min-h-11 min-w-11 px-1.5 py-1.5 flex flex-col items-center justify-center gap-0.5 rounded-[var(--ao-radius-md)] text-[11px] font-medium transition-colors disabled:text-[var(--ao-disabled-fg)] disabled:cursor-not-allowed ${
                   isActive
@@ -59,6 +70,9 @@ export function MobileBottomDock({
                 </span>
                 <span className="truncate w-full text-center">{item.label}</span>
               </button>
+              {describedBy && (
+                <span id={describedBy} className="sr-only">{`Badge: ${item.badgeCount}`}</span>
+              )}
             </li>
           );
         })}
