@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
-  "note": "Exact git blob SHAs refreshed after merging Arena #3 a9845cc (Batch 5 mount contract + spec, affordance-first navigation replacing the dead ?destination= deep link, !cancelled() on all five mount steps, 37/37 CI inventory) on top of 42a77c1.",
+  "note": "Exact git blob SHAs refreshed after merging Arena #3 a9845cc (Batch 5 mount contract + spec, affordance-first navigation replacing the dead ?destination= deep link, !cancelled() on all five mount steps, 37/37 CI inventory) on top of 42a77c1; fixture blob re-pinned after dropping the superseded clickTabAndMount export.",
   "count": 937,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
@@ -936,7 +936,7 @@
     "server/v4RailAccessibleNameGuard.test.ts": "01afede697b5077283355a3b3ac428c45677fba4",
     "src/ui/AppShellRail.tsx": "78294d3b0e25b5d304da9ed79c8869a3dbd4191b",
     "docs/FIELD_QA_AND_NATIVE_LOCALE_SIGNOFF_PACK.md": "d4b29f601136fff82cf3c6d9668a6330ee16c710",
-    "e2e/fixtures/v4ShellNav.ts": "25997b13ee49ce07a394d7f48978bf612e1ad795",
+    "e2e/fixtures/v4ShellNav.ts": "20d731c36fd4b592a56c8649860d3efdcfa6b667",
     "e2e/v4Batch4WiredMount.spec.ts": "33f2b6e5b1f52aaa630bd17a2d0958208ca2f026",
     "scripts/check-isolated-hardening.test.mjs": "05f968ccb889e87060f2b25f57e63a8f2c685817",
     "server/v4Batch4MountContract.test.ts": "da2220d08adbf540e8b922d367a233b837911dd3",

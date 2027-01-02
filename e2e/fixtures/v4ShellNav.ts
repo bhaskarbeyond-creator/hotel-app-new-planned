@@ -304,39 +304,6 @@ export async function selectDestination(
 }
 
 /**
- * Click a destination through the real affordance for this viewport, returning BOTH the control the user tapped
- * and the mounted destination region. The tab is returned deliberately: the 44px rule belongs on the affordance a
- * thumb has to hit, and a helper that hands back only the region invites callers to measure the panel instead —
- * which silently stops testing touch targets at all.
- *
- * Returns null when the role ships no affordance for this destination at this viewport (the WORKER dock has no
- * More entry), leaving that case to an explicit absence assertion in the caller.
- */
-export async function clickTabAndMount(
-  page: Page,
-  role: string,
-  destination: { id: string; label: string },
-  regionSelector: string
-): Promise<{ tab: Locator; tabBox: { height: number; width: number }; region: Locator; mode: NavMode } | null> {
-  const mode = await navMode(page);
-  const primary = mode === 'mobile-drawer' ? await dockPrimaryTargets(role) : new Map<string, string>();
-  if (mode === 'mobile-drawer' && !(await hasMoreDrawer(role)) && !primary.has(destination.id)) {
-    return null;
-  }
-  const tab = await tabFor(page, role, destination.label, primary.get(destination.id));
-  await expect(tab, `${role}/${destination.id}: tab must be reachable on ${mode}`).toBeVisible();
-  // Measured BEFORE the tap. On mobile the drawer unmounts as soon as an item is tapped, so measuring afterwards
-  // would either fail on a detached node or silently skip the touch-target rule for the whole drawer walk.
-  const box = await tab.boundingBox();
-  expect(box, `${role}/${destination.id}: the ${mode} tab must have a measurable box`).not.toBeNull();
-  await tab.click();
-  const region = page.locator(regionSelector).first();
-  await expect(region, `${role}/${destination.id}: region must mount after tapping its tab`).toBeVisible();
-  await expect(region).toHaveAttribute('data-destination-id', destination.id);
-  return { tab, tabBox: box!, region, mode };
-}
-
-/**
  * Walk every promoted destination for `role` through the More drawer at the current (mobile) viewport:
  * assert the tab is listed, tap it, and confirm the exact destination mounted and the document did not overflow.
  * Returns the number of destinations actually tapped so a caller can assert the walk was not vacuous.
