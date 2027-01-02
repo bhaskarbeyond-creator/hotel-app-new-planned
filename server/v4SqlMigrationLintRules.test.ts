@@ -307,7 +307,7 @@ test('[V4-MGL-R7] Schema-qualified credit does not leak to a same-named table in
   assert.ok(report.findings.some((f) => f.code === 'MISSING_FORCE_RLS' && f.target === 'atithi_v14.shared_name'));
 });
 
-test('[V4-MGL-R8] Real 64-file migration set: every tenant_id table is covered by literal or loop RLS statements', () => {
+test('[V4-MGL-R8] Real 65-file migration set: every tenant_id table is covered by literal or loop RLS statements', () => {
   const dir = path.resolve(import.meta.dirname, '..', 'db', 'migrations');
   const files = fs
     .readdirSync(dir)
@@ -317,7 +317,10 @@ test('[V4-MGL-R8] Real 64-file migration set: every tenant_id table is covered b
   // 63 = the previous 62 plus 034c_finance_shift_close_integrity.sql (additive constraints only; it
   // creates no table, so no new RLS coverage is owed).
   // 64 adds the tenant-scoped canonical UTR unique-index migration.
-  assert.equal(files.length, 64);
+  // 65 adds 034e_payout_outbox_pending_reconciliation.sql, whose new tenant_id table
+  // payout_worker_pending_reconciliation is covered by literal ENABLE/FORCE RLS + policy statements, so
+  // MISSING_FORCE_RLS stays empty (asserted below) - the count move does not mask an RLS gap.
+  assert.equal(files.length, 65);
   const results = lintPg16MigrationSet(files, 'standard');
   const unresolved = results.flatMap((r) =>
     r.report.findings.filter((f) => f.code === 'MISSING_FORCE_RLS').map((f) => `${r.name}:${f.target}`)

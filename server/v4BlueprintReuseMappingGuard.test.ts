@@ -100,7 +100,11 @@ test('[V4-BPM-T10-R4] migration count is unchanged (no 034c added without an ind
   const count = sqlFiles(MIG_DIR).length;
   // 63 = the previous 62 plus 034c_finance_shift_close_integrity.sql.
   // 64 adds the tenant-scoped canonical UTR unique-index migration.
-  assert.equal(count, 64, `expected 64 migrations, found ${count}`);
+  // 65 adds 034e_payout_outbox_pending_reconciliation.sql (0847207 lineage): it creates
+  // payout_worker_pending_reconciliation with tenant_id + ENABLE/FORCE RLS + policies, so it owes new
+  // RLS coverage (covered by V4-MGL-R8 below) and it passes verifyMigrationSetAndRollback (MIG-GUARD-08)
+  // with no gap, no CASCADE and no rollback-order violation. Count raised by exactly one, guards intact.
+  assert.equal(count, 65, `expected 65 migrations, found ${count}`);
   assert.equal(fs.existsSync(path.join(MIG_DIR, '034c_wave_c_queue_indexes.sql')), false);
 });
 
