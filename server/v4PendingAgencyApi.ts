@@ -717,9 +717,22 @@ export async function handlePendingAgencyRequest(
         case 'agency.vault.pf-esic':
         case 'agency.vault.licences':
         case 'agency.vault.insurance': {
+          // [PF-ESIC-BUCKET-CONTAINMENT] Fix A (forensic audit finding, zero schema change).
+          // `agency.vault.pf-esic` previously answered from ['LABOUR_LICENSE', 'GST_REG'] — a
+          // semantic cross-bucket leak: neither is PF/ESIC statutory evidence (EPFO/ESIC are the
+          // labour-welfare rails; LABOUR_LICENSE is a state licence and GST_REG is a tax
+          // registration). Surfacing them under a PF/ESIC heading manufactures compliance proof
+          // that does not exist, which is exactly what a compliance vault must never do.
+          // The bucket is therefore EMPTY until a genuine PF/ESIC doc_type exists in
+          // atithi_product_v1.agency_compliance_docs. The bound SQL predicate is DELIBERATELY
+          // KEPT (`d.doc_type = ANY($3::text[])` with `'{}'::text[]`) rather than dropping the
+          // clause: the query shape, parameter binding ($3 = docTypes, $4 = fetchLimit, $5/$6 =
+          // keyset cursor) and the fail-closed posture stay identical, so re-enabling this bucket
+          // later is a one-line data change with no SQL rewrite and no way to accidentally widen
+          // the tenant/actor scoping.
           const docTypes: readonly string[] =
             route.destinationId === 'agency.vault.pf-esic'
-              ? ['LABOUR_LICENSE', 'GST_REG']
+              ? []
               : route.destinationId === 'agency.vault.licences'
                 ? ['LABOUR_LICENSE', 'FSSAI', 'POLICE_VERIFICATION']
                 : ['INSURANCE'];
