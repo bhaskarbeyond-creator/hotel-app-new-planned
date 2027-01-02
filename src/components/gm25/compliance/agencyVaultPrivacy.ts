@@ -148,11 +148,10 @@ function foldDecimalDigitToAscii(digit: string): string {
  */
 export function canonicalizeCompliancePiiCandidate(raw: string): string {
   let canonical = typeof raw === 'string' ? raw : '';
-  try {
-    canonical = canonical.normalize('NFKC');
-  } catch {
-    // Keep the original form when the runtime cannot normalise it.
-  }
+  // `normalize` only throws for an unknown form, and "NFKC" is always known, so
+  // this call cannot swallow a runtime error. Lone surrogates are returned
+  // unchanged by the specification rather than raising.
+  canonical = canonical.normalize('NFKC');
   canonical = canonical.replace(CF_FORMAT_CHAR_RE, '');
   canonical = canonical.replace(/\p{Nd}/gu, (digit) => foldDecimalDigitToAscii(digit));
   return canonical;
