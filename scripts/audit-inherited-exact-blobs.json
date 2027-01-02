@@ -478,7 +478,7 @@
     "server/v4Batch12Proof.pg16.test.ts": "86f6e8d2011c127462871402f879cfd11444ddb9",
     "server/v4Batch13Proof.pg16.test.ts": "c2d1eca98dde8ae9901b7727758c5c14052189e4",
     "server/v4Batch1MountContract.test.ts": "5d1d68e5628fd166e1c7a34fa0f8a4317c0626b3",
-    "server/v4Batch1WiredProof.pg16.test.ts": "f54b745611c2fb5a0516073535e0ab19f76e4f00",
+    "server/v4Batch1WiredProof.pg16.test.ts": "656237eef3a3f0115d073d447c9f33d8c7ad631b",
     "server/v4Batch2MountContract.test.ts": "3ec54ae065cc0a112652348e4fff799a0ba08da2",
     "server/v4Batch2WiredProof.pg16.test.ts": "0d43950639e49731c7508d6604aa89eac9c3bb88",
     "server/v4Batch3MountContract.test.ts": "13795f24cc5ebc3931d20b6a21f4b7733a877fb6",
