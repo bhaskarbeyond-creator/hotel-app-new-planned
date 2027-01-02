@@ -2353,12 +2353,25 @@ export async function handleFinanceControlsRequest(
         pool,
         { tenantId: principal.tenantId, role: ctx.txRole },
         async (client) => {
-          const ks = buildKeysetClause(keyset.params, 'r.id', principal.role === 'ADMIN' ? 1 : 2);
+          // [CPO #008 P1] Type-confused predicate fix. `$1` is the ACTOR USER id here (every other
+          // AGENCY ownerSql in this file compares a user column to $1: gi.org_user_id, subject_user_id,
+          // worker_id), yet `b.agency_tenant_id` holds a TENANT id. A user UUID can never equal a tenant
+          // UUID, so that arm was permanently FALSE: it silently voided the agency-ownership read, so an
+          // agency user could not see reconciliation lines their own agency's bookings carried when a
+          // colleague (or an admin) recorded them. It was an under-read, not a leak - but it is a latent
+          // hazard: the moment $1 was switched to the tenant, the sibling arm became the CPO #007 leak.
+          // The tenant now travels in its OWN bind ($2, appended after the keyset values so the cursor
+          // binds shift to $3/$4 and LIMIT stays at $<params.length>). No new template interpolation is
+          // introduced, so the V4 SQL-template ratchet is untouched.
+          const ks = buildKeysetClause(keyset.params, 'r.id', principal.role === 'ADMIN' ? 1 : 3);
           const ownerSql =
             principal.role === 'ADMIN'
               ? 'TRUE'
-              : '(b.agency_tenant_id = $1::uuid OR r.recorded_by_user_id = $1::uuid)';
-          const params = principal.role === 'ADMIN' ? [...ks.values, keyset.params.limit + 1] : [principal.userId, ...ks.values, keyset.params.limit + 1];
+              : '(b.agency_tenant_id = $2::uuid OR r.recorded_by_user_id = $1::uuid)';
+          const params =
+            principal.role === 'ADMIN'
+              ? [...ks.values, keyset.params.limit + 1]
+              : [principal.userId, principal.tenantId, ...ks.values, keyset.params.limit + 1];
           const q = await client.query(
             `SELECT r.id, r.fy_code, r.period_month, r.booking_id, r.invoice_id, r.line_kind,
                     r.expected_paise::text, r.recorded_paise::text, r.variance_paise::text,

@@ -137,6 +137,10 @@ export interface PayoutDispatchCycleSummary {
   ambiguousQuarantinedIds: string[];
   notDispatchedIds: string[];
   staleRejectedIds: string[];
+  /** [CPO #008 P2] Jobs whose iteration threw an unexpected error and were recovered in-cycle. */
+  unexpectedJobFailureIds: string[];
+  /** Jobs whose failure could not even be recorded: the lease is left to expire and must be alerted on. */
+  unrecoverableJobIds: string[];
 }
 
 export const SUBMISSION_UNKNOWN_MARKER = '[SUBMISSION_UNKNOWN_QUARANTINED]';
@@ -455,6 +459,8 @@ export async function runPayoutDispatchCycle(
     ambiguousQuarantinedIds: [],
     notDispatchedIds: [],
     staleRejectedIds: [],
+    unexpectedJobFailureIds: [],
+    unrecoverableJobIds: [],
   });
 
   // P2-02 / P2-06: Never claim rows or burn attempts when unconfigured or dispatch is explicitly disabled.
@@ -495,6 +501,8 @@ export async function runPayoutDispatchCycle(
   const ambiguousQuarantinedIds: string[] = [];
   const notDispatchedIds: string[] = [];
   const staleRejectedIds: string[] = [];
+  const unexpectedJobFailureIds: string[] = [];
+  const unrecoverableJobIds: string[] = [];
 
   const markPendingReconciliation = async (job: PayoutJob, reason: string): Promise<void> => {
     const diag = sanitizeDiagnosticError(`${PENDING_RECONCILIATION_MARKER} ${reason}`);
@@ -549,116 +557,56 @@ export async function runPayoutDispatchCycle(
 
   // Step 3 & Step 4: Dispatch outside DB locks, then commit fenced result in fresh transaction
   for (const job of jobsToDispatch) {
-    // P1-06: Fast in-memory full-cycle headroom check before lookup/dispatch
-    const leaseRemainingMs = job.leaseExpiresAt ? job.leaseExpiresAt.getTime() - Date.now() : -1;
-    if (leaseRemainingMs < requiredLeaseHeadroomMs) {
-      staleRejectedIds.push(job.id);
-      continue;
-    }
-
-    // P0-01: Lookup-before-redispatch on ANY reclaimed job or attempts > 1
-    const requiresLookupBeforeDispatch = reclaimedIdSet.has(job.id) || job.attempts > 1;
-    if (requiresLookupBeforeDispatch) {
-      if (typeof adapter.lookupPayoutStatus !== 'function') {
-        await quarantineJob(job, 'PRE_DISPATCH_LOOKUP_UNAVAILABLE');
+    // [CPO #008 P2] Per-job failure isolation (/u/0 finding).
+    // Before this, any unexpected throw inside one iteration (a DB error from
+    // verifyClaimOwnershipAndHeadroom / a transition write / a rethrown non-quarantined pg error,
+    // or an adapter exception escaping dispatchWithTimeout) propagated out of the whole loop. The
+    // cycle then rejected, its summary arrays were discarded, and EVERY job still claimed in this
+    // batch stayed DISPATCHING with claim_owner set until leaseExpiresAt - a single bad row stalled
+    // the entire tenant queue. Each job is now handled independently and the failure is surfaced
+    // honestly in unexpectedJobFailureIds / unrecoverableJobIds (never swallowed).
+    let providerCallAttempted = false;
+    try {
+      // P1-06: Fast in-memory full-cycle headroom check before lookup/dispatch
+      const leaseRemainingMs = job.leaseExpiresAt ? job.leaseExpiresAt.getTime() - Date.now() : -1;
+      if (leaseRemainingMs < requiredLeaseHeadroomMs) {
+        staleRejectedIds.push(job.id);
         continue;
       }
-      const preLookup = await lookupWithTimeout(adapter, job.idempotencyKey, lookupTimeoutMs);
-      if (preLookup === 'NOT_FOUND') {
-        // P0-01 (V14.26.3): Default-quarantine ambiguous NOT_FOUND unless adapter explicitly supports provider idempotency.
-        if (!supportsIdempotency) {
-          await quarantineJob(job, 'PRE_DISPATCH_LOOKUP_NOT_FOUND_NO_PROVIDER_IDEMPOTENCY');
+
+      // P0-01: Lookup-before-redispatch on ANY reclaimed job or attempts > 1
+      const requiresLookupBeforeDispatch = reclaimedIdSet.has(job.id) || job.attempts > 1;
+      if (requiresLookupBeforeDispatch) {
+        if (typeof adapter.lookupPayoutStatus !== 'function') {
+          await quarantineJob(job, 'PRE_DISPATCH_LOOKUP_UNAVAILABLE');
           continue;
         }
-      } else if (preLookup === 'LOOKUP_TIMEOUT' || preLookup === 'LOOKUP_ERROR') {
-        await quarantineJob(job, `PRE_DISPATCH_LOOKUP_${preLookup}`);
-        continue;
-      } else if (preLookup.status === 'PENDING') {
-        // Provider accepted the payout and reports processing/pending: keep non-terminal so real webhooks can settle it.
-        await markPendingReconciliation(job, 'PRE_DISPATCH_LOOKUP_PENDING');
-        continue;
-      } else if (preLookup.status === 'SUCCEEDED') {
-        await handleSucceeded(job, preLookup.providerUtr);
-        continue;
-      } else {
-        const deadUpdated = await transitionToDeadLetter(
-          pool,
-          normalizedTenantId,
-          job,
-          cleanWorkerId,
-          sanitizeDiagnosticError(`PRE_DISPATCH_LOOKUP_FAILED: ${preLookup.error}`)
-        );
-        if (deadUpdated) {
-          failedPermanentIds.push(job.id);
-          allDeadLetteredIds.add(job.id);
-        } else {
-          staleRejectedIds.push(job.id);
-        }
-        continue;
-      }
-    }
-
-    // P1-06 (V14.26.3): Re-read live claim ownership, generation, and full-cycle lease headroom from DB right before dispatch
-    const stillOwnedWithHeadroom = await verifyClaimOwnershipAndHeadroom(
-      pool,
-      normalizedTenantId,
-      job,
-      cleanWorkerId,
-      requiredLeaseHeadroomMs
-    );
-    if (!stillOwnedWithHeadroom) {
-      staleRejectedIds.push(job.id);
-      continue;
-    }
-
-    let outcome = await dispatchWithTimeout(adapter, job, dispatchTimeoutMs);
-
-    // Proven pre-dispatch rejection (e.g. PROVIDER_NOT_CONFIGURED / PROVIDER_DISPATCH_DISABLED):
-    // Release fenced claim cleanly without burning attempts or quarantining to DEAD_LETTER.
-    if (outcome.status === 'NOT_DISPATCHED') {
-      const preDiag = sanitizeDiagnosticError(outcome.error);
-      const released = await releaseClaimNotDispatched(
-        pool,
-        normalizedTenantId,
-        job,
-        cleanWorkerId,
-        preDiag
-      );
-      if (released) {
-        notDispatchedIds.push(job.id);
-      } else {
-        staleRejectedIds.push(job.id);
-      }
-      continue;
-    }
-
-    // P0-01: Resolve AMBIGUOUS_OUTCOME via bounded lookupPayoutStatus or quarantine to DEAD_LETTER (never blind retry!)
-    if (outcome.status === 'AMBIGUOUS_OUTCOME') {
-      const initialDiag = sanitizeDiagnosticError(outcome.error);
-      if (typeof adapter.lookupPayoutStatus === 'function') {
-        const lookup = await lookupWithTimeout(adapter, job.idempotencyKey, lookupTimeoutMs);
-        if (lookup === 'NOT_FOUND') {
+        const preLookup = await lookupWithTimeout(adapter, job.idempotencyKey, lookupTimeoutMs);
+        if (preLookup === 'NOT_FOUND') {
+          // P0-01 (V14.26.3): Default-quarantine ambiguous NOT_FOUND unless adapter explicitly supports provider idempotency.
           if (!supportsIdempotency) {
-            await quarantineJob(job, `${initialDiag} (lookup=NOT_FOUND_NO_PROVIDER_IDEMPOTENCY)`);
+            await quarantineJob(job, 'PRE_DISPATCH_LOOKUP_NOT_FOUND_NO_PROVIDER_IDEMPOTENCY');
             continue;
           }
-          outcome = { status: 'RETRYABLE_FAILURE', error: `CONFIRMED_NOT_FOUND_AFTER_${initialDiag}` };
-        } else if (lookup === 'LOOKUP_TIMEOUT' || lookup === 'LOOKUP_ERROR') {
-          await quarantineJob(job, `${initialDiag} (lookup=${lookup})`);
+        } else if (preLookup === 'LOOKUP_TIMEOUT' || preLookup === 'LOOKUP_ERROR') {
+          await quarantineJob(job, `PRE_DISPATCH_LOOKUP_${preLookup}`);
           continue;
-        } else if (lookup.status === 'PENDING') {
+        } else if (preLookup.status === 'PENDING') {
           // Provider accepted the payout and reports processing/pending: keep non-terminal so real webhooks can settle it.
-          await markPendingReconciliation(job, `${initialDiag} (lookup=PENDING)`);
+          await markPendingReconciliation(job, 'PRE_DISPATCH_LOOKUP_PENDING');
           continue;
-        } else if (lookup.status === 'SUCCEEDED') {
-          outcome = { status: 'SUCCEEDED', providerUtr: lookup.providerUtr };
+        } else if (preLookup.status === 'SUCCEEDED') {
+          // The provider already reported SUCCEEDED (money moved) - never treat a later failure as pre-dispatch.
+          providerCallAttempted = true;
+          await handleSucceeded(job, preLookup.providerUtr);
+          continue;
         } else {
           const deadUpdated = await transitionToDeadLetter(
             pool,
             normalizedTenantId,
             job,
             cleanWorkerId,
-            sanitizeDiagnosticError(lookup.error)
+            sanitizeDiagnosticError(`PRE_DISPATCH_LOOKUP_FAILED: ${preLookup.error}`)
           );
           if (deadUpdated) {
             failedPermanentIds.push(job.id);
@@ -668,43 +616,151 @@ export async function runPayoutDispatchCycle(
           }
           continue;
         }
-      } else {
-        await quarantineJob(job, initialDiag);
-        continue;
       }
-    }
 
-    if (outcome.status === 'SUCCEEDED') {
-      await handleSucceeded(job, outcome.providerUtr);
-      continue;
-    }
-
-    const diag = sanitizeDiagnosticError(outcome.error);
-    if (outcome.status === 'RETRYABLE_FAILURE' && job.attempts < job.maxAttempts) {
-      const updated = await transitionToRetryWait(
+      // P1-06 (V14.26.3): Re-read live claim ownership, generation, and full-cycle lease headroom from DB right before dispatch
+      const stillOwnedWithHeadroom = await verifyClaimOwnershipAndHeadroom(
         pool,
         normalizedTenantId,
         job,
         cleanWorkerId,
-        diag,
-        baseBackoffSeconds,
-        maxBackoffSeconds
+        requiredLeaseHeadroomMs
       );
-      if (updated) {
-        retryWaitIds.push(job.id);
+      if (!stillOwnedWithHeadroom) {
+        staleRejectedIds.push(job.id);
+        continue;
+      }
+
+      // Money-safety marker: from this line on, a failure leaves the provider outcome
+      // unknown, so the job must be quarantined rather than released for a blind retry.
+      providerCallAttempted = true;
+      let outcome = await dispatchWithTimeout(adapter, job, dispatchTimeoutMs);
+
+      // Proven pre-dispatch rejection (e.g. PROVIDER_NOT_CONFIGURED / PROVIDER_DISPATCH_DISABLED):
+      // Release fenced claim cleanly without burning attempts or quarantining to DEAD_LETTER.
+      if (outcome.status === 'NOT_DISPATCHED') {
+        const preDiag = sanitizeDiagnosticError(outcome.error);
+        const released = await releaseClaimNotDispatched(
+          pool,
+          normalizedTenantId,
+          job,
+          cleanWorkerId,
+          preDiag
+        );
+        if (released) {
+          notDispatchedIds.push(job.id);
+        } else {
+          staleRejectedIds.push(job.id);
+        }
+        continue;
+      }
+
+      // P0-01: Resolve AMBIGUOUS_OUTCOME via bounded lookupPayoutStatus or quarantine to DEAD_LETTER (never blind retry!)
+      if (outcome.status === 'AMBIGUOUS_OUTCOME') {
+        const initialDiag = sanitizeDiagnosticError(outcome.error);
+        if (typeof adapter.lookupPayoutStatus === 'function') {
+          const lookup = await lookupWithTimeout(adapter, job.idempotencyKey, lookupTimeoutMs);
+          if (lookup === 'NOT_FOUND') {
+            if (!supportsIdempotency) {
+              await quarantineJob(job, `${initialDiag} (lookup=NOT_FOUND_NO_PROVIDER_IDEMPOTENCY)`);
+              continue;
+            }
+            outcome = { status: 'RETRYABLE_FAILURE', error: `CONFIRMED_NOT_FOUND_AFTER_${initialDiag}` };
+          } else if (lookup === 'LOOKUP_TIMEOUT' || lookup === 'LOOKUP_ERROR') {
+            await quarantineJob(job, `${initialDiag} (lookup=${lookup})`);
+            continue;
+          } else if (lookup.status === 'PENDING') {
+            // Provider accepted the payout and reports processing/pending: keep non-terminal so real webhooks can settle it.
+            await markPendingReconciliation(job, `${initialDiag} (lookup=PENDING)`);
+            continue;
+          } else if (lookup.status === 'SUCCEEDED') {
+            outcome = { status: 'SUCCEEDED', providerUtr: lookup.providerUtr };
+          } else {
+            const deadUpdated = await transitionToDeadLetter(
+              pool,
+              normalizedTenantId,
+              job,
+              cleanWorkerId,
+              sanitizeDiagnosticError(lookup.error)
+            );
+            if (deadUpdated) {
+              failedPermanentIds.push(job.id);
+              allDeadLetteredIds.add(job.id);
+            } else {
+              staleRejectedIds.push(job.id);
+            }
+            continue;
+          }
+        } else {
+          await quarantineJob(job, initialDiag);
+          continue;
+        }
+      }
+
+      if (outcome.status === 'SUCCEEDED') {
+        await handleSucceeded(job, outcome.providerUtr);
+        continue;
+      }
+
+      const diag = sanitizeDiagnosticError(outcome.error);
+      if (outcome.status === 'RETRYABLE_FAILURE' && job.attempts < job.maxAttempts) {
+        const updated = await transitionToRetryWait(
+          pool,
+          normalizedTenantId,
+          job,
+          cleanWorkerId,
+          diag,
+          baseBackoffSeconds,
+          maxBackoffSeconds
+        );
+        if (updated) {
+          retryWaitIds.push(job.id);
+        } else {
+          staleRejectedIds.push(job.id);
+        }
+        continue;
+      }
+
+      // PERMANENT_FAILURE or exhausted RETRYABLE_FAILURE -> fenced DEAD_LETTER transition
+      const deadUpdated = await transitionToDeadLetter(pool, normalizedTenantId, job, cleanWorkerId, diag);
+      if (deadUpdated) {
+        failedPermanentIds.push(job.id);
+        allDeadLetteredIds.add(job.id);
       } else {
         staleRejectedIds.push(job.id);
       }
-      continue;
-    }
-
-    // PERMANENT_FAILURE or exhausted RETRYABLE_FAILURE -> fenced DEAD_LETTER transition
-    const deadUpdated = await transitionToDeadLetter(pool, normalizedTenantId, job, cleanWorkerId, diag);
-    if (deadUpdated) {
-      failedPermanentIds.push(job.id);
-      allDeadLetteredIds.add(job.id);
-    } else {
-      staleRejectedIds.push(job.id);
+    } catch (jobErr) {
+      unexpectedJobFailureIds.push(job.id);
+      const jobFailureMessage = jobErr instanceof Error ? jobErr.message : String(jobErr);
+      const reason = sanitizeDiagnosticError(
+        `UNEXPECTED_JOB_FAILURE_${providerCallAttempted ? 'AFTER' : 'BEFORE'}_PROVIDER_CALL ${jobFailureMessage}`
+      );
+      try {
+        if (providerCallAttempted) {
+          // Provider may have been reached: outcome unknown -> DEAD_LETTER via the existing
+          // quarantine path (never RETRY_WAIT, never released: double-DBT risk).
+          await quarantineJob(job, reason);
+        } else {
+          // Proven nothing left this process: release the fenced claim cleanly so the job is
+          // reclaimable on the next cycle without burning an attempt.
+          const released = await releaseClaimNotDispatched(
+            pool,
+            normalizedTenantId,
+            job,
+            cleanWorkerId,
+            reason
+          );
+          if (released) {
+            notDispatchedIds.push(job.id);
+          } else {
+            staleRejectedIds.push(job.id);
+          }
+        }
+      } catch {
+        // The recovery write itself failed (storage is unhealthy): leave the lease in place so
+        // lease expiry / reclaim can recover it, and report the id instead of hiding the job.
+        unrecoverableJobIds.push(job.id);
+      }
     }
   }
 
@@ -721,5 +777,7 @@ export async function runPayoutDispatchCycle(
     ambiguousQuarantinedIds,
     notDispatchedIds,
     staleRejectedIds,
+    unexpectedJobFailureIds,
+    unrecoverableJobIds,
   };
 }

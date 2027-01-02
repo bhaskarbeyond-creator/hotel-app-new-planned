@@ -10,7 +10,9 @@
  *
  * These tests pin the narrow behaviour, in both directions:
  *  1. the named constraint quarantines immediately to `DEAD_LETTER` with zero retry dispatch;
- *  2. an unrelated `23505` on a different constraint still rethrows (no silent swallow);
+ *  2. an unrelated `23505` on a different constraint still rethrows out of `handleSucceeded` (no silent
+ *     swallow) and is then recorded by the CPO #008 per-job isolation, so the row is neither stranded nor
+ *     silently quarantined under the duplicate-UTR reason;
  *  3. `INVALID_PROVIDER_UTR` still quarantines (P0-01 regression guard);
  *  4. a non-`23505` database error still rethrows.
  *
@@ -212,33 +214,43 @@ test('[P1-PAYOUT-DUPUTR-01] 23505 on uq_payout_outbox_norm_utr during the SUCCEE
   assert.equal(queries.some((q) => q.sql.includes("SET status = 'RETRY_WAIT'")), false, 'no RETRY_WAIT write may be issued at all');
   assert.equal(queries.filter((q) => q.sql.includes("SET status = 'DEAD_LETTER'")).length, 1, 'exactly one DEAD_LETTER transition');
   assert.equal(BigInt(row.amount_paise), AMOUNT_PAISE, 'BigInt paise amount must remain exact');
+  assert.deepEqual(summary.unexpectedJobFailureIds, [], 'the named branch handled it, so the generic isolation catcher never fires');
+  assert.deepEqual(summary.unrecoverableJobIds, []);
 });
 
-test('[P1-PAYOUT-DUPUTR-02] an unrelated 23505 on a different constraint still rethrows (no swallow)', async () => {
-  const { row, queries, counter } = await runOnceThrowing(pgUniqueViolation('uq_payout_outbox_idempotency_key'), 'idem-dup-utr-02');
+test('[P1-PAYOUT-DUPUTR-02] an unrelated 23505 is NOT taken by the narrow branch: it rethrows out of handleSucceeded and is surfaced per-job (no swallow)', async () => {
+  const { row, queries, counter, summary } = await runOnceThrowing(pgUniqueViolation('uq_payout_outbox_idempotency_key'), 'idem-dup-utr-02');
 
   assert.equal(counter.dispatch, 1, 'the dispatch happened once before the unrelated conflict');
-  assert.equal(row.status, 'DISPATCHING', 'an unrelated constraint must NOT be quarantined by this branch');
-  assert.equal(queries.some((q) => q.sql.includes("SET status = 'DEAD_LETTER'")), false, 'no quarantine for an unrelated 23505');
-  assert.equal(queries.some((q) => q.sql.includes("SET status = 'RETRY_WAIT'")), false, 'no retry either: the error surfaces');
+  // CPO #006 narrowness, still exact: the generic path took it, NOT the named duplicate-UTR branch.
+  assert.doesNotMatch(row.last_error ?? '', /DUPLICATE_PROVIDER_UTR_ON_SUCCEEDED/, 'the named branch must not claim an unrelated constraint');
+  assert.doesNotMatch(row.last_error ?? '', /INVALID_PROVIDER_UTR_ON_SUCCEEDED/);
+  // CPO #008 per-job isolation: the escape is recorded, not swallowed, and the row is never stranded.
+  assert.deepEqual(summary.unexpectedJobFailureIds, [JOB_ID], 'the unrelated error must be surfaced in the summary');
+  assert.deepEqual(summary.unrecoverableJobIds, []);
+  assert.equal(row.status, 'DEAD_LETTER', 'provider said SUCCEEDED, so the unknown write outcome must quarantine, never stay leased');
+  assert.match(row.last_error ?? '', /UNEXPECTED_JOB_FAILURE_AFTER_PROVIDER_CALL/, 'the generic reason must name the phase');
+  assert.ok((row.last_error ?? '').includes('uq_payout_outbox_idempotency_key'), 'the original pg message must survive into last_error (error identity)');
+  assert.equal(row.claim_owner, null, 'the lease must be released');
+  assert.equal(queries.some((q) => q.sql.includes("SET status = 'RETRY_WAIT'")), false, 'no blind retry: money already moved');
+  assert.equal(queries.filter((q) => q.sql.includes("SET status = 'DEAD_LETTER'")).length, 1, 'exactly one quarantine transition');
 });
 
-/** Helper: expect runPayoutDispatchCycle to reject, returning the observable harness state. */
+/**
+ * Helper: the injected error must still escape `handleSucceeded` (proven by the reason string naming the
+ * generic path rather than the duplicate-UTR branch) and must be RECORDED by the per-job isolation of
+ * CPO #008 instead of rejecting the whole cycle. The error's identity is preserved because the generic
+ * reason embeds the original pg message text.
+ */
 async function runOnceThrowing(error: Error, key: string) {
   const counter = { dispatch: 0 };
   const harness = makeMockPool(freshJob(key), throwing(error));
-  let thrown: unknown = null;
-  try {
-    await runPayoutDispatchCycle(harness.pool as never, TENANT_ID, 'worker-test', succeedingAdapter(error, counter), {
-      batchLimit: 1,
-      reclaimExpired: false,
-    });
-  } catch (err) {
-    thrown = err;
-  }
-  assert.ok(thrown instanceof Error, 'the cycle must reject with the original error');
-  assert.equal(thrown, error, 'the exact error object must propagate, not a wrapper');
-  return { ...harness, counter, thrown };
+  const summary = await runPayoutDispatchCycle(harness.pool as never, TENANT_ID, 'worker-test', succeedingAdapter(error, counter), {
+    batchLimit: 1,
+    reclaimExpired: false,
+  });
+  assert.ok(summary, 'the cycle must complete and report a summary instead of rejecting');
+  return { ...harness, counter, summary };
 }
 
 test('[P1-PAYOUT-DUPUTR-03] INVALID_PROVIDER_UTR still quarantines immediately (P0-01 regression guard)', async () => {
@@ -255,11 +267,13 @@ test('[P1-PAYOUT-DUPUTR-03] INVALID_PROVIDER_UTR still quarantines immediately (
   assert.deepEqual(summary.retryWaitIds, []);
 });
 
-test('[P1-PAYOUT-DUPUTR-04] a non-23505 database error still rethrows (the catch stays narrow)', async () => {
+test('[P1-PAYOUT-DUPUTR-04] a non-23505 database error stays narrow (never claimed by the dup branch) and is surfaced per-job', async () => {
   const connLost = Object.assign(new Error('connection was closed'), { code: '08006' }) as Error;
-  const { row, queries } = await runOnceThrowing(connLost, 'idem-dup-utr-04');
-  assert.equal(row.status, 'DISPATCHING', 'no quarantine for an unrelated connection error');
-  assert.equal(queries.some((q) => q.sql.includes("SET status = 'DEAD_LETTER'")), false);
+  const { row, summary } = await runOnceThrowing(connLost, 'idem-dup-utr-04');
+  assert.doesNotMatch(row.last_error ?? '', /DUPLICATE_PROVIDER_UTR_ON_SUCCEEDED/, 'the narrow branch must not claim a connection error');
+  assert.deepEqual(summary.unexpectedJobFailureIds, [JOB_ID], 'surfaced, not swallowed');
+  assert.equal(row.status, 'DEAD_LETTER', 'ambiguous post-dispatch outcome must be quarantined, not left leased');
+  assert.ok((row.last_error ?? '').includes('connection was closed'), 'original diagnostic preserved');
 });
 
 test('[P1-PAYOUT-DUPUTR-05] the schema still raises the constraint the worker now names', () => {

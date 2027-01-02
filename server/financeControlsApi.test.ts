@@ -88,6 +88,8 @@ const ADMIN_A1 = 'e1000000-0000-4000-8000-000000000001';
 const ADMIN_A2 = 'e1000000-0000-4000-8000-000000000002';
 const BUYER_A1 = 'e1000000-0000-4000-8000-000000000003';
 const AGENCY_A1 = 'e1000000-0000-4000-8000-000000000004';
+const AGENCY_A2 = 'a2000000-0000-4000-8000-0000000000a2';
+
 const WORKER_A1 = 'e1000000-0000-4000-8000-000000000005';
 
 const INV_BUYER_1 = 'e2000000-0000-4000-8000-000000000011';
@@ -629,6 +631,12 @@ function createMockFinancePool() {
   const advisoryLocks: string[] = [];
   const periods: MockPeriodEvent[] = [];
   const proposals: MockProposal[] = [];
+  // [CPO #008 P1] bookings are LEFT JOINed by the holds query; the fake pool needs the same
+  // agency_tenant_id fact the join supplies. BOOKING_AGENCY_1 is owned by TENANT_A's agency.
+  const bookingAgencyTenants = new Map<string, string | null>([
+    [BOOKING_AGENCY_1, TENANT_A],
+    ['e1000000-0000-4000-8000-0000000000fe', null], // another agency's booking in the same tenant
+  ]);
   const reconLines: MockReconLine[] = [
     {
       id: 'e4000000-0000-4000-8000-000000000001',
@@ -646,6 +654,40 @@ function createMockFinancePool() {
       recorded_by_user_id: AGENCY_A1,
       line_sha256: 'a'.repeat(64),
       created_at: '2026-12-28T05:00:00.000000Z',
+    },
+    {
+      id: 'e4000000-0000-4000-8000-0000000000a2',
+      tenant_id: TENANT_A,
+      fy_code: '26-27',
+      period_month: '2026-11',
+      period_event_id: null,
+      invoice_id: INV_AGENCY_1,
+      booking_id: BOOKING_AGENCY_1,
+      line_kind: 'VARIANCE',
+      expected_paise: '200000',
+      recorded_paise: '199000',
+      variance_paise: '-1000',
+      match_status: 'VARIANCE_OPEN',
+      recorded_by_user_id: AGENCY_A2,
+      line_sha256: 'b'.repeat(64),
+      created_at: '2026-12-27T05:00:00.000000Z',
+    },
+    {
+      id: 'e4000000-0000-4000-8000-0000000000a3',
+      tenant_id: TENANT_A,
+      fy_code: '26-27',
+      period_month: '2026-11',
+      period_event_id: null,
+      invoice_id: null,
+      booking_id: 'e1000000-0000-4000-8000-0000000000fe',
+      line_kind: 'ADJUSTMENT_NET',
+      expected_paise: '90000',
+      recorded_paise: '90000',
+      variance_paise: '0',
+      match_status: 'MATCHED',
+      recorded_by_user_id: AGENCY_A2,
+      line_sha256: 'c'.repeat(64),
+      created_at: '2026-12-26T05:00:00.000000Z',
     },
   ];
   const tdsEntries: MockTdsEntry[] = [
@@ -1199,11 +1241,21 @@ function createMockFinancePool() {
     if (/FROM atithi_product_v1\.finance_reconciliation_lines/i.test(q)) {
       const limitMatch = /LIMIT\s+(\d+)/i.exec(q);
       const limit = limitMatch ? Number(limitMatch[1]) : Number(params[params.length - 1]);
-      const isAgency = q.includes('b.agency_tenant_id = $1::uuid');
+      // [CPO #008 P1] The fake pool used to recognise the AGENCY shape by the literal
+      // `b.agency_tenant_id = $1::uuid` and then filter on recorded_by alone - i.e. it encoded the very
+      // type confusion the production query had, so it could never observe that the agency-ownership arm
+      // was dead. It now mirrors the fixed predicate exactly: actor match (params[0] = user id) OR the
+      // line's booking belongs to the actor's tenant (params[1] = tenant id).
+      const isAgency = q.includes('b.agency_tenant_id = $2::uuid');
       const actorId = isAgency ? String(params[0]).toLowerCase() : null;
-      const scoped = reconLines.filter(
-        (r) => r.tenant_id === currentTenantId && (!actorId || r.recorded_by_user_id === actorId)
-      );
+      const actorTenantId = isAgency ? String(params[1]).toLowerCase() : null;
+      if (isAgency) assert.ok(actorTenantId, 'agency holds query must bind the actor tenant at $2');
+      const scoped = reconLines.filter((r) => {
+        if (r.tenant_id !== currentTenantId) return false;
+        if (!actorId) return true;
+        const bookingAgencyTenant = bookingAgencyTenants.get(String(r.booking_id)) ?? null;
+        return r.recorded_by_user_id === actorId || bookingAgencyTenant === actorTenantId;
+      });
       const sliced = applyTupleCursor(scoped, (r) => r.created_at, q, params, limit);
       return {
         rows: sliced.map((r) => ({ ...r, created_at_cursor: r.created_at })),
@@ -2129,6 +2181,11 @@ test('[V4-09A-HTTP-03] Role-scoped reads, Worker Rs.0 Direct DBT (no wallet), PD
     const agencyHolds = await reqJson(`${srv.baseUrl}/api/v1/finance-controls/holds`, { token: agencyTok });
     assert.equal(agencyHolds.status, 200);
     assert.equal((agencyHolds.body.items as Array<Record<string, unknown>>)[0].variancePaise, '-5000');
+    // [CPO #008 P1] own-agency booking recorded by a COLLEAGUE must be visible (the ownership arm);
+    // a line the actor recorded on a booking their agency does NOT own must stay invisible (actor arm).
+    const holdIds = (agencyHolds.body.items as Array<Record<string, unknown>>).map((i) => String(i.id));
+    assert.ok(holdIds.includes('e4000000-0000-4000-8000-0000000000a2'), 'agency-owned booking line visible');
+    assert.ok(!holdIds.includes('e4000000-0000-4000-8000-0000000000a3'), 'non-owned, non-actor line hidden');
 
     const agencyTds = await reqJson(`${srv.baseUrl}/api/v1/finance-controls/tds`, { token: agencyTok });
     assert.equal(agencyTds.status, 200);
