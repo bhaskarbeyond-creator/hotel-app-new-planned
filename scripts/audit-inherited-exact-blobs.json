@@ -3,7 +3,7 @@
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
   "note": "Owner-approved content-bound exact Git blob SHAs for already-merged audit/v4-isolated-slices files. Never exempts ui-kit/, package-lock.json, or metadata.json. Any future modification or deletion fails closed.",
-  "count": 789,
+  "count": 790,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
     ".github/workflows/ci.yml": "c012043599609c4fd2d9a431e8c18ff5fa78fe08",
@@ -57,6 +57,7 @@
     "docs/BUYER_CREDIT_AND_PREFUND_POLICY.md": "5d295de01175bab999196094b7dfc98e8337074a",
     "docs/CANARY_AUTO_ROLLBACK_THRESHOLDS.md": "4eba44dbe32bd719788db1e349663ddd3060f8c9",
     "docs/CANARY_ROLLOUT_PLAYBOOK.md": "4511357f4a1b92572dfed30d5a05e24abbf5af26",
+    "docs/CA_GST_TCS_TDS_SIGNOFF_QUESTIONNAIRE.md": "7d5a66963fda67c86a213bfdccb954d20e3e9be9",
     "docs/CHATGPT2_PENDING_MOUNT_3AUDITOR_REPORT.md": "0f2b99282ab6930a06336664170d90074757e17b",
     "docs/CI_531_FROZEN_PATH_INVENTORY.md": "80987276c761413fe07826a8f3253d3f69668ddb",
     "docs/CORE_API_HARDENING_FIX_SPEC.md": "8b7c72c783a0bd7250c2a79773abbc6da4b1decd",
