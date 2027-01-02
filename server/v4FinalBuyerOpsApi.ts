@@ -758,11 +758,15 @@ export async function handleV4FinalBuyerOpsRequest(
                 ? 'atithi_product_v1.venue_rule_versions'
                 : 'atithi_product_v1.commercial_term_events';
 
-          const params: unknown[] = [principal.tenantId, scope.propertyId, [...allowedDestIds]];
-          let destFilterSql = `${alias}.destination_id = ANY($3::text[])`;
+          // Bind only the parameters the SQL references: $3 is the allowlist only when no explicit filter is set.
+          const params: unknown[] = [principal.tenantId, scope.propertyId];
+          let destFilterSql: string;
           if (destinationFilter) {
             params.push(destinationFilter);
             destFilterSql = `${alias}.destination_id = $${params.length}`;
+          } else {
+            params.push([...allowedDestIds]);
+            destFilterSql = `${alias}.destination_id = ANY($${params.length}::text[])`;
           }
           const ks = buildKeysetClause(keyset.params, `${alias}.id`, params.length + 1);
           params.push(...ks.values, keyset.params.limit + 1);
