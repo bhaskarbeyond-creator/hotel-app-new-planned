@@ -512,7 +512,7 @@ export default function ActiveSessionsPanel({
                           aria-hidden="true"
                         />
                         <span className="text-sm font-semibold text-[var(--ao-ink)] truncate">
-                          {item.displayName}
+                          {`…${item.sessionRef.slice(-6)}`}
                         </span>
                         <StatusPill
                           tone={ROLE_TONE[item.role]}

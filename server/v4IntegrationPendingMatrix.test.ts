@@ -1145,6 +1145,18 @@ const BATCH7_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
     probePath: '/api/v1/final-ops/worker/availability?limit=100', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: ['BUYER', 'AGENCY'] },
 };
 /** Batch 8: 9 gate-free destinations proven on live PG16 (shift-ops / availability writers; ADMIN-granted qualification). */
+const BATCH9_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  'buyer.settings.sessions': { handlerFile: 'server/productApi.ts', mountToken: '/api/v1/auth/sessions', probeMethod: 'GET',
+    probePath: '/api/v1/auth/sessions', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: [] },
+  'agency.settings.sessions': { handlerFile: 'server/productApi.ts', mountToken: '/api/v1/auth/sessions', probeMethod: 'GET',
+    probePath: '/api/v1/auth/sessions', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: [] },
+  'worker.account.devices': { handlerFile: 'server/productApi.ts', mountToken: '/api/v1/auth/sessions', probeMethod: 'GET',
+    probePath: '/api/v1/auth/sessions', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: [] },
+};
+const BATCH10_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  'worker.schedule.past': { handlerFile: 'server/v4FinalWorkerOpsApi.ts', mountToken: '/api/v1/final-ops/worker/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/worker/past-shifts?limit=25', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: ['BUYER', 'AGENCY'] },
+};
 const BATCH8_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
   'worker.shift.captain': { handlerFile: 'server/v4FinalWorkerOpsApi.ts', mountToken: '/api/v1/final-ops/worker/', probeMethod: 'GET',
     probePath: '/api/v1/final-ops/worker/shift-ops?limit=100', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: ['BUYER', 'AGENCY'] },
@@ -1597,9 +1609,9 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   const unverifiedWiredDests = wiredDests.filter((d) => d.verificationStatus !== 'VERIFIED');
   const plannedDests = allDests.filter((d) => d.deliveryStatus === 'NOT_AVAILABLE');
 
-  assert.equal(wiredDests.length, 190);
-  assert.equal(unverifiedWiredDests.length, 190);
-  assert.equal(plannedDests.length, 51);
+  assert.equal(wiredDests.length, 194);
+  assert.equal(unverifiedWiredDests.length, 194);
+  assert.equal(plannedDests.length, 47);
   const batch2Candidates = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch2-candidates.json'), 'utf8')).candidates as Array<{destinationId: string}>;
   assert.equal(batch2Candidates.length, 14);
   assert.deepEqual(Object.keys(BATCH2_WIRED_ROUTE_MATRIX).sort(), batch2Candidates.map((row) => row.destinationId).sort());
@@ -1638,6 +1650,16 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   assert.equal(batch8Ids.length, 9);
   assert.deepEqual(Object.keys(BATCH8_WIRED_ROUTE_MATRIX).sort(), batch8Ids);
   for (const id of batch8Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
+  const batch9Ids = (JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch9-sessions-proof.json'), 'utf8')).results as Array<{destinationId: string; verdict: string}>)
+    .filter((r) => r.verdict === 'PASS').map((r) => r.destinationId).sort();
+  assert.equal(batch9Ids.length, 3);
+  assert.deepEqual(Object.keys(BATCH9_WIRED_ROUTE_MATRIX).sort(), batch9Ids);
+  for (const id of batch9Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
+  const batch10Ids = (JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch10-past-proof.json'), 'utf8')).results as Array<{destinationId: string; verdict: string}>)
+    .filter((r) => r.verdict === 'PASS').map((r) => r.destinationId).sort();
+  assert.equal(batch10Ids.length, 1);
+  assert.deepEqual(Object.keys(BATCH10_WIRED_ROUTE_MATRIX).sort(), batch10Ids);
+  for (const id of batch10Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
 
   const srv = await setupAuditServer();
   const pendingFindings: DestinationAuditFinding[] = [];
@@ -1658,6 +1680,8 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
     for (const dest of wiredDests) {
       const spec =
         BATCH4_WIRED_ROUTE_MATRIX[dest.id] ??
+        BATCH10_WIRED_ROUTE_MATRIX[dest.id] ??
+        BATCH9_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH8_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH7_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH6_WIRED_ROUTE_MATRIX[dest.id] ??

@@ -166,8 +166,8 @@ test('[HARDENING-SQL-01] 037_batch3.sql is double-apply idempotent, blocks all 8
 });
 
 test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24 overlap rules, avoids export double-counting, rejects 3rd-party winners, fails --strict on missing slices, and prints all uncovered IDs', () => {
-  // Exact 49 canonical overlap rules: Base/H.2=4, Base/034_=2, Base/035_=4, 036_=11, 038_=9, Batch6/037_=6, Batch7/036_=2, Batch7/037_=2, Batch8/037_=9
-  assert.equal(HUB_OVERLAP_WINNER_RULES.length, 49);
+  // Exact 50 canonical overlap rules: Base/H.2=4, Base/034_=2, Base/035_=4, 036_=11, 038_=9, Batch6/037_=6, Batch7/036_=2, Batch7/037_=2, Batch8/037_=9, Batch10/037_=1
+  assert.equal(HUB_OVERLAP_WINNER_RULES.length, 50);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Base/H.2').length, 4);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Base/034_').length, 2);
   assert.equal(HUB_OVERLAP_WINNER_RULES.filter((r) => r.group === 'Base/035_').length, 4);
@@ -191,13 +191,13 @@ test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24
   assert.equal(bySlice['037_batch3'].uniqueCount, 27);
 
   // Canonical catalogs now cover the previous 33 uncovered IDs without promoting delivery status.
-  assert.equal(bySlice.Base.uniqueCount,92); // WIRED 190 - Batches 1-3 cohort 81 - H.2 17 = 92 (Batches 4-8 rows stay in Base raw and lose to their slice owners)
+  assert.equal(bySlice.Base.uniqueCount,96); // Base raw = every WIRED manifest row (194) minus Batches 1-3 cohort, H.2 and the 037_batch3 owner claims; Batch 10 adds worker.schedule.past (WIRED 194)
   assert.equal(bySlice['H.2'].uniqueCount,17);
   assert.equal(bySlice['034_'].uniqueCount,5);
   assert.equal(realReport.missingSlices.length,0);
   assert.equal(realReport.coveredUniqueCount,288);
   assert.equal(realReport.uncoveredCount,0);
-  assert.equal(bySlice['WaveC-catalog'].uniqueCount+bySlice['GM25-catalog'].uniqueCount,28);
+  assert.equal(bySlice['WaveC-catalog'].uniqueCount+bySlice['GM25-catalog'].uniqueCount,25); // 28 before Batch 9 (3 session rows now WIRED in Base)
   const scorecard = realReport.resolvedOverlaps.find(r=>r.id==='buyer.agencies.scorecards');
   assert.equal(scorecard.winner,'036_');
   assert.ok(scorecard.losers.includes('037_batch1'));

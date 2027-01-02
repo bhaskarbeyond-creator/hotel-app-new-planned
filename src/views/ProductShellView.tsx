@@ -446,6 +446,18 @@ const BATCH8_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1Mo
   ['worker.account.profile', { role: 'WORKER', render: ({ user, token }) => <LazyV4WorkerAccountOpsPanel authToken={token} authUser={user} initialSection="profile" /> }],
   ['worker.account.notifications', { role: 'WORKER', render: ({ user, token }) => <LazyV4WorkerAccountOpsPanel authToken={token} authUser={user} initialSection="notifications" /> }],
 ]);
+// Batch 9 gate-free NEEDS_DECISION rows promoted on live PG16.16 (proof: batch9-sessions-proof.json): zero-PII
+// session projection (no display_name) rendered by the ActiveSessionsPanel for the caller's own sessions.
+const BATCH9_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1MountProps) => React.ReactNode }>([
+  ['buyer.settings.sessions', { role: 'BUYER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyActiveSessionsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} /> }],
+  ['agency.settings.sessions', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyActiveSessionsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} /> }],
+  ['worker.account.devices', { role: 'WORKER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyActiveSessionsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} /> }],
+]);
+// Batch 10 gate-free NEEDS_DECISION row promoted on live PG16.16 (proof: batch10-past-proof.json): worker past-shifts
+// reader (own worker only, workerFeePaise 0), rendered by the V4WorkerScheduleOpsPanel 'past' section.
+const BATCH10_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1MountProps) => React.ReactNode }>([
+  ['worker.schedule.past', { role: 'WORKER', render: ({ user, token }) => <LazyV4WorkerScheduleOpsPanel authToken={token} authUser={user} initialSection="past" /> }],
+]);
 
 function renderLazyPanel(node: React.ReactNode, label: string) {
   return <Suspense fallback={<LoadingSkeleton rows={3} label={label} />}>{node}</Suspense>;
@@ -2635,7 +2647,27 @@ export function ProductShellView({
         )
       )
     : [];
-  const railItems = [...legacyRailItems, ...batch1RailItems, ...batch2RailItems, ...batch3RailItems, ...batch4RailItems, ...batch5RailItems, ...batch6RailItems, ...batch7RailItems, ...batch8RailItems];
+
+  const batch9RailItems: AppShellRailItem[] = standalone && user
+    ? getVisibleRailModules(user.role).flatMap((mod) =>
+        mod.destinations.flatMap((dest) =>
+          dest.legacyTabId === dest.id && BATCH9_MOUNTS.get(dest.id)?.role === user.role
+            ? [{ id: dest.id, label: dest.label, group: mod.group, icon: <ClipboardList className="h-4 w-4" /> }]
+            : []
+        )
+      )
+    : [];
+
+  const batch10RailItems: AppShellRailItem[] = standalone && user
+    ? getVisibleRailModules(user.role).flatMap((mod) =>
+        mod.destinations.flatMap((dest) =>
+          dest.legacyTabId === dest.id && BATCH10_MOUNTS.get(dest.id)?.role === user.role
+            ? [{ id: dest.id, label: dest.label, group: mod.group, icon: <ClipboardList className="h-4 w-4" /> }]
+            : []
+        )
+      )
+    : [];
+  const railItems = [...legacyRailItems, ...batch1RailItems, ...batch2RailItems, ...batch3RailItems, ...batch4RailItems, ...batch5RailItems, ...batch6RailItems, ...batch7RailItems, ...batch8RailItems, ...batch9RailItems, ...batch10RailItems];
 
   const pendingCatalog = useMemo(
     () => (standalone && user?.role === 'ADMIN' ? getPendingDestinations() : []),
@@ -2682,6 +2714,12 @@ export function ProductShellView({
     : undefined;
   const batch8Mount = standalone && user && batch8RailItems.some((item) => item.id === effectiveNavId)
     ? BATCH8_MOUNTS.get(effectiveNavId)
+    : undefined;
+  const batch9Mount = standalone && user && batch9RailItems.some((item) => item.id === effectiveNavId)
+    ? BATCH9_MOUNTS.get(effectiveNavId)
+    : undefined;
+  const batch10Mount = standalone && user && batch10RailItems.some((item) => item.id === effectiveNavId)
+    ? BATCH10_MOUNTS.get(effectiveNavId)
     : undefined;
 
   const toShortDockLabel = (label: string) =>
@@ -3781,6 +3819,40 @@ export function ProductShellView({
               >
                 <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
                   {batch8Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
+                </Suspense>
+              </LazyDestinationErrorBoundary>
+            </div>
+          )}
+          {batch9Mount && batch9Mount.role === user.role && (
+            <div data-testid="batch9-live-destination" data-destination-id={effectiveNavId}
+              className="min-w-0 max-w-full overflow-x-auto [overflow-wrap:anywhere] [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] [&_form_div]:min-w-0 [&_input]:min-w-0 [&_input]:min-h-11 [&_select]:min-w-0 [&_select]:min-h-11 [&_textarea]:max-w-full [&_textarea]:min-w-0 [&_textarea]:min-h-11 [&_summary]:min-h-11 [&_input]:max-w-full [&_select]:max-w-full [&_[role=tab]]:max-w-full [&_[role=tab]]:whitespace-normal">
+              <LazyDestinationErrorBoundary
+                key={`${user.tenantId}:${user.sub}:${user.role}:${effectiveNavId}`}
+                resetKey={effectiveNavId}
+                onBack={() => handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role])}
+                backLabel={t('shell.error.backToOverview')}
+                fallbackMessage={t('shell.error.failedToLoad')}
+                hideErrorDetail
+              >
+                <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
+                  {batch9Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
+                </Suspense>
+              </LazyDestinationErrorBoundary>
+            </div>
+          )}
+          {batch10Mount && batch10Mount.role === user.role && (
+            <div data-testid="batch10-live-destination" data-destination-id={effectiveNavId}
+              className="min-w-0 max-w-full overflow-x-auto [overflow-wrap:anywhere] [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] [&_form_div]:min-w-0 [&_input]:min-w-0 [&_input]:min-h-11 [&_select]:min-w-0 [&_select]:min-h-11 [&_textarea]:max-w-full [&_textarea]:min-w-0 [&_textarea]:min-h-11 [&_summary]:min-h-11 [&_input]:max-w-full [&_select]:max-w-full [&_[role=tab]]:max-w-full [&_[role=tab]]:whitespace-normal">
+              <LazyDestinationErrorBoundary
+                key={`${user.tenantId}:${user.sub}:${user.role}:${effectiveNavId}`}
+                resetKey={effectiveNavId}
+                onBack={() => handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role])}
+                backLabel={t('shell.error.backToOverview')}
+                fallbackMessage={t('shell.error.failedToLoad')}
+                hideErrorDetail
+              >
+                <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
+                  {batch10Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
                 </Suspense>
               </LazyDestinationErrorBoundary>
             </div>
