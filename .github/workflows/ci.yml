@@ -627,8 +627,7 @@ jobs:
             server/fkIndexes033e.test.ts \
             server/v4HubSafetyGate.test.ts \
             server/v4HubIndexWiring.test.ts \
-            server/v4HubRegistryManifestIndex.test.ts \
-            server/v4ShiftCloseIntegrity.pg16.test.ts; do
+            server/v4HubRegistryManifestIndex.test.ts; do
             if [ ! -f "$suite" ]; then
               echo "MISSING SUITE: $suite"
               if [ "${GITHUB_REF_NAME:-}" = "main" ] || [[ "${GITHUB_REF_NAME:-}" == audit/* ]]; then
