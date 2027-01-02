@@ -382,6 +382,7 @@ test('[V4-08C.4a-01] AGENCY rail derives strictly from API_READY + WIRED manifes
     'agency.vault.gst',
     'agency.settlements.tds',
     'agency.settlements.exports',
+    'agency.crew.csv-import',
   ];
   assert.equal(liveAgencyTabs.size, expectedAgencyTabs.length);
   for (const tabId of expectedAgencyTabs) {
@@ -637,11 +638,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 129/129 pending blueprint & localized cus
   const wired = allDestinationsCount(allDests);
 
   assert.equal(allDests.length, 288);
-  assert.equal(wired.length, 197);
-  assert.equal(nonWired.length, 91);
+  assert.equal(wired.length, 200);
+  assert.equal(nonWired.length, 88);
   assert.equal(allDests.filter((d) => d.verificationStatus === 'VERIFIED').length, 0);
-  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 91);
-  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 91);
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 88);
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 88);
 
   for (const dest of nonWired) {
     const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
@@ -672,10 +673,10 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 129/129 pending blueprint & localized cus
 });
 
 test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
-  assert.equal(getPendingDestinations().length, 91);
-  assert.equal(getPendingDestinations('ADMIN').length, 19); // 21 before Batch 11 (admin.approvals.inbox + history WIRED)
-  assert.equal(getPendingDestinations('BUYER').length, 11);
-  assert.equal(getPendingDestinations('AGENCY').length, 10); // 15 before Batch 4 (agency.settlements.{tds,exports}); 13 before Batch 7; 11 before Batch 9
+  assert.equal(getPendingDestinations().length, 88); // 91 before Batch 12 (3 promoted)
+  assert.equal(getPendingDestinations('ADMIN').length, 18); // 19 before Batch 12 (admin.tenants.maintenance WIRED); 21 before Batch 11
+  assert.equal(getPendingDestinations('BUYER').length, 10); // 11 before Batch 12 (buyer.settings.integrations WIRED)
+  assert.equal(getPendingDestinations('AGENCY').length, 9); // 10 before Batch 12 (agency.crew.csv-import WIRED) // 15 before Batch 4 (agency.settlements.{tds,exports}); 13 before Batch 7; 11 before Batch 9
   assert.equal(getPendingDestinations('WORKER').length, 18); // 19 before Batch 11 (worker.schedule.offers WIRED); 20 before Batch 10
   assert.equal(getPendingDestinations('PUBLIC').length, 33);
 
@@ -948,9 +949,9 @@ test('GM25 35 canonical destinations: promoted cohort wired through Batch 8, nev
     assert.equal(dest.verificationStatus, 'UNVERIFIED');
   }
   const counts = getManifestCounts();
-  assert.equal(counts.byDelivery.WIRED, 197);
+  assert.equal(counts.byDelivery.WIRED, 200);
   assert.equal(counts.byDelivery.INTEGRATION_PENDING, 19);
-  assert.equal(counts.byDelivery.NOT_AVAILABLE, 46);
+  assert.equal(counts.byDelivery.NOT_AVAILABLE, 43);
   assert.equal(counts.byDelivery.STATIC_LOCAL, 26);
 });
 

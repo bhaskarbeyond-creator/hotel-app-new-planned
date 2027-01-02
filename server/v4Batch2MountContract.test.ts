@@ -40,7 +40,8 @@ const BATCH8_TOTAL = 9;
 const BATCH9_TOTAL = 3;
 const BATCH10_TOTAL = 1;
 const BATCH11_TOTAL = 3;
-const PROMOTED_TOTAL = BATCH1_TOTAL + BATCH2_TOTAL + BATCH3_TOTAL + BATCH4_TOTAL + BATCH5_TOTAL + BATCH6_TOTAL + BATCH7_TOTAL + BATCH8_TOTAL + BATCH9_TOTAL + BATCH10_TOTAL + BATCH11_TOTAL;
+const BATCH12_TOTAL = 3;
+const PROMOTED_TOTAL = BATCH1_TOTAL + BATCH2_TOTAL + BATCH3_TOTAL + BATCH4_TOTAL + BATCH5_TOTAL + BATCH6_TOTAL + BATCH7_TOTAL + BATCH8_TOTAL + BATCH9_TOTAL + BATCH10_TOTAL + BATCH11_TOTAL + BATCH12_TOTAL;
 
 const view = fs.readFileSync(path.join(ROOT, VIEW_REL), 'utf8');
 
@@ -55,6 +56,14 @@ function mountBlock(name: string): string {
   const end = view.indexOf('\n]);', start);
   assert.notEqual(end, -1, `${name} must be closed by a top-level "]);"`);
   return view.slice(start, end + 3);
+}
+
+// Batch 12 is a role-only Map (the wave-C render is shared), so parse its keys.
+function parseRoleMap(name: string): Array<{ id: string }> {
+  const start = view.indexOf(`const ${name} = new Map<string, UserRole>([`);
+  assert.notEqual(start, -1, `${VIEW_REL} must declare ${name}`);
+  const block = view.slice(start, view.indexOf('\n]);', start) + 3);
+  return [...block.matchAll(/\['([a-z][a-z0-9.-]+)',/g)].map((m) => ({ id: m[1] }));
 }
 
 function parseMounts(name: string): MountEntry[] {
@@ -94,9 +103,11 @@ const B9_IDS = new Set(B9.map((m) => m.id));
 const B10 = parseMounts('BATCH10_MOUNTS');
 const B10_IDS = new Set(B10.map((m) => m.id));
 const B11 = parseMounts('BATCH11_MOUNTS');
+const B12 = parseRoleMap('BATCH12_WAVE_C_ROLE');
+const B12_IDS = new Set(B12.map((m) => m.id));
 const B11_IDS = new Set(B11.map((m) => m.id));
 /** A shared panel's allowedTabs must expose only PROVEN destinations, which in general spans all batches. */
-const MOUNTED_IDS = new Set([...B1_IDS, ...B2_IDS, ...B3_IDS, ...B4_IDS, ...B5_IDS, ...B6_IDS, ...B7_IDS, ...B8_IDS, ...B9_IDS, ...B10_IDS, ...B11_IDS]);
+const MOUNTED_IDS = new Set([...B1_IDS, ...B2_IDS, ...B3_IDS, ...B4_IDS, ...B5_IDS, ...B6_IDS, ...B7_IDS, ...B8_IDS, ...B9_IDS, ...B10_IDS, ...B11_IDS, ...new Set(B12.map((m) => m.id))]);
 
 type Row = {
   id: string;
@@ -154,9 +165,9 @@ test('[V4-B2M-01] BATCH2_MOUNTS holds exactly 14 unique destinations, disjoint f
   assert.equal(B3.length, BATCH3_TOTAL, 'Batch 3 must still declare its own 35 mounts');
 });
 
-test('[V4-B2M-02] the maps partition the 125 promoted rows exactly, with no orphan in either direction', () => {
+test('[V4-B2M-02] the maps partition the 128 promoted rows exactly, with no orphan in either direction', () => {
   assert.equal(PROMOTED.length, PROMOTED_TOTAL, `promoted rows (legacyTabId === id) must total ${PROMOTED_TOTAL}`);
-  assert.equal(MOUNTED_IDS.size, PROMOTED_TOTAL, 'BATCH1..11_MOUNTS must cover 125 distinct ids');
+  assert.equal(MOUNTED_IDS.size, PROMOTED_TOTAL, 'BATCH1..11_MOUNTS must cover 128 distinct ids');
   assert.deepEqual(
     PROMOTED.map((r) => r.id).sort(),
     [...MOUNTED_IDS].sort(),
@@ -165,7 +176,7 @@ test('[V4-B2M-02] the maps partition the 125 promoted rows exactly, with no orph
   );
   assert.deepEqual(
     B2.map((m) => m.id).sort(),
-    PROMOTED.filter((r) => !B1_IDS.has(r.id) && !B3_IDS.has(r.id) && !B4_IDS.has(r.id) && !B5_IDS.has(r.id) && !B6_IDS.has(r.id) && !B7_IDS.has(r.id) && !B8_IDS.has(r.id) && !B9_IDS.has(r.id) && !B10_IDS.has(r.id) && !B11_IDS.has(r.id)).map((r) => r.id).sort(),
+    PROMOTED.filter((r) => !B1_IDS.has(r.id) && !B3_IDS.has(r.id) && !B4_IDS.has(r.id) && !B5_IDS.has(r.id) && !B6_IDS.has(r.id) && !B7_IDS.has(r.id) && !B8_IDS.has(r.id) && !B9_IDS.has(r.id) && !B10_IDS.has(r.id) && !B11_IDS.has(r.id) && !B12_IDS.has(r.id)).map((r) => r.id).sort(),
     'Batch 2 must be exactly the promoted rows neither Batch 1, 3 nor 4 owns',
   );
 });
@@ -183,8 +194,8 @@ test('[V4-B2M-03] every Batch 2 row is WIRED + API_READY + UNVERIFIED', () => {
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288);
-  assert.equal(census.get('WIRED'), 197, 'Batches 1-11 put WIRED at 197/288');
-  assert.equal(census.get('NOT_AVAILABLE'), 46, 'NOT_AVAILABLE must fall to 46 after Batch 10');
+  assert.equal(census.get('WIRED'), 200, 'Batches 1-12 put WIRED at 200/288');
+  assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must fall to 43 after Batch 10');
   assert.equal(census.get('INTEGRATION_PENDING'), 19, 'INTEGRATION_PENDING must fall to 19');
 });
 
@@ -347,7 +358,7 @@ test('[V4-B2M-08] the Batch 2 render wrapper is destination-scoped and keeps its
   }
 });
 
-test('[V4-B2M-09] rail labels stay pairwise unique across all 125 promoted destinations', () => {
+test('[V4-B2M-09] rail labels stay pairwise unique across all 128 promoted destinations', () => {
   // e2e/v4Batch2WiredMount.spec.ts and e2e/v4Batch1WiredMount.spec.ts both prove scoping by asserting a
   // foreign label is ABSENT, matching by accessible name. A label shared between batches would make that read
   // as a scoping failure when it is a naming collision, so uniqueness is asserted across the whole 46.

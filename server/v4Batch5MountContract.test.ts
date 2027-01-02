@@ -38,7 +38,7 @@ const PROOF_REL = 'engineering/blueprints/batch5-reports-proof.json';
 const API_REL = 'server/v4ReportsExportsApi.ts';
 const ROLE_ORDER: readonly AppSurface[] = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'PUBLIC'];
 const BATCH_COUNTS = { BATCH1_MOUNTS: 32, BATCH2_MOUNTS: 14, BATCH3_MOUNTS: 35, BATCH4_MOUNTS: 6, BATCH5_MOUNTS: 11, BATCH6_MOUNTS: 6, BATCH7_MOUNTS: 5, BATCH8_MOUNTS: 9, BATCH9_MOUNTS: 3, BATCH10_MOUNTS: 1, BATCH11_MOUNTS: 3 } as const;
-const PROMOTED_TOTAL = 125;
+const PROMOTED_TOTAL = 128;
 const COMBINED_RAIL = { ADMIN: 26, BUYER: 36, AGENCY: 33, WORKER: 3, PUBLIC: 0 } as const;
 const EXPECTED_BY_ROLE: Record<string, number> = { ADMIN: 5, BUYER: 6, AGENCY: 0, WORKER: 0 };
 const REGION_REL = 'batch5-live-destination';
@@ -50,6 +50,14 @@ type MountEntry = { id: string; role: string; component: string; props: string }
 
 const ENTRY_RE =
   /^\s*\['([a-z0-9][a-z0-9._-]*)',\s*\{\s*role:\s*'([A-Z]+)',\s*render:\s*\(\s*\{([^}]*)\}\s*\)\s*=>\s*<(Lazy[A-Za-z0-9]+)([^>]*)\/>\s*\}\],\s*$/;
+
+// Batch 12 is a role-only Map (the wave-C render is shared), so parse its keys.
+function parseRoleMap(name: string): Array<{ id: string }> {
+  const start = view.indexOf(`const ${name} = new Map<string, UserRole>([`);
+  assert.notEqual(start, -1, `${VIEW_REL} must declare ${name}`);
+  const block = view.slice(start, view.indexOf('\n]);', start) + 3);
+  return [...block.matchAll(/\['([a-z][a-z0-9.-]+)',/g)].map((m) => ({ id: m[1] }));
+}
 
 function parseMounts(name: string): MountEntry[] {
   const start = view.indexOf(`const ${name} = new Map<string,`);
@@ -74,6 +82,7 @@ const B8 = parseMounts('BATCH8_MOUNTS');
 const B9 = parseMounts('BATCH9_MOUNTS');
 const B10 = parseMounts('BATCH10_MOUNTS');
 const B11 = parseMounts('BATCH11_MOUNTS');
+const B12 = parseRoleMap('BATCH12_WAVE_C_ROLE');
 const B7 = parseMounts('BATCH7_MOUNTS');
 const B6 = parseMounts('BATCH6_MOUNTS');
 const B5 = parseMounts('BATCH5_MOUNTS');
@@ -85,6 +94,7 @@ const IDS = {
   BATCH8_MOUNTS: new Set(B8.map((m) => m.id)),
   BATCH9_MOUNTS: new Set(B9.map((m) => m.id)),
   BATCH10_MOUNTS: new Set(B10.map((m) => m.id)),
+  BATCH12_MOUNTS: new Set(B12.map((m) => m.id)),
   BATCH11_MOUNTS: new Set(B11.map((m) => m.id)),
   BATCH7_MOUNTS: new Set(B7.map((m) => m.id)),
   BATCH6_MOUNTS: new Set(B6.map((m) => m.id)),
@@ -188,7 +198,7 @@ test('[V4-B5M-01] BATCH5_MOUNTS holds exactly 11 single-line mounts, 5 ADMIN + 6
   }
 });
 
-test('[V4-B5M-02] the 11 ids are exactly the PG16 PASS set and the six maps partition 125 promoted rows', () => {
+test('[V4-B5M-02] the 11 ids are exactly the PG16 PASS set and the six maps partition 128 promoted rows', () => {
   const proven = PROOF.results.filter((r) => r.verdict === 'PASS').map((r) => r.destinationId).sort();
   assert.equal(PROOF.destinations, 11, `${PROOF_REL} declares 11 destinations`);
   assert.deepEqual(PROOF.proven, { pass: 11, fail: 0, vacuousIsolation: 0 }, 'the proof must be 11/11 with no vacuity');
@@ -198,7 +208,7 @@ test('[V4-B5M-02] the 11 ids are exactly the PG16 PASS set and the six maps part
     'Batch 5 may mount only what PG16 proved; the mount map and the proof file must not drift apart'
   );
   assert.equal(PROMOTED.length, PROMOTED_TOTAL, `promoted rows must total ${PROMOTED_TOTAL}, found ${PROMOTED.length}`);
-  assert.equal(ALL_MOUNTED.size, PROMOTED_TOTAL, 'the mount maps must cover 125 distinct ids');
+  assert.equal(ALL_MOUNTED.size, PROMOTED_TOTAL, 'the mount maps must cover 128 distinct ids');
   assert.deepEqual(PROMOTED.map((r) => r.id).sort(), [...ALL_MOUNTED].sort(), 'no dead rail button, no unreachable mount');
   for (const [name, expected] of Object.entries(BATCH_COUNTS)) {
     assert.equal(IDS[name as keyof typeof IDS].size, expected, `${name} must still hold its own ${expected} ids`);
@@ -221,9 +231,9 @@ test('[V4-B5M-03] every Batch 5 row is WIRED + API_READY + UNVERIFIED, and the c
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, 'the manifest must still hold 288 destination rows');
-  assert.equal(census.get('WIRED'), 197, 'Batches 1-11 put WIRED at 197/288 = 67.3%');
+  assert.equal(census.get('WIRED'), 200, 'Batches 1-12 put WIRED at 200/288 = 67.3%');
   assert.equal(census.get('INTEGRATION_PENDING'), 19, 'INTEGRATION_PENDING must be 19');
-  assert.equal(census.get('NOT_AVAILABLE'), 46, 'NOT_AVAILABLE must be 46');
+  assert.equal(census.get('NOT_AVAILABLE'), 43, 'NOT_AVAILABLE must be 43');
   assert.equal(census.get('STATIC_LOCAL'), 26, 'STATIC_LOCAL must be 26');
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0');
 });

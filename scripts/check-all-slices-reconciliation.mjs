@@ -106,6 +106,9 @@ export const HUB_OVERLAP_WINNER_RULES = Object.freeze([
   { id: 'worker.account.notifications', preferredOwners: ['037_batch3'], group: 'Batch8/037_' },
   // Batch 10: worker past-shifts history -> 037_batch3 worker slice (v4FinalWorkerOpsApi past-shifts reader).
   { id: 'worker.schedule.past', preferredOwners: ['037_batch3'], group: 'Batch10/037_' },
+  // Batch 12: buyer ERP references -> Base manifest row (Wave C booking-link binding, proven in v4Batch12Proof).
+  // The 037_batch1 V4BuyerSettingsOpsPanel claim for this id is superseded by the wired Base row.
+  { id: 'buyer.settings.integrations', preferredOwners: ['Base'], group: 'Batch12/037_batch1' },
 ]);
 
 // Owner ruling: the dedicated PG reporting slice owns the scorecard aggregate, not the general partner panel.

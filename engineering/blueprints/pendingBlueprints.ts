@@ -66,7 +66,6 @@ export type PendingDestinationId =
   | 'admin.adapters.messaging'
   | 'admin.adapters.payments'
   | 'admin.adapters.api-clients'
-  | 'admin.tenants.maintenance'
   | 'admin.access.invitations'
   | 'admin.access.audit-stream'
   | 'admin.access.mfa-policy'
@@ -82,9 +81,7 @@ export type PendingDestinationId =
   | 'buyer.disputes.outcomes'
   | 'buyer.disputes.appeals'
   | 'buyer.compliance.safety'
-  | 'buyer.settings.integrations'
   // AGENCY (11 pending)
-  | 'agency.crew.csv-import'
   | 'agency.vault.licences'
   | 'agency.vault.pf-esic'
   | 'agency.vault.insurance'
@@ -567,7 +564,6 @@ export const PENDING_BLUEPRINTS = {
   'admin.adapters.payments': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.adapters.payments'),
   'admin.adapters.api-clients': bp(ADAPTER_MESSAGING_EXTERNAL_SPEC, 'admin.adapters.api-clients'),
 
-  'admin.tenants.maintenance': bp(VENUES_SETTINGS_TENANTS_SPEC, 'admin.tenants.maintenance'),
 
   'admin.access.invitations': bp(VENUES_SETTINGS_TENANTS_SPEC, 'admin.access.invitations'),
   'admin.access.audit-stream': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.audit-stream'),
@@ -596,13 +592,11 @@ export const PENDING_BLUEPRINTS = {
 
   'buyer.compliance.safety': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.compliance.safety'),
 
-  'buyer.settings.integrations': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.integrations'),
 
   // ── AGENCY (11 pending) ──
 
 
 
-  'agency.crew.csv-import': bp(CREW_SCHEDULE_REPORTING_SPEC, 'agency.crew.csv-import'),
 
 
   'agency.vault.licences': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.vault.licences'),

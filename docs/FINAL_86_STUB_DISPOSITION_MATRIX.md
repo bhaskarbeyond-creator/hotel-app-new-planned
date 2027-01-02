@@ -13,18 +13,20 @@ Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_
 | `PROMOTED_BATCH9` | 3 |
 | `PROMOTED_BATCH10` | 1 |
 | `PROMOTED_BATCH11` | 3 |
+| `PROMOTED_BATCH12` | 3 |
 | `EXTERNAL_VENDOR_CREDENTIAL` | 12 |
 | `NO_TABLE_BY_DESIGN` | 1 |
 | `PUBLIC_STATIC_OR_CATALOG` | 11 |
 | `FEATURE_HELD_PENDING_035` | 12 |
 | `NO_PROD_WRITER` | 0 |
-| `NEEDS_DECISION_OR_PRODUCT_WORK` | 29 |
+| `NEEDS_DECISION_OR_PRODUCT_WORK` | 26 |
 | **Total** | **86** |
 
 ## Disposition definitions
 
 - `PROMOTED_BATCH7`: live PG16.16 `app_runtime` proof, non-vacuous test, real panel, mounted in `BATCH7_MOUNTS`.
 - `PROMOTED_BATCH8`: live PG16.16 `app_runtime` proof (`server/v4Batch8Proof.pg16.test.ts`, 9 destinations, 0 skips, 0 vacuous), real lazy panel, mounted in `BATCH8_MOUNTS`. Still `WIRED` / `UNVERIFIED`.
+- `PROMOTED_BATCH12`: live PG16.16 `app_runtime` proof (`server/v4Batch12Proof.pg16.test.ts`, 3 destinations, `engineering/blueprints/batch12-proof.json`). Still `WIRED` / `UNVERIFIED`.
 - `PROMOTED_BATCH11`: live PG16.16 `app_runtime` proof (`server/v4Batch11Proof.pg16.test.ts`, 3 destinations, `engineering/blueprints/batch11-proof.json`), real lazy panels mounted in `BATCH11_MOUNTS`. Still `WIRED` / `UNVERIFIED`.
 - `PROMOTED_BATCH10`: live PG16.16 `app_runtime` proof (`server/v4Batch10Proof.pg16.test.ts`, 1 destination, 6 applicable checks pass + C3 CSRF N/A for a read-only route, 0 skips, 0 vacuous), real lazy panel mounted in `BATCH10_MOUNTS`. Still `WIRED` / `UNVERIFIED`.
 - `EXTERNAL_VENDOR_CREDENTIAL`: blocked on an external vendor credential or vendor sign-off.
@@ -54,7 +56,7 @@ Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_
 | 14 | `admin.adapters.messaging` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DLT_TEMPLATE_APPROVAL, EXTERNAL_PEN_TEST_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
 | 15 | `admin.adapters.payments` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
 | 16 | `admin.adapters.api-clients` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DLT_TEMPLATE_APPROVAL, EXTERNAL_PEN_TEST_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
-| 17 | `admin.tenants.maintenance` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Batch 9 audit: no panel for this destination. Needs a reader route, a panel, and a PG16 proof before any promotion. |
+| 17 | `admin.tenants.maintenance` | NOT_AVAILABLE -> WIRED | MISSING_EVIDENCE | — | `PROMOTED_BATCH12` | Batch 12: promoted to WIRED. ADMIN maintenance window on `wave_c_maintenance_versions` (FORCE RLS), If-Match CAS, proved on PG16.16 app_runtime (`server/v4Batch12Proof.pg16.test.ts`). |
 | 18 | `admin.access.invitations` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Batch 9 audit: `PreferenceControlShell` talks only to the local waveC binding client. No server writer exists. Not promotable. |
 | 19 | `admin.access.audit-stream` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
 | 20 | `admin.access.mfa-policy` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
@@ -69,9 +71,9 @@ Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_
 | 29 | `buyer.disputes.outcomes` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
 | 30 | `buyer.disputes.appeals` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
 | 31 | `buyer.compliance.safety` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
-| 32 | `buyer.settings.integrations` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Batch 9 audit: the integrations tab of `V4BuyerSettingsOpsPanel` is read-only ERP references. Its saves go to generic venue-rules or access-events with no integrations writer. Not promotable. |
+| 32 | `buyer.settings.integrations` | NOT_AVAILABLE -> WIRED | MISSING_EVIDENCE | — | `PROMOTED_BATCH12` | Batch 12: promoted to WIRED. ERP booking references on `wave_c_booking_link_versions` (FORCE RLS), `EXT-` reference validation, proved on PG16.16 app_runtime. |
 | 33 | `buyer.settings.sessions` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH9` | Zero-PII session projection (no display_name); ActiveSessionsPanel mounted in BATCH9_MOUNTS; live PG16.16 proof batch9-sessions-proof.json 21/21 incl. C6 zero-PII. |
-| 34 | `agency.crew.csv-import` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Batch 9 audit: `V4AgencyCrewOpsPanel` is mounted, but the crew route has no CSV import writer and the panel has no import section. Not promotable. |
+| 34 | `agency.crew.csv-import` | NOT_AVAILABLE -> WIRED | MISSING_EVIDENCE | — | `PROMOTED_BATCH12` | Batch 12: promoted to WIRED. Masked-alias roster import on `roster_import_batches` and `agency_standby_pool` (FORCE RLS), proved on PG16.16 app_runtime. |
 | 35 | `agency.vault.licences` | INTEGRATION_PENDING | — | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
 | 36 | `agency.vault.pf-esic` | INTEGRATION_PENDING | — | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
 | 37 | `agency.vault.insurance` | INTEGRATION_PENDING | — | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
@@ -182,3 +184,39 @@ Still not promoted from the gate-free set:
 - No writer: `buyer.settings.integrations`, `agency.crew.csv-import`, `admin.access.invitations`.
 - Disclosed for the merge: `server/v4Batch11Proof.pg16.test.ts` is not yet in the GATE-B exclude in `.github/workflows/ci.yml`. It is added on merge, as for earlier batches.
 
+## Batch 12 (3 promotions, Wave C bindings: maintenance, ERP references, CSV import)
+
+Promoted: `admin.tenants.maintenance`, `buyer.settings.integrations`, `agency.crew.csv-import`, all `WIRED` / `UNVERIFIED`, mounted lazily through `BATCH12_WAVE_C_ROLE` (role-scoped `LazyWaveCDestinationRoute`). Their manifest rows moved from `planned` to `wired`, with `legacyTabId` set.
+
+- `admin.tenants.maintenance`: ADMIN. Backed by `wave_c_maintenance_versions` (FORCE RLS, one policy). Writes use `If-Match` as the current version (missing or malformed returns 409 `VERSION_REQUIRED`, mismatch returns 409 `STALE_VERSION`). The new version is current+1. The proof puts tenant A in MAINTENANCE, confirms tenant B is unaffected, and restores NORMAL.
+- `buyer.settings.integrations`: BUYER. Backed by `wave_c_booking_link_versions` (FORCE RLS). Writes accept only `EXT-[A-Z0-9]{4,8}` references and return 422 `INVALID_EXTERNAL_REFERENCE` otherwise. A booking owned by another tenant returns 404, and the reference is not readable there.
+- `agency.crew.csv-import`: AGENCY. Backed by `roster_import_batches` and `agency_standby_pool` (both FORCE RLS, one policy each). Stored aliases are masked only. Duplicate aliases return 409 `ROSTER_ALIAS_EXISTS`, and unmasked phone-like rows return 422. The roster carries no worker fee field.
+
+Proof: `server/v4Batch12Proof.pg16.test.ts` on live PG16.16 as `app_runtime` (NOBYPASSRLS), `engineering/blueprints/batch12-proof.json`.
+
+| Destination | Pass | Fail | N/A | Skips | Vacuous |
+|---|---:|---:|---:|---:|---:|
+| `admin.tenants.maintenance` | 8 | 0 | 1 (C7 no fee field) | 0 | 0 |
+| `buyer.settings.integrations` | 8 | 0 | 0 | 0 | 0 |
+| `agency.crew.csv-import` | 8 | 0 | 1 (C7 no fee field) | 0 | 0 |
+
+Disclosed limits:
+- In the maintenance cross-tenant check, tenant B has no window row, so its readback is `null`. The leak check still holds, because tenant A's MAINTENANCE state is asserted present immediately before it. Tenant B was not given its own seeded NORMAL row.
+- The ₹0 worker fee check is N/A for the two rows that carry no fee field. N/A is not counted as a pass.
+- `admin.access.invitations` is still not promoted. Its issue and revoke writer exists in `batch3Dispatch`, but the dispatch path ends in `fail(503,'PROVIDER_UNAVAILABLE')` after the invite check. That is an unwired external delivery step, so the row is blocked and not faked as WIRED.
+- The earlier Batch 11 "not yet promoted" list is superseded. `admin.tenants.maintenance` and `buyer.settings.integrations` are now promoted. `agency.crew.csv-import` had no writer when Batch 11 was written and has one now.
+- Browser touch-target measurement was not run. Playwright's browser is not in the sandbox cache, and downloads are outside the allowed hosts. The 44px rule reuses the Batch 11 class pattern, and `touchTargetViolations` stays 0.
+
+Census after Batch 12: WIRED 200/288 (69.44%), NOT_AVAILABLE 43, INTEGRATION_PENDING 19, STATIC_LOCAL 26, VERIFIED 0. Promoted signature 128 (Batch 1 32, 2 14, 3 35, 4 6, 5 11, 6 6, 7 5, 8 9, 9 3, 10 1, 11 3, 12 3).
+
+Reconciler: `buyer.settings.integrations` was listed under both Base and `037_batch1`. A single explicit winner rule (`Batch12/037_batch1`, preferred owner Base) resolves it, following the Base/H.2 and Batch 10 patterns. The reconciler reports 288/288 with 0 unresolved collisions.
+
+## WORKER drawer-free mobile gap (recommendation, not implemented)
+
+Status: 18 of 18 promoted WORKER destinations are unreachable below 1024px. WORKER has no `More` drawer, so the rail is the only way in and it is hidden on narrow screens.
+
+Recommendation, for Arena #3 or the lead to decide. Do not weaken BP-03 or `selectors.ts` to fix this:
+1. Add a WORKER bottom dock that lists the primary destinations (for example Shifts, Schedule, Offers, Account) as 44px tap targets. Overflow goes to an in-page sheet, not a drawer. This reuses the existing mobile dock plumbing already used for other roles, so it needs no new compiled utilities.
+2. Keep the role gate as it is. The dock items come from `getVisibleRailModules('WORKER')`, so they cannot surface to other roles.
+3. Add a 375px Playwright check for WORKER that asserts every promoted WORKER destination is reachable, and each target is at least 44px. Run it once browser tooling is available in CI, since it is not available in this sandbox.
+4. Keep the fee rule: worker fee stays ₹0, with no new fee surfaces.

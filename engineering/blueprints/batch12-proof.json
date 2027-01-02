@@ -1,0 +1,195 @@
+{
+  "batch": 12,
+  "runtime": "PostgreSQL 16 app_runtime (NOBYPASSRLS)",
+  "results": [
+    {
+      "destinationId": "admin.tenants.maintenance",
+      "verdict": "PASS",
+      "summary": {
+        "pass": 8,
+        "fail": 0,
+        "na": 1,
+        "skips": 0,
+        "vacuous": 0
+      },
+      "checks": [
+        {
+          "id": "C1-unauth-401",
+          "pass": true,
+          "status": 401,
+          "detail": "anonymous GET returns 401"
+        },
+        {
+          "id": "C2-wrong-role-403",
+          "pass": true,
+          "status": 403,
+          "detail": "BUYER PATCH maintenance returns 403 (FORBIDDEN)"
+        },
+        {
+          "id": "C3-csrf-403",
+          "pass": true,
+          "status": 403,
+          "detail": "PATCH with invalid X-CSRF-Token returns 403"
+        },
+        {
+          "id": "V1-stale-version-409",
+          "pass": true,
+          "status": 409,
+          "detail": "stale If-Match returns 409 STALE_VERSION"
+        },
+        {
+          "id": "C4-own-tenant-write-applied",
+          "pass": true,
+          "status": 200,
+          "detail": "own-tenant PATCH 200; readback state=MAINTENANCE version=1"
+        },
+        {
+          "id": "C5-cross-tenant-zero-leak",
+          "pass": true,
+          "status": 200,
+          "detail": "tenant B reads state=null (A is MAINTENANCE): leak=false"
+        },
+        {
+          "id": "W1-restore-normal-200",
+          "pass": true,
+          "status": 200,
+          "detail": "restore 200; readback=NORMAL"
+        },
+        {
+          "id": "C6-zero-pii",
+          "pass": true,
+          "detail": "pii keys=0 leaked seeded values=0"
+        },
+        {
+          "id": "C7-no-worker-fee-surface",
+          "pass": null,
+          "detail": "N/A: maintenance window carries no worker fee field; not counted as a pass"
+        }
+      ]
+    },
+    {
+      "destinationId": "buyer.settings.integrations",
+      "verdict": "PASS",
+      "summary": {
+        "pass": 8,
+        "fail": 0,
+        "na": 0,
+        "skips": 0,
+        "vacuous": 0
+      },
+      "checks": [
+        {
+          "id": "C1-unauth-401",
+          "pass": true,
+          "status": 401,
+          "detail": "anonymous GET returns 401"
+        },
+        {
+          "id": "C2-wrong-role-403",
+          "pass": true,
+          "status": 403,
+          "detail": "ADMIN PATCH ERP reference returns 403"
+        },
+        {
+          "id": "C3-csrf-403",
+          "pass": true,
+          "status": 403,
+          "detail": "PATCH with invalid X-CSRF-Token returns 403"
+        },
+        {
+          "id": "C4-own-tenant-write-applied",
+          "pass": true,
+          "status": 200,
+          "detail": "own PATCH 200; readback externalRef=EXT-AB12 db rows=1"
+        },
+        {
+          "id": "V1-invalid-reference-422",
+          "pass": true,
+          "status": 422,
+          "detail": "invalid externalRef returns 422 INVALID_EXTERNAL_REFERENCE"
+        },
+        {
+          "id": "C5-cross-tenant-404-zero-leak",
+          "pass": true,
+          "status": 404,
+          "detail": "tenant B references A's booking -> 404; B readback externalRef=null"
+        },
+        {
+          "id": "C6-zero-pii",
+          "pass": true,
+          "detail": "pii keys=0 leaked seeded values=0"
+        },
+        {
+          "id": "C7-zero-worker-fee",
+          "pass": true,
+          "detail": "workerFeePaise entries=0 nonzero=0"
+        }
+      ]
+    },
+    {
+      "destinationId": "agency.crew.csv-import",
+      "verdict": "PASS",
+      "summary": {
+        "pass": 8,
+        "fail": 0,
+        "na": 1,
+        "skips": 0,
+        "vacuous": 0
+      },
+      "checks": [
+        {
+          "id": "C1-unauth-401",
+          "pass": true,
+          "status": 401,
+          "detail": "anonymous POST returns 401"
+        },
+        {
+          "id": "C2-wrong-role-403",
+          "pass": true,
+          "status": 403,
+          "detail": "BUYER POST roster returns 403"
+        },
+        {
+          "id": "C3-csrf-403",
+          "pass": true,
+          "status": 403,
+          "detail": "POST with invalid X-CSRF-Token returns 403"
+        },
+        {
+          "id": "C4-own-tenant-roster-applied",
+          "pass": true,
+          "status": 200,
+          "detail": "own roster POST 200; db rows=2 (WK-A1823,WK-B1823)"
+        },
+        {
+          "id": "V1-duplicate-alias-409",
+          "pass": true,
+          "status": 409,
+          "detail": "duplicate alias returns 409 ROSTER_ALIAS_EXISTS"
+        },
+        {
+          "id": "V2-unmasked-row-422",
+          "pass": true,
+          "status": 422,
+          "detail": "unmasked (phone-like) row returns 422"
+        },
+        {
+          "id": "C5-cross-tenant-zero-leak",
+          "pass": true,
+          "status": 200,
+          "detail": "tenant B sees 0 of A's roster rows; B own write 200; A row count unchanged=true"
+        },
+        {
+          "id": "C6-zero-pii",
+          "pass": true,
+          "detail": "pii keys=0 leaked seeded values=0 stored aliases masked=true"
+        },
+        {
+          "id": "C7-no-worker-fee-surface",
+          "pass": null,
+          "detail": "N/A: roster import carries no worker fee field; not counted as a pass"
+        }
+      ]
+    }
+  ]
+}

@@ -345,7 +345,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
       wired('ADMIN', 'admin-tenants', 2, 'admin.tenants.provisioning', 'Tenant Onboarding', 'Create and verify new hospitality tenant workspaces.', 'admin.tenants.provisioning'),
       wired('ADMIN', 'admin-tenants', 3, 'admin.tenants.rollouts', 'Staged Rollout Rules', 'Percentage and tenant-allowlist feature rollouts.', 'admin.tenants.rollouts'),
       wired('ADMIN', 'admin-tenants', 4, 'admin.tenants.quotas', 'Rate & Usage Quotas', 'Per-tenant API, import, and export safeguards.', 'admin.tenants.quotas'),
-      planned('ADMIN', 'admin-tenants', 5, 'admin.tenants.maintenance', 'Maintenance Windows', 'Planned maintenance announcements and read-only gates.'),
+      wired('ADMIN', 'admin-tenants', 5, 'admin.tenants.maintenance', 'Maintenance Windows', 'Planned maintenance announcements and read-only gates.', 'admin.tenants.maintenance'),
     ],
   },
   {
@@ -541,7 +541,7 @@ const BUYER_MODULES: readonly NavModule[] = [
       wired('BUYER', 'buyer-settings', 2, 'buyer.settings.team', 'Hotel Team Access', 'Duty managers, banquet heads, and finance reviewers.', 'buyer.settings.team'),
       wired('BUYER', 'buyer-settings', 3, 'buyer.settings.approvals', 'Approval Thresholds', 'OT and booking approval sign-off limits.', 'buyer.settings.approvals'),
       wired('BUYER', 'buyer-settings', 4, 'buyer.settings.notifications', 'Alert Preferences', 'Configure shift reminder and shortfall channels.', 'buyer.settings.notifications'),
-      planned('BUYER', 'buyer-settings', 5, 'buyer.settings.integrations', 'ERP References', 'Map booking IDs to internal hotel systems.'),
+      wired('BUYER', 'buyer-settings', 5, 'buyer.settings.integrations', 'ERP References', 'Map booking IDs to internal hotel systems.', 'buyer.settings.integrations'),
       wired('BUYER', 'buyer-settings', 6, 'buyer.settings.sessions', 'My Browser Sessions', 'Review and sign out active browser sessions.', 'buyer.settings.sessions'),
     ],
   },
@@ -603,7 +603,7 @@ const AGENCY_MODULES: readonly NavModule[] = [
     group: 'Crew & Supply',
     order: 4,
     destinations: [
-      planned('AGENCY', 'agency-crew', 1, 'agency.crew.csv-import', 'CSV Import', 'Bulk roster validation and masked worker CSV onboarding.'),
+      wired('AGENCY', 'agency-crew', 1, 'agency.crew.csv-import', 'CSV Import', 'Bulk roster validation and masked worker CSV onboarding.', 'agency.crew.csv-import'),
       wired('AGENCY', 'agency-crew', 2, 'agency.crew.directory', 'Crew Directory', 'Verified staff profiles filtered by hospitality skill.', 'agency.crew.directory'),
       wired('AGENCY', 'agency-crew', 3, 'agency.crew.skills', 'Role Skill Tags', 'Banquet, steward, kitchen helper, and housekeeping tags.', 'agency.crew.skills'),
       wired('AGENCY', 'agency-crew', 4, 'agency.crew.availability', 'Availability Grid', 'Track weekly crew availability and rest windows.', 'agency.crew.availability'),
