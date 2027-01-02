@@ -3,7 +3,7 @@
     "baseCommit":  "5e29188d7360c474ee6d28c586437440b611f923",
     "auditBranch":  "audit/v4-isolated-slices",
     "note":  "Exact git blob SHAs refreshed after Batch 11 (admin.approvals.inbox, admin.approvals.history, worker.schedule.offers -\u003e WIRED 197/288 = 68.40%, NA 46, IP 19, VERIFIED=0). Also refreshes earlier-batch drift in frozen files. Batch 6-13 mount contracts added; Batch 1/2 PG16 proof markers made letter-encoded (deterministic vs the digit-stripping PII scanner). UI/UX polish refresh: StandbyReplacementsPanel reference-id pickers (human-readable selectors first, no prepopulated refs) + MobileBottomDock label wrap (no truncation at 375px) + the 5-locale feature dictionaries for the new picker copy. Only these edited files were re-hashed.",
-    "count":  1036,
+    "count":  1038,
     "blobs":  {
                   ".env.example":  "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
                   ".github/workflows/ci.yml":  "5847a87ff3f45b0dbebe24d6fb7c50965c3aa25e",
@@ -1040,6 +1040,8 @@
                   "server/v4ErrorRecoveryContract.test.ts":  "6693d3a22c68b76323c79666d3b4d7d2221bffda",
                   "docs/INTEGRATION_PENDING_19_TRIAGE.md":  "4f2f90b0a260aca997d3ecf9e938c7857ff59437",
                   "server/publicIntakePg16.test.ts":  "20de98c2ee50b6808b864d1fa73530e61739cbe2",
-                  "server/v4ExternalMockContracts.test.ts":  "5740364482560e001db9175beed695c42491263e"
+                  "server/v4ExternalMockContracts.test.ts":  "5740364482560e001db9175beed695c42491263e",
+                  "docs/EXTERNAL_GATES_BURNDOWN_TICKETS.md":  "67b5f0202c59b26a9ebbb512a157d90bc5f9cf36",
+                  "docs/LIVE_ADAPTER_SWAP_READINESS_OTP_RAZORPAYX.md":  "2856be8a4693dc0bea83a26f974c27148ac52a0e"
               }
 }
