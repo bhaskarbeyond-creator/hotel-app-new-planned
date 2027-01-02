@@ -621,7 +621,7 @@ export default function TeamLeadOpsPanel({
           </form>
         )}
 
-        <div className="overflow-x-auto border border-[var(--ao-border)] rounded-md">
+        <div role="region" aria-label="Team lead rotation table" tabIndex={0} className="ao-focus overflow-x-auto min-w-0 border border-[var(--ao-border)] rounded-md">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-b border-[var(--ao-border)]">
               <tr>
@@ -850,7 +850,7 @@ export default function TeamLeadOpsPanel({
           </form>
         )}
 
-        <div className="overflow-x-auto border border-[var(--ao-border)] rounded-md">
+        <div role="region" aria-label="Advisory attestations table" tabIndex={0} className="ao-focus overflow-x-auto min-w-0 border border-[var(--ao-border)] rounded-md">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-b border-[var(--ao-border)]">
               <tr>

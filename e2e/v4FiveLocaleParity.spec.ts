@@ -52,6 +52,9 @@ async function findLocaleToggle(page: Page, spec: LocaleSpec): Promise<Locator |
 }
 
 async function inspectRenderedLocaleCopy(page: Page, locale: TargetLocale) {
+  // The language changes only after its asynchronous dictionary is ready.
+  await expect(page.locator('html')).toHaveAttribute('lang', locale);
+  await expect.poll(async () => (await page.locator('main').innerText()).trim().length).toBeGreaterThan(60);
   const snapshot = await page.evaluate(() => {
     const rootText = (document.querySelector('main')?.innerText || document.body.innerText || '').trim();
     const headerNavText = Array.from(document.querySelectorAll('header, nav'))
@@ -78,6 +81,16 @@ async function inspectRenderedLocaleCopy(page: Page, locale: TargetLocale) {
   const replacementGlyphs = snapshot.combinedText.match(MISSING_GLYPH_RE) || [];
   expect(replacementGlyphs, `Locale ${locale} rendered U+FFFD replacement glyph`).toEqual([]);
 
+  if (locale !== 'en') {
+    const nativeNav = { te: 'కార్యనిర్వాహక', hi: 'कार्यकारी', ta: 'நிர்வாகம்', kn: 'ಕಾರ್ಯನಿರ್ವಾಹಕ' }[locale];
+    // The shipped dictionaries use locale-specific nav labels, not merely a native toggle.
+    const optionalMobileMenu = page.getByTestId('mobile-menu-toggle');
+    if (await optionalMobileMenu.isVisible() && !(await page.getByTestId('mobile-nav').isVisible())) {
+      await optionalMobileMenu.click();
+    }
+    const nav = await optionalMobileMenu.isVisible() ? page.getByTestId('mobile-nav') : page.getByTestId('primary-nav');
+    await expect(nav).toContainText(nativeNav);
+  }
   return snapshot.combinedText;
 }
 
@@ -147,10 +160,89 @@ test.describe('Wave V4 Polishing Preflight — 5-Locale Parity & Pan-India Neutr
     await page.goto('/dev');
     const hubButton = page.getByTestId('primary-nav').getByRole('button', { name: /Workspace Hub/i });
     await hubButton.click();
+    // The Hub defaults to Bookings; inspect the actual city-readiness tab.
+    await page.getByRole('tab', { name: 'City Readiness' }).click();
 
-    const hubText = await page.locator('main').innerText();
     for (const city of ['Visakhapatnam', 'Hyderabad', 'Chennai', 'Bengaluru']) {
-      expect(hubText, `Multi-city Pan-India registry must include ${city}`).toContain(city);
+      await expect(page.locator('main'), `Multi-city Pan-India registry must include ${city}`).toContainText(city);
     }
   });
+});
+
+test.describe('Lazy locale request lifecycle', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  const tamilChunk = /\/(?:src\/i18n\/ta\.ts|assets\/ta-[^/]+\.js)(?:\?|$)/;
+  const kannadaChunk = /\/(?:src\/i18n\/kn\.ts|assets\/kn-[^/]+\.js)(?:\?|$)/;
+
+  test('Cold locale loading is deferred; last selection wins and survives reload', async ({ page }) => {
+    let tamilRequests = 0;
+    let kannadaRequests = 0;
+    let releaseTamil!: () => void;
+    const delayed = new Promise<void>(resolve => { releaseTamil = resolve; });
+    await page.route(tamilChunk, async route => {
+      tamilRequests++;
+      await delayed;
+      await route.continue();
+    });
+    await page.route(kannadaChunk, async route => {
+      kannadaRequests++;
+      await route.continue();
+    });
+    await page.goto('/dev');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    const tamil = await findLocaleToggle(page, FIVE_LOCALE_MATRIX[3]);
+    expect(tamil).not.toBeNull();
+    expect(tamilRequests).toBe(0);
+    expect(kannadaRequests).toBe(0);
+    await tamil!.click();
+    await expect.poll(() => tamilRequests).toBe(1);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('status').filter({ hasText: 'Loading Tamil' })).toBeVisible();
+    const kannada = await findLocaleToggle(page, FIVE_LOCALE_MATRIX[4]);
+    expect(kannada).not.toBeNull();
+    await kannada!.click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'kn');
+    expect(kannadaRequests).toBe(1);
+    const finished = page.waitForResponse(response => tamilChunk.test(response.url()));
+    releaseTamil();
+    await finished;
+    await expect(kannada!).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'kn');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'kn');
+    expect(await page.evaluate(() => localStorage.getItem('atithiops.lang'))).toBe('kn');
+  });
+
+  test('Failed lazy chunk retains the active language and does not persist a false selection', async ({ page }) => {
+    await page.route(tamilChunk, route => route.abort());
+    await page.goto('/dev');
+    const tamil = await findLocaleToggle(page, FIVE_LOCALE_MATRIX[3]);
+    expect(tamil).not.toBeNull();
+    await tamil!.click();
+    await expect(page.getByRole('status').filter({ hasText: 'Could not load Tamil' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(tamil!).toHaveAttribute('aria-pressed', 'false');
+    expect(await page.evaluate(() => localStorage.getItem('atithiops.lang'))).toBe('en');
+  });
+  test('A failed feature bundle cannot activate a partially translated locale', async ({ page }) => {
+    const featureChunk = /\/(?:src\/i18n\/feature\.ta\.ts|assets\/feature\.ta-[^/]+\.js)(?:\?|$)/;
+    let featureRequests = 0;
+    await page.route(featureChunk, async route => {
+      featureRequests++;
+      await route.abort();
+    });
+    await page.goto('/dev');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    expect(featureRequests).toBe(0);
+    const tamil = await findLocaleToggle(page, FIVE_LOCALE_MATRIX[3]);
+    expect(tamil).not.toBeNull();
+    await tamil!.click();
+    await expect.poll(() => featureRequests).toBe(1);
+    await expect(page.getByRole('status').filter({ hasText: 'Could not load Tamil' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(tamil!).toHaveAttribute('aria-pressed', 'false');
+    expect(await page.evaluate(() => localStorage.getItem('atithiops.lang'))).toBe('en');
+  });
+
 });

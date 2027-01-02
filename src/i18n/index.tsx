@@ -1,97 +1,99 @@
-/**
- * AtithiOps V14.30 — Centralized i18n Provider & Hook (EN / TE / HI)
- */
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+/** Central UI i18n: English is eager; the four Indic dictionaries are lazy. */
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { en, type I18nDictionary, type I18nKey } from './en';
-import { te } from './te';
-import { hi } from './hi';
+import { isUiLocale, legacyLocale, loadedDictionary, loadLocale, translate, type SupportedLang, type UiLocale } from './localeLoader';
 
-export type SupportedLang = 'en' | 'te' | 'hi';
-
-export const SUPPORTED_LANGUAGES: ReadonlyArray<{ code: SupportedLang; nativeLabel: string; ariaLabel: string }> = [
-  { code: 'en', nativeLabel: 'EN', ariaLabel: 'English' },
-  { code: 'te', nativeLabel: 'తె', ariaLabel: 'Telugu' },
-  { code: 'hi', nativeLabel: 'हि', ariaLabel: 'Hindi' },
-];
-
-export const I18N_DICTIONARIES: Record<SupportedLang, I18nDictionary> = {
-  en,
-  te,
-  hi,
-};
+export { SUPPORTED_LANGUAGES, isLegacyLocale, isUiLocale, loadLocale, translate } from './localeLoader';
+export type { SupportedLang, UiLocale };
+export type { I18nKey, I18nDictionary };
+export { en };
 
 const STORAGE_KEY = 'atithiops.lang';
 
-function readStoredLang(): SupportedLang {
+function readStoredLang(): UiLocale {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return 'en';
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === 'en' || raw === 'te' || raw === 'hi') return raw;
-  } catch (err: unknown) {
-    console.warn(
-      '[i18n] Unable to read language preference from localStorage; defaulting to "en".',
-      err instanceof Error ? err.message : String(err)
-    );
-  }
-  return 'en';
-}
-
-function writeStoredLang(lang: SupportedLang): void {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(STORAGE_KEY, lang);
-  } catch (err: unknown) {
-    console.warn(
-      '[i18n] Unable to persist language preference to localStorage.',
-      err instanceof Error ? err.message : String(err)
-    );
+    const raw = typeof window === 'undefined' ? null : window.localStorage.getItem(STORAGE_KEY);
+    return isUiLocale(raw) ? raw : 'en';
+  } catch (err) {
+    console.warn('[i18n] readStoredLang skipped:', err instanceof Error ? err.name : 'unknown');
+    return 'en';
   }
 }
 
-export function translate(lang: SupportedLang, key: I18nKey): string {
-  const dict = I18N_DICTIONARIES[lang];
-  const localized = dict?.[key];
-  if (typeof localized === 'string' && localized.trim().length > 0) {
-    return localized;
+function writeStoredLang(locale: UiLocale): void {
+  try {
+    if (typeof window !== 'undefined') window.localStorage.setItem(STORAGE_KEY, locale);
+  } catch (err) {
+    // Storage may be blocked; the current in-memory language remains usable.
+    console.warn('[i18n] writeStoredLang skipped:', err instanceof Error ? err.name : 'unknown');
   }
-  return en[key] ?? key;
 }
 
 export interface I18nContextValue {
+  /** Compatibility locale for existing EN/TE/HI screen-specific/API contracts. */
   lang: SupportedLang;
-  setLang: (next: SupportedLang) => void;
+  /** Actual five-language UI preference. Use this for selectors and five-locale surfaces. */
+  locale: UiLocale;
+  pendingLocale: UiLocale | null;
+  failedLocale: UiLocale | null;
+  /** True only if the requested locale was activated (not failed or superseded). */
+  setLang: (next: UiLocale) => Promise<boolean>;
   t: (key: I18nKey) => string;
 }
 
 const I18nContext = createContext<I18nContextValue>({
-  lang: 'en',
-  setLang: () => {},
+  lang: 'en', locale: 'en', pendingLocale: null, failedLocale: null,
+  setLang: async () => false,
   t: (key) => en[key] ?? key,
 });
 
-export function I18nProvider({
-  children,
-  initialLang,
-}: {
+export function I18nProvider({ children, initialLang }: {
   children: React.ReactNode;
-  initialLang?: SupportedLang;
+  initialLang?: UiLocale;
 }) {
-  const [lang, setLangState] = useState<SupportedLang>(() => initialLang ?? readStoredLang());
+  const [preferred] = useState(() => initialLang ?? readStoredLang());
+  // Never suspend boot. Keep the currently rendered language until the next chunk is ready.
+  const [locale, setLocale] = useState<UiLocale>(() => loadedDictionary(preferred) ? preferred : 'en');
+  const [pendingLocale, setPending] = useState<UiLocale | null>(null);
+  const [failedLocale, setFailed] = useState<UiLocale | null>(null);
+  const generation = useRef(0);
 
-  useEffect(() => {
-    if (typeof document !== 'undefined' && document.documentElement) {
-      document.documentElement.lang = lang;
+  const setLang = useCallback(async (next: UiLocale) => {
+    const request = ++generation.current;
+    setFailed(null);
+    if (!loadedDictionary(next)) {
+      setPending(next);
+      try {
+        await loadLocale(next);
+      } catch (err) {
+        console.warn('[i18n] locale load failed:', err instanceof Error ? err.name : 'unknown');
+        if (request === generation.current) {
+          setPending(null);
+          setFailed(next);
+        }
+        return false;
+      }
     }
-  }, [lang]);
-
-  const setLang = useCallback((next: SupportedLang) => {
-    setLangState(next);
+    if (request !== generation.current) return false;
+    setLocale(next);
+    setPending(null);
     writeStoredLang(next);
+    return true;
   }, []);
 
-  const t = useCallback((key: I18nKey) => translate(lang, key), [lang]);
+  useEffect(() => {
+    void setLang(preferred);
+    return () => { generation.current++; };
+  }, [preferred, setLang]);
 
-  const value = useMemo<I18nContextValue>(() => ({ lang, setLang, t }), [lang, setLang, t]);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  const t = useCallback((key: I18nKey) => translate(locale, key), [locale]);
+  const value = useMemo<I18nContextValue>(() => ({
+    lang: legacyLocale(locale), locale, pendingLocale, failedLocale, setLang, t,
+  }), [locale, pendingLocale, failedLocale, setLang, t]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
@@ -99,6 +101,3 @@ export function I18nProvider({
 export function useI18n(): I18nContextValue {
   return useContext(I18nContext);
 }
-
-export type { I18nKey, I18nDictionary };
-export { en, te, hi };

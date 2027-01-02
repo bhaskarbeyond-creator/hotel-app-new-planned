@@ -38,6 +38,7 @@ async function mockAuthenticatedRoleApi(page: Page, role: AuditRole) {
         contentType: 'application/json',
         body: JSON.stringify({
           items: [],
+          nextCursor: null,
           total: 0,
           limit: 20,
           offset: 0,
@@ -219,12 +220,19 @@ async function assertMobileNoOverflowAndTapTargets(page: Page, contextLabel: str
       }
     }
 
-    return { overflow, smallTargets: smallTargets.slice(0, 12) };
+    const offenders = overflow.scrollWidth > overflow.innerWidth + 1
+      ? Array.from(document.querySelectorAll<HTMLElement>('body *')).filter(el => {
+          const rect = el.getBoundingClientRect();
+          const scroller = el.parentElement?.closest('[class*="overflow-x-auto"]');
+          return rect.width > 0 && rect.right + window.scrollX > window.innerWidth + 1 && !scroller;
+        }).slice(0, 15).map(el => ({ tag: el.tagName, text: el.textContent?.trim().slice(0, 100), testId: el.dataset.testid, className: String(el.className).slice(0, 180), right: Math.round(el.getBoundingClientRect().right) }))
+      : [];
+    return { overflow, offenders, smallTargets: smallTargets.slice(0, 12) };
   });
 
   expect(
     metrics.overflow.scrollWidth,
-    `${contextLabel}: 375px mobile horizontal overflow detected`
+    `${contextLabel}: horizontal overflow detected ${JSON.stringify(metrics.offenders)}`
   ).toBeLessThanOrEqual(metrics.overflow.innerWidth + 1);
 
   expect(
@@ -291,4 +299,127 @@ test.describe('Wave V4 Polishing Preflight — WCAG 2.1 AA & Light-Mode Contract
       await assertZeroCriticalAxe(page, ctx);
     }
   });
+});
+
+test.describe('Tamil and Kannada mobile shell regression (explicit synthetic API fixtures)', () => {
+  for (const locale of ['ta', 'kn'] as const) {
+    test(`${locale}: PUBLIC and four authenticated role shells at 375px`, async ({ page }, testInfo) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.addInitScript(code => localStorage.setItem('atithiops.lang', code), locale);
+      const routes: Array<{ path: string; role?: AuditRole }> = [
+        { path: '/' }, { path: '/admin', role: 'ADMIN' }, { path: '/buyer', role: 'BUYER' },
+        { path: '/agency', role: 'AGENCY' }, { path: '/worker', role: 'WORKER' },
+      ];
+      for (const { path, role } of routes) {
+        await page.unroute('**/api/v1/**');
+        if (role) await mockAuthenticatedRoleApi(page, role);
+        await page.goto(path);
+        await expect(page.locator('html')).toHaveAttribute('lang', locale);
+        await page.waitForLoadState('networkidle');
+        if (role === 'WORKER') {
+          await expect(page.getByTestId('worker-mobile-header')).toBeVisible();
+        } else if (role) {
+          await expect(page.getByText(`Preflight ${role}`, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+        } else {
+          await expect(page.locator('main')).toContainText(locale === 'ta' ? 'விருந்து' : 'ಕಾರ್ಯಾಚರಣೆ');
+        }
+        const context = `${role ?? 'PUBLIC'} ${locale} 375px`;
+        await assertLightModeAndZeroDarkClasses(page, context);
+        await assertUniqueNavAndMainLandmark(page, context);
+        await assertMobileNoOverflowAndTapTargets(page, context);
+        await assertZeroCriticalAxe(page, context);
+        const image = testInfo.outputPath(`${role ?? 'PUBLIC'}-${locale}-375.png`);
+        await page.screenshot({ path: image, fullPage: false, animations: 'disabled' });
+        await testInfo.attach(context, { path: image, contentType: 'image/png' });
+      }
+    });
+  }
+});
+
+test('WORKER: malformed booking response is unknown, not a confirmed no-assignment state', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockAuthenticatedRoleApi(page, 'WORKER');
+  await page.route('**/api/v1/bookings*', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], total: 0 }),
+  }));
+  await page.goto('/worker');
+  await expect(page.getByTestId('worker-my-shift-panel')).toContainText('Assignment details unavailable.');
+  await expect(page.getByTestId('worker-my-shift-panel')).not.toContainText('No active shift assigned yet');
+  await expect(page.getByTestId('worker-my-shift-panel')).not.toContainText('Guaranteed Base Pay');
+  await expect(page.locator('body')).not.toContainText('INVALID_RESPONSE_SCHEMA');
+  await expect(page.getByTestId('myshift-scan-qr-cta')).toHaveCount(0);
+});
+
+test.describe('Phase 3B feature locale parity — real routed panels, synthetic API fixtures', () => {
+  for (const locale of ['ta', 'kn'] as const) {
+    test(`${locale}: priority features at 375x812 and 1440x900`, async ({ page }, testInfo) => {
+      test.setTimeout(180_000);
+      const dict = locale === 'ta'
+        ? (await import('../src/i18n/feature.ta')).featureTa
+        : (await import('../src/i18n/feature.kn')).featureKn;
+      await page.addInitScript(code => localStorage.setItem('atithiops.lang', code), locale);
+      const routes = [
+        { role: 'WORKER', path: '/worker', destinations: [
+          ['worker.trust.overview', 'worker-trust-panel', 'trust.header.title'],
+          ['worker.safety.report', 'safety-sos-incidents-panel', 'safety.title'],
+        ] },
+        { role: 'BUYER', path: '/buyer', destinations: [
+          ['buyer.gate.live-muster', 'buyer-muster-panel', 'muster.copy.commandPrefix'],
+        ] },
+        { role: 'AGENCY', path: '/agency', destinations: [
+          ['agency.dispatch.replacements', 'standby-replacements-panel', 'standbyReplacement.title'],
+          ['agency.jobs.amendments', 'unified-approvals-panel', 'approvals.title'],
+        ] },
+        { role: 'ADMIN', path: '/admin', destinations: [
+          ['admin.tenants.overview', 'admin-controls-panel', 'adminControls.title'],
+          ['admin.access.users', 'user-directory-panel', 'users.title'],
+          ['admin.access.sessions', 'admin-mfa-panel', 'mfa.title'],
+        ] },
+      ] as const;
+      for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 }]) {
+        await page.setViewportSize(viewport);
+        await page.unroute('**/api/v1/**');
+        await page.goto('/');
+        await expect(page.locator('html')).toHaveAttribute('lang', locale);
+        await page.waitForLoadState('networkidle');
+        await assertUniqueNavAndMainLandmark(page, `PUBLIC ${locale} ${viewport.width}`);
+        await assertMobileNoOverflowAndTapTargets(page, `PUBLIC ${locale} ${viewport.width}`);
+        await assertZeroCriticalAxe(page, `PUBLIC ${locale} ${viewport.width}`);
+        for (const { role, path, destinations } of routes) {
+          await page.unroute('**/api/v1/**');
+          await mockAuthenticatedRoleApi(page, role);
+          await page.goto(path);
+          await expect(page.locator('html')).toHaveAttribute('lang', locale);
+          await page.waitForLoadState('networkidle');
+          if (role === 'WORKER' && viewport.width === 375) {
+            await expect(page.getByTestId('worker-mobile-header')).toBeVisible();
+          } else {
+            await expect(page.getByText(`Preflight ${role}`, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+          }
+          for (const [destination, testId, key] of destinations) {
+            await page.keyboard.press('Control+k');
+            const palette = page.getByTestId('command-palette-dialog');
+            await expect(palette).toBeVisible();
+            await palette.getByRole('combobox').fill(destination);
+            await palette.locator(`[id="cmd-opt-dest-${destination}"]`).click();
+            const panel = page.getByTestId(testId);
+            await expect(panel).toBeVisible();
+            await expect(panel).toContainText(dict[key]);
+            await expect(panel).not.toContainText(/\b(?:trust|muster|standbyReplacement|approvals|safety|adminControls|users|mfa)\.[a-zA-Z]+\.[a-zA-Z]+\b/);
+            await expect(panel).not.toContainText(/\uFFFD|\bRs\.\s?\d|\{[A-Za-z][A-Za-z0-9_]*\}/);
+            const ctx = `${role} ${testId} ${locale} ${viewport.width}`;
+            await assertLightModeAndZeroDarkClasses(page, ctx);
+            await assertUniqueNavAndMainLandmark(page, ctx);
+            await assertMobileNoOverflowAndTapTargets(page, ctx);
+            await assertZeroCriticalAxe(page, ctx);
+            const screenshot = testInfo.outputPath(`${testId}-${locale}-${viewport.width}.png`);
+            await panel.scrollIntoViewIfNeeded();
+            await page.screenshot({ path: screenshot, animations: 'disabled' });
+            await testInfo.attach(ctx, { path: screenshot, contentType: 'image/png' });
+          }
+        }
+      }
+    });
+  }
 });

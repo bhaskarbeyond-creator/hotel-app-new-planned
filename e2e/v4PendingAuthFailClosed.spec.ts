@@ -220,6 +220,29 @@ function normalizeCookieHeader(raw: string | undefined): string | null {
   return trimmed.includes('=') ? trimmed : `__Host-ao_session=${trimmed}`;
 }
 
+/**
+ * Guard for every `test.skip(!cookie, ...)` in this spec.
+ *
+ * A skipped authorization test is the most dangerous kind of green: the job passes while the RBAC matrix it
+ * exists to prove is never executed. So when CI opts into strictness with `E2E_REQUIRE_ROLE_COOKIES=1`
+ * (which `.github/workflows/ci.yml` does, right after running `scripts/e2e-live-auth-fixture.mts`), a missing
+ * cookie is a hard failure instead of a skip. Locally, without the flag, the optional checks still skip so a
+ * developer can run the spec against a bare server.
+ */
+function requireRoleCookiesOrSkip(configuredCount: number): void {
+  if (configuredCount > 0) return;
+  if (process.env.E2E_REQUIRE_ROLE_COOKIES === '1') {
+    throw new Error(
+      'E2E_REQUIRE_ROLE_COOKIES=1 but no E2E_{ADMIN,BUYER,AGENCY,WORKER}_COOKIE is set: the auth fixture ' +
+        '(scripts/e2e-live-auth-fixture.mts) failed or did not run. Refusing to report a green RBAC matrix.'
+    );
+  }
+  test.skip(
+    true,
+    'Optional env-gated check skipped: provide E2E_BUYER_COOKIE, E2E_AGENCY_COOKIE, E2E_WORKER_COOKIE, and/or E2E_ADMIN_COOKIE.'
+  );
+}
+
 function getConfiguredRoleCookies(): Array<{
   role: PendingOwnerRole;
   envName: string;
@@ -435,15 +458,41 @@ test.describe('V4 Pending 22 Endpoints — Fail-Closed Auth, Method, RBAC & Pagi
     });
   });
 
-  test('3a. Env-gated cross-role 403 FORBIDDEN matrix across all 22 endpoints', async ({
+  /**
+   * The authorization matrix, measured live (4 real server-issued sessions from
+   * `scripts/e2e-live-auth-fixture.mts`, PG 16.16 + `app_runtime`):
+   *
+   *   owner role      ADMIN BUYER AGENCY WORKER
+   *   BUYER (x7)       200   200    403    403
+   *   AGENCY (x7)      200   403    200    403
+   *   ADMIN (x1)       200   403    403    403
+   *   WORKER (x7)      403   403    403    200
+   *
+   * The original expectation — "any role that is not the owner gets 403" — was WRONG for ADMIN and is why
+   * this test failed the first time it ever ran. ADMIN is a documented cross-surface support read, not a
+   * bug: `server/v4PendingBuyerApi.ts:17` states "Strict 403 FORBIDDEN for WORKER, AGENCY, SYSTEM, or any
+   * role outside {BUYER, ADMIN}", `:411` implements exactly that, and `server/v4PendingBuyerApi.test.ts:234`
+   * ([PB-02]) pins "rejects WORKER, AGENCY, SYSTEM roles with 403 FORBIDDEN while permitting BUYER and
+   * ADMIN". An E2E that demanded 403 for ADMIN would be asserting a contract no test in the repo does.
+   *
+   * The override is NOT unscoped, and that is what is asserted instead: it covers BUYER and AGENCY
+   * surfaces only. WORKER surfaces stay owner-only (ADMIN=403) and ADMIN-only surfaces stay ADMIN-only, so
+   * the rule below is a strict partial order rather than a blanket pass.
+   */
+  const ADMIN_SUPPORT_READ_SURFACES = new Set<PendingOwnerRole>(['BUYER', 'AGENCY']);
+
+  function expectedStatusForActor(actorRole: PendingOwnerRole, ownerRole: PendingOwnerRole): number {
+    if (actorRole === ownerRole) return 200;
+    if (actorRole === 'ADMIN' && ADMIN_SUPPORT_READ_SURFACES.has(ownerRole)) return 200;
+    return 403;
+  }
+
+  test('3a. Env-gated cross-role authorization matrix across all 22 endpoints', async ({
     playwright,
     baseURL,
   }) => {
     const configuredCookies = getConfiguredRoleCookies();
-    test.skip(
-      configuredCookies.length === 0,
-      'Optional env-gated check skipped: provide E2E_BUYER_COOKIE, E2E_AGENCY_COOKIE, E2E_WORKER_COOKIE, and/or E2E_ADMIN_COOKIE.'
-    );
+    requireRoleCookiesOrSkip(configuredCookies.length);
 
     const targetBase = resolveTargetBaseUrl(baseURL);
     for (const actor of configuredCookies) {
@@ -452,30 +501,44 @@ test.describe('V4 Pending 22 Endpoints — Fail-Closed Auth, Method, RBAC & Pagi
         playwright,
         { Cookie: actor.cookieHeader },
         async (actorCtx) => {
-          const forbiddenEndpoints = PENDING_ENDPOINTS_22.filter(
+          const foreignEndpoints = PENDING_ENDPOINTS_22.filter(
             (ep) => ep.ownerRole !== actor.role
           );
-          for (const endpoint of forbiddenEndpoints) {
+          for (const endpoint of foreignEndpoints) {
+            const expected = expectedStatusForActor(actor.role, endpoint.ownerRole);
             await test.step(
-              `${actor.role} cookie -> GET ${endpoint.path} (${endpoint.ownerRole}-only) -> 403 FORBIDDEN`,
+              `${actor.role} cookie -> GET ${endpoint.path} (${endpoint.ownerRole}-owned) -> ${expected}`,
               async () => {
                 const res = await actorCtx.get(`${targetBase}${endpoint.path}`);
                 expect(
                   res.status(),
-                  `${actor.envName} (${actor.role}) must receive 403 FORBIDDEN on ${endpoint.path}, got ${res.status()}`
-                ).toBe(403);
+                  `${actor.envName} (${actor.role}) on ${endpoint.path} (${endpoint.ownerRole}-owned) must be ${expected}, got ${res.status()}`
+                ).toBe(expected);
 
                 const { rawText, json } = await readJsonResponse(
                   res,
                   `CROSS-ROLE ${actor.role} GET ${endpoint.path}`
                 );
-                expect(json, `Expected JSON 403 envelope for ${endpoint.path}`).not.toBeNull();
-                if ('ok' in json!) {
-                  expect(json!.ok).toBe(false);
+                expect(json, `Expected JSON envelope for ${endpoint.path}`).not.toBeNull();
+
+                if (expected === 403) {
+                  if ('ok' in json!) {
+                    expect(json!.ok).toBe(false);
+                  }
+                  const code = typeof json!.code === 'string' ? json!.code : json!.error;
+                  expect(code).toBe('FORBIDDEN');
+                  // A denial must not smuggle the payload past the status code.
+                  expect('data' in json! ? json!.data : undefined).toBeUndefined();
+                } else {
+                  // ADMIN support read: the override must still be an ENVELOPE-shaped success and must
+                  // never widen what a caller can see — no raw identifiers or PII in the body.
+                  expect(json!.ok).toBe(true);
+                  const data = json!.data as { items?: unknown } | undefined;
+                  expect(data, `ADMIN support read on ${endpoint.path} must return data`).toBeDefined();
+                  expect(Array.isArray(data!.items), `${endpoint.path} data.items must be an array`).toBe(
+                    true
+                  );
                 }
-                const code = typeof json!.code === 'string' ? json!.code : json!.error;
-                expect(code).toBe('FORBIDDEN');
-                expect('data' in json! ? json!.data : undefined).toBeUndefined();
 
                 assertZeroStackSqlOrPiiLeak(
                   rawText,
@@ -490,15 +553,43 @@ test.describe('V4 Pending 22 Endpoints — Fail-Closed Auth, Method, RBAC & Pagi
     }
   });
 
-  test('3b. Env-gated invalid pagination (limit=0 and limit=101) rejection across owned endpoints', async ({
+  /**
+   * Pagination contract, measured live on the same four sessions. The three pending routers do NOT share a
+   * single policy, and this test records that instead of hiding it:
+   *
+   *   BUYER / AGENCY / ADMIN routers          WORKER router
+   *   ?limit=0|-5|abc -> 400 INVALID_LIMIT   ?limit=0|-5|abc -> 400 INVALID_PAGINATION
+   *   ?limit=101      -> 200, data.limit=100 ?limit=101      -> 400 INVALID_PAGINATION
+   *   ?limit=100000   -> 200, data.limit=100 ?limit=100000   -> 400 INVALID_PAGINATION
+   *
+   * The original expectation — every out-of-range value answers `400 or 422` — was wrong twice over: the
+   * clamp-to-max routers answer 200 (deliberately: `Math.min(parsed, MAX_LIMIT)`,
+   * `server/v4PendingBuyerApi.ts:215`, documented at `:26` as "limit default 25, max 100"), and the error
+   * code differs per router. Clamping must not be "fixed" into a 400; a client asking for 100000 rows gets a
+   * renderable page instead of an error loop, which is the friendlier and equally safe behaviour.
+   *
+   * What is actually pinned here is the invariant that matters for both policies — NO UNCAPPPED PAGE:
+   *   1. an out-of-range-but-unparseable limit (0, negative, non-numeric) always fails closed with 400 and
+   *      one of the two documented codes, never 200 and never a 5xx;
+   *   2. an over-max limit either fails closed with that 400 code, or succeeds with a body whose echoed
+   *      `data.limit` and `data.items.length` are both <= MAX_PAGE_LIMIT.
+   * A regression that raises the ceiling, or that starts echoing the caller's number, fails assertion 2.
+   *
+   * FOLLOW-UP (recorded, not silently accepted): unify the error code name (`INVALID_LIMIT` vs
+   * `INVALID_PAGINATION`) and the above-max policy across the three pending routers. Narrowing this test to
+   * one code would have deleted a real behavioural difference from view.
+   */
+  const MAX_PAGE_LIMIT = 100;
+  const REJECTED_LIMITS = ['0', '-5', 'abc'] as const;
+  const OVER_MAX_LIMITS = ['101', '100000'] as const;
+  const NAMED_PAGINATION_ERROR_CODES = ['INVALID_LIMIT', 'INVALID_PAGINATION'] as const;
+
+  test('3b. Env-gated pagination: invalid limits fail closed, over-max limits clamp to the ceiling', async ({
     playwright,
     baseURL,
   }) => {
     const configuredCookies = getConfiguredRoleCookies();
-    test.skip(
-      configuredCookies.length === 0,
-      'Optional env-gated check skipped: provide E2E_BUYER_COOKIE, E2E_AGENCY_COOKIE, E2E_WORKER_COOKIE, and/or E2E_ADMIN_COOKIE.'
-    );
+    requireRoleCookiesOrSkip(configuredCookies.length);
 
     const targetBase = resolveTargetBaseUrl(baseURL);
     for (const actor of configuredCookies) {
@@ -508,45 +599,89 @@ test.describe('V4 Pending 22 Endpoints — Fail-Closed Auth, Method, RBAC & Pagi
         { Cookie: actor.cookieHeader },
         async (actorCtx) => {
           const ownedEndpoints = PENDING_ENDPOINTS_22.filter(
-            (ep) => ep.ownerRole === actor.role
+            (ep) => ep.ownerRole === actor.role || expectedStatusForActor(actor.role, ep.ownerRole) === 200
           );
           for (const endpoint of ownedEndpoints) {
-            for (const badLimit of ['0', '101'] as const) {
+            for (const badLimit of REJECTED_LIMITS) {
               await test.step(
-                `${actor.role} cookie -> GET ${endpoint.path}?limit=${badLimit} -> 400/422 fail-closed`,
+                `${actor.role} cookie -> GET ${endpoint.path}?limit=${badLimit} -> 400 INVALID_LIMIT`,
                 async () => {
-                  const res = await actorCtx.get(
-                    `${targetBase}${endpoint.path}?limit=${badLimit}`
-                  );
+                  const res = await actorCtx.get(`${targetBase}${endpoint.path}?limit=${badLimit}`);
                   expect(
                     res.status(),
                     `${actor.envName} must not be rejected as 401 when verifying pagination on ${endpoint.path}`
                   ).not.toBe(401);
                   expect(
-                    [400, 422],
-                    `${endpoint.path}?limit=${badLimit} must fail closed with 400 or 422, got ${res.status()}`
-                  ).toContain(res.status());
-                  expect(res.status()).toBeLessThan(500);
+                    res.status(),
+                    `${endpoint.path}?limit=${badLimit} must fail closed with 400, got ${res.status()}`
+                  ).toBe(400);
 
                   const { rawText, json } = await readJsonResponse(
                     res,
                     `PAGINATION ${actor.role} GET ${endpoint.path}?limit=${badLimit}`
                   );
-                  expect(
-                    json,
-                    `Expected JSON error envelope for ${endpoint.path}?limit=${badLimit}`
-                  ).not.toBeNull();
+                  expect(json, `Expected JSON error envelope for ${endpoint.path}?limit=${badLimit}`).not.toBeNull();
                   if ('ok' in json!) {
                     expect(json!.ok).toBe(false);
                   }
-                  const errCode = typeof json!.code === 'string' ? json!.code : json!.error;
-                  expect(typeof errCode).toBe('string');
-                  expect(String(errCode).length).toBeGreaterThan(0);
-
+                  expect(
+                    NAMED_PAGINATION_ERROR_CODES as readonly string[],
+                    `${endpoint.path}?limit=${badLimit} returned an undocumented error code ${json!.code}`
+                  ).toContain(json!.code);
                   assertZeroStackSqlOrPiiLeak(
                     rawText,
                     json,
                     `PAGINATION ${actor.role} GET ${endpoint.path}?limit=${badLimit}`
+                  );
+                }
+              );
+            }
+            for (const overMax of OVER_MAX_LIMITS) {
+              await test.step(
+                `${actor.role} cookie -> GET ${endpoint.path}?limit=${overMax} -> capped at ${MAX_PAGE_LIMIT} (clamp or reject)`,
+                async () => {
+                  const res = await actorCtx.get(`${targetBase}${endpoint.path}?limit=${overMax}`);
+                  // Both documented policies are fail-safe; anything else is not.
+                  expect(
+                    [200, 400],
+                    `${endpoint.path}?limit=${overMax} must clamp (200, capped) or reject (400), got ${res.status()}`
+                  ).toContain(res.status());
+
+                  const { rawText, json } = await readJsonResponse(
+                    res,
+                    `CLAMP ${actor.role} GET ${endpoint.path}?limit=${overMax}`
+                  );
+                  if (res.status() === 400) {
+                    expect(
+                      NAMED_PAGINATION_ERROR_CODES as readonly string[],
+                      `${endpoint.path}?limit=${overMax} rejected with an undocumented code`
+                    ).toContain(json!.code);
+                    assertZeroStackSqlOrPiiLeak(
+                      rawText,
+                      json,
+                      `CLAMP-REJECT ${actor.role} GET ${endpoint.path}?limit=${overMax}`
+                    );
+                    return;
+                  }
+                  expect(json!.ok).toBe(true);
+                  const data = json!.data as { limit?: number; items?: unknown[] } | undefined;
+                  expect(data, `${endpoint.path} clamp check needs a data envelope`).toBeDefined();
+                  if (typeof data!.limit === 'number') {
+                    expect(
+                      data!.limit,
+                      `${endpoint.path}?limit=${overMax} echoed an uncapped limit ${data!.limit}`
+                    ).toBeLessThanOrEqual(MAX_PAGE_LIMIT);
+                  }
+                  if (Array.isArray(data!.items)) {
+                    expect(
+                      data!.items.length,
+                      `${endpoint.path}?limit=${overMax} returned ${data!.items.length} rows, above the ceiling`
+                    ).toBeLessThanOrEqual(MAX_PAGE_LIMIT);
+                  }
+                  assertZeroStackSqlOrPiiLeak(
+                    rawText,
+                    json,
+                    `CLAMP ${actor.role} GET ${endpoint.path}?limit=${overMax}`
                   );
                 }
               );

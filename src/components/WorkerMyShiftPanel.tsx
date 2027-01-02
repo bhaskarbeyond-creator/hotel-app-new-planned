@@ -45,6 +45,7 @@ export interface WorkerMyShiftProps {
   online?: boolean;
   pendingOfflineCount?: number;
   hasActiveAssignment?: boolean;
+  unavailableAssignmentLabel?: string;
 }
 
 function formatInrWhole(paise: number): string {
@@ -69,6 +70,7 @@ export function WorkerMyShiftPanel({
   online = true,
   pendingOfflineCount = 0,
   hasActiveAssignment,
+  unavailableAssignmentLabel,
 }: WorkerMyShiftProps) {
   const { t } = useI18n();
   const [selectedAlert, setSelectedAlert] = useState<WorkerShiftAlertKind | null>(null);
@@ -82,6 +84,7 @@ export function WorkerMyShiftPanel({
   const sosToggleRef = useRef<HTMLButtonElement | null>(null);
   const isAuthoritativeShift = isAuthoritativeShiftId(shiftCode);
   const noAssignedShift = hasActiveAssignment === false;
+  const assignmentMessage = unavailableAssignmentLabel ?? t('myShift.noActiveShift');
   const isDemoShift = !isAuthoritativeShift || noAssignedShift;
 
   useEffect(() => {
@@ -156,7 +159,7 @@ export function WorkerMyShiftPanel({
           : null;
 
   const badgeText = noAssignedShift
-    ? t('myShift.noActiveShift')
+    ? assignmentMessage
     : isDemoShift
       ? t('myShift.previewOnlyDemo')
       : mode === 'LIVE'
@@ -228,7 +231,7 @@ export function WorkerMyShiftPanel({
           </div>
 
           {/* Guaranteed base pay vs optional conditional booster */}
-          <div className="grid grid-cols-2 gap-2.5">
+          {!noAssignedShift && <div className="grid grid-cols-2 gap-2.5">
             <div className="space-y-0.5 min-w-0 rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol-dark)] p-3">
               <p className="text-[11px] text-[var(--ao-inverse)]">{t('myShift.guaranteedBasePay')}</p>
               <p className="font-display text-lg font-semibold tabular-nums">
@@ -247,7 +250,7 @@ export function WorkerMyShiftPanel({
               </p>
               <p className="text-[11px] text-[var(--ao-inverse)]">{t('myShift.ifAwarded')}</p>
             </div>
-          </div>
+          </div>}
 
           {onScanQrClick && !noAssignedShift ? (
             <button
@@ -266,7 +269,7 @@ export function WorkerMyShiftPanel({
               className="w-full min-h-16 px-4 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)] text-xs flex items-center justify-center gap-2 text-center"
             >
               <QrCode className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span className="min-w-0">{t('myShift.noActiveShift')}</span>
+              <span className="min-w-0">{assignmentMessage}</span>
             </div>
           )}
         </header>
@@ -349,7 +352,7 @@ export function WorkerMyShiftPanel({
                 className="px-3 py-2 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]"
               >
                 {noAssignedShift
-                  ? t('myShift.noActiveShift')
+                  ? assignmentMessage
                   : t('myShift.demoShiftPreviewHint')}
               </p>
             )}

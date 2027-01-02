@@ -1,3 +1,4 @@
+import { useFeatureText } from '../i18n/useFeatureText';
 /**
  * AtithiOps V14.88 — Wave V4-08A.3b Admin TOTP MFA & Step-Up Grant Panel
  *
@@ -92,6 +93,7 @@ export default function AdminMfaPanel({
   authUser,
   onCurrentSessionRevoked,
 }: AdminMfaPanelProps) {
+  const ft = useFeatureText();
   const [status, setStatus] = useState<ClientMfaStatusResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -136,9 +138,9 @@ export default function AdminMfaPanel({
   const handleCopyText = async (value: string, label: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      setNoticeMsg(`${label} copied to clipboard.`);
+      setNoticeMsg(ft("mfa.copiedToClipboardNotice", "{label} copied to clipboard.", { label: String(label) }));
     } catch {
-      setErrorMsg(`Unable to copy ${label.toLowerCase()} — select and copy manually.`);
+      setErrorMsg(ft("mfa.copyFailedError", "Unable to copy {label} — select and copy manually.", { label: String(label.toLowerCase()) }));
     }
   };
 
@@ -179,18 +181,18 @@ export default function AdminMfaPanel({
       const validated = validateMfaStatusResponse(payload);
       if (!validated.ok) {
         setStatus(null);
-        setErrorMsg(`Unexpected MFA status response (${validated.reason}).`);
+        setErrorMsg(ft("mfa.unexpectedStatusResponse", "Unexpected MFA status response ({reason}).", { reason: String(validated.reason) }));
         return;
       }
       setStatus(validated.value);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setStatus(null);
-      setErrorMsg('Unable to reach MFA service.');
+      setErrorMsg(ft("mfa.serviceUnreachableError", "Unable to reach MFA service."));
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [authUser, onCurrentSessionRevoked]);
+  }, [authUser, onCurrentSessionRevoked, ft]);
 
   useEffect(() => {
     void loadStatus();
@@ -242,7 +244,7 @@ export default function AdminMfaPanel({
       if (!result.ok) return;
       const validated = validateMfaEnrollStartResponse(result.payload);
       if (!validated.ok) {
-        setErrorMsg(`Invalid enrollment payload (${validated.reason}).`);
+        setErrorMsg(ft("mfa.invalidEnrollPayloadError", "Invalid enrollment payload ({reason}).", { reason: String(validated.reason) }));
         return;
       }
       setEnrollment(validated.value);
@@ -250,10 +252,10 @@ export default function AdminMfaPanel({
       setResetStepUpInput('');
       setRecoveryCodes(null);
       setRecoveryAck(false);
-      setNoticeMsg('Authenticator setup generated. Confirm with a 6-digit code before expiry.');
+      setNoticeMsg(ft("mfa.enrollGeneratedNotice", "Authenticator setup generated. Confirm with a 6-digit code before expiry."));
       await loadStatus();
     } catch {
-      setErrorMsg('Network error starting MFA enrollment.');
+      setErrorMsg(ft("mfa.enrollStartNetworkError", "Network error starting MFA enrollment."));
     } finally {
       setBusyAction(null);
     }
@@ -273,17 +275,17 @@ export default function AdminMfaPanel({
       if (!result.ok) return;
       const validated = validateMfaEnrollConfirmResponse(result.payload);
       if (!validated.ok) {
-        setErrorMsg(`Invalid confirm payload (${validated.reason}).`);
+        setErrorMsg(ft("mfa.invalidConfirmPayloadError", "Invalid confirm payload ({reason}).", { reason: String(validated.reason) }));
         return;
       }
       setEnrollment(null);
       setConfirmCode('');
       setRecoveryCodes(validated.value.recoveryCodes);
       setRecoveryAck(false);
-      setNoticeMsg('MFA enrolled and session verified. Save your 10 single-use recovery codes now.');
+      setNoticeMsg(ft("mfa.enrollConfirmedNotice", "MFA enrolled and session verified. Save your 10 single-use recovery codes now."));
       await loadStatus();
     } catch {
-      setErrorMsg('Network error confirming MFA enrollment.');
+      setErrorMsg(ft("mfa.enrollConfirmNetworkError", "Network error confirming MFA enrollment."));
     } finally {
       setBusyAction(null);
     }
@@ -300,11 +302,11 @@ export default function AdminMfaPanel({
         if (!result.ok) return;
         const validated = validateMfaVerifyResponse(result.payload);
         if (!validated.ok) {
-          setErrorMsg(`Invalid verify payload (${validated.reason}).`);
+          setErrorMsg(ft("mfa.invalidVerifyPayloadError", "Invalid verify payload ({reason}).", { reason: String(validated.reason) }));
           return;
         }
         setVerifyCode('');
-        setNoticeMsg('Current session verified with TOTP.');
+        setNoticeMsg(ft("mfa.totpVerifiedNotice", "Current session verified with TOTP."));
       } else {
         const result = await postMfaJson('/api/v1/auth/mfa/recover', {
           recoveryCode: recoveryCodeInput.trim(),
@@ -312,17 +314,17 @@ export default function AdminMfaPanel({
         if (!result.ok) return;
         const validated = validateMfaRecoverResponse(result.payload);
         if (!validated.ok) {
-          setErrorMsg(`Invalid recovery payload (${validated.reason}).`);
+          setErrorMsg(ft("mfa.invalidRecoveryPayloadError", "Invalid recovery payload ({reason}).", { reason: String(validated.reason) }));
           return;
         }
         setRecoveryCodeInput('');
         setNoticeMsg(
-          `Recovery session active (${validated.value.remainingCodes} codes left). Re-enroll a new authenticator immediately.`
+          ft("mfa.recoveryActiveNotice", "Recovery session active ({remainingCodes} codes left). Re-enroll a new authenticator immediately.", { remainingCodes: String(validated.value.remainingCodes) })
         );
       }
       await loadStatus();
     } catch {
-      setErrorMsg('Network error verifying MFA challenge.');
+      setErrorMsg(ft("mfa.verifyNetworkError", "Network error verifying MFA challenge."));
     } finally {
       setBusyAction(null);
     }
@@ -362,13 +364,13 @@ export default function AdminMfaPanel({
       if (!result.ok) return;
       const validated = validateMfaStepUpResponse(result.payload);
       if (!validated.ok) {
-        setErrorMsg(`Invalid step-up payload (${validated.reason}).`);
+        setErrorMsg(ft("mfa.invalidStepUpPayloadError", "Invalid step-up payload ({reason}).", { reason: String(validated.reason) }));
         return;
       }
       setStepUpResult(validated.value);
-      setNoticeMsg('5-minute single-use action-bound step-up grant issued.');
+      setNoticeMsg(ft("mfa.stepUpIssuedNotice", "5-minute single-use action-bound step-up grant issued."));
     } catch {
-      setErrorMsg('Network error issuing step-up grant.');
+      setErrorMsg(ft("mfa.stepUpNetworkError", "Network error issuing step-up grant."));
     } finally {
       setBusyAction(null);
     }
@@ -378,19 +380,19 @@ export default function AdminMfaPanel({
     return null;
   }
 
-  let statusLabel = 'Not enrolled';
+  let statusLabel = ft("mfa.statusNotEnrolled", "Not enrolled");
   let statusTone: StatusPillTone = 'neutral';
   if (status?.locked) {
-    statusLabel = 'Locked';
+    statusLabel = ft("mfa.statusLocked", "Locked");
     statusTone = 'danger';
   } else if (status?.sessionState === 'VERIFIED') {
-    statusLabel = 'Session verified';
+    statusLabel = ft("mfa.statusSessionVerified", "Session verified");
     statusTone = 'success';
   } else if (status?.sessionState === 'RECOVERY') {
-    statusLabel = 'Recovery mode';
+    statusLabel = ft("mfa.statusRecoveryMode", "Recovery mode");
     statusTone = 'warn';
   } else if (status?.enrolled) {
-    statusLabel = 'Enrolled';
+    statusLabel = ft("mfa.statusEnrolled", "Enrolled");
     statusTone = 'petrol';
   }
 
@@ -400,18 +402,14 @@ export default function AdminMfaPanel({
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-            <h2 className="ao-editorial-h1 text-lg text-[var(--ao-ink)]">
-              Admin Authenticator &amp; Step-Up (MFA)
-            </h2>
+            <h2 className="ao-editorial-h1 text-lg text-[var(--ao-ink)]">{ft("mfa.title", "Admin Authenticator & Step-Up (MFA)")}</h2>
             {status && (
               <span data-testid="admin-mfa-status-pill">
                 <StatusPill tone={statusTone} label={statusLabel} />
               </span>
             )}
           </div>
-          <p className="text-sm text-[var(--ao-muted)]">
-            RFC-6238 TOTP protection for privileged actions.
-            {status?.stepUpEnforced ? ' Action step-up is enforced.' : ' Step-up enforcement is optional in this environment.'}
+          <p className="text-sm text-[var(--ao-muted)]">{ft("mfa.subtitlePrefix", "RFC-6238 TOTP protection for privileged actions.")}{status && (status.stepUpEnforced ? ft("mfa.stepUpEnforcedText", "Action step-up is enforced.") : ft("mfa.stepUpOptionalText", "Step-up enforcement is optional in this environment."))}
           </p>
         </div>
         <Button
@@ -422,9 +420,7 @@ export default function AdminMfaPanel({
           onClick={() => void loadStatus()}
           data-testid="admin-mfa-refresh"
         >
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          Refresh
-        </Button>
+          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />{ft("mfa.refreshButton", "Refresh")}</Button>
       </div>
 
       {errorMsg && (
@@ -450,41 +446,37 @@ export default function AdminMfaPanel({
       )}
 
       {loading && !status && (
-        <p className="text-sm text-[var(--ao-muted)]" role="status">
-          Loading authenticator status…
-        </p>
+        <p className="text-sm text-[var(--ao-muted)]" role="status" aria-busy="true">{ft("mfa.loadingStatus", "Loading authenticator status…")}</p>
       )}
 
       {!loading && !status && !errorMsg && (
-        <p className="text-sm text-[var(--ao-muted)]">
-          No authenticator status available yet. Click Refresh to check.
-        </p>
+        <p className="text-sm text-[var(--ao-muted)]">{ft("mfa.emptyStatus", "No authenticator status available yet. Click Refresh to check.")}</p>
       )}
 
       {status && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
           <div className="rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3">
-            <div className="text-xs text-[var(--ao-muted)]">Enrollment</div>
+            <div className="text-xs text-[var(--ao-muted)]">{ft("mfa.cardEnrollmentLabel", "Enrollment")}</div>
             <div className="font-medium text-[var(--ao-ink)] mt-0.5">
-              {status.enrolled ? `Active (epoch ${status.epoch})` : 'Not enrolled'}
+              {status.enrolled ? ft("mfa.enrollmentActiveEpoch", "Active (epoch {epoch})", { epoch: String(status.epoch) }) : ft("mfa.statusNotEnrolled", "Not enrolled")}
             </div>
           </div>
           <div className="rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3">
-            <div className="text-xs text-[var(--ao-muted)]">Recovery Codes</div>
+            <div className="text-xs text-[var(--ao-muted)]">{ft("mfa.cardRecoveryCodesLabel", "Recovery Codes")}</div>
             <div className="font-medium text-[var(--ao-ink)] mt-0.5">
-              {status.enrolled ? `${status.remainingRecoveryCodes} remaining` : 'Issued on setup'}
+              {status.enrolled ? ft("mfa.recoveryCodesRemaining", "{count} remaining", { count: String(status.remainingRecoveryCodes) }) : ft("mfa.recoveryIssuedOnSetup", "Issued on setup")}
             </div>
           </div>
           <div className="rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3">
-            <div className="text-xs text-[var(--ao-muted)]">Session State</div>
+            <div className="text-xs text-[var(--ao-muted)]">{ft("mfa.cardSessionStateLabel", "Session State")}</div>
             <div className="font-medium text-[var(--ao-ink)] mt-0.5">
               {status.locked
-                ? `Locked until ${formatTimestamp(status.lockedUntil)}`
+                ? ft("mfa.lockedUntilLabel", "Locked until {time}", { time: String(formatTimestamp(status.lockedUntil)) })
                 : status.sessionState === 'VERIFIED'
-                  ? `Verified ${formatTimestamp(status.sessionVerifiedAt)}`
+                  ? ft("mfa.verifiedAtLabel", "Verified {time}", { time: String(formatTimestamp(status.sessionVerifiedAt)) })
                   : status.sessionState === 'RECOVERY'
-                    ? 'Recovery only (re-enroll)'
-                    : 'Not verified'}
+                    ? ft("mfa.recoveryOnlyReenroll", "Recovery only (re-enroll)")
+                    : ft("mfa.notVerifiedLabel", "Not verified")}
             </div>
           </div>
         </div>
@@ -505,12 +497,8 @@ export default function AdminMfaPanel({
                 ref={recoveryHeadingRef}
                 tabIndex={-1}
                 className="text-sm font-semibold text-[var(--ao-ink)]"
-              >
-                Save your 10 single-use recovery codes now
-              </h3>
-              <p className="text-xs text-[var(--ao-muted)]">
-                These codes are shown only once and are never stored in plaintext. Never share them.
-              </p>
+              >{ft("mfa.recoveryHeading", "Save your 10 single-use recovery codes now")}</h3>
+              <p className="text-xs text-[var(--ao-muted)]">{ft("mfa.recoverySubtext", "These codes are shown only once and are never stored in plaintext. Never share them.")}</p>
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-xs">
@@ -532,7 +520,7 @@ export default function AdminMfaPanel({
                 data-testid="admin-mfa-recovery-ack"
                 className="h-4 w-4 accent-[var(--ao-petrol)]"
               />
-              <span>I have saved these 10 single-use recovery codes safely.</span>
+              <span>{ft("mfa.recoveryAckLabel", "I have saved these 10 single-use recovery codes safely.")}</span>
             </label>
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -541,9 +529,7 @@ export default function AdminMfaPanel({
                 size="md"
                 onClick={() => void handleCopyText(recoveryCodes.join('\n'), 'Recovery codes')}
               >
-                <Copy className="h-4 w-4" aria-hidden="true" />
-                Copy All
-              </Button>
+                <Copy className="h-4 w-4" aria-hidden="true" />{ft("mfa.copyAllButton", "Copy All")}</Button>
               <Button
                 type="button"
                 variant="primary"
@@ -554,9 +540,7 @@ export default function AdminMfaPanel({
                   setRecoveryAck(false);
                 }}
                 data-testid="admin-mfa-recovery-dismiss"
-              >
-                Done
-              </Button>
+              >{ft("mfa.doneButton", "Done")}</Button>
             </div>
           </div>
         </div>
@@ -569,7 +553,7 @@ export default function AdminMfaPanel({
             <div className="flex items-center gap-2 min-w-0">
               <KeyRound className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
               <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
-                {status.enrolled ? 'Rotate / Re-enroll Authenticator' : 'Set Up Authenticator App'}
+                {status.enrolled ? ft("mfa.rotateAuthenticatorHeading", "Rotate / Re-enroll Authenticator") : ft("mfa.setupAuthenticatorHeading", "Set Up Authenticator App")}
               </h3>
             </div>
             <Button
@@ -581,10 +565,10 @@ export default function AdminMfaPanel({
               data-testid="admin-mfa-enroll-start"
             >
               {busyAction === 'enroll-start'
-                ? 'Starting…'
+                ? ft("mfa.startingButton", "Starting…")
                 : status.enrolled
-                  ? 'Start Re-enrollment'
-                  : 'Enroll Authenticator'}
+                  ? ft("mfa.startReenrollButton", "Start Re-enrollment")
+                  : ft("mfa.enrollAuthenticatorButton", "Enroll Authenticator")}
             </Button>
           </div>
 
@@ -593,16 +577,14 @@ export default function AdminMfaPanel({
               <label
                 htmlFor="mfa-reset-stepup"
                 className="block text-xs font-medium text-[var(--ao-muted)]"
-              >
-                MFA_RESET step-up token (required to re-enroll an active authenticator)
-              </label>
+              >{ft("mfa.resetStepUpLabel", "MFA_RESET step-up token (required to re-enroll an active authenticator)")}</label>
               <input
                 id="mfa-reset-stepup"
                 type="password"
                 autoComplete="off"
                 value={resetStepUpInput}
                 onChange={(e) => setResetStepUpInput(e.target.value)}
-                placeholder="Paste 5-min MFA_RESET step-up grant"
+                placeholder={ft("mfa.resetStepUpPlaceholder", "Paste 5-min MFA_RESET step-up grant")}
                 className="w-full min-h-11 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 text-sm text-[var(--ao-ink)]"
               />
             </div>
@@ -612,14 +594,12 @@ export default function AdminMfaPanel({
             <form onSubmit={(e) => void handleConfirmEnrollment(e)} className="space-y-3 pt-1">
               <div className="flex items-start gap-2 rounded-[var(--ao-radius-sm)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] px-3 py-2 text-xs text-[var(--ao-danger-fg)]">
                 <Lock className="h-4 w-4 text-[var(--ao-danger-fg)] shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  Never share this secret or provisioning URI. Anyone with it can generate your admin codes.
-                </span>
+                <span>{ft("mfa.secretSecurityWarning", "Never share this secret or provisioning URI. Anyone with it can generate your admin codes.")}</span>
               </div>
 
               <div className="space-y-2 text-xs">
                 <div className="space-y-1">
-                  <div className="text-[var(--ao-muted)] font-medium">Base32 Secret</div>
+                  <div className="text-[var(--ao-muted)] font-medium">{ft("mfa.base32SecretLabel", "Base32 Secret")}</div>
                   <div className="flex flex-wrap items-center gap-2">
                     <code
                       data-testid="admin-mfa-secret"
@@ -633,13 +613,11 @@ export default function AdminMfaPanel({
                       size="md"
                       onClick={() => void handleCopyText(enrollment.secretBase32, 'Base32 secret')}
                     >
-                      <Copy className="h-4 w-4" aria-hidden="true" />
-                      Copy Secret
-                    </Button>
+                      <Copy className="h-4 w-4" aria-hidden="true" />{ft("mfa.copySecretButton", "Copy Secret")}</Button>
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <div className="text-[var(--ao-muted)] font-medium">otpauth:// Provisioning URI</div>
+                  <div className="text-[var(--ao-muted)] font-medium">{ft("mfa.provisioningUriLabel", "otpauth:// Provisioning URI")}</div>
                   <div className="flex flex-wrap items-center gap-2">
                     <code
                       data-testid="admin-mfa-uri"
@@ -653,21 +631,15 @@ export default function AdminMfaPanel({
                       size="md"
                       onClick={() => void handleCopyText(enrollment.provisioningUri, 'Provisioning URI')}
                     >
-                      <Copy className="h-4 w-4" aria-hidden="true" />
-                      Copy URI
-                    </Button>
+                      <Copy className="h-4 w-4" aria-hidden="true" />{ft("mfa.copyUriButton", "Copy URI")}</Button>
                   </div>
                 </div>
-                <p className="text-[var(--ao-muted)]">
-                  Challenge expires at {formatTimestamp(enrollment.expiresAt)}.
-                </p>
+                <p className="text-[var(--ao-muted)]">{ft("mfa.challengeExpiresAt", "Challenge expires at {time}.", { time: String(formatTimestamp(enrollment.expiresAt)) })}</p>
               </div>
 
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex-1 min-w-[180px] space-y-1">
-                  <label htmlFor="mfa-confirm-code" className="block text-xs font-medium text-[var(--ao-muted)]">
-                    6-digit code from authenticator
-                  </label>
+                  <label htmlFor="mfa-confirm-code" className="block text-xs font-medium text-[var(--ao-muted)]">{ft("mfa.confirmCodeLabel", "6-digit code from authenticator")}</label>
                   <input
                     id="mfa-confirm-code"
                     type="text"
@@ -689,7 +661,7 @@ export default function AdminMfaPanel({
                   disabled={busyAction !== null || confirmCode.length !== 6}
                   data-testid="admin-mfa-enroll-confirm"
                 >
-                  {busyAction === 'enroll-confirm' ? 'Confirming…' : 'Confirm Enrollment'}
+                  {busyAction === 'enroll-confirm' ? ft("mfa.confirmingButton", "Confirming…") : ft("mfa.confirmEnrollmentButton", "Confirm Enrollment")}
                 </Button>
               </div>
             </form>
@@ -705,24 +677,20 @@ export default function AdminMfaPanel({
             className="rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] p-4 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Verify Current Session</h3>
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{ft("mfa.verifySessionHeading", "Verify Current Session")}</h3>
               <div className="flex items-center gap-1">
                 <Button
                   type="button"
                   variant={verifyMode === 'totp' ? 'primary' : 'secondary'}
                   size="md"
                   onClick={() => setVerifyMode('totp')}
-                >
-                  TOTP
-                </Button>
+                >{ft("mfa.verifyModeTotpButton", "TOTP")}</Button>
                 <Button
                   type="button"
                   variant={verifyMode === 'recovery' ? 'primary' : 'secondary'}
                   size="md"
                   onClick={() => setVerifyMode('recovery')}
-                >
-                  Recovery
-                </Button>
+                >{ft("mfa.verifyModeRecoveryButton", "Recovery")}</Button>
               </div>
             </div>
 
@@ -735,8 +703,8 @@ export default function AdminMfaPanel({
                 required
                 value={verifyCode}
                 onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="Enter 6-digit TOTP code"
-                aria-label="6-digit TOTP code"
+                placeholder={ft("mfa.verifyTotpPlaceholder", "Enter 6-digit TOTP code")}
+                aria-label={ft("mfa.verifyTotpAriaLabel", "6-digit TOTP code")}
                 data-testid="admin-mfa-verify-code"
                 className="w-full min-h-11 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 font-mono text-sm text-[var(--ao-ink)]"
               />
@@ -747,8 +715,8 @@ export default function AdminMfaPanel({
                 required
                 value={recoveryCodeInput}
                 onChange={(e) => setRecoveryCodeInput(e.target.value)}
-                placeholder="xxxx-xxxx-xxxx-xxxx-…"
-                aria-label="Single-use recovery code"
+                placeholder={ft("mfa.recoveryCodePlaceholder", "xxxx-xxxx-xxxx-xxxx-…")}
+                aria-label={ft("mfa.recoveryCodeAriaLabel", "Single-use recovery code")}
                 data-testid="admin-mfa-recover-code"
                 className="w-full min-h-11 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 font-mono text-sm text-[var(--ao-ink)]"
               />
@@ -762,10 +730,10 @@ export default function AdminMfaPanel({
               data-testid="admin-mfa-verify-submit"
             >
               {busyAction === 'verify'
-                ? 'Verifying…'
+                ? ft("mfa.verifyingButton", "Verifying…")
                 : verifyMode === 'totp'
-                  ? 'Verify Session'
-                  : 'Redeem Recovery Code'}
+                  ? ft("mfa.verifySessionButton", "Verify Session")
+                  : ft("mfa.redeemRecoveryButton", "Redeem Recovery Code")}
             </Button>
           </form>
 
@@ -773,19 +741,17 @@ export default function AdminMfaPanel({
             onSubmit={(e) => void handleRequestStepUp(e)}
             className="rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] p-4 space-y-3"
           >
-            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
-              Request 5-Min Action Step-Up
-            </h3>
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{ft("mfa.requestStepUpHeading", "Request 5-Min Action Step-Up")}</h3>
             <select
               value={stepUpAction}
               onChange={(e) => setStepUpAction(e.target.value as StepUpPresetValue)}
-              aria-label="Step-up action"
+              aria-label={ft("mfa.stepUpActionAriaLabel", "Step-up action")}
               data-testid="admin-mfa-stepup-action"
               className="w-full min-h-11 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 text-sm text-[var(--ao-ink)]"
             >
               {STEP_UP_PRESETS.map((preset) => (
                 <option key={preset.value} value={preset.value}>
-                  {preset.label}
+                  {preset.value === 'MFA_RESET' ? ft("mfa.stepUpPresetMfaReset", "MFA Reset / Re-enroll") : preset.value === 'ADMIN_USER_STATUS' ? ft("mfa.stepUpPresetUserStatus", "Suspend / Reactivate User") : ft("mfa.stepUpPresetUserRole", "Change User Role")}
                 </option>
               ))}
             </select>
@@ -796,8 +762,8 @@ export default function AdminMfaPanel({
                   required
                   value={stepUpTargetId}
                   onChange={(e) => setStepUpTargetId(e.target.value)}
-                  placeholder="Target user UUID (required)"
-                  aria-label="Target user UUID"
+                  placeholder={ft("mfa.targetUserRequired", "Target user UUID (required)")}
+                  aria-label={ft("mfa.stepUpTargetAriaLabel", "Target user UUID")}
                   data-testid="admin-mfa-stepup-target"
                   className="w-full min-h-11 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 font-mono text-xs text-[var(--ao-ink)]"
                 />
@@ -805,18 +771,18 @@ export default function AdminMfaPanel({
                   <select
                     value={stepUpActiveValue ? 'true' : 'false'}
                     onChange={(e) => setStepUpActiveValue(e.target.value === 'true')}
-                    aria-label="Target status"
+                    aria-label={ft("mfa.targetStatus", "Target status")}
                     data-testid="admin-mfa-stepup-status"
                     className="w-full min-h-11 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 text-xs text-[var(--ao-ink)]"
                   >
-                    <option value="false">Suspend account (active = false)</option>
-                    <option value="true">Reactivate account (active = true)</option>
+                    <option value="false">{ft("mfa.suspendAccount", "Suspend account (active = false)")}</option>
+                    <option value="true">{ft("mfa.reactivateAccount", "Reactivate account (active = true)")}</option>
                   </select>
                 ) : (
                   <select
                     value={stepUpRoleValue}
                     onChange={(e) => setStepUpRoleValue(e.target.value as ClientUserRole)}
-                    aria-label="Target role"
+                    aria-label={ft("mfa.targetRole", "Target role")}
                     data-testid="admin-mfa-stepup-role"
                     className="w-full min-h-11 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 text-xs text-[var(--ao-ink)]"
                   >
@@ -832,8 +798,8 @@ export default function AdminMfaPanel({
                   required
                   value={stepUpReason}
                   onChange={(e) => setStepUpReason(e.target.value)}
-                  placeholder="Exact audit reason (min 5 chars)"
-                  aria-label="Exact audit reason"
+                  placeholder={ft("mfa.auditReasonMin", "Exact audit reason (min 5 chars)")}
+                  aria-label={ft("mfa.auditReason", "Exact audit reason")}
                   data-testid="admin-mfa-stepup-reason"
                   className="w-full min-h-11 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 text-xs text-[var(--ao-ink)]"
                 />
@@ -847,7 +813,7 @@ export default function AdminMfaPanel({
               disabled={busyAction !== null}
               data-testid="admin-mfa-stepup-submit"
             >
-              {busyAction === 'step-up' ? 'Issuing…' : 'Issue Step-Up Grant'}
+              {busyAction === 'step-up' ? ft("mfa.issuingButton", "Issuing…") : ft("mfa.issueStepUpButton", "Issue Step-Up Grant")}
             </Button>
             {stepUpResult && (
               <div
@@ -855,18 +821,14 @@ export default function AdminMfaPanel({
                 className="rounded-[var(--ao-radius-sm)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] p-2.5 space-y-1.5 text-xs"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-[var(--ao-ink)]">
-                    Expires {formatTimestamp(stepUpResult.expiresAt)}
-                  </span>
+                  <span className="font-medium text-[var(--ao-ink)]">{ft("mfa.stepUpExpiresAt", "Expires {time}", { time: String(formatTimestamp(stepUpResult.expiresAt)) })}</span>
                   <Button
                     type="button"
                     variant="secondary"
                     size="md"
                     onClick={() => void handleCopyText(stepUpResult.stepUpToken, 'Step-up token')}
                   >
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    Copy
-                  </Button>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />{ft("mfa.copyButton", "Copy")}</Button>
                 </div>
                 <code className="block break-all text-[var(--ao-muted)]">
                   {maskStepUpTokenPreview(stepUpResult.stepUpToken)}

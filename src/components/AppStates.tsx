@@ -1,3 +1,4 @@
+import { useFeatureText } from '../i18n/useFeatureText';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -40,9 +41,11 @@ export function EmptyState({
   );
 }
 
-export function LoadingSkeleton({ rows = 3, label = 'Loading records...' }: { rows?: number; label?: string }) {
+export function LoadingSkeleton({ rows = 3, label }: { rows?: number; label?: string }) {
+  const ft = useFeatureText();
+  label ??= ft("appStates.loadingSkeleton.defaultLabel", "Loading records...");
   return (
-    <div role="status" aria-live="polite" className="space-y-3" aria-label={label}>
+    <div role="status" aria-live="polite" aria-busy="true" className="space-y-3" aria-label={label}>
       <span className="sr-only">{label}</span>
       {Array.from({ length: rows }).map((_, i) => (
         <div
@@ -61,7 +64,7 @@ export function LoadingSkeleton({ rows = 3, label = 'Loading records...' }: { ro
 }
 
 export function ErrorBanner({
-  title = 'Request failed',
+  title,
   message,
   onRetry,
 }: {
@@ -69,6 +72,8 @@ export function ErrorBanner({
   message: string;
   onRetry?: () => void;
 }) {
+  const ft = useFeatureText();
+  title ??= ft("appStates.errorBanner.defaultTitle", "Request failed");
   return (
     <div
       role="alert"
@@ -85,16 +90,16 @@ export function ErrorBanner({
         <Button
           variant="secondary"
           onClick={onRetry}
-          className="text-xs border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] whitespace-nowrap self-start sm:self-center"
-        >
-          Retry
-        </Button>
+          className="text-xs border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] whitespace-normal break-words self-start sm:self-center"
+        >{ft("appStates.errorBanner.retry", "Retry")}</Button>
       )}
     </div>
   );
 }
 
-export function OfflineBanner({ message = 'You appear to be offline. Financial commits are paused fail-closed until connectivity returns.' }: { message?: string }) {
+export function OfflineBanner({ message }: { message?: string }) {
+  const ft = useFeatureText();
+  message ??= ft("appStates.offlineBanner.defaultMessage", "You appear to be offline. Financial commits are paused fail-closed until connectivity returns.");
   return (
     <div
       role="alert"
@@ -114,6 +119,7 @@ export function ConflictBanner({
   message: string;
   onRefresh?: () => void;
 }) {
+  const ft = useFeatureText();
   return (
     <div
       role="alert"
@@ -123,17 +129,15 @@ export function ConflictBanner({
       <div className="flex items-start gap-2.5">
         <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ao-warn-fg)]" aria-hidden="true" />
         <div>
-          <strong className="font-semibold">Conflict (409):</strong> {message}
+          <strong className="font-semibold">{ft("appStates.conflictBanner.prefix", "Conflict (409):")}</strong> {message}
         </div>
       </div>
       {onRefresh && (
         <Button
           variant="secondary"
           onClick={onRefresh}
-          className="text-xs border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] whitespace-nowrap self-start sm:self-center"
-        >
-          Refresh State
-        </Button>
+          className="text-xs border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] whitespace-normal break-words self-start sm:self-center"
+        >{ft("appStates.conflictBanner.refreshState", "Refresh State")}</Button>
       )}
     </div>
   );
@@ -144,6 +148,7 @@ export function RateLimitBanner({
 }: {
   retryAfterSec?: number;
 }) {
+  const ft = useFeatureText();
   return (
     <div
       role="alert"
@@ -152,17 +157,19 @@ export function RateLimitBanner({
     >
       <Clock className="h-4 w-4 shrink-0 text-[var(--ao-brass)]" aria-hidden="true" />
       <span className="ao-tabular">
-        Too many requests (429). Please wait{retryAfterSec ? ` ${retryAfterSec}s` : ' a moment'} before retrying.
+        {retryAfterSec ? ft("appStates.rateLimitBanner.withRetryAfter", "Too many requests (429). Please wait {retryAfterSec}s before retrying.", { retryAfterSec }) : ft("appStates.rateLimitBanner.generic", "Too many requests (429). Please wait a moment before retrying.")}
       </span>
     </div>
   );
 }
 
 export function MaintenanceBanner({
-  message = 'Service temporarily unavailable (503). Requests fail closed until dependencies recover.',
+  message,
 }: {
   message?: string;
 }) {
+  const ft = useFeatureText();
+  message ??= ft("appStates.maintenanceBanner.defaultMessage", "Service temporarily unavailable (503). Requests fail closed until dependencies recover.");
   return (
     <div
       role="alert"
@@ -186,6 +193,7 @@ export function StaleDataChip({
   isOffline?: boolean;
   hasError?: boolean;
 }) {
+  const ft = useFeatureText();
   const showWarn = isOffline || hasError;
   return (
     <span
@@ -202,15 +210,15 @@ export function StaleDataChip({
           showWarn ? 'bg-[var(--ao-warn-fg)]' : 'bg-[var(--ao-success-fg)]'
         }`}
       />
-      <span title={`Last synced ${lastSyncedLabel}`}>
-        {isOffline ? 'Offline' : hasError ? 'Sync issue' : 'Synced'}
+      <span title={ft("appStates.staleDataChip.lastSyncedTitle", "Last synced {lastSyncedLabel}", { lastSyncedLabel: String(lastSyncedLabel) })}>
+        {isOffline ? ft("appStates.staleDataChip.offline", "Offline") : hasError ? ft("appStates.staleDataChip.syncIssue", "Sync issue") : ft("appStates.staleDataChip.synced", "Synced")}
       </span>
       {onRefresh && (
         <button
           type="button"
           onClick={onRefresh}
-          aria-label={`Refresh data (synced ${lastSyncedLabel})`}
-          title={`Refresh (synced ${lastSyncedLabel})`}
+          aria-label={ft("appStates.staleDataChip.refreshAria", "Refresh data (synced {lastSyncedLabel})", { lastSyncedLabel: String(lastSyncedLabel) })}
+          title={ft("appStates.staleDataChip.refreshTitle", "Refresh (synced {lastSyncedLabel})", { lastSyncedLabel: String(lastSyncedLabel) })}
           className="ao-focus min-h-11 min-w-11 inline-flex items-center justify-center hover:text-[var(--ao-ink)] rounded-full"
         >
           <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -227,6 +235,7 @@ export function SuccessToast({
   message: string;
   onDismiss?: () => void;
 }) {
+  const ft = useFeatureText();
   return (
     <div
       role="status"
@@ -235,16 +244,14 @@ export function SuccessToast({
     >
       <div className="flex items-center gap-2 min-w-0">
         <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ao-success-fg)]" aria-hidden="true" />
-        <span className="truncate">{message}</span>
+        <span className="min-w-0 break-words">{message}</span>
       </div>
       {onDismiss && (
         <button
           type="button"
           onClick={onDismiss}
           className="ao-focus min-h-11 min-w-11 px-2 inline-flex items-center justify-center text-xs text-[var(--ao-muted)] underline whitespace-nowrap hover:text-[var(--ao-ink)] rounded-[var(--ao-radius-sm)] shrink-0"
-        >
-          Dismiss
-        </button>
+        >{ft("appStates.successToast.dismiss", "Dismiss")}</button>
       )}
     </div>
   );
@@ -252,20 +259,21 @@ export function SuccessToast({
 
 export function ForbiddenCard({
   roleLabel,
-  message = 'Your current role does not have permission to perform this action.',
+  message,
 }: {
   roleLabel?: string;
   message?: string;
 }) {
+  const ft = useFeatureText();
+  message ??= ft("appStates.forbiddenCard.defaultMessage", "Your current role does not have permission to perform this action.");
   return (
     <div
       role="alert"
       className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-lg)] p-5 flex items-start gap-3 text-[var(--ao-danger-fg)]"
     >
       <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-[var(--ao-danger-fg)]" aria-hidden="true" />
-      <div className="space-y-1 text-xs">
-        <h3 className="font-semibold text-sm">
-          Access Restricted (403){roleLabel ? ` · Role: ${roleLabel}` : ''}
+      <div className="space-y-1 text-xs min-w-0 break-words">
+        <h3 className="font-semibold text-sm">{roleLabel ? ft("appStates.forbiddenCard.headingWithRole", "Access Restricted (403) · Role: {roleLabel}", { roleLabel }) : ft("appStates.forbiddenCard.heading", "Access Restricted (403)")}
         </h3>
         <p>{message}</p>
       </div>
@@ -280,27 +288,25 @@ export function ZeroResultsCard({
   query?: string;
   onReset: () => void;
 }) {
+  const ft = useFeatureText();
   return (
     <div
       role="status"
       className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-6 text-center space-y-2.5"
     >
       <SearchX className="h-5 w-5 text-[var(--ao-muted)] mx-auto" aria-hidden="true" />
-      <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
-        No matching records{query ? ` for "${query}"` : ''}
+      <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{query ? ft("appStates.zeroResultsCard.headingWithQuery", "No matching records for \"{query}\"", { query }) : ft("appStates.zeroResultsCard.headingNoQuery", "No matching records")}
       </h3>
-      <p className="text-xs text-[var(--ao-ink-soft)]">Try clearing your search or status filter.</p>
-      <Button variant="secondary" onClick={onReset} className="text-xs">
-        Reset Filters
-      </Button>
+      <p className="text-xs text-[var(--ao-ink-soft)]">{ft("appStates.zeroResultsCard.hint", "Try clearing your search or status filter.")}</p>
+      <Button variant="secondary" onClick={onReset} className="text-xs">{ft("appStates.zeroResultsCard.resetFilters", "Reset Filters")}</Button>
     </div>
   );
 }
 
 export function UnauthenticatedCard({
-  title = 'Sign in required (401)',
-  message = 'Your session is missing or has expired. Sign in again to access tenant-scoped records.',
-  actionLabel = 'Go to Sign In',
+  title,
+  message,
+  actionLabel,
   onAction,
 }: {
   title?: string;
@@ -308,6 +314,10 @@ export function UnauthenticatedCard({
   actionLabel?: string;
   onAction?: () => void;
 }) {
+  const ft = useFeatureText();
+  title ??= ft("appStates.unauthenticatedCard.defaultTitle", "Sign in required (401)");
+  message ??= ft("appStates.unauthenticatedCard.defaultMessage", "Your session is missing or has expired. Sign in again to access tenant-scoped records.");
+  actionLabel ??= ft("appStates.unauthenticatedCard.defaultActionLabel", "Go to Sign In");
   return (
     <div
       role="alert"
@@ -315,13 +325,13 @@ export function UnauthenticatedCard({
     >
       <div className="flex items-start gap-3">
         <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-[var(--ao-petrol)]" aria-hidden="true" />
-        <div className="space-y-1 text-xs">
+        <div className="space-y-1 text-xs min-w-0 break-words">
           <h3 className="font-semibold text-sm">{title}</h3>
           <p className="text-[var(--ao-ink-soft)]">{message}</p>
         </div>
       </div>
       {onAction && (
-        <Button variant="primary" onClick={onAction} className="text-xs whitespace-nowrap self-start sm:self-center">
+        <Button variant="primary" onClick={onAction} className="text-xs whitespace-normal break-words self-start sm:self-center">
           {actionLabel}
         </Button>
       )}
@@ -340,6 +350,7 @@ export function PartialSuccessPanel({
   summary: string;
   onRetryFailed?: () => void;
 }) {
+  const ft = useFeatureText();
   return (
     <div
       role="status"
@@ -347,26 +358,22 @@ export function PartialSuccessPanel({
       className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-lg)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[var(--ao-warn-fg)] text-xs"
     >
       <div className="space-y-1">
-        <strong className="font-semibold ao-tabular">
-          Partial Success: {succeededCount} succeeded, {failedCount} failed
-        </strong>
+        <strong className="font-semibold ao-tabular">{ft("appStates.partialSuccessPanel.heading", "Partial Success: {succeededCount} succeeded, {failedCount} failed", { succeededCount: String(succeededCount), failedCount: String(failedCount) })}</strong>
         <p>{summary}</p>
       </div>
       {onRetryFailed && failedCount > 0 && (
         <Button
           variant="secondary"
           onClick={onRetryFailed}
-          className="text-xs border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] whitespace-nowrap self-start sm:self-center"
-        >
-          Retry Failed
-        </Button>
+          className="text-xs border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] whitespace-normal break-words self-start sm:self-center"
+        >{ft("appStates.partialSuccessPanel.retryFailed", "Retry Failed")}</Button>
       )}
     </div>
   );
 }
 
 export function SessionExpiryDraftBar({
-  draftLabel = 'unsaved booking draft',
+  draftLabel,
   onRestore,
   onDiscard,
 }: {
@@ -374,24 +381,22 @@ export function SessionExpiryDraftBar({
   onRestore?: () => void;
   onDiscard?: () => void;
 }) {
+  const ft = useFeatureText();
+  draftLabel ??= ft("appStates.sessionExpiryDraftBar.defaultDraftLabel", "unsaved booking draft");
   return (
     <div
       role="alert"
       className="bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-[var(--ao-radius-lg)] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[var(--ao-petrol)] text-xs"
     >
       <span>
-        Your session expired, and your <strong>{draftLabel}</strong> was held safely for this tab until you sign in or clear it.
+        {ft("appStates.sessionExpiryDraftBar.message", "Your session expired, and your {draftLabel} was held safely for this tab until you sign in or clear it.", { draftLabel })}
       </span>
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex flex-wrap items-center gap-2">
         {onRestore && (
-          <Button variant="primary" onClick={onRestore} className="text-xs">
-            Sign In &amp; Resume
-          </Button>
+          <Button variant="primary" onClick={onRestore} className="text-xs">{ft("appStates.sessionExpiryDraftBar.signInAndResume", "Sign In & Resume")}</Button>
         )}
         {onDiscard && (
-          <Button variant="secondary" onClick={onDiscard} className="text-xs">
-            Discard Draft
-          </Button>
+          <Button variant="secondary" onClick={onDiscard} className="text-xs">{ft("appStates.sessionExpiryDraftBar.discardDraft", "Discard Draft")}</Button>
         )}
       </div>
     </div>
@@ -407,6 +412,7 @@ export function PrepaidExhaustedCard({
   requiredLabel?: string;
   onTopUp?: () => void;
 }) {
+  const ft = useFeatureText();
   return (
     <div
       role="alert"
@@ -415,24 +421,22 @@ export function PrepaidExhaustedCard({
       <div className="flex items-start gap-2.5">
         <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-[var(--ao-brass)]" aria-hidden="true" />
         <div className="space-y-1">
-          <h3 className="font-semibold text-sm">Prepaid Balance Exhausted</h3>
+          <h3 className="font-semibold text-sm">{ft("appStates.prepaidExhaustedCard.heading", "Prepaid Balance Exhausted")}</h3>
           <p>
-            Available balance: <strong className="ao-tabular">{availableLabel}</strong>
-            {requiredLabel ? ` · Required to confirm: ${requiredLabel}` : ''}. Add booking balance before confirming new bookings.
+            {ft("appStates.prepaidExhaustedCard.availableBalance", "Available booking balance: {availableLabel}", { availableLabel })}
+            {requiredLabel ? ft("appStates.prepaidExhaustedCard.requiredToConfirm", " · Required to confirm: {requiredLabel}", { requiredLabel: String(requiredLabel) }) : ''}. {ft("appStates.prepaidExhaustedCard.hint", "Add prepaid credit before confirming new bookings.")}
           </p>
         </div>
       </div>
       {onTopUp && (
-        <Button variant="accent" onClick={onTopUp} className="text-xs whitespace-nowrap self-start sm:self-center">
-          Add Prepaid Credit
-        </Button>
+        <Button variant="accent" onClick={onTopUp} className="text-xs whitespace-normal break-words self-start sm:self-center">{ft("appStates.prepaidExhaustedCard.cta", "Add Prepaid Credit")}</Button>
       )}
     </div>
   );
 }
 
 export function DocumentExpiredCard({
-  documentName = 'PSARA / Labour Licence',
+  documentName,
   expiredOn,
   onUpload,
 }: {
@@ -440,6 +444,8 @@ export function DocumentExpiredCard({
   expiredOn?: string;
   onUpload?: () => void;
 }) {
+  const ft = useFeatureText();
+  documentName ??= ft("appStates.documentExpiredCard.defaultDocName", "PSARA / Labour Licence");
   return (
     <div
       role="alert"
@@ -448,16 +454,13 @@ export function DocumentExpiredCard({
       <div className="flex items-start gap-2.5">
         <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-[var(--ao-danger-fg)]" aria-hidden="true" />
         <div className="space-y-1">
-          <h3 className="font-semibold text-sm">Compliance Hold: {documentName} Expired</h3>
+          <h3 className="font-semibold text-sm">{ft("appStates.documentExpiredCard.heading", "Compliance Hold: {documentName} Expired", { documentName: String(documentName) })}</h3>
           <p>
-            {expiredOn ? `Expired on ${expiredOn}. ` : ''}Settlements and roster dispatch are blocked fail-closed until a renewed document is verified.
-          </p>
+            {expiredOn ? ft("appStates.documentExpiredCard.expiredOnPrefix", "Expired on {expiredOn}. ", { expiredOn: String(expiredOn) }) : ''}{ft("appStates.documentExpiredCard.blockedNotice", "Settlements and roster dispatch are blocked fail-closed until a renewed document is verified.")}</p>
         </div>
       </div>
       {onUpload && (
-        <Button variant="danger" onClick={onUpload} className="text-xs whitespace-nowrap self-start sm:self-center">
-          Upload Renewal
-        </Button>
+        <Button variant="danger" onClick={onUpload} className="text-xs whitespace-normal break-words self-start sm:self-center">{ft("appStates.documentExpiredCard.cta", "Upload Renewal")}</Button>
       )}
     </div>
   );
@@ -470,6 +473,7 @@ export function OtpCooldownTimer({
   secondsRemaining: number;
   onResend?: () => void;
 }) {
+  const ft = useFeatureText();
   const locked = secondsRemaining > 0;
   return (
     <div
@@ -479,15 +483,13 @@ export function OtpCooldownTimer({
     >
       <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--ao-muted)]" aria-hidden="true" />
       {locked ? (
-        <span className="ao-tabular">Resend OTP in {secondsRemaining}s</span>
+        <span className="ao-tabular">{ft("appStates.otpCooldownTimer.resendIn", "Resend OTP in {secondsRemaining}s", { secondsRemaining: String(secondsRemaining) })}</span>
       ) : (
         <button
           type="button"
           onClick={onResend}
           className="ao-focus min-h-11 min-w-11 px-2 font-semibold text-[var(--ao-petrol)] underline hover:text-[var(--ao-petrol-dark)] rounded-[var(--ao-radius-sm)]"
-        >
-          Resend OTP
-        </button>
+        >{ft("appStates.otpCooldownTimer.resend", "Resend OTP")}</button>
       )}
     </div>
   );

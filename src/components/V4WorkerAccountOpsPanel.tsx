@@ -8,7 +8,7 @@
  */
 import React, { useCallback, useEffect, useId, useState } from 'react';
 import { Bell, Globe, HelpCircle, RefreshCw, UserCheck } from 'lucide-react';
-import { SUPPORTED_LANGUAGES, useI18n, type SupportedLang } from '../i18n';
+import { SUPPORTED_LANGUAGES, isLegacyLocale, useI18n, type SupportedLang, type UiLocale } from '../i18n';
 import { buildCookieRequestHeaders, type ClientSessionUser } from '../domain/productApiClient';
 import {
   assertZeroWorkerFeePayload,
@@ -205,7 +205,7 @@ export function V4WorkerAccountOpsPanel({
   authUser,
   initialSection = 'language',
 }: V4WorkerAccountOpsPanelProps) {
-  const { lang, setLang } = useI18n();
+  const { lang, locale, setLang } = useI18n();
   const copy = COPY[lang];
   const uid = useId();
   const [section, setSection] = useState<WorkerAccountOpsSection>(initialSection);
@@ -278,8 +278,15 @@ export function V4WorkerAccountOpsPanel({
     void loadPrefs();
   }, [loadPrefs]);
 
-  const persistPreferences = async (nextLocale: SupportedLang = lang) => {
+  const persistPreferences = async (requested: UiLocale = locale) => {
     if (!isAuthorized || busy) return;
+    // The current server only accepts EN/TE/HI. Never silently overwrite a saved
+    // language with English when the user is previewing Tamil or Kannada.
+    const nextLocale = isLegacyLocale(requested) ? requested : latestPref?.locale;
+    if (!nextLocale) {
+      setErrorMsg('Select English, Telugu or Hindi to save a server language preference first.');
+      return;
+    }
     const cityRes = normalizePanIndiaCityCode(preferredCity, 'HYD');
     if (!cityRes.ok) {
       setErrorMsg(cityRes.error);
@@ -448,17 +455,19 @@ export function V4WorkerAccountOpsPanel({
             <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.langTitle}</h3>
           </div>
           <p className="text-xs text-[var(--ao-muted)]">{copy.langDesc}</p>
+          <p lang="en" className="text-xs leading-relaxed text-[var(--ao-ink-soft)]">Tamil and Kannada are local previews; they do not change the server language preference.</p>
           <div className="flex flex-wrap gap-2">
             {SUPPORTED_LANGUAGES.map((l) => {
-              const selected = lang === l.code;
+              const selected = locale === l.code;
               return (
                 <button
                   key={l.code}
                   type="button"
                   aria-pressed={selected}
-                  onClick={() => {
-                    setLang(l.code);
-                    void persistPreferences(l.code);
+                  disabled={busy}
+                  onClick={async () => {
+                    const activated = await setLang(l.code);
+                    if (activated && isLegacyLocale(l.code)) void persistPreferences(l.code);
                   }}
                   className={`ao-focus min-h-11 px-4 py-2 text-xs font-semibold rounded-[var(--ao-radius-md)] border ${
                     selected
@@ -510,7 +519,7 @@ export function V4WorkerAccountOpsPanel({
               </select>
             </div>
           </div>
-          <Button type="button" variant="primary" disabled={busy} onClick={() => void persistPreferences(lang)} className="min-h-11 text-xs">
+          <Button type="button" variant="primary" disabled={busy} onClick={() => void persistPreferences(locale)} className="min-h-11 text-xs">
             {copy.savePrefsBtn}
           </Button>
         </SurfaceCard>
@@ -539,7 +548,7 @@ export function V4WorkerAccountOpsPanel({
               </label>
             ))}
           </div>
-          <Button type="button" variant="primary" disabled={busy} onClick={() => void persistPreferences(lang)} className="min-h-11 text-xs">
+          <Button type="button" variant="primary" disabled={busy} onClick={() => void persistPreferences(locale)} className="min-h-11 text-xs">
             {copy.savePrefsBtn}
           </Button>
         </SurfaceCard>

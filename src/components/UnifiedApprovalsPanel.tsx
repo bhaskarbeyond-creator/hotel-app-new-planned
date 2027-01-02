@@ -1,3 +1,5 @@
+import { featureText } from '../i18n/featureLocales';
+import { useFeatureText } from '../i18n/useFeatureText';
 /**
  * AtithiOps — Unified Approval Queue & Maker!=Checker Decision Panel
  *
@@ -33,7 +35,8 @@ import {
   type ClientSessionUser,
   type ClientUserRole,
 } from '../domain/productApiClient';
-import { useI18n, type SupportedLang } from '../i18n';
+import { useFeatureCopy } from '../i18n/useFeatureText';
+import { useI18n, type SupportedLang, type UiLocale } from '../i18n';
 import {
   Button,
   StatusPill,
@@ -190,20 +193,20 @@ export type ReasonSanitizerCode =
   | 'TOKEN_SECRET';
 
 export function validateApprovalDecisionReason(
-  raw: string
+  raw: string, locale: UiLocale = 'en'
 ): { ok: true; reason: string } | { ok: false; code: ReasonSanitizerCode; message: string } {
   if (typeof raw !== 'string') {
     return {
       ok: false,
       code: 'LENGTH_OUT_OF_RANGE',
-      message: 'Decision reason must be 5–240 safe characters.',
+      message: featureText(locale, "approvals.sanitizer.nonString", "Decision reason must be 5–240 safe characters."),
     };
   }
   if (CONTROL_CHARS_REGEX.test(raw)) {
     return {
       ok: false,
       code: 'CONTROL_CHARS',
-      message: 'Decision reason cannot contain control or newline characters.',
+      message: featureText(locale, "approvals.sanitizer.controlChars", "Decision reason cannot contain control or newline characters."),
     };
   }
 
@@ -212,7 +215,7 @@ export function validateApprovalDecisionReason(
     return {
       ok: false,
       code: 'LENGTH_OUT_OF_RANGE',
-      message: 'Decision reason must be between 5 and 240 characters.',
+      message: featureText(locale, "approvals.sanitizer.lengthRange", "Decision reason must be between 5 and 240 characters."),
     };
   }
 
@@ -222,42 +225,42 @@ export function validateApprovalDecisionReason(
     return {
       ok: false,
       code: 'GPS_COORDS',
-      message: 'Decision reason cannot include exact GPS latitude/longitude coordinates.',
+      message: featureText(locale, "approvals.sanitizer.gpsCoords", "Decision reason cannot include exact GPS latitude/longitude coordinates."),
     };
   }
   if (EMAIL_OR_UPI_REGEX.test(scanTarget) || WHATSAPP_LINK_REGEX.test(scanTarget)) {
     return {
       ok: false,
       code: 'EMAIL_OR_HANDLE',
-      message: 'Decision reason cannot contain email addresses, UPI handles, or phone links.',
+      message: featureText(locale, "approvals.sanitizer.emailOrHandle", "Decision reason cannot contain email addresses, UPI handles, or phone links."),
     };
   }
   if (PAN_REGEX.test(scanTarget)) {
     return {
       ok: false,
       code: 'PAN',
-      message: 'Decision reason cannot include PAN identifiers.',
+      message: featureText(locale, "approvals.sanitizer.pan", "Decision reason cannot include PAN identifiers."),
     };
   }
   if (AADHAAR_REGEX.test(scanTarget)) {
     return {
       ok: false,
       code: 'AADHAAR',
-      message: 'Decision reason cannot include 12-digit Aadhaar numbers.',
+      message: featureText(locale, "approvals.sanitizer.aadhaar", "Decision reason cannot include 12-digit Aadhaar numbers."),
     };
   }
   if (PHONE_REGEX.test(scanTarget)) {
     return {
       ok: false,
       code: 'PHONE',
-      message: 'Decision reason cannot include mobile or phone numbers.',
+      message: featureText(locale, "approvals.sanitizer.phone", "Decision reason cannot include mobile or phone numbers."),
     };
   }
   if (TOKEN_OR_SECRET_REGEX.test(scanTarget)) {
     return {
       ok: false,
       code: 'TOKEN_SECRET',
-      message: 'Decision reason cannot include OTPs, PINs, passwords, or tokens.',
+      message: featureText(locale, "approvals.sanitizer.tokenSecret", "Decision reason cannot include OTPs, PINs, passwords, or tokens."),
     };
   }
 
@@ -270,7 +273,7 @@ export function validateApprovalDecisionReason(
         return {
           ok: false,
           code: 'PHONE',
-          message: 'Decision reason cannot include phone numbers or sensitive 12-digit IDs.',
+          message: featureText(locale, "approvals.sanitizer.sensitiveDigits", "Decision reason cannot include phone numbers or sensitive 12-digit IDs."),
         };
       }
     }
@@ -595,28 +598,28 @@ function formatDecisionErrorMessage(err: {
   code: string;
   message: string;
   currentVersion?: number;
-}): string {
+}, locale: UiLocale = 'en'): string {
   switch (err.code) {
     case 'SELF_APPROVAL_FORBIDDEN':
-      return 'Maker != Checker blocked this decision: requester cannot decide their own request.';
+      return featureText(locale, "approvals.err.selfApproval", "Maker != Checker blocked this decision: requester cannot decide their own request.");
     case 'VERSION_CONFLICT':
       return err.currentVersion !== undefined
-        ? `Version conflict (server version ${err.currentVersion}). Refresh the queue and retry with your draft reason.`
-        : 'Row version mismatch. Refresh the queue and retry.';
+        ? featureText(locale, "approvals.err.versionConflictWithServer", "Version conflict (server version {currentVersion}). Refresh the queue and retry with your draft reason.", { currentVersion: err.currentVersion })
+        : featureText(locale, "approvals.err.rowVersionMismatch", "Row version mismatch. Refresh the queue and retry.");
     case 'ALREADY_DECIDED':
-      return 'This approval item has already been finalized by another checker. Refreshing queue recommended.';
+      return featureText(locale, "approvals.err.alreadyDecided", "This approval item has already been finalized by another checker. Refreshing queue recommended.");
     case 'WORKER_CONSENT_REQUIRED':
-      return 'Worker consent is required before this replacement swap can be approved.';
+      return featureText(locale, "approvals.err.workerConsentRequired", "Worker consent is required before this replacement swap can be approved.");
     case 'QUOTE_EXPIRED':
-      return 'This shift quote has expired and can no longer be approved.';
+      return featureText(locale, "approvals.err.quoteExpired", "This shift quote has expired and can no longer be approved.");
     case 'MFA_STEP_UP_REQUIRED':
     case 'STEP_UP_EXPIRED':
     case 'STEP_UP_INVALID':
     case 'STEP_UP_INTENT_MISMATCH':
     case 'STEP_UP_REPLAYED':
-      return `MFA Step-Up check failed (${err.code}): ${err.message}`;
+      return featureText(locale, "approvals.err.mfaStepUpFailed", "MFA Step-Up check failed ({code}): {message}", { code: err.code, message: err.message });
     case 'MFA_NOT_ENROLLED':
-      return 'Admin TOTP MFA is not enrolled yet. Open MFA & Active Sessions to enroll first.';
+      return featureText(locale, "approvals.err.mfaNotEnrolled", "Admin TOTP MFA is not enrolled yet. Open MFA & Active Sessions to enroll first.");
     default:
       return `${err.code}: ${err.message}`;
   }
@@ -639,8 +642,9 @@ export function UnifiedApprovalsPanel({
   onOpenMfaSettings,
   onCurrentSessionRevoked,
 }: UnifiedApprovalsPanelProps) {
-  const { lang } = useI18n();
-  const copy = UNIFIED_APPROVALS_COPY[lang] ?? UNIFIED_APPROVALS_COPY.en;
+  const ft = useFeatureText();
+  const { lang, locale } = useI18n();
+  const copy = useFeatureCopy('approvals', UNIFIED_APPROVALS_COPY[lang] ?? UNIFIED_APPROVALS_COPY.en);
 
   const filterSelectId = useId();
   const totpInputId = useId();
@@ -794,7 +798,7 @@ export function UnifiedApprovalsPanel({
         if (!mountedRef.current || controller.signal.aborted || seq !== requestSeqRef.current) {
           return;
         }
-        const msg = err instanceof Error ? err.message : 'Unable to reach approvals queue service.';
+        const msg = err instanceof Error ? err.message : ft("approvals.err.unreachableQueue", "Unable to reach approvals queue service.");
         if (append || itemsCountRef.current > 0) {
           setStaleError(msg);
         } else {
@@ -807,7 +811,7 @@ export function UnifiedApprovalsPanel({
         }
       }
     },
-    [authUser, selectedKind, checkSessionRevoked]
+    [authUser, selectedKind, checkSessionRevoked, ft]
   );
 
   useEffect(() => {
@@ -911,7 +915,7 @@ export function UnifiedApprovalsPanel({
     }
 
     const rawReason = draftReasons[itemKey] ?? '';
-    const check = validateApprovalDecisionReason(rawReason);
+    const check = validateApprovalDecisionReason(rawReason, locale);
     if (!check.ok) {
       setActionError(check.message);
       return;
@@ -934,13 +938,13 @@ export function UnifiedApprovalsPanel({
       if (!mountedRef.current) return;
       if (!outcome.ok) {
         if (checkSessionRevoked(outcome.status, outcome.code)) return;
-        setActionError(formatDecisionErrorMessage(outcome));
+        setActionError(formatDecisionErrorMessage(outcome, locale));
         return;
       }
       handleDecisionSuccess(itemKey, outcome.data);
     } catch (err) {
       if (!mountedRef.current) return;
-      setActionError(err instanceof Error ? err.message : 'Network error submitting decision.');
+      setActionError(err instanceof Error ? err.message : ft("approvals.err.networkSubmit", "Network error submitting decision."));
     } finally {
       if (mountedRef.current) {
         setDecisionBusyKey(null);
@@ -978,7 +982,7 @@ export function UnifiedApprovalsPanel({
         if (!verifyRes.ok) {
           const err = readServerErr(verifyPayload, verifyRes.status);
           if (checkSessionRevoked(verifyRes.status, err.code)) return;
-          setMfaError(formatDecisionErrorMessage(err));
+          setMfaError(formatDecisionErrorMessage(err, locale));
           return;
         }
         const verifiedParsed = validateMfaVerifyResponse(verifyPayload);
@@ -1025,13 +1029,13 @@ export function UnifiedApprovalsPanel({
               return;
             }
             if (checkSessionRevoked(directProbe.status, directProbe.code)) return;
-            setMfaError(formatDecisionErrorMessage(directProbe));
+            setMfaError(formatDecisionErrorMessage(directProbe, locale));
             return;
           }
           if (err.code === 'STEP_UP_INVALID') {
             setMfaPrompt((prev) => (prev ? { ...prev, needsTotpVerify: true } : prev));
           }
-          setMfaError(formatDecisionErrorMessage(err));
+          setMfaError(formatDecisionErrorMessage(err, locale));
           return;
         }
 
@@ -1047,13 +1051,13 @@ export function UnifiedApprovalsPanel({
       if (!mountedRef.current) return;
       if (!outcome.ok) {
         if (checkSessionRevoked(outcome.status, outcome.code)) return;
-        setMfaError(formatDecisionErrorMessage(outcome));
+        setMfaError(formatDecisionErrorMessage(outcome, locale));
         return;
       }
       handleDecisionSuccess(itemKey, outcome.data);
     } catch (err) {
       if (!mountedRef.current) return;
-      setMfaError(err instanceof Error ? err.message : 'Network error during MFA step-up decision.');
+      setMfaError(err instanceof Error ? err.message : ft("approvals.err.networkMfaSubmit", "Network error during MFA step-up decision."));
     } finally {
       if (mountedRef.current) {
         setMfaBusy(false);
@@ -1201,7 +1205,7 @@ export function UnifiedApprovalsPanel({
             </div>
           </div>
           {lastDecisionNotice.decision.mfaGrantId && (
-            <StatusPill tone="petrol" label="MFA Verified" mono showDot={false} />
+            <StatusPill tone="petrol" label={ft("approvals.mfaVerifiedBadge", "MFA Verified")} mono showDot={false} />
           )}
         </div>
       )}
@@ -1441,7 +1445,7 @@ export function UnifiedApprovalsPanel({
                           type="password"
                           value={manualStepUpToken}
                           onChange={(e) => setManualStepUpToken(e.target.value)}
-                          placeholder="Optional step-up token"
+                          placeholder={ft("approvals.mfaTokenPlaceholder", "Optional step-up token")}
                           className="ao-focus w-full min-h-11 px-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-sm ao-tabular text-[var(--ao-ink)]"
                         />
                       </div>

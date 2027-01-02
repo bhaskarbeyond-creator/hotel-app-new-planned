@@ -46,7 +46,7 @@ export function V4PublicLandingPage({
   onNavigate,
   onSelectDestination,
 }: V4PublicLandingPageProps) {
-  const { lang, setLang, t } = useI18n();
+  const { lang, locale, setLang, t } = useI18n();
   const publicLang: PublicLang = lang === 'te' || lang === 'hi' ? lang : 'en';
   const chrome = PUBLIC_CHROME_COPY[publicLang];
   const [selectedModule, setSelectedModule] = useState<PublicModuleId | 'ALL'>('ALL');
@@ -152,7 +152,7 @@ export function V4PublicLandingPage({
                   {chrome.signInCta}
                 </Button>
                 <LanguageSelectorPill
-                  value={lang}
+                  value={locale}
                   onChange={setLang}
                   groupLabel={t('app.langSelectorLabel')}
                 />

@@ -1,3 +1,4 @@
+import { useFeatureText } from '../i18n/useFeatureText';
 /**
  * AtithiOps V14.72.0 — Wave U Granular ADMIN Controls Panel
  * Covers `O-01` Tenant Lifecycle, Maker-Checker Feature Flags, and read-only Control Audit Log.
@@ -149,6 +150,7 @@ export default function AdminControlsPanel({
   authUser,
   initialTab = 'tenants',
 }: AdminControlsPanelProps) {
+  const ft = useFeatureText();
   const [activeTab, setActiveTab] = useState<AdminControlsTabId>(initialTab);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -239,7 +241,7 @@ export default function AdminControlsPanel({
       if (!res.ok) {
         setErrorMsg(`${res.code}: ${res.error}`);
       } else {
-        setStatusMsg(`Provisioned tenant ${res.data.item.tenantCode} (v${res.data.item.rowVersion}).`);
+        setStatusMsg(ft("adminControls.provisionedTenantNotice", "Provisioned tenant {tenantCode} (v{rowVersion}).", { tenantCode: String(res.data.item.tenantCode), rowVersion: String(res.data.item.rowVersion) }));
         setTenantCode('');
         setDisplayName('');
         setTenantReason('');
@@ -274,7 +276,7 @@ export default function AdminControlsPanel({
       );
       if (!res.ok) setErrorMsg(`${res.code}: ${res.error}`);
       else {
-        setStatusMsg(`Updated ${res.data.item.tenantCode} to ${res.data.item.status} (v${res.data.item.rowVersion}).`);
+        setStatusMsg(ft("adminControls.updatedTenantStatusNotice", "Updated {tenantCode} to {status} (v{rowVersion}).", { tenantCode: String(res.data.item.tenantCode), status: String(res.data.item.status), rowVersion: String(res.data.item.rowVersion) }));
         await loadActiveTab();
       }
     } finally {
@@ -305,7 +307,7 @@ export default function AdminControlsPanel({
       if (!res.ok) setErrorMsg(`${res.code}: ${res.error}`);
       else {
         setStatusMsg(
-          `Proposed ${res.data.item.flagKey} -> ${String(res.data.item.pendingEnabled)} (awaiting second ADMIN).`
+          ft("adminControls.proposedFlagNotice", "Proposed {flagKey} -> {pendingEnabled} (awaiting second ADMIN).", { flagKey: String(res.data.item.flagKey), pendingEnabled: String(String(res.data.item.pendingEnabled)) })
         );
         setFlagKey('');
         setFlagReason('');
@@ -341,7 +343,7 @@ export default function AdminControlsPanel({
       if (!res.ok) setErrorMsg(`${res.code}: ${res.error}`);
       else {
         setStatusMsg(
-          `${decision === 'APPROVE' ? 'Approved' : 'Rejected'} ${res.data.item.flagKey} (enabled: ${String(res.data.item.enabled)}).`
+          ft("adminControls.decidedFlagNotice", "{decisionVerb} {flagKey} (enabled: {enabled}).", { decisionVerb: String(decision === 'APPROVE' ? 'Approved' : 'Rejected'), flagKey: String(res.data.item.flagKey), enabled: String(String(res.data.item.enabled)) })
         );
         await loadActiveTab();
       }
@@ -357,19 +359,16 @@ export default function AdminControlsPanel({
       as="section"
       elevation={1}
       padding="md"
-      aria-label="Wave U Admin Controls"
-      className="space-y-4"
+      aria-label={ft("adminControls.sectionAriaLabel", "Wave U Admin Controls")}
+      data-testid="admin-controls-panel"
+      className="space-y-4 min-w-0"
     >
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div className="flex items-start gap-2.5">
           <ShieldCheck className="h-5 w-5 text-[var(--ao-petrol)] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-0.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
-              Operator HQ · Tenant Lifecycle &amp; Feature Flags
-            </span>
-            <h3 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
-              Tenant Lifecycle &amp; Governance Controls
-            </h3>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">{ft("adminControls.eyebrow", "Operator HQ · Tenant Lifecycle & Feature Flags")}</span>
+            <h3 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">{ft("adminControls.title", "Tenant Lifecycle & Governance Controls")}</h3>
           </div>
         </div>
         <Button
@@ -379,26 +378,21 @@ export default function AdminControlsPanel({
           onClick={() => void loadActiveTab()}
           leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
           className="text-xs px-3"
-        >
-          Refresh
-        </Button>
+        >{ft("adminControls.refreshButton", "Refresh")}</Button>
       </div>
 
       {/* Honest Maker-Checker Notice */}
       <div className="flex items-start gap-2 px-3 py-2.5 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]">
         <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
         <p>
-          <strong>Maker-checker enforced:</strong> Proposing a feature flag never flips it
-          immediately. A second <span className="font-mono">ADMIN</span> must approve or reject
-          (self-approval returns <span className="font-mono">403 SELF_APPROVAL_FORBIDDEN</span>).
-          No runtime RBAC editor or break-glass override exists.
+          <strong>{ft("adminControls.makerCheckerPrefix", "Maker-checker enforced:")}</strong> {ft("adminControls.makerCheckerBody", "Proposing a feature flag never flips it immediately. A second ADMIN must approve or reject (self-approval returns 403 SELF_APPROVAL_FORBIDDEN). No runtime RBAC editor or break-glass override exists.")}
         </p>
       </div>
 
       {/* Keyboard-accessible tab strip */}
       <div
         role="tablist"
-        aria-label="Admin control sections"
+        aria-label={ft("adminControls.tabsAriaLabel", "Admin control sections")}
         className="flex flex-wrap gap-1.5 border-b border-[var(--ao-border)] pb-3"
       >
         {TABS.map((t, idx) => {
@@ -427,7 +421,7 @@ export default function AdminControlsPanel({
                   : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
-              {t.label}
+              {t.id === 'tenants' ? ft("adminControls.tabTenants", "Tenants") : t.id === 'flags' ? ft("adminControls.tabFeatureFlags", "Feature Flags") : ft("adminControls.tabAuditLog", "Audit Log")}
             </button>
           );
         })}
@@ -453,10 +447,10 @@ export default function AdminControlsPanel({
       )}
 
       {!authUser ? (
-        <p className="text-xs text-[var(--ao-muted)]">Sign in as an ADMIN to manage tenant lifecycle and feature flags.</p>
+        <p className="text-xs text-[var(--ao-muted)]">{ft("adminControls.signInAsAdminNotice", "Sign in as an ADMIN to manage tenant lifecycle and feature flags.")}</p>
       ) : !isAdmin ? (
         <p className="text-xs text-[var(--ao-danger-fg)]">
-          Access restricted: active role is <span className="font-mono">{authUser.role}</span>. ADMIN required.
+          {ft("adminControls.accessRestrictedNotice", "Access restricted: active role is {role}. ADMIN required.", { role: authUser.role })}
         </p>
       ) : (
         <div
@@ -472,9 +466,7 @@ export default function AdminControlsPanel({
                 className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]"
               >
                 <div className="space-y-1">
-                  <label htmlFor="wu-tenant-code" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-                    Tenant Code
-                  </label>
+                  <label htmlFor="wu-tenant-code" className="block text-xs font-medium text-[var(--ao-ink-soft)]">{ft("adminControls.tenantCodeLabel", "Tenant Code")}</label>
                   <input
                     id="wu-tenant-code"
                     required
@@ -485,9 +477,7 @@ export default function AdminControlsPanel({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="wu-tenant-name" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-                    Display Name
-                  </label>
+                  <label htmlFor="wu-tenant-name" className="block text-xs font-medium text-[var(--ao-ink-soft)]">{ft("adminControls.displayNameLabel", "Display Name")}</label>
                   <input
                     id="wu-tenant-name"
                     required
@@ -498,9 +488,7 @@ export default function AdminControlsPanel({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="wu-business-type" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-                    Business Type
-                  </label>
+                  <label htmlFor="wu-business-type" className="block text-xs font-medium text-[var(--ao-ink-soft)]">{ft("adminControls.businessTypeLabel", "Business Type")}</label>
                   <select
                     id="wu-business-type"
                     value={businessType}
@@ -515,9 +503,7 @@ export default function AdminControlsPanel({
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="wu-tenant-reason" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-                    Reason
-                  </label>
+                  <label htmlFor="wu-tenant-reason" className="block text-xs font-medium text-[var(--ao-ink-soft)]">{ft("adminControls.reasonLabel", "Reason")}</label>
                   <input
                     id="wu-tenant-reason"
                     required
@@ -533,41 +519,37 @@ export default function AdminControlsPanel({
                     disabled={busy}
                     leftIcon={<Building2 className="h-3.5 w-3.5" />}
                     className="text-xs px-4"
-                  >
-                    Provision Tenant
-                  </Button>
+                  >{ft("adminControls.provisionTenantButton", "Provision Tenant")}</Button>
                 </div>
               </form>
 
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-ink-soft)]">
                 <span>
-                  <strong>Zero hard deletes:</strong> Tenants transition strictly through <span className="font-mono">PROVISIONED → ACTIVE → SUSPENDED / ARCHIVED</span> with full audit trail.
+                  <strong>{ft("adminControls.zeroHardDeletesPrefix", "Zero hard deletes:")}</strong> Tenants transition strictly through <span className="font-mono">PROVISIONED → ACTIVE → SUSPENDED / ARCHIVED</span> with full audit trail.
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <StatusPill tone="success" label="ACTIVE" mono />
-                  <StatusPill tone="warn" label="SUSPENDED" mono />
-                  <StatusPill tone="neutral" label="ARCHIVED" mono />
+                  <StatusPill tone="success" label={ft("adminControls.statusActivePill", "ACTIVE")} mono />
+                  <StatusPill tone="warn" label={ft("adminControls.statusSuspendedPill", "SUSPENDED")} mono />
+                  <StatusPill tone="neutral" label={ft("adminControls.statusArchivedPill", "ARCHIVED")} mono />
                 </div>
               </div>
 
-              <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
+              <div role="region" aria-label={ft("adminControls.tabTenants", "Tenants")} tabIndex={0} className="ao-focus min-w-0 overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
                 <table className="w-full min-w-[640px] text-left text-xs">
                   <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)] border-b border-[var(--ao-border)]">
                     <tr>
-                      <th className="px-3 py-2 font-medium">Code</th>
-                      <th className="px-3 py-2 font-medium">Name</th>
-                      <th className="px-3 py-2 font-medium">Type</th>
-                      <th className="px-3 py-2 font-medium">Status</th>
-                      <th className="px-3 py-2 font-medium">Ver</th>
-                      <th className="px-3 py-2 font-medium">Transitions</th>
+                      <th className="px-3 py-2 font-medium">{ft("adminControls.colTenantCode", "Code")}</th>
+                      <th className="px-3 py-2 font-medium">{ft("adminControls.colTenantName", "Name")}</th>
+                      <th className="px-3 py-2 font-medium">{ft("adminControls.colTenantType", "Type")}</th>
+                      <th className="px-3 py-2 font-medium">{ft("adminControls.colTenantStatus", "Status")}</th>
+                      <th className="px-3 py-2 font-medium">{ft("adminControls.colTenantVersion", "Ver")}</th>
+                      <th className="px-3 py-2 font-medium">{ft("adminControls.colTenantTransitions", "Transitions")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--ao-border)]">
                     {tenants.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-3 py-4 text-center text-[var(--ao-muted)]">
-                          No tenant lifecycle records yet.
-                        </td>
+                        <td colSpan={6} className="px-3 py-4 text-center text-[var(--ao-muted)]">{ft("adminControls.tenantsEmpty", "No tenant lifecycle records yet.")}</td>
                       </tr>
                     ) : (
                       tenants.map((t) => (
@@ -582,7 +564,7 @@ export default function AdminControlsPanel({
                           <td className="px-3 py-2">
                             <div className="flex flex-wrap gap-1.5">
                               {NEXT_STATUSES[t.status].length === 0 ? (
-                                <span className="text-[var(--ao-muted)]">Terminal</span>
+                                <span className="text-[var(--ao-muted)]">{ft("adminControls.terminalStatusLabel", "Terminal")}</span>
                               ) : (
                                 NEXT_STATUSES[t.status].map((next) => (
                                   <button
@@ -614,36 +596,30 @@ export default function AdminControlsPanel({
                 className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]"
               >
                 <div className="space-y-1">
-                  <label htmlFor="wu-flag-key" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-                    Flag Key
-                  </label>
+                  <label htmlFor="wu-flag-key" className="block text-xs font-medium text-[var(--ao-ink-soft)]">{ft("adminControls.flagKeyLabel", "Flag Key")}</label>
                   <input
                     id="wu-flag-key"
                     required
                     value={flagKey}
                     onChange={(e) => setFlagKey(e.target.value)}
-                    placeholder="gate_qr_offline_mode"
+                    placeholder={ft("adminControls.flagKeyPlaceholder", "gate_qr_offline_mode")}
                     className={FIELD_CLASS}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="wu-flag-target" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-                    Proposed State
-                  </label>
+                  <label htmlFor="wu-flag-target" className="block text-xs font-medium text-[var(--ao-ink-soft)]">{ft("adminControls.proposedStateLabel", "Proposed State")}</label>
                   <select
                     id="wu-flag-target"
                     value={pendingEnabled ? 'true' : 'false'}
                     onChange={(e) => setPendingEnabled(e.target.value === 'true')}
                     className={FIELD_CLASS}
                   >
-                    <option value="true">Enabled (true)</option>
-                    <option value="false">Disabled (false)</option>
+                    <option value="true">{ft("adminControls.optionEnabled", "Enabled (true)")}</option>
+                    <option value="false">{ft("adminControls.optionDisabled", "Disabled (false)")}</option>
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="wu-flag-reason" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-                    Reason
-                  </label>
+                  <label htmlFor="wu-flag-reason" className="block text-xs font-medium text-[var(--ao-ink-soft)]">{ft("adminControls.reasonLabel", "Reason")}</label>
                   <input
                     id="wu-flag-reason"
                     required
@@ -659,14 +635,12 @@ export default function AdminControlsPanel({
                     disabled={busy}
                     leftIcon={<Flag className="h-3.5 w-3.5" />}
                     className="text-xs px-4"
-                  >
-                    Propose Flag Change
-                  </Button>
+                  >{ft("adminControls.proposeFlagButton", "Propose Flag Change")}</Button>
                 </div>
               </form>
 
               {pendingFlags.length > 0 && (
-                <div className="space-y-3" aria-label="Pending maker-checker flag reviews">
+                <div className="space-y-3" aria-label={ft("adminControls.pendingFlagReviewsAriaLabel", "Pending maker-checker flag reviews")}>
                   {pendingFlags.map((f) => {
                     const isMaker = Boolean(
                       authUser?.sub &&
@@ -676,9 +650,9 @@ export default function AdminControlsPanel({
                     return (
                       <MakerCheckerDiffCard
                         key={`diff-${f.id}`}
-                        title={`Feature Flag: ${f.flagKey}`}
+                        title={ft("adminControls.featureFlagCardTitle", "Feature Flag: {flagKey}", { flagKey: String(f.flagKey) })}
                         referenceId={`FLAG v${f.rowVersion} · ${f.id.slice(0, 8)}`}
-                        statusLabel={isMaker ? 'SELF-APPROVAL BLOCKED' : 'PENDING_APPROVAL'}
+                        statusLabel={isMaker ? ft("adminControls.selfApprovalBlockedStatus", "SELF-APPROVAL BLOCKED") : ft("adminControls.pendingApprovalStatus", "PENDING_APPROVAL")}
                         statusTone={isMaker ? 'danger' : 'warn'}
                         makerLabel={
                           isMaker
@@ -686,7 +660,7 @@ export default function AdminControlsPanel({
                             : maskActorRef(f.requestedBy)
                         }
                         checkerLabel={
-                          isMaker ? 'Second ADMIN required' : 'Eligible (distinct ADMIN)'
+                          isMaker ? ft("adminControls.checkerSecondAdminRequired", "Second ADMIN required") : ft("adminControls.checkerEligible", "Eligible (distinct ADMIN)")
                         }
                         reason={f.reason}
                         diffs={[
@@ -705,12 +679,12 @@ export default function AdminControlsPanel({
                               >
                                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                                 <span>
-                                  <strong>Cannot Approve (Maker-Checker):</strong> You requested this change. A second <span className="font-mono">ADMIN</span> must approve it (<span className="font-mono">403 SELF_APPROVAL_FORBIDDEN</span>).
+                                  <strong>{ft("adminControls.cannotApproveMakerPrefix", "Cannot Approve (Maker-Checker):")}</strong> {ft("adminControls.cannotApproveMakerBody", "You requested this change. A second ADMIN must approve it (403 SELF_APPROVAL_FORBIDDEN).")}
                                 </span>
                               </div>
                             ) : (
                               <p className="text-[11px] text-[var(--ao-muted)]">
-                                Second <span className="font-mono">ADMIN</span> verification satisfied — review diff before approving.
+                                {ft("adminControls.secondAdminSatisfied", "Second ADMIN verification satisfied — review diff before approving.")}
                               </p>
                             )}
                             <div className="flex flex-wrap items-center gap-2">
@@ -719,22 +693,20 @@ export default function AdminControlsPanel({
                                 disabled={busy || isMaker}
                                 title={
                                   isMaker
-                                    ? 'Maker-Checker: requester cannot self-approve (403 SELF_APPROVAL_FORBIDDEN)'
+                                    ? ft("adminControls.selfApproveTitle", "Maker-Checker: requester cannot self-approve (403 SELF_APPROVAL_FORBIDDEN)")
                                     : undefined
                                 }
                                 onClick={() => void handleDecideFlag(f, 'APPROVE')}
                                 className="ao-focus min-h-11 px-3 py-1.5 text-xs font-semibold text-[var(--ao-success-fg)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
                               >
-                                {isMaker ? 'Approve Blocked (Maker)' : 'Approve'}
+                                {isMaker ? ft("adminControls.approveBlockedMakerButton", "Approve Blocked (Maker)") : ft("adminControls.approveButton", "Approve")}
                               </button>
                               <button
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void handleDecideFlag(f, 'REJECT')}
                                 className="ao-focus min-h-11 px-3 py-1.5 text-xs font-semibold text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
-                              >
-                                Reject
-                              </button>
+                              >{ft("adminControls.rejectButton", "Reject")}</button>
                             </div>
                           </div>
                         }
@@ -744,23 +716,21 @@ export default function AdminControlsPanel({
                 </div>
               )}
 
-              <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
+              <div role="region" aria-label={ft("adminControls.tabFeatureFlags", "Feature Flags")} tabIndex={0} className="ao-focus min-w-0 overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
                 <table className="w-full min-w-[600px] text-left text-xs">
                   <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)] border-b border-[var(--ao-border)]">
                     <tr>
-                      <th className="px-3 py-2 font-medium">Flag Key</th>
-                      <th className="px-3 py-2 font-medium">Enabled</th>
-                      <th className="px-3 py-2 font-medium">Status</th>
-                      <th className="px-3 py-2 font-medium">Pending</th>
-                      <th className="px-3 py-2 font-medium">Maker-Checker</th>
+                      <th className="px-3 py-2 font-medium">{ft("adminControls.flagKeyLabel", "Flag Key")}</th>
+                      <th className="px-3 py-2 font-medium">{ft("adminControls.colEnabled", "Enabled")}</th>
+                      <th className="px-3 py-2 font-medium">{ft("adminControls.colTenantStatus", "Status")}</th>
+                      <th className="px-3 py-2 font-medium">{ft("adminControls.colPending", "Pending")}</th>
+                      <th className="px-3 py-2 font-medium">{ft("adminControls.colMakerChecker", "Maker-Checker")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--ao-border)]">
                     {flags.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="px-3 py-4 text-center text-[var(--ao-muted)]">
-                          No feature flags proposed yet.
-                        </td>
+                        <td colSpan={5} className="px-3 py-4 text-center text-[var(--ao-muted)]">{ft("adminControls.flagsEmpty", "No feature flags proposed yet.")}</td>
                       </tr>
                     ) : (
                       flags.map((f) => (
@@ -791,26 +761,24 @@ export default function AdminControlsPanel({
                                     disabled={busy || isMakerRow}
                                     title={
                                       isMakerRow
-                                        ? 'Maker-Checker: requester cannot self-approve (403 SELF_APPROVAL_FORBIDDEN)'
+                                        ? ft("adminControls.selfApproveTitle", "Maker-Checker: requester cannot self-approve (403 SELF_APPROVAL_FORBIDDEN)")
                                         : undefined
                                     }
                                     onClick={() => void handleDecideFlag(f, 'APPROVE')}
                                     className="ao-focus min-h-11 px-2.5 py-1 text-[11px] font-medium text-[var(--ao-success-fg)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-[var(--ao-radius-sm)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
                                   >
-                                    {isMakerRow ? 'Blocked' : 'Approve'}
+                                    {isMakerRow ? ft("adminControls.blockedButton", "Blocked") : ft("adminControls.approveButton", "Approve")}
                                   </button>
                                   <button
                                     type="button"
                                     disabled={busy}
                                     onClick={() => void handleDecideFlag(f, 'REJECT')}
                                     className="ao-focus min-h-11 px-2.5 py-1 text-[11px] font-medium text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-sm)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
-                                  >
-                                    Reject
-                                  </button>
+                                  >{ft("adminControls.rejectButton", "Reject")}</button>
                                 </div>
                               );
                             })() : (
-                              <span className="text-[var(--ao-muted)] ao-tabular">Stable (v{f.rowVersion})</span>
+                              <span className="text-[var(--ao-muted)] ao-tabular">{ft("adminControls.stableVersionLabel", "Stable (v{rowVersion})", { rowVersion: String(f.rowVersion) })}</span>
                             )}
                           </td>
                         </tr>
@@ -823,27 +791,25 @@ export default function AdminControlsPanel({
           )}
 
           {activeTab === 'audit' && (
-            <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
+            <div role="region" aria-label={ft("adminControls.tabAuditLog", "Audit Log")} tabIndex={0} className="ao-focus min-w-0 overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
               <div className="flex items-center gap-1.5 px-3 py-2 bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] text-xs text-[var(--ao-muted)]">
                 <History className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Append-only audit log (UPDATE / DELETE / TRUNCATE blocked by DB triggers)</span>
+                <span>{ft("adminControls.auditBanner", "Append-only audit log (UPDATE / DELETE / TRUNCATE blocked by DB triggers)")}</span>
               </div>
               <table className="w-full min-w-[680px] text-left text-xs">
                 <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)] border-b border-[var(--ao-border)]">
                   <tr>
-                    <th className="px-3 py-2 font-medium">Entity</th>
-                    <th className="px-3 py-2 font-medium">Action</th>
-                    <th className="px-3 py-2 font-medium">Actor</th>
-                    <th className="px-3 py-2 font-medium">Reason (Scrubbed)</th>
-                    <th className="px-3 py-2 font-medium">Timestamp</th>
+                    <th className="px-3 py-2 font-medium">{ft("adminControls.colAuditEntity", "Entity")}</th>
+                    <th className="px-3 py-2 font-medium">{ft("adminControls.colAuditAction", "Action")}</th>
+                    <th className="px-3 py-2 font-medium">{ft("adminControls.colAuditActor", "Actor")}</th>
+                    <th className="px-3 py-2 font-medium">{ft("adminControls.colAuditReason", "Reason (Scrubbed)")}</th>
+                    <th className="px-3 py-2 font-medium">{ft("adminControls.colAuditTimestamp", "Timestamp")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--ao-border)]">
                   {auditRows.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-3 py-4 text-center text-[var(--ao-muted)]">
-                        No audit entries recorded yet.
-                      </td>
+                      <td colSpan={5} className="px-3 py-4 text-center text-[var(--ao-muted)]">{ft("adminControls.auditEmpty", "No audit entries recorded yet.")}</td>
                     </tr>
                   ) : (
                     auditRows.map((row) => (
@@ -851,7 +817,7 @@ export default function AdminControlsPanel({
                         <td className="px-3 py-2 font-mono text-[var(--ao-ink)]">{row.entityType}</td>
                         <td className="px-3 py-2 font-mono text-[var(--ao-petrol)]">{row.action}</td>
                         <td className="px-3 py-2">
-                          <MaskedIdentifierChip label="ID" maskedValue={maskActorRef(row.actorUserId)} />
+                          <MaskedIdentifierChip label={ft("adminControls.colAuditActorIdLabel", "ID")} maskedValue={maskActorRef(row.actorUserId)} />
                         </td>
                         <td className="px-3 py-2 text-[var(--ao-ink-soft)]">{row.reason}</td>
                         <td className="px-3 py-2 font-mono ao-tabular text-[var(--ao-muted)]">{row.createdAt}</td>

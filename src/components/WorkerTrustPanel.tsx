@@ -1,3 +1,4 @@
+import { useFeatureText } from '../i18n/useFeatureText';
 /**
  * AtithiOps V14.54 — Wave D Worker Trust & Safety Panel (Lazy-Loaded, Live-First PG16)
  *
@@ -66,6 +67,7 @@ function TrustBadge({ value }: { value: string }) {
 }
 
 export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps) {
+  const ft = useFeatureText();
   const [activeTab, setActiveTab] = useState<TrustTab>('passport');
   const [sortKey, setSortKey] = useState<string>('createdAt');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -194,7 +196,7 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
       return;
     }
     setGSummary('');
-    setActionMsg(`Grievance submitted (${res.data.id.slice(0, 8)} · SLA ${res.data.slaDueAt.slice(0, 16)}Z).`);
+    setActionMsg(ft("trust.grievance.submittedMsg", "Grievance submitted ({id} · SLA {slaDueAt}Z).", { id: String(res.data.id.slice(0, 8)), slaDueAt: String(res.data.slaDueAt.slice(0, 16)) }));
     grievancesRes.reload();
   };
 
@@ -213,7 +215,7 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
       setActionErr(`${res.code}: ${res.error}`);
       return;
     }
-    setActionMsg(`SOS logged for "${res.data.coarseZone}". In an emergency, dial 112 immediately.`);
+    setActionMsg(ft("trust.sos.loggedMsg", "SOS logged for \"{zone}\". In an emergency, dial 112 immediately.", { zone: String(res.data.coarseZone) }));
     sosRes.reload();
   };
 
@@ -236,11 +238,12 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
       } else {
         padRef.current.clear();
         setHasStroke(false);
-        setActionMsg(`PoSH policy acknowledged (SHA-256 ${res.data.ackSha256.slice(0, 12)}…).`);
+        setActionMsg(ft("trust.posh.ackedMsg", "PoSH policy acknowledged (SHA-256 {digest}…).", { digest: String(res.data.ackSha256.slice(0, 12)) }));
         poshRes.reload();
       }
-    } catch {
-      setActionErr('Unable to hash signature locally in this browser.');
+    } catch (err) {
+      console.warn('[worker-trust] hash failed:', err instanceof Error ? err.name : 'unknown');
+      setActionErr(ft("trust.posh.errHash", "Unable to hash signature locally in this browser."));
     } finally {
       setBusy(false);
     }
@@ -248,118 +251,120 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
 
   const grievanceCols = useMemo<ColumnDef<GrievanceRecord, unknown>[]>(
     () => [
-      { id: 'category', header: 'Category', accessorKey: 'category', enableSorting: false },
+      { id: 'category', header: ft("trust.col.category", "Category"), accessorKey: 'category', enableSorting: false },
       {
         id: 'severity',
-        header: 'Severity',
+        header: ft("trust.col.severity", "Severity"),
         accessorKey: 'severity',
         cell: ({ getValue }) => <TrustBadge value={String(getValue())} />,
       },
       {
         id: 'status',
-        header: 'Status',
+        header: ft("trust.col.status", "Status"),
         accessorKey: 'status',
         cell: ({ getValue }) => <TrustBadge value={String(getValue())} />,
       },
-      { id: 'summary', header: 'Summary', accessorKey: 'summary', enableSorting: false },
+      { id: 'summary', header: ft("trust.col.summary", "Summary"), accessorKey: 'summary', enableSorting: false },
       {
         id: 'slaDueAt',
-        header: 'SLA Due (UTC)',
+        header: ft("trust.col.slaDueUtc", "SLA Due (UTC)"),
         accessorKey: 'slaDueAt',
         cell: ({ getValue }) => String(getValue()).slice(0, 16).replace('T', ' '),
       },
-      { id: 'rowVersion', header: 'Rev', accessorKey: 'rowVersion', enableSorting: false },
+      { id: 'rowVersion', header: ft("trust.col.rev", "Rev"), accessorKey: 'rowVersion', enableSorting: false },
     ],
-    []
+    [ft]
   );
 
   const incidentCols = useMemo<ColumnDef<IncidentRecord, unknown>[]>(
     () => [
-      { id: 'refMasked', header: 'Ref', accessorKey: 'refMasked', enableSorting: false },
-      { id: 'category', header: 'Category', accessorKey: 'category' },
+      { id: 'refMasked', header: ft("trust.col.ref", "Ref"), accessorKey: 'refMasked', enableSorting: false },
+      { id: 'category', header: ft("trust.col.category", "Category"), accessorKey: 'category' },
       {
         id: 'status',
-        header: 'Status',
+        header: ft("trust.col.status", "Status"),
         accessorKey: 'status',
         cell: ({ getValue }) => <TrustBadge value={String(getValue())} />,
       },
-      { id: 'summary', header: 'Summary', accessorKey: 'summary', enableSorting: false },
+      { id: 'summary', header: ft("trust.col.summary", "Summary"), accessorKey: 'summary', enableSorting: false },
       {
         id: 'createdAt',
-        header: 'Logged',
+        header: ft("trust.col.logged", "Logged"),
         accessorKey: 'createdAt',
         cell: ({ getValue }) => String(getValue()).slice(0, 16).replace('T', ' '),
       },
     ],
-    []
+    [ft]
   );
 
   const sosCols = useMemo<ColumnDef<SosRecord, unknown>[]>(
     () => [
-      { id: 'coarseZone', header: 'Coarse Zone', accessorKey: 'coarseZone', enableSorting: false },
+      { id: 'coarseZone', header: ft("trust.col.coarseZone", "Coarse Zone"), accessorKey: 'coarseZone', enableSorting: false },
       {
         id: 'status',
-        header: 'Status',
+        header: ft("trust.col.status", "Status"),
         accessorKey: 'status',
         cell: ({ getValue }) => <TrustBadge value={String(getValue())} />,
       },
       {
         id: 'createdAt',
-        header: 'Time (UTC)',
+        header: ft("trust.col.timeUtc", "Time (UTC)"),
         accessorKey: 'createdAt',
         cell: ({ getValue }) => String(getValue()).slice(0, 16).replace('T', ' '),
       },
     ],
-    []
+    [ft]
   );
 
   const poshCols = useMemo<ColumnDef<PoshAckRecord, unknown>[]>(
     () => [
-      { id: 'policyVersion', header: 'Policy', accessorKey: 'policyVersion' },
-      { id: 'locale', header: 'Locale', accessorKey: 'locale', enableSorting: false },
+      { id: 'policyVersion', header: ft("trust.col.policy", "Policy"), accessorKey: 'policyVersion' },
+      { id: 'locale', header: ft("trust.col.locale", "Locale"), accessorKey: 'locale', enableSorting: false },
       {
         id: 'ackSha256',
-        header: 'SHA-256 Digest',
+        header: ft("trust.col.sha256Digest", "SHA-256 Digest"),
         accessorKey: 'ackSha256',
         enableSorting: false,
         cell: ({ getValue }) => `${String(getValue()).slice(0, 16)}…`,
       },
       {
         id: 'createdAt',
-        header: 'Signed At',
+        header: ft("trust.col.signedAt", "Signed At"),
         accessorKey: 'createdAt',
         cell: ({ getValue }) => String(getValue()).slice(0, 16).replace('T', ' '),
       },
     ],
-    []
+    [ft]
   );
 
   const tabs: Array<{ id: TrustTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-    { id: 'passport', label: 'Passport', icon: UserCheck },
-    { id: 'payout', label: 'Payout Status', icon: CheckCircle2 },
-    { id: 'grievances', label: 'Grievances', icon: FileWarning },
-    { id: 'incidents', label: 'Incidents', icon: Info },
-    { id: 'sos', label: 'SOS Safety', icon: AlertOctagon },
-    { id: 'posh', label: 'PoSH Ack', icon: ShieldCheck },
+    { id: 'passport', label: ft("trust.tab.passport", "Passport"), icon: UserCheck },
+    { id: 'payout', label: ft("trust.tab.payout", "Payout Status"), icon: CheckCircle2 },
+    { id: 'grievances', label: ft("trust.tab.grievances", "Grievances"), icon: FileWarning },
+    { id: 'incidents', label: ft("trust.tab.incidents", "Incidents"), icon: Info },
+    { id: 'sos', label: ft("trust.tab.sos", "SOS Safety"), icon: AlertOctagon },
+    { id: 'posh', label: ft("trust.tab.posh", "PoSH Ack"), icon: ShieldCheck },
   ];
 
-  const liveBadge = hasAuth ? TRUST_LIVE_BADGE : TRUST_OFFLINE_BADGE;
+
+  const activeResource = { passport: passportRes, payout: payoutRes, grievances: grievancesRes, incidents: incidentsRes, sos: sosRes, posh: poshRes }[activeTab];
+  const verified = activeResource.status === 'live';
+  const liveBadge = !hasAuth ? ft('trust.badge.offlinePreview', TRUST_OFFLINE_BADGE)
+    : verified ? ft('trust.badge.livePg16', TRUST_LIVE_BADGE)
+    : activeResource.status === 'loading' ? ft('trust.badge.checking', 'Checking live records')
+    : ft('trust.badge.unavailable', 'Data unavailable');
 
   return (
-    <section className="space-y-4" data-testid="worker-trust-panel">
+    <section className="space-y-4 min-w-0" data-testid="worker-trust-panel">
       <SurfaceCard elevation={1} padding="sm" className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="space-y-0.5">
-            <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
-              Worker Trust &amp; Safety
-            </h2>
-            <p className="text-xs text-[var(--ao-ink-soft)]">
-              Shift passport, read-only payout status mirror, grievances, incidents, SOS logs, and hash-only PoSH acknowledgements.
-            </p>
+            <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">{ft("trust.header.title", "Worker Trust & Safety")}</h2>
+            <p className="text-xs text-[var(--ao-ink-soft)]">{ft("trust.header.subtitle", "Shift passport, read-only payout status mirror, grievances, incidents, SOS logs, and hash-only PoSH acknowledgements.")}</p>
           </div>
           <span data-testid="trust-source-badge" className="shrink-0">
             <StatusPill
-              tone={hasAuth ? 'success' : 'warn'}
+              tone={verified ? 'success' : 'warn'}
               label={liveBadge}
               mono
               className="text-[11px]"
@@ -369,7 +374,7 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
 
         <div
           role="tablist"
-          aria-label="Worker trust sections"
+          aria-label={ft("trust.aria.tabs", "Worker trust sections")}
           className="grid grid-cols-2 sm:grid-cols-3 gap-2"
         >
           {tabs.map(({ id, label, icon: Icon }) => (
@@ -386,7 +391,7 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
               }`}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="whitespace-normal break-words leading-snug">{label}</span>
+              <span className="min-w-0 whitespace-normal break-words leading-snug">{label}</span>
             </button>
           ))}
         </div>
@@ -408,38 +413,38 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
           {!hasAuth || !isWorker ? (
             <p className="text-xs text-[var(--ao-ink-soft)]">
               {!hasAuth
-                ? 'Sign in with a worker account to view your live PG16 shift passport.'
-                : 'Worker shift passport is restricted to WORKER accounts.'}
+                ? ft("trust.passport.signInPrompt", "Sign in with a worker account to view your live PG16 shift passport.")
+                : ft("trust.passport.restrictedToWorker", "Worker shift passport is restricted to WORKER accounts.")}
             </p>
           ) : passportRes.status === 'loading' ? (
-            <p className="text-xs text-[var(--ao-ink-soft)]">Loading live shift passport…</p>
+            <p role="status" aria-busy="true" className="text-xs text-[var(--ao-ink-soft)]">{ft("trust.passport.loading", "Loading live shift passport…")}</p>
           ) : passportRes.error ? (
             <p role="alert" className="text-xs text-[var(--ao-danger-fg)]">{passportRes.error}</p>
           ) : passportRes.data ? (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 tabular-nums">
               <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
-                <div className="text-[11px] text-[var(--ao-muted)]">Active Shifts</div>
+                <div className="text-[11px] text-[var(--ao-muted)]">{ft("trust.passport.activeShifts", "Active Shifts")}</div>
                 <div className="text-xl font-semibold text-[var(--ao-ink)]">{passportRes.data.activeAssignments}</div>
               </div>
               <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
-                <div className="text-[11px] text-[var(--ao-muted)]">Completed Shifts</div>
+                <div className="text-[11px] text-[var(--ao-muted)]">{ft("trust.passport.completedShifts", "Completed Shifts")}</div>
                 <div className="text-xl font-semibold text-[var(--ao-ink)]">{passportRes.data.completedShifts}</div>
               </div>
               <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
-                <div className="text-[11px] text-[var(--ao-muted)]">Open Grievances</div>
+                <div className="text-[11px] text-[var(--ao-muted)]">{ft("trust.passport.openGrievances", "Open Grievances")}</div>
                 <div className="text-xl font-semibold text-[var(--ao-ink)]">{passportRes.data.openGrievances}</div>
               </div>
               <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
-                <div className="text-[11px] text-[var(--ao-muted)]">PoSH Ack</div>
+                <div className="text-[11px] text-[var(--ao-muted)]">{ft("trust.tab.posh", "PoSH Ack")}</div>
                 <div className="text-sm font-semibold text-[var(--ao-ink)] mt-1">
                   {passportRes.data.poshAcknowledged
-                    ? `Signed (${passportRes.data.latestPoshPolicyVersion ?? 'v1'})`
-                    : 'Pending'}
+                    ? ft("trust.passport.signedVersion", "Signed ({version})", { version: String(passportRes.data.latestPoshPolicyVersion ?? 'v1') })
+                    : ft("trust.passport.pending", "Pending")}
                 </div>
               </div>
             </div>
           ) : (
-            <p className="text-xs text-[var(--ao-ink-soft)]">No passport records found.</p>
+            <p className="text-xs text-[var(--ao-ink-soft)]">{ft("trust.passport.empty", "No passport records found.")}</p>
           )}
         </SurfaceCard>
       )}
@@ -447,26 +452,24 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
       {activeTab === 'payout' && (
         <SurfaceCard elevation={1} padding="md" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-[var(--ao-ink-soft)]">
-              Read-only status mirror only — zero worker wallet or balance ledger is maintained here.
-            </p>
+            <p className="text-xs text-[var(--ao-ink-soft)]">{ft("trust.payout.mirrorNote", "Read-only status mirror only — zero worker wallet or balance ledger is maintained here.")}</p>
             <div className="flex flex-wrap items-center gap-2">
-              <ZeroFeeTrustShield compact label="₹0 worker fee forever · No worker wallet · Direct bank DBT" />
-              <StatusPill tone="success" label="Zero wallet balance" showDot={false} />
+              <ZeroFeeTrustShield compact label={ft("trust.payout.zeroFeeShield", "₹0 worker fee forever · No worker wallet · Direct bank DBT")} />
+
             </div>
           </div>
           {!hasAuth ? (
-            <p className="text-xs text-[var(--ao-ink-soft)]">Sign in to view live booking and payout status strings.</p>
+            <p className="text-xs text-[var(--ao-ink-soft)]">{ft("trust.payout.signInPrompt", "Sign in to view live booking and payout status strings.")}</p>
           ) : payoutRes.status === 'loading' ? (
-            <p className="text-xs text-[var(--ao-ink-soft)]">Loading status mirror…</p>
+            <p role="status" aria-busy="true" className="text-xs text-[var(--ao-ink-soft)]">{ft("trust.payout.loading", "Loading status mirror…")}</p>
           ) : payoutRes.error ? (
             <p role="alert" className="text-xs text-[var(--ao-danger-fg)]">{payoutRes.error}</p>
           ) : payoutRes.data && payoutRes.data.bookingStatuses.length > 0 ? (
             <div className="divide-y divide-[var(--ao-border)]">
               {payoutRes.data.bookingStatuses.map((b) => (
-                <div key={b.bookingId} className="py-2 flex items-center justify-between text-xs gap-2">
+                <div key={b.bookingId} className="py-2 flex flex-wrap items-center justify-between text-xs gap-2">
                   <span className="ao-tabular text-[var(--ao-ink-soft)]">{b.bookingId.slice(0, 8)}</span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <TrustBadge value={b.bookingStatus} />
                     <TrustBadge value={b.payoutReadinessStatus} />
                   </div>
@@ -474,7 +477,7 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
               ))}
             </div>
           ) : (
-            <p className="text-xs text-[var(--ao-ink-soft)]">No payout status rows yet.</p>
+            <p className="text-xs text-[var(--ao-ink-soft)]">{ft("trust.payout.empty", "No payout status rows yet.")}</p>
           )}
         </SurfaceCard>
       )}
@@ -485,41 +488,41 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
             <form onSubmit={handleCreateGrievance} className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-lg)] p-4 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                  <span>Category</span>
+                  <span>{ft("trust.col.category", "Category")}</span>
                   <select
                     value={gCategory}
                     onChange={(e) => setGCategory(e.target.value as GrievanceRecord['category'])}
                     className="ao-focus w-full min-h-11 px-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-[var(--ao-ink)] text-xs"
                   >
-                    <option value="PAY_DELAY">PAY_DELAY</option>
-                    <option value="SAFETY">SAFETY</option>
-                    <option value="MISCONDUCT">MISCONDUCT</option>
-                    <option value="SHIFT_DISPUTE">SHIFT_DISPUTE</option>
-                    <option value="OTHER">OTHER</option>
+                    <option value="PAY_DELAY">{ft("trust.grievance.category.PAY_DELAY", "PAY_DELAY")}</option>
+                    <option value="SAFETY">{ft("trust.grievance.category.SAFETY", "SAFETY")}</option>
+                    <option value="MISCONDUCT">{ft("trust.grievance.category.MISCONDUCT", "MISCONDUCT")}</option>
+                    <option value="SHIFT_DISPUTE">{ft("trust.grievance.category.SHIFT_DISPUTE", "SHIFT_DISPUTE")}</option>
+                    <option value="OTHER">{ft("trust.grievance.category.OTHER", "OTHER")}</option>
                   </select>
                 </label>
                 <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
-                  <span>Severity</span>
+                  <span>{ft("trust.col.severity", "Severity")}</span>
                   <select
                     value={gSeverity}
                     onChange={(e) => setGSeverity(e.target.value as GrievanceRecord['severity'])}
                     className="ao-focus w-full min-h-11 px-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-[var(--ao-ink)] text-xs"
                   >
-                    <option value="LOW">LOW (7d SLA)</option>
-                    <option value="MEDIUM">MEDIUM (72h SLA)</option>
-                    <option value="HIGH">HIGH (24h SLA)</option>
-                    <option value="CRITICAL">CRITICAL (4h SLA)</option>
+                    <option value="LOW">{ft("trust.grievance.severity.LOW", "LOW (7d SLA)")}</option>
+                    <option value="MEDIUM">{ft("trust.grievance.severity.MEDIUM", "MEDIUM (72h SLA)")}</option>
+                    <option value="HIGH">{ft("trust.grievance.severity.HIGH", "HIGH (24h SLA)")}</option>
+                    <option value="CRITICAL">{ft("trust.grievance.severity.CRITICAL", "CRITICAL (4h SLA)")}</option>
                   </select>
                 </label>
               </div>
               <label className="block text-xs text-[var(--ao-ink-soft)] space-y-1">
-                <span>Summary (no phone, Aadhaar, PAN, or email)</span>
+                <span>{ft("trust.grievance.summaryLabel", "Summary (no phone, Aadhaar, PAN, or email)")}</span>
                 <input
                   type="text"
                   maxLength={300}
                   value={gSummary}
                   onChange={(e) => setGSummary(e.target.value)}
-                  placeholder="Describe the shift or safety issue briefly"
+                  placeholder={ft("trust.grievance.summaryPlaceholder", "Describe the shift or safety issue briefly")}
                   className="ao-focus w-full min-h-11 px-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-[var(--ao-ink)] text-xs placeholder:text-[var(--ao-muted)]"
                 />
               </label>
@@ -528,19 +531,17 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
                 variant="primary"
                 disabled={busy || !gSummary.trim()}
                 className="text-xs"
-              >
-                Submit Grievance
-              </Button>
+              >{ft("trust.grievance.submitBtn", "Submit Grievance")}</Button>
             </form>
           )}
           <DataTableShell
-            ariaLabel="Worker grievances"
+            ariaLabel={ft("trust.grievance.tableAria", "Worker grievances")}
             testId="trust-grievances-table"
             data={grievancesRes.data?.items ?? []}
             columns={grievanceCols}
             loading={grievancesRes.status === 'loading'}
             error={grievancesRes.error}
-            emptyMessage={!hasAuth ? 'Sign in as a worker or admin to view grievances.' : 'No grievances recorded.'}
+            emptyMessage={!hasAuth ? ft("trust.grievance.emptySignedOut", "Sign in as a worker or admin to view grievances.") : ft("trust.grievance.emptySignedIn", "No grievances recorded.")}
             sortKey={sortKey}
             sortDir={sortDir}
             onSortChange={handleSort}
@@ -558,22 +559,18 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
               data-testid="operator-incidents-queue-header"
               className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-lg)] px-4 py-3"
             >
-              <h3 className="text-xs font-semibold text-[var(--ao-ink)]">
-                Safety &amp; SOS Incident Queue (O-05) — Masked Incidents
-              </h3>
-              <p className="text-[11px] text-[var(--ao-muted)] mt-0.5">
-                Tenant-wide operator review queue for masked venue and safety incident reports.
-              </p>
+              <h3 className="text-xs font-semibold text-[var(--ao-ink)]">{ft("trust.incident.adminHeading", "Safety & SOS Incident Queue (O-05) — Masked Incidents")}</h3>
+              <p className="text-[11px] text-[var(--ao-muted)] mt-0.5">{ft("trust.incident.adminSubheading", "Tenant-wide operator review queue for masked venue and safety incident reports.")}</p>
             </div>
           )}
           <DataTableShell
-            ariaLabel="Incident reports"
+            ariaLabel={ft("trust.incident.tableAria", "Incident reports")}
             testId="trust-incidents-table"
             data={incidentsRes.data?.items ?? []}
             columns={incidentCols}
             loading={incidentsRes.status === 'loading'}
             error={incidentsRes.error}
-            emptyMessage={!hasAuth ? 'Sign in to view incident reports.' : 'No incident reports recorded.'}
+            emptyMessage={!hasAuth ? ft("trust.incident.emptySignedOut", "Sign in to view incident reports.") : ft("trust.incident.emptySignedIn", "No incident reports recorded.")}
             sortKey={sortKey}
             sortDir={sortDir}
             onSortChange={handleSort}
@@ -591,18 +588,14 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
               data-testid="operator-sos-queue-header"
               className="bg-[var(--ao-surface)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-lg)] px-4 py-3"
             >
-              <h3 className="text-xs font-semibold text-[var(--ao-danger-fg)]">
-                Safety &amp; SOS Incident Queue (O-05) — Append-Only SOS Signals
-              </h3>
-              <p className="text-[11px] text-[var(--ao-danger-fg)] mt-0.5">
-                Tenant-wide operator monitor for worker SOS events (coarse zone only, no exact GPS).
-              </p>
+              <h3 className="text-xs font-semibold text-[var(--ao-danger-fg)]">{ft("trust.sos.adminHeading", "Safety & SOS Incident Queue (O-05) — Append-Only SOS Signals")}</h3>
+              <p className="text-[11px] text-[var(--ao-danger-fg)] mt-0.5">{ft("trust.sos.adminSubheading", "Tenant-wide operator monitor for worker SOS events (coarse zone only, no exact GPS).")}</p>
             </div>
           )}
           {hasAuth && isWorker && (
             <div className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-lg)] p-4 space-y-3">
               <p className="text-xs text-[var(--ao-danger-fg)] font-medium">
-                In a life-safety emergency, call <strong>112</strong> immediately. Coarse zone only — never enter exact GPS coordinates or phone numbers.
+                {ft("trust.sos.emergencyNote", "In a life-safety emergency, call 112 immediately. Coarse zone only — never enter exact GPS coordinates or phone numbers.")}
               </p>
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
@@ -610,7 +603,7 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
                   maxLength={64}
                   value={sosZone}
                   onChange={(e) => setSosZone(e.target.value)}
-                  aria-label="Coarse venue zone"
+                  aria-label={ft("trust.sos.zoneAria", "Coarse venue zone")}
                   className="ao-focus flex-1 min-h-11 px-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-[var(--ao-ink)] text-xs"
                 />
                 <Button
@@ -618,20 +611,18 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
                   disabled={busy || !sosZone.trim()}
                   onClick={handleTriggerSos}
                   className="text-xs"
-                >
-                  Trigger SOS Alert
-                </Button>
+                >{ft("trust.sos.triggerBtn", "Trigger SOS Alert")}</Button>
               </div>
             </div>
           )}
           <DataTableShell
-            ariaLabel="SOS events"
+            ariaLabel={ft("trust.sos.tableAria", "SOS events")}
             testId="trust-sos-table"
             data={sosRes.data?.items ?? []}
             columns={sosCols}
             loading={sosRes.status === 'loading'}
             error={sosRes.error}
-            emptyMessage={!hasAuth ? 'Sign in as a worker or admin to view SOS logs.' : 'No SOS events recorded.'}
+            emptyMessage={!hasAuth ? ft("trust.sos.emptySignedOut", "Sign in as a worker or admin to view SOS logs.") : ft("trust.sos.emptySignedIn", "No SOS events recorded.")}
             sortKey={sortKey}
             sortDir={sortDir}
             onSortChange={handleSort}
@@ -646,11 +637,11 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
         <div className="space-y-4">
           <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-lg)] p-4 space-y-3">
             <p className="text-xs text-[var(--ao-ink-soft)]">
-              Draw your acknowledgement below. It is hashed locally with SHA-256 — <strong>only the hash</strong> is sent and stored (no signature image leaves your device).
+              {ft("trust.posh.drawNote", "Draw your acknowledgement below. It is hashed locally with SHA-256 — only the hash is sent and stored (no signature image leaves your device).")}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <label className="text-xs text-[var(--ao-ink-soft)] flex items-center gap-2">
-                <span>Language</span>
+                <span>{ft("trust.posh.languageLabel", "Language")}</span>
                 <select
                   value={poshLocale}
                   onChange={(e) => setPoshLocale(e.target.value as 'en' | 'te' | 'hi')}
@@ -666,7 +657,7 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
               ref={canvasRef}
               width={480}
               height={140}
-              aria-label="PoSH acknowledgement signature pad"
+              aria-label={ft("trust.posh.canvasAria", "PoSH acknowledgement signature pad")}
               className="w-full max-w-[480px] h-[140px] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] touch-none"
             />
             <div className="flex flex-wrap gap-2">
@@ -677,27 +668,23 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
                   setHasStroke(false);
                 }}
                 className="text-xs"
-              >
-                Clear
-              </Button>
+              >{ft("trust.posh.clearBtn", "Clear")}</Button>
               <Button
                 variant="primary"
                 disabled={busy || !hasAuth || !isWorker || !hasStroke}
                 onClick={handleSubmitPosh}
                 className="text-xs"
-              >
-                Acknowledge Policy (Hash Only)
-              </Button>
+              >{ft("trust.posh.ackBtn", "Acknowledge Policy (Hash Only)")}</Button>
             </div>
           </div>
           <DataTableShell
-            ariaLabel="PoSH acknowledgements"
+            ariaLabel={ft("trust.posh.tableAria", "PoSH acknowledgements")}
             testId="trust-posh-table"
             data={poshRes.data?.items ?? []}
             columns={poshCols}
             loading={poshRes.status === 'loading'}
             error={poshRes.error}
-            emptyMessage={!hasAuth ? 'Sign in as a worker or admin to view PoSH acknowledgements.' : 'No PoSH acknowledgements recorded.'}
+            emptyMessage={!hasAuth ? ft("trust.posh.emptySignedOut", "Sign in as a worker or admin to view PoSH acknowledgements.") : ft("trust.posh.emptySignedIn", "No PoSH acknowledgements recorded.")}
             sortKey={sortKey}
             sortDir={sortDir}
             onSortChange={handleSort}

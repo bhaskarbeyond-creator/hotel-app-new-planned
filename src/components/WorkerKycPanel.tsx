@@ -563,14 +563,14 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
               type="submit"
               variant="primary"
               loading={busy}
-              className="text-xs whitespace-nowrap shrink-0"
+              className="text-xs whitespace-normal break-words max-w-full"
             >
               {t('kyc.submitBtn')}
             </Button>
             <Button
               variant="secondary"
               onClick={handleClear}
-              className="text-xs whitespace-nowrap shrink-0"
+              className="text-xs whitespace-normal break-words max-w-full"
             >
               {t('kyc.clearBtn')}
             </Button>

@@ -32,32 +32,33 @@ export function FieldMobileFlow({
   sosSlot,
   children,
 }: FieldMobileFlowProps) {
-  const { lang, setLang, t } = useI18n();
+  const { locale, setLang, t } = useI18n();
 
   return (
     <div
       aria-label={t('archetype.mobileFrameLabel')}
       className="w-full max-w-[360px] mx-auto bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-card)] shadow-[var(--ao-elevation-1)] overflow-hidden"
     >
-      <header className="px-4 py-3 bg-[var(--ao-ink)] text-[var(--ao-inverse)] flex items-center justify-between gap-2">
+      <header className="px-4 py-3 bg-[var(--ao-ink)] text-[var(--ao-inverse)] flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold truncate">{title}</h3>
-          {subtitle && <p className="text-[11px] opacity-80 truncate">{subtitle}</p>}
+          <h3 className="text-sm font-semibold break-words">{title}</h3>
+          {subtitle && <p className="text-[11px] opacity-80 break-words">{subtitle}</p>}
         </div>
         <div
           role="group"
           aria-label={t('app.langSelectorLabel')}
-          className="inline-flex items-center rounded-[var(--ao-radius-sm)] bg-[var(--ao-petrol-dark)] p-0.5 shrink-0"
+          className="inline-flex flex-wrap max-w-full items-center rounded-[var(--ao-radius-sm)] bg-[var(--ao-petrol-dark)] p-0.5 shrink-0"
         >
           {SUPPORTED_LANGUAGES.map((opt) => (
             <button
               key={opt.code}
               type="button"
-              aria-label={opt.ariaLabel}
-              aria-pressed={lang === opt.code}
+              aria-label={opt.nativeLabel + " — " + opt.ariaLabel}
+              lang={opt.code}
+              aria-pressed={locale === opt.code}
               onClick={() => setLang(opt.code)}
               className={`ao-focus min-h-11 min-w-11 px-1.5 text-[11px] font-medium rounded-[var(--ao-radius-sm)] transition-colors ${
-                lang === opt.code ? 'bg-[var(--ao-surface)] text-[var(--ao-ink)]' : 'text-[var(--ao-inverse)] opacity-85 hover:opacity-100'
+                locale === opt.code ? 'bg-[var(--ao-surface)] text-[var(--ao-ink)]' : 'text-[var(--ao-inverse)] opacity-85 hover:opacity-100'
               }`}
             >
               {opt.nativeLabel}

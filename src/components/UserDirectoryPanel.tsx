@@ -1,3 +1,4 @@
+import { useFeatureText } from '../i18n/useFeatureText';
 /**
  * AtithiOps V14.84 — Wave V4-08B.2 Audited User Directory & Access Controls (ADMIN -> People & Access)
  *
@@ -63,14 +64,6 @@ const ROLE_TONES: Record<ClientUserRole, StatusPillTone> = {
   WORKER: 'success',
 };
 
-const ROLE_LABELS: Record<DirectoryRoleFilter, string> = {
-  ALL: 'All Users',
-  ADMIN: 'Administrators',
-  BUYER: 'Hotel Accounts',
-  AGENCY: 'Agency Accounts',
-  WORKER: 'Worker Directory',
-};
-
 const ALL_USER_ROLES: readonly ClientUserRole[] = CANONICAL_ADMIN_ROLES;
 
 type ActiveDrawer =
@@ -99,6 +92,14 @@ export default function UserDirectoryPanel({
   authUser,
   onNavigateSessions,
 }: UserDirectoryPanelProps) {
+  const ft = useFeatureText();
+  const roleLabels = {
+    ALL: ft("users.roleFilterAll", "All Users"),
+    ADMIN: ft("users.roleFilterAdmin", "Administrators"),
+    BUYER: ft("users.roleFilterBuyer", "Hotel Accounts"),
+    AGENCY: ft("users.roleFilterAgency", "Agency Accounts"),
+    WORKER: ft("users.roleFilterWorker", "Worker Directory"),
+  };
   const [roleFilter, setRoleFilter] = useState<DirectoryRoleFilter>('ALL');
   const [activeFilter, setActiveFilter] = useState<DirectoryActiveFilter>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -209,7 +210,7 @@ export default function UserDirectoryPanel({
         const validation = validateAdminUsersResponse(data);
         if (!validation.ok) {
           if (!controller.signal.aborted) {
-            setErrorMessage('Data unavailable: invalid response schema');
+            setErrorMessage(ft("users.errInvalidSchema", "Data unavailable: invalid response schema"));
             if (!isLoadMore) {
               setUsers([]);
               setCountsByRole(null);
@@ -240,7 +241,7 @@ export default function UserDirectoryPanel({
           return;
         }
         if (!controller.signal.aborted) {
-          setErrorMessage('Data unavailable: network error');
+          setErrorMessage(ft("users.errNetwork", "Data unavailable: network error"));
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -249,7 +250,7 @@ export default function UserDirectoryPanel({
         }
       }
     },
-    [roleFilter, activeFilter, debouncedQuery, authToken]
+    [roleFilter, activeFilter, debouncedQuery, authToken, ft]
   );
 
   // Trigger initial / filter changes fetch
@@ -435,8 +436,8 @@ export default function UserDirectoryPanel({
     const totalRevoked = outcome.data.revokedCookieSessions + outcome.data.revokedBearerSessions;
     setActionSuccess(
       nextActive
-        ? `Account reactivated for ${outcome.data.user.displayName}.`
-        : `Account suspended for ${outcome.data.user.displayName}. ${totalRevoked} active session(s) revoked immediately.`
+        ? ft("users.reactivatedSuccess", "Account reactivated for {displayName}.", { displayName: outcome.data.user.displayName })
+        : ft("users.suspendedSuccess", "Account suspended for {displayName}. {revokedCount} active session(s) revoked immediately.", { displayName: outcome.data.user.displayName, revokedCount: totalRevoked })
     );
     setActiveDrawer(null);
     setInspectorMode('overview');
@@ -450,7 +451,7 @@ export default function UserDirectoryPanel({
   const handleConfirmRoleChange = async (item: ClientAdminUserItem) => {
     const reasonCheck = validateAdminMutationReason(drawerReason);
     if (drawerRole === item.role) {
-      setDrawerError('Select a different role before confirming.');
+      setDrawerError(ft("users.errSameRole", "Select a different role before confirming."));
       return;
     }
     if (!reasonCheck.ok) {
@@ -479,7 +480,7 @@ export default function UserDirectoryPanel({
     }
     const totalRevoked = outcome.data.revokedCookieSessions + outcome.data.revokedBearerSessions;
     setActionSuccess(
-      `Role updated to ${outcome.data.user.role} for ${outcome.data.user.displayName}. ${totalRevoked} active session(s) revoked immediately.`
+      ft("users.roleUpdatedSuccess", "Role updated to {role} for {displayName}. {revokedCount} active session(s) revoked immediately.", { role: outcome.data.user.role, displayName: outcome.data.user.displayName, revokedCount: totalRevoked })
     );
     setActiveDrawer(null);
     setInspectorMode('overview');
@@ -511,13 +512,13 @@ export default function UserDirectoryPanel({
           <div>
             <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
               {item.active
-                ? `Suspend ${item.displayName}`
-                : `Reactivate ${item.displayName}`}
+                ? ft("users.suspendHeading", "Suspend {displayName}", { displayName: String(item.displayName) })
+                : ft("users.reactivateHeading", "Reactivate {displayName}", { displayName: String(item.displayName) })}
             </h3>
             <p className="text-xs text-[var(--ao-muted)] mt-0.5">
               {item.active
-                ? 'Suspending this account immediately revokes all active cookie and API sessions. This action is recorded in the audit log.'
-                : 'Reactivating restores sign-in access for this user. This action is recorded in the audit log.'}
+                ? ft("users.suspendDesc", "Suspending this account immediately revokes all active cookie and API sessions. This action is recorded in the audit log.")
+                : ft("users.reactivateDesc", "Reactivating restores sign-in access for this user. This action is recorded in the audit log.")}
             </p>
           </div>
         </div>
@@ -525,9 +526,7 @@ export default function UserDirectoryPanel({
         {item.active && (
           <div className="flex items-start gap-2 rounded-[var(--ao-radius-sm)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-soft)] p-3 text-xs text-[var(--ao-danger-fg)]">
             <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <span>
-              Active sessions for {item.maskedEmail} will be terminated immediately upon confirmation.
-            </span>
+            <span>{ft("users.suspendSessionWarning", "Active sessions for {maskedEmail} will be terminated immediately upon confirmation.", { maskedEmail: String(item.maskedEmail) })}</span>
           </div>
         )}
 
@@ -535,9 +534,7 @@ export default function UserDirectoryPanel({
           <label
             htmlFor={`${prefix}status-reason-${item.id}`}
             className="block text-xs font-medium text-[var(--ao-ink)]"
-          >
-            Audit reason (minimum 5 characters)
-          </label>
+          >{ft("users.auditReasonLabel", "Audit reason (minimum 5 characters)")}</label>
           <textarea
             id={`${prefix}status-reason-${item.id}`}
             data-testid={scope === 'inspector' ? 'inspector-status-reason' : `user-status-reason-${item.id}`}
@@ -550,14 +547,12 @@ export default function UserDirectoryPanel({
             }}
             placeholder={
               item.active
-                ? 'Enter reason for suspending this account...'
-                : 'Enter reason for reactivating this account...'
+                ? ft("users.suspendReasonPlaceholder", "Enter reason for suspending this account...")
+                : ft("users.reactivateReasonPlaceholder", "Enter reason for reactivating this account...")
             }
             className="ao-focus w-full px-3 py-2 text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
           />
-          <p className="text-[11px] text-[var(--ao-muted)] ao-tabular">
-            {trimmedReasonLen}/500 characters
-          </p>
+          <p className="text-[11px] text-[var(--ao-muted)] ao-tabular">{ft("users.charCountProgress", "{count}/500 characters", { count: String(trimmedReasonLen) })}</p>
         </div>
 
         {drawerNeedsTotp && (
@@ -566,7 +561,7 @@ export default function UserDirectoryPanel({
               htmlFor={`${prefix}status-totp-${item.id}`}
               className="block text-xs font-medium text-[var(--ao-ink)]"
             >
-              6-digit Authenticator Code (MFA Step-Up)
+              {ft("users.mfaCodeLabel", "6-digit Authenticator Code (MFA Step-Up)")}
             </label>
             <input
               id={`${prefix}status-totp-${item.id}`}
@@ -577,7 +572,7 @@ export default function UserDirectoryPanel({
               autoComplete="one-time-code"
               value={drawerTotpCode}
               onChange={(e) => setDrawerTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="Enter 6-digit TOTP code"
+              placeholder={ft("mfa.verifyTotpPlaceholder", "Enter 6-digit TOTP code")}
               className="ao-focus w-full min-h-11 px-3 py-2 font-mono text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
             />
           </div>
@@ -602,9 +597,7 @@ export default function UserDirectoryPanel({
             disabled={drawerSubmitting}
             onClick={onCancel}
             className="min-h-11 text-xs"
-          >
-            Cancel
-          </Button>
+          >{ft("users.cancelButton", "Cancel")}</Button>
           <Button
             type="button"
             variant={item.active ? 'danger' : 'primary'}
@@ -614,10 +607,10 @@ export default function UserDirectoryPanel({
             className="min-h-11 text-xs font-semibold"
           >
             {drawerSubmitting
-              ? 'Applying...'
+              ? ft("users.applyingLabel", "Applying...")
               : item.active
-                ? 'Confirm Suspend'
-                : 'Confirm Reactivate'}
+                ? ft("users.confirmSuspendButton", "Confirm Suspend")
+                : ft("users.confirmReactivateButton", "Confirm Reactivate")}
           </Button>
         </div>
       </div>
@@ -634,28 +627,22 @@ export default function UserDirectoryPanel({
     return (
       <div className="space-y-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] p-4">
         <div>
-          <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
-            Change Role for {item.displayName}
-          </h3>
+          <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{ft("users.changeRoleHeading", "Change Role for {displayName}", { displayName: String(item.displayName) })}</h3>
           <p className="text-xs text-[var(--ao-muted)] mt-0.5">
-            Current role: <strong className="text-[var(--ao-ink)]">{item.role}</strong> ({item.maskedEmail})
+            {ft("users.currentRoleLabel", "Current role: {role} ({maskedEmail})", { role: item.role, maskedEmail: item.maskedEmail })}
           </p>
         </div>
 
         <div className="flex items-start gap-2 rounded-[var(--ao-radius-sm)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-soft)] p-3 text-xs text-[var(--ao-danger-fg)]">
           <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <span>
-            Warning: changing a user&apos;s role immediately revokes all active cookie and API sessions. They must sign in again.
-          </span>
+          <span>{ft("users.roleChangeWarning", "Warning: changing a user's role immediately revokes all active cookie and API sessions. They must sign in again.")}</span>
         </div>
 
         <div className="space-y-1.5">
           <label
             htmlFor={`${prefix}role-select-${item.id}`}
             className="block text-xs font-medium text-[var(--ao-ink)]"
-          >
-            New Role
-          </label>
+          >{ft("users.newRoleLabel", "New Role")}</label>
           <select
             id={`${prefix}role-select-${item.id}`}
             data-testid={scope === 'inspector' ? 'inspector-role-select' : `user-role-select-${item.id}`}
@@ -678,9 +665,7 @@ export default function UserDirectoryPanel({
           <label
             htmlFor={`${prefix}role-reason-${item.id}`}
             className="block text-xs font-medium text-[var(--ao-ink)]"
-          >
-            Audit reason (minimum 5 characters)
-          </label>
+          >{ft("users.auditReasonLabel", "Audit reason (minimum 5 characters)")}</label>
           <textarea
             id={`${prefix}role-reason-${item.id}`}
             data-testid={scope === 'inspector' ? 'inspector-role-reason' : `user-role-reason-${item.id}`}
@@ -691,12 +676,10 @@ export default function UserDirectoryPanel({
               setDrawerReason(e.target.value);
               if (drawerError) setDrawerError(null);
             }}
-            placeholder="Enter reason for changing this user's role..."
+            placeholder={ft("users.roleReasonPlaceholder", "Enter reason for changing this user's role...")}
             className="ao-focus w-full px-3 py-2 text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
           />
-          <p className="text-[11px] text-[var(--ao-muted)] ao-tabular">
-            {trimmedReasonLen}/500 characters
-          </p>
+          <p className="text-[11px] text-[var(--ao-muted)] ao-tabular">{ft("users.charCountProgress", "{count}/500 characters", { count: String(trimmedReasonLen) })}</p>
         </div>
 
         {drawerNeedsTotp && (
@@ -705,7 +688,7 @@ export default function UserDirectoryPanel({
               htmlFor={`${prefix}role-totp-${item.id}`}
               className="block text-xs font-medium text-[var(--ao-ink)]"
             >
-              6-digit Authenticator Code (MFA Step-Up)
+              {ft("users.mfaCodeLabel", "6-digit Authenticator Code (MFA Step-Up)")}
             </label>
             <input
               id={`${prefix}role-totp-${item.id}`}
@@ -716,7 +699,7 @@ export default function UserDirectoryPanel({
               autoComplete="one-time-code"
               value={drawerTotpCode}
               onChange={(e) => setDrawerTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="Enter 6-digit TOTP code"
+              placeholder={ft("mfa.verifyTotpPlaceholder", "Enter 6-digit TOTP code")}
               className="ao-focus w-full min-h-11 px-3 py-2 font-mono text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
             />
           </div>
@@ -741,9 +724,7 @@ export default function UserDirectoryPanel({
             disabled={drawerSubmitting}
             onClick={onCancel}
             className="min-h-11 text-xs"
-          >
-            Cancel
-          </Button>
+          >{ft("users.cancelButton", "Cancel")}</Button>
           <Button
             type="button"
             variant="primary"
@@ -756,7 +737,7 @@ export default function UserDirectoryPanel({
             onClick={() => void handleConfirmRoleChange(item)}
             className="min-h-11 text-xs font-semibold"
           >
-            {drawerSubmitting ? 'Updating...' : 'Confirm Role Change'}
+            {drawerSubmitting ? ft("users.updatingLabel", "Updating...") : ft("users.confirmRoleChangeButton", "Confirm Role Change")}
           </Button>
         </div>
       </div>
@@ -774,19 +755,14 @@ export default function UserDirectoryPanel({
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <Users className="h-5 w-5 text-[var(--ao-primary)]" aria-hidden="true" />
-              <h2 className="text-lg font-bold text-[var(--ao-ink)]">
-                Tenant User Directory
-              </h2>
+              <h2 className="text-lg font-bold text-[var(--ao-ink)]">{ft("users.title", "Tenant User Directory")}</h2>
               {persistenceMode && (
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)]">
                   {persistenceMode}
                 </span>
               )}
             </div>
-            <p className="text-xs text-[var(--ao-muted)] max-w-2xl">
-              Tenant-scoped directory with audited suspension, reactivation, and role controls. All email addresses
-              are privacy-masked to prevent PII leakage. Zero credentials or security tokens are exposed.
-            </p>
+            <p className="text-xs text-[var(--ao-muted)] max-w-2xl">{ft("users.subtitle", "Tenant-scoped directory with audited suspension, reactivation, and role controls. All email addresses are privacy-masked to prevent PII leakage. Zero credentials or security tokens are exposed.")}</p>
           </div>
 
           <div className="flex items-center gap-2">
@@ -798,9 +774,7 @@ export default function UserDirectoryPanel({
                 onClick={onNavigateSessions}
                 leftIcon={<Shield className="h-4 w-4" aria-hidden="true" />}
                 className="min-h-11 text-xs"
-              >
-                Active Sessions
-              </Button>
+              >{ft("users.activeSessionsNavButton", "Active Sessions")}</Button>
             )}
             <Button
               type="button"
@@ -815,16 +789,14 @@ export default function UserDirectoryPanel({
                 />
               }
               className="min-h-11 text-xs"
-            >
-              Refresh
-            </Button>
+            >{ft("users.refreshButton", "Refresh")}</Button>
           </div>
         </div>
 
         {/* Role Tabs */}
         <div
           role="tablist"
-          aria-label="Filter directory by role"
+          aria-label={ft("users.roleTabsAriaLabel", "Filter directory by role")}
           className="mt-6 flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3"
         >
           {roleTabItems.map((tabRole) => {
@@ -844,7 +816,7 @@ export default function UserDirectoryPanel({
                     : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)] hover:text-[var(--ao-ink)] border border-[var(--ao-border)]'
                 }`}
               >
-                <span>{ROLE_LABELS[tabRole]}</span>
+                <span>{roleLabels[tabRole]}</span>
                 <span
                   data-testid={`role-count-${tabRole.toLowerCase()}`}
                   className={`px-1.5 py-0.5 rounded-full text-[10px] ao-tabular ${
@@ -863,9 +835,7 @@ export default function UserDirectoryPanel({
         {/* Filters and Search Bar */}
         <div className="mt-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
           <div className="md:col-span-8 relative">
-            <label htmlFor="user-directory-search-input" className="sr-only">
-              Search users by name or email
-            </label>
+            <label htmlFor="user-directory-search-input" className="sr-only">{ft("users.searchSrLabel", "Search users by name or email")}</label>
             <div className="relative">
               <Search
                 className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--ao-muted)] pointer-events-none"
@@ -877,13 +847,13 @@ export default function UserDirectoryPanel({
                 data-testid="user-directory-search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search users by name or masked email prefix..."
+                placeholder={ft("users.searchPlaceholder", "Search users by name or masked email prefix...")}
                 className="ao-focus w-full min-h-11 pl-10 pr-4 py-2 text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)] transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
-                  aria-label="Clear search"
+                  aria-label={ft("users.clearSearchAriaLabel", "Clear search")}
                   onClick={() => setSearchQuery('')}
                   className="ao-focus min-h-11 absolute right-2 top-1/2 -translate-y-1/2 px-2 text-[var(--ao-muted)] hover:text-[var(--ao-ink)]"
                 >
@@ -895,9 +865,7 @@ export default function UserDirectoryPanel({
 
           <div className="md:col-span-4 flex items-center gap-2">
             <Filter className="h-4 w-4 text-[var(--ao-muted)] shrink-0" aria-hidden="true" />
-            <label htmlFor="user-directory-status-select" className="sr-only">
-              Filter by account status
-            </label>
+            <label htmlFor="user-directory-status-select" className="sr-only">{ft("users.statusFilterSrLabel", "Filter by account status")}</label>
             <select
               id="user-directory-status-select"
               data-testid="user-directory-status-filter"
@@ -905,9 +873,9 @@ export default function UserDirectoryPanel({
               onChange={(e) => setActiveFilter(e.target.value as DirectoryActiveFilter)}
               className="ao-focus w-full min-h-11 px-3 py-2 text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] transition-colors"
             >
-              <option value="all">Status: All Statuses</option>
-              <option value="true">Status: Active Only</option>
-              <option value="false">Status: Inactive Only</option>
+              <option value="all">{ft("users.statusOptionAll", "Status: All Statuses")}</option>
+              <option value="true">{ft("users.statusOptionActive", "Status: Active Only")}</option>
+              <option value="false">{ft("users.statusOptionInactive", "Status: Inactive Only")}</option>
             </select>
           </div>
         </div>
@@ -917,18 +885,18 @@ export default function UserDirectoryPanel({
           <div className="flex items-center gap-3 text-xs">
             <span className="text-[var(--ao-ink)] font-semibold ao-tabular">
               {errorMessage || totalFiltered === null
-                ? 'Directory: —'
-                : `Showing ${users.length} of ${totalFiltered} matching accounts`}
+                ? ft("users.summaryError", "Directory: —")
+                : ft("users.summaryShowing", "Showing {shown} of {total} matching accounts", { shown: String(users.length), total: String(totalFiltered) })}
             </span>
             <span className="text-[var(--ao-muted)] hidden sm:inline">|</span>
             <span className="text-[var(--ao-muted)] ao-tabular">
-              Tenant Total: {errorMessage || countsByRole === null ? '—' : `${countsByRole.ALL} registered users`}
+              {errorMessage || countsByRole === null ? ft("users.summaryTenantUnknown", "Tenant Total: —") : ft("users.summaryTenantTotal", "Tenant Total: {total} registered users", { total: countsByRole.ALL })}
             </span>
           </div>
 
           <div className="flex items-center gap-2 text-xs text-[var(--ao-muted)]">
             <ShieldAlert className="h-3.5 w-3.5 text-[var(--ao-warn-fg)]" aria-hidden="true" />
-            <span>PII Masking Active</span>
+            <span>{ft("users.piiMaskingActiveBadge", "PII Masking Active")}</span>
           </div>
         </div>
       </SurfaceCard>
@@ -949,9 +917,7 @@ export default function UserDirectoryPanel({
             variant="secondary"
             onClick={() => setActionSuccess(null)}
             className="min-h-11 text-xs"
-          >
-            Dismiss
-          </Button>
+          >{ft("users.dismissButton", "Dismiss")}</Button>
         </SurfaceCard>
       )}
 
@@ -964,7 +930,7 @@ export default function UserDirectoryPanel({
         >
           <div className="flex items-center justify-center gap-2 text-[var(--ao-danger-fg)]">
             <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-            <h3 className="text-sm font-bold">Data unavailable</h3>
+            <h3 className="text-sm font-bold">{ft("users.dataUnavailable", "Data unavailable")}</h3>
           </div>
           <p className="text-xs text-[var(--ao-danger-fg)] max-w-md mx-auto">
             {errorMessage}
@@ -975,9 +941,7 @@ export default function UserDirectoryPanel({
               variant="secondary"
               onClick={handleRefresh}
               className="min-h-11 text-xs"
-            >
-              Retry
-            </Button>
+            >{ft("users.retryButton", "Retry")}</Button>
           </div>
         </SurfaceCard>
       )}
@@ -987,7 +951,7 @@ export default function UserDirectoryPanel({
         <SurfaceCard className="p-6 border border-[var(--ao-border)] bg-[var(--ao-surface)] rounded-[var(--ao-radius-lg)] space-y-3">
           <div className="flex items-center justify-center gap-2 py-8 text-[var(--ao-muted)]">
             <RefreshCw className="h-5 w-5 animate-spin" aria-hidden="true" />
-            <span className="text-xs font-medium">Loading user directory...</span>
+            <span className="text-xs font-medium">{ft("users.loadingDirectory", "Loading user directory...")}</span>
           </div>
         </SurfaceCard>
       )}
@@ -999,12 +963,8 @@ export default function UserDirectoryPanel({
           className="p-12 border border-[var(--ao-border)] bg-[var(--ao-surface)] rounded-[var(--ao-radius-lg)] text-center space-y-3"
         >
           <User className="h-10 w-10 text-[var(--ao-muted)] mx-auto opacity-60" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
-            No matching users found
-          </h3>
-          <p className="text-xs text-[var(--ao-muted)] max-w-sm mx-auto">
-            No users in this tenant match the selected role ({ROLE_LABELS[roleFilter]}), status, or search query.
-          </p>
+          <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{ft("users.emptyHeading", "No matching users found")}</h3>
+          <p className="text-xs text-[var(--ao-muted)] max-w-sm mx-auto">{ft("users.emptyBody", "No users in this tenant match the selected role ({roleLabel}), status, or search query.", { roleLabel: roleLabels[roleFilter] })}</p>
           {(roleFilter !== 'ALL' || activeFilter !== 'all' || searchQuery) && (
             <Button
               type="button"
@@ -1015,9 +975,7 @@ export default function UserDirectoryPanel({
                 setSearchQuery('');
               }}
               className="min-h-11 text-xs mt-2"
-            >
-              Reset all filters
-            </Button>
+            >{ft("users.resetFiltersButton", "Reset all filters")}</Button>
           )}
         </SurfaceCard>
       )}
@@ -1026,17 +984,17 @@ export default function UserDirectoryPanel({
       {!loadingInitial && !errorMessage && users.length > 0 && (
         <div className="space-y-4">
           <SurfaceCard className="overflow-hidden border border-[var(--ao-border)] bg-[var(--ao-surface)] shadow-[var(--ao-elevation-1)] rounded-[var(--ao-radius-lg)]">
-            <div className="overflow-x-auto">
+            <div role="region" aria-label={ft("users.title", "Tenant User Directory")} tabIndex={0} className="ao-focus min-w-0 overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)] font-medium">
-                    <th scope="col" className="px-4 py-3">User & Display Name</th>
-                    <th scope="col" className="px-4 py-3">Role</th>
-                    <th scope="col" className="px-4 py-3">Masked Email</th>
-                    <th scope="col" className="px-4 py-3">Property ID</th>
-                    <th scope="col" className="px-4 py-3">Status</th>
-                    <th scope="col" className="px-4 py-3">Created</th>
-                    <th scope="col" className="px-4 py-3 text-right">Actions</th>
+                    <th scope="col" className="px-4 py-3">{ft("users.colUserDisplayName", "User & Display Name")}</th>
+                    <th scope="col" className="px-4 py-3">{ft("users.colRole", "Role")}</th>
+                    <th scope="col" className="px-4 py-3">{ft("users.colMaskedEmail", "Masked Email")}</th>
+                    <th scope="col" className="px-4 py-3">{ft("users.colPropertyId", "Property ID")}</th>
+                    <th scope="col" className="px-4 py-3">{ft("users.colStatus", "Status")}</th>
+                    <th scope="col" className="px-4 py-3">{ft("users.colCreated", "Created")}</th>
+                    <th scope="col" className="px-4 py-3 text-right">{ft("users.colActions", "Actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--ao-border)]">
@@ -1070,7 +1028,7 @@ export default function UserDirectoryPanel({
                                   e.stopPropagation();
                                   openInspector(item, e.currentTarget);
                                 }}
-                                aria-label={`Inspect account ${item.displayName}`}
+                                aria-label={ft("users.inspectAccountAriaLabel", "Inspect account {displayName}", { displayName: String(item.displayName) })}
                                 className="ao-focus text-left font-semibold text-[var(--ao-ink)] hover:underline rounded-[var(--ao-radius-sm)]"
                               >
                                 {item.displayName}
@@ -1079,9 +1037,7 @@ export default function UserDirectoryPanel({
                                 <span
                                   data-testid={`user-you-badge-${item.id}`}
                                   className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--ao-tonal-soft)] text-[var(--ao-primary)] border border-[var(--ao-border)]"
-                                >
-                                  You
-                                </span>
+                                >{ft("users.youBadge", "You")}</span>
                               )}
                             </div>
                             <div className="text-[10px] font-mono text-[var(--ao-muted)] ao-tabular">
@@ -1116,14 +1072,10 @@ export default function UserDirectoryPanel({
                           <td className="px-4 py-3.5 whitespace-nowrap">
                             {item.active ? (
                               <span className="inline-flex items-center gap-1.5 text-xs text-[var(--ao-success-fg)] font-medium">
-                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                Active
-                              </span>
+                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />{ft("users.statusActive", "Active")}</span>
                             ) : (
                               <span className="inline-flex items-center gap-1.5 text-xs text-[var(--ao-muted)] font-medium">
-                                <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                                Suspended
-                              </span>
+                                <XCircle className="h-3.5 w-3.5" aria-hidden="true" />{ft("users.statusSuspended", "Suspended")}</span>
                             )}
                           </td>
 
@@ -1147,10 +1099,10 @@ export default function UserDirectoryPanel({
                                 aria-disabled={isCurrentUser}
                                 title={
                                   isCurrentUser
-                                    ? 'You cannot suspend your own active account'
+                                    ? ft("users.cannotSuspendSelfTitle", "You cannot suspend your own active account")
                                     : item.active
-                                      ? 'Suspend user account'
-                                      : 'Reactivate user account'
+                                      ? ft("users.suspendAccountTitle", "Suspend user account")
+                                      : ft("users.reactivateAccountTitle", "Reactivate user account")
                                 }
                                 onClick={() => openStatusDrawer(item)}
                                 leftIcon={
@@ -1162,7 +1114,7 @@ export default function UserDirectoryPanel({
                                 }
                                 className="min-h-11 px-3 text-xs"
                               >
-                                {item.active ? 'Suspend' : 'Reactivate'}
+                                {item.active ? ft("users.suspendButton", "Suspend") : ft("users.reactivateButton", "Reactivate")}
                               </Button>
 
                               <Button
@@ -1173,15 +1125,13 @@ export default function UserDirectoryPanel({
                                 aria-disabled={isCurrentUser}
                                 title={
                                   isCurrentUser
-                                    ? 'You cannot change your own role'
-                                    : 'Change user role'
+                                    ? ft("users.cannotChangeOwnRoleTitle", "You cannot change your own role")
+                                    : ft("users.changeUserRoleTitle", "Change user role")
                                 }
                                 onClick={() => openRoleDrawer(item)}
                                 leftIcon={<UserCog className="h-3.5 w-3.5" aria-hidden="true" />}
                                 className="min-h-11 px-3 text-xs"
-                              >
-                                Change Role
-                              </Button>
+                              >{ft("users.changeRoleButton", "Change Role")}</Button>
                             </div>
                           </td>
                         </tr>
@@ -1235,7 +1185,7 @@ export default function UserDirectoryPanel({
                 }
                 className="min-h-11 px-6 text-xs font-semibold"
               >
-                {loadingMore ? 'Loading more users...' : 'Load More Users'}
+                {loadingMore ? ft("users.loadingMoreUsers", "Loading more users...") : ft("users.loadMoreUsersButton", "Load More Users")}
               </Button>
             </div>
           )}
@@ -1258,23 +1208,19 @@ export default function UserDirectoryPanel({
               ref={inspectorDialogRef}
               role="dialog"
               aria-modal="true"
-              aria-label={`Account inspector for ${inspectedUser.displayName}`}
+              aria-label={ft("users.inspectorAriaLabel", "Account inspector for {displayName}", { displayName: String(inspectedUser.displayName) })}
               data-testid="user-inspector-drawer"
               className="w-full max-w-md h-full bg-[var(--ao-surface)] border border-[var(--ao-border)] shadow-[var(--ao-elevation-4)] flex flex-col overflow-hidden"
             >
               <header className="px-5 py-4 border-b border-[var(--ao-border)] flex items-start justify-between gap-3 bg-[var(--ao-surface)]">
                 <div className="min-w-0 space-y-1.5">
-                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
-                    Account Inspector
-                  </span>
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">{ft("users.inspectorHeading", "Account Inspector")}</span>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-semibold text-[var(--ao-ink)] truncate">
+                    <h2 className="text-base font-semibold text-[var(--ao-ink)] min-w-0 break-words">
                       {inspectedUser.displayName}
                     </h2>
                     {isInspectedSelf && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--ao-tonal-soft)] text-[var(--ao-primary)] border border-[var(--ao-border)]">
-                        You
-                      </span>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--ao-tonal-soft)] text-[var(--ao-primary)] border border-[var(--ao-border)]">{ft("users.youBadge", "You")}</span>
                     )}
                     <StatusPill tone={ROLE_TONES[inspectedUser.role]} label={inspectedUser.role} />
                   </div>
@@ -1283,7 +1229,7 @@ export default function UserDirectoryPanel({
                   ref={inspectorCloseBtnRef}
                   type="button"
                   data-testid="user-inspector-close"
-                  aria-label="Close account inspector"
+                  aria-label={ft("users.closeInspectorAriaLabel", "Close account inspector")}
                   disabled={drawerSubmitting}
                   onClick={closeInspector}
                   className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-sm)] text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)] hover:text-[var(--ao-ink)] shrink-0"
@@ -1295,41 +1241,37 @@ export default function UserDirectoryPanel({
               <div className="flex-1 overflow-y-auto p-5 space-y-5">
                 <dl className="divide-y divide-[var(--ao-border)] rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs">
                   <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                    <dt className="text-[var(--ao-muted)]">Status</dt>
+                    <dt className="text-[var(--ao-muted)]">{ft("users.colStatus", "Status")}</dt>
                     <dd>
                       {inspectedUser.active ? (
                         <span className="inline-flex items-center gap-1.5 text-[var(--ao-success-fg)] font-semibold">
-                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          Active
-                        </span>
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />{ft("users.statusActive", "Active")}</span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-[var(--ao-muted)] font-semibold">
-                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          Suspended
-                        </span>
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />{ft("users.statusSuspended", "Suspended")}</span>
                       )}
                     </dd>
                   </div>
                   <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                    <dt className="text-[var(--ao-muted)]">Masked Email</dt>
+                    <dt className="text-[var(--ao-muted)]">{ft("users.colMaskedEmail", "Masked Email")}</dt>
                     <dd className="font-mono text-[var(--ao-ink)] ao-tabular break-all text-right">
                       {inspectedUser.maskedEmail}
                     </dd>
                   </div>
                   <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                    <dt className="text-[var(--ao-muted)]">User ID</dt>
+                    <dt className="text-[var(--ao-muted)]">{ft("users.inspectorUserIdLabel", "User ID")}</dt>
                     <dd className="font-mono text-[11px] text-[var(--ao-ink)] ao-tabular break-all text-right">
                       {inspectedUser.id}
                     </dd>
                   </div>
                   <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                    <dt className="text-[var(--ao-muted)]">Property ID</dt>
+                    <dt className="text-[var(--ao-muted)]">{ft("users.colPropertyId", "Property ID")}</dt>
                     <dd className="font-mono text-[11px] text-[var(--ao-ink)] ao-tabular break-all text-right">
                       {inspectedUser.propertyId ?? '—'}
                     </dd>
                   </div>
                   <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                    <dt className="text-[var(--ao-muted)]">Created</dt>
+                    <dt className="text-[var(--ao-muted)]">{ft("users.colCreated", "Created")}</dt>
                     <dd className="text-[var(--ao-ink)] ao-tabular">
                       {formatUserCreatedDate(inspectedUser.createdAt)}
                     </dd>
@@ -1338,16 +1280,12 @@ export default function UserDirectoryPanel({
 
                 <div className="flex items-start gap-2 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3 text-[11px] text-[var(--ao-muted)]">
                   <ShieldAlert className="h-3.5 w-3.5 text-[var(--ao-warn-fg)] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>
-                    Privacy masking active — zero raw emails, password hashes, or tokens are exposed in this inspector.
-                  </span>
+                  <span>{ft("users.inspectorPrivacyNotice", "Privacy masking active — zero raw emails, password hashes, or tokens are exposed in this inspector.")}</span>
                 </div>
 
                 {inspectorMode === 'overview' && (
                   <div className="space-y-2.5">
-                    <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
-                      Quick Actions
-                    </h3>
+                    <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">{ft("users.inspectorQuickActionsHeading", "Quick Actions")}</h3>
                     <div className="grid grid-cols-1 gap-2">
                       <Button
                         type="button"
@@ -1357,10 +1295,10 @@ export default function UserDirectoryPanel({
                         aria-disabled={isInspectedSelf}
                         title={
                           isInspectedSelf
-                            ? 'You cannot suspend your own active account'
+                            ? ft("users.cannotSuspendSelfTitle", "You cannot suspend your own active account")
                             : inspectedUser.active
-                              ? 'Suspend user account'
-                              : 'Reactivate user account'
+                              ? ft("users.suspendAccountTitle", "Suspend user account")
+                              : ft("users.reactivateAccountTitle", "Reactivate user account")
                         }
                         onClick={() => {
                           setDrawerError(null);
@@ -1378,7 +1316,7 @@ export default function UserDirectoryPanel({
                         }
                         className="min-h-11 w-full text-xs font-semibold"
                       >
-                        {inspectedUser.active ? 'Suspend Account' : 'Reactivate Account'}
+                        {inspectedUser.active ? ft("users.suspendAccountButton", "Suspend Account") : ft("users.reactivateAccountButton", "Reactivate Account")}
                       </Button>
 
                       <Button
@@ -1389,8 +1327,8 @@ export default function UserDirectoryPanel({
                         aria-disabled={isInspectedSelf}
                         title={
                           isInspectedSelf
-                            ? 'You cannot change your own role'
-                            : 'Change user role'
+                            ? ft("users.cannotChangeOwnRoleTitle", "You cannot change your own role")
+                            : ft("users.changeUserRoleTitle", "Change user role")
                         }
                         onClick={() => {
                           setDrawerError(null);
@@ -1402,9 +1340,7 @@ export default function UserDirectoryPanel({
                         }}
                         leftIcon={<UserCog className="h-4 w-4" aria-hidden="true" />}
                         className="min-h-11 w-full text-xs font-semibold"
-                      >
-                        Change Role
-                      </Button>
+                      >{ft("users.changeRoleButton", "Change Role")}</Button>
 
                       {onNavigateSessions && (
                         <Button
@@ -1421,15 +1357,11 @@ export default function UserDirectoryPanel({
                           }}
                           leftIcon={<KeyRound className="h-4 w-4" aria-hidden="true" />}
                           className="min-h-11 w-full text-xs font-semibold"
-                        >
-                          View Active Sessions
-                        </Button>
+                        >{ft("users.viewActiveSessionsButton", "View Active Sessions")}</Button>
                       )}
                     </div>
                     {isInspectedSelf && (
-                      <p className="text-[11px] text-[var(--ao-muted)]">
-                        Self-lockout protection prevents suspending or changing the role of your own active account.
-                      </p>
+                      <p className="text-[11px] text-[var(--ao-muted)]">{ft("users.selfLockoutNotice", "Self-lockout protection prevents suspending or changing the role of your own active account.")}</p>
                     )}
                   </div>
                 )}
@@ -1456,16 +1388,14 @@ export default function UserDirectoryPanel({
               </div>
 
               <footer className="px-5 py-3 border-t border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] flex items-center justify-between gap-2 text-[11px] text-[var(--ao-muted)]">
-                <span className="font-mono">Esc to close</span>
+                <span className="font-mono">{ft("users.escToCloseHint", "Esc to close")}</span>
                 <Button
                   type="button"
                   variant="secondary"
                   disabled={drawerSubmitting}
                   onClick={closeInspector}
                   className="min-h-11 text-xs"
-                >
-                  Close
-                </Button>
+                >{ft("users.closeButton", "Close")}</Button>
               </footer>
             </div>
           </div>

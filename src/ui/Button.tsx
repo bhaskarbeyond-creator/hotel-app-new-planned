@@ -58,7 +58,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       type={type}
       disabled={isDisabled}
       aria-busy={loading || undefined}
-      className={`ao-focus inline-flex items-center justify-center min-h-11 min-w-11 font-semibold rounded-[var(--ao-radius-md)] transition-colors disabled:bg-[var(--ao-disabled-bg)] disabled:text-[var(--ao-disabled-fg)] disabled:border-[var(--ao-border)] disabled:cursor-not-allowed ${
+      className={`ao-focus inline-flex items-center justify-center min-h-11 min-w-11 max-w-full font-semibold rounded-[var(--ao-radius-md)] transition-colors disabled:bg-[var(--ao-disabled-bg)] disabled:text-[var(--ao-disabled-fg)] disabled:border-[var(--ao-border)] disabled:cursor-not-allowed ${
         VARIANT_CLASS[variant]
       } ${SIZE_CLASS[size]} ${fullWidth ? 'w-full' : ''} ${className}`.trim()}
       {...rest}
@@ -72,7 +72,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
           </span>
         )
       )}
-      <span>{children}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
       {!loading && rightIcon && (
         <span className="inline-flex shrink-0" aria-hidden="true">
           {rightIcon}

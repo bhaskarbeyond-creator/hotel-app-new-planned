@@ -57,14 +57,11 @@ export function StatusPill({
   className = '',
 }: StatusPillProps) {
   const styles = PILL_STYLES[tone];
-  const wrapClass = className.includes('whitespace-')
-    ? ''
-    : label.length > 22
-      ? 'whitespace-normal'
-      : 'whitespace-nowrap';
+  // Glyph width differs by script; character count cannot predict fitting.
+  const wrapClass = className.includes('whitespace-') ? '' : 'whitespace-normal';
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold border rounded-full max-w-full ${wrapClass} ${
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold border rounded-full max-w-full min-w-0 ${wrapClass} ${
         mono ? 'ao-tabular' : ''
       } ${styles.wrap} ${className}`.trim()}
     >
@@ -75,7 +72,7 @@ export function StatusPill({
       ) : showDot ? (
         <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${styles.dot}`} aria-hidden="true" />
       ) : null}
-      <span>{label}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
     </span>
   );
 }
