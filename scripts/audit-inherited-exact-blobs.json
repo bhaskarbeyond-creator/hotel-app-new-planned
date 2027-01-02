@@ -2,11 +2,11 @@
   "schemaVersion": "1.0.0",
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
-  "note": "Exact git blob SHAs refreshed after merging Arena #3 3b9916d (4a6ca91+6eddf9e+3b9916d: standbyCallouts 42501 CLOSED, privilege-split 254/254 aggregate CI gate, 17 live-API Playwright specs wired) + 2 caveated AI Studio packs (WCAG 2.2 AA & Observability SLO).",
-  "count": 828,
+  "note": "Exact git blob SHAs refreshed after CI #579 live-api-e2e fixes (:4173 UI vs :4000 API split, public catalog {ok,data} envelope, GATE-A/B always-print + artifact upload) + 4 caveated AI Studio packs (perf, VAPT, incident response, migration cutover).",
+  "count": 835,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
-    ".github/workflows/ci.yml": "23cad6d2e13ad4f709cbf556f38608970c42ecc2",
+    ".github/workflows/ci.yml": "43e46f0157d3a42f13c86a4128f67c15b69628c2",
     "db/migration-slices/035_v4_09a_finance_gst_tally.sql": "3d31cad566a14feb1d41904e05de1586fda2d6ef",
     "db/migration-slices/035c_v4_09a_closing_guards.sql": "1342d909fef3d58c481eb495e42a30df517da0ff",
     "db/migration-slices/036_v4_09b_reports_exports.sql": "c8de4f19bdd0d484d03c94593de68814fc9ec71f",
@@ -832,6 +832,13 @@
     "scripts/ci-apply-database.sh": "3662424a965c7c62741274435424be73aad2de72",
     "scripts/e2e-live-auth-fixture.mts": "cf81a625d040aad779640afd3ea5e4ef7916d72b",
     "server/v4GateCiSplitGuard.test.ts": "06f0162752420d4a2bd6877e2e79b975870c3cfe",
-    "server/v4LiveApiE2eWiring.test.ts": "c8fc17bf9044ccf98801bd2769dc8489c614a7b5"
+    "server/v4LiveApiE2eWiring.test.ts": "c8fc17bf9044ccf98801bd2769dc8489c614a7b5",
+    "docs/DATA_MIGRATION_CUTOVER_AND_ROLLBACK_PLAN.md": "049137c3df52ccf516897bca5793c2bc49240f36",
+    "docs/INCIDENT_RESPONSE_AND_ONCALL_RUNBOOK.md": "68408659e5f328154b3f9354639b410a024cb2f8",
+    "docs/PERF_BUNDLE_AND_SQL_INDEX_AUDIT.md": "3cec8a63251662517896d7a8807941624fb6bdb4",
+    "docs/VAPT_PENTEST_SCOPE_AND_CHECKLIST.md": "91704f04d5ca810d732ca6750d0c4a97310ebe03",
+    "e2e/v4ErrorHandlingAndOfflineState.spec.ts": "b66679c413c91aade79d76c5472551c49918e975",
+    "e2e/v4MobileViewportTouchTargets.spec.ts": "322bf6b3aea17a499b86de449df9c969c23a83cf",
+    "e2e/v4PanIndiaComplianceAndZeroFee.spec.ts": "9e48cca1c94310e8c91fcce0b408781a6442f544"
   }
 }

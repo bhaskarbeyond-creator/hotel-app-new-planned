@@ -738,37 +738,49 @@ jobs:
           MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
         run: |
           set -euo pipefail
+          rc=0
           node scripts/run-all-v4-contract-tests.mjs \
             --exclude server/v4ConcurrencyLocks.test.ts \
             --exclude server/v4Gm25PgIntegrationCheck.test.ts \
             --allow-skip '[W80-M-08] real PG16: authenticated WORKER on /api/v1/final-ops/worker/overview is router-owned (mount closed the 404 catch)' \
             --allow-skip '[W80-M-09] real PG16: authenticated ADMIN summary is mounted and returns live response' \
-            > /tmp/v4-gate-runtime.json
+            > /tmp/v4-gate-runtime.json || rc=$?
           node -e '
-            const j = JSON.parse(require("fs").readFileSync("/tmp/v4-gate-runtime.json", "utf8"));
+            const fs = require("fs");
+            const raw = fs.existsSync("/tmp/v4-gate-runtime.json") ? fs.readFileSync("/tmp/v4-gate-runtime.json", "utf8") : "";
+            let j;
+            try { j = JSON.parse(raw); } catch (e) { console.error("GATE-A JSON PARSE ERR:", e.message, raw.slice(-2000)); process.exit(1); }
             console.log(`GATE-A suites=${j.suiteCount} tests=${j.tests} pass=${j.pass} fail=${j.fail} skipped=${j.skipped} sha=${j.summarySha256}`);
+            if (Array.isArray(j.failedTests) && j.failedTests.length) console.error("GATE-A FAILED TESTS:", JSON.stringify(j.failedTests, null, 2));
             if (!j.ok) { console.error("GATE-A FAILURE REASONS:", JSON.stringify(j.failureReasons, null, 2)); process.exit(1); }
             if (j.fail !== 0 || j.todo !== 0 || j.cancelled !== 0) process.exit(1);
             if (j.skipped !== j.allowlistedSkips.length) { console.error("GATE-A undocumented skip"); process.exit(1); }
           '
+          exit "$rc"
       - name: Aggregate V4 contract gate - owner (DDL-privileged) pass
         env:
           DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
           MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
         run: |
           set -euo pipefail
+          rc=0
           node scripts/run-all-v4-contract-tests.mjs \
             --exclude server/v4CookieAuthBatch1.test.ts \
             --exclude server/v4CookieAuthBatch3.test.ts \
             --exclude server/v4PendingAgencyApi.pg16.test.ts \
             --exclude server/v4PendingBuyerWorker.pg16.test.ts \
-            > /tmp/v4-gate-owner.json
+            > /tmp/v4-gate-owner.json || rc=$?
           node -e '
-            const j = JSON.parse(require("fs").readFileSync("/tmp/v4-gate-owner.json", "utf8"));
+            const fs = require("fs");
+            const raw = fs.existsSync("/tmp/v4-gate-owner.json") ? fs.readFileSync("/tmp/v4-gate-owner.json", "utf8") : "";
+            let j;
+            try { j = JSON.parse(raw); } catch (e) { console.error("GATE-B JSON PARSE ERR:", e.message, raw.slice(-2000)); process.exit(1); }
             console.log(`GATE-B suites=${j.suiteCount} tests=${j.tests} pass=${j.pass} fail=${j.fail} skipped=${j.skipped} sha=${j.summarySha256}`);
+            if (Array.isArray(j.failedTests) && j.failedTests.length) console.error("GATE-B FAILED TESTS:", JSON.stringify(j.failedTests, null, 2));
             if (!j.ok) { console.error("GATE-B FAILURE REASONS:", JSON.stringify(j.failureReasons, null, 2)); process.exit(1); }
             if (j.fail !== 0 || j.todo !== 0 || j.cancelled !== 0 || j.skipped !== 0) process.exit(1);
           '
+          exit "$rc"
 
       - name: Print postgres16 step-8 test log tails on failure
         if: failure()
@@ -788,7 +800,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pg-step8-logs
-          path: /tmp/pg-step8-*.log
+          path: |
+            /tmp/pg-step8-*.log
+            /tmp/v4-gate-*.json
           retention-days: 7
           if-no-files-found: ignore
       - name: Verify populated legacy-DB upgrade via 002_v14_25_upgrade.sql
@@ -1164,6 +1178,9 @@ jobs:
           e2e/v4JourneyWorkerScanAndZeroFee.spec.ts
 
       - name: Run live-API Playwright specs (browser-backed, needs dist/ preview on 4173)
+        env:
+          E2E_BASE_URL: http://127.0.0.1:4173
+          E2E_API_BASE_URL: http://127.0.0.1:4000
         run: >-
           npx playwright test --config=playwright.live.config.ts --reporter=line
           e2e/v4CoreRenderBudgets.spec.ts
