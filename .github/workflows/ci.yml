@@ -67,6 +67,10 @@ jobs:
           run_zero_skip server/masterP0Closure.test.ts /tmp/verify-master-p0-closure.log
           run_zero_skip server/v4FinalAdminOps.test.ts /tmp/verify-v4-final-admin.log
           run_zero_skip server/v4FinalBuyerOps.test.ts /tmp/verify-v4-final-buyer.log
+          # CPO #018: E1-E6 backend route-reachability + RBAC against the real listener, and wire-fixture
+          # conformance through the shipped strict clients. Both run DB-less by design.
+          run_zero_skip src/domain/v4BulkE1E6RouteContract.test.ts /tmp/verify-b14-route-contract.log
+          run_zero_skip src/domain/v4BulkE1E6CohortFixtures.test.ts /tmp/verify-b14-cohort-fixtures.log
           for f in /tmp/verify-*.log; do
             if grep -qE '^# (skipped|todo) [1-9]' "$f"; then
               echo "FAIL: silent skip/todo detected in $f"
@@ -1125,6 +1129,15 @@ jobs:
       - name: Run Batch 13 shell mount click-through (built dist/)
         run: npx playwright test e2e/v4Batch13WiredMount.spec.ts
         if: ${{ !cancelled() }}
+
+      # CPO #018 live-wiring proof for the bulk +6 cohort (E1-E6): request path, BigInt paise fidelity,
+      # fail-closed states, 375px tap targets, light mode and the five shipped locales.
+      # No `if: ${{ !cancelled() }}` here on purpose: the frozen mount-contract suites (server/v4Batch7..13)
+      # pin the workflow-wide count of `if: !cancelled()` lines to the number of
+      # "Run Batch N shell mount click-through" steps, so annotating a 14th step would break them.
+      # The spec is additionally covered by the aggregate `npx playwright test` step below.
+      - name: Run Batch 14 (E1-E6) real wiring click-through (built dist/)
+        run: npx playwright test e2e/v4BulkE1E6RealWiring.spec.ts
 
       - name: Run dev-workbench (/dev) Playwright E2E & axe-core suite
         env:
