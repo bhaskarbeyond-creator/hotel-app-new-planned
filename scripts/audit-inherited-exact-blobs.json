@@ -2,11 +2,11 @@
   "schemaVersion": "1.0.0",
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
-  "note": "Exact git blob SHAs refreshed after scoping Retry button locator to alertBanner in v4-market-ready-19cat.spec.ts (fixes CI #595 strict mode violation).",
-  "count": 916,
+  "note": "Exact git blob SHAs refreshed after merging Arena #4 1b780ce (Batch 5 11/11 Chunk C reports-exports PG16 proofs, 15/15 PASS, 0 vacuous) + GATE-B exclude.",
+  "count": 919,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
-    ".github/workflows/ci.yml": "818dfbcdac93078d3f847de265efec392dc5a236",
+    ".github/workflows/ci.yml": "0ac714ae0f638a822960dd8741c35f407eaa02e2",
     "db/migration-slices/035_v4_09a_finance_gst_tally.sql": "3d31cad566a14feb1d41904e05de1586fda2d6ef",
     "db/migration-slices/035c_v4_09a_closing_guards.sql": "1342d909fef3d58c481eb495e42a30df517da0ff",
     "db/migration-slices/036_v4_09b_reports_exports.sql": "c8de4f19bdd0d484d03c94593de68814fc9ec71f",
@@ -921,6 +921,8 @@
     "src/components/remaining038Client.ts": "333ecac6dc09561927c60a571cfb32a262cd157a",
     "docs/BATCH4_SHELL_MOUNT_SPEC.md": "19cd2fc3fe3e77da4d238aed4315b90e98c84c5a",
     "server/v4Batch4FinanceGovProof.pg16.test.ts": "856213f3cdcfe08807d6ebb3d24552496990b80a",
-    "e2e/verify-core15.pg16.spec.ts": "2ba6e0396aa8c51fe00bbb2b3bea580b19496b95"
+    "e2e/verify-core15.pg16.spec.ts": "2ba6e0396aa8c51fe00bbb2b3bea580b19496b95",
+    "docs/BATCH5_SHELL_MOUNT_SPEC.md": "dab59e0430f8c592e2fe6f5ee4d93d5a3ca4eed9",
+    "server/v4Batch5ReportsProof.pg16.test.ts": "6ee768bb8aba98e8046568b534f667a2d0c401ef"
   }
 }
