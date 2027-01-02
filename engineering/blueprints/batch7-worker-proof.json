@@ -1,0 +1,103 @@
+{
+  "schema": "batch7-worker-proof/1",
+  "run": "66EE74",
+  "database": "PG16.16 app_runtime",
+  "results": [
+    {
+      "destinationId": "worker.shift.summary",
+      "surface": "WORKER",
+      "panel": "V4WorkerShiftOpsPanel",
+      "verdict": "PASS",
+      "checks": [
+        {
+          "id": "C1_UNAUTH_401",
+          "pass": true,
+          "status": 401,
+          "detail": "unauth GET -> 401"
+        },
+        {
+          "id": "C2_WRONG_ROLE_403",
+          "pass": true,
+          "status": 403,
+          "detail": "BUYER GET WORKER surface -> 403"
+        },
+        {
+          "id": "C3_NO_CSRF_403",
+          "pass": true,
+          "status": 403,
+          "detail": "POST without X-CSRF-Token -> 403"
+        },
+        {
+          "id": "C4_OWN_TENANT_WRITE_READBACK",
+          "pass": true,
+          "status": 201,
+          "detail": "write -> 201; read-back -> 200; own marker visible=true; write body={\"ok\":true,\"workerFeePaise\":0,\"walletModel\":\"NO_WORKER_WALLET\",\"settlementRail\":\"DIRECT_BANK_DBT\",\"zeroFeeForever\":true,"
+        },
+        {
+          "id": "C5_TENANT_ISOLATION",
+          "pass": true,
+          "status": 200,
+          "detail": "tenant B write=201; B sees own=true; B sees tenant-A marker=false"
+        },
+        {
+          "id": "C6_NO_SECRET_KEYS",
+          "pass": true,
+          "detail": "none"
+        },
+        {
+          "id": "C7_ZERO_WORKER_FEE",
+          "pass": true,
+          "detail": "workerFeePaise values=[0]"
+        }
+      ]
+    },
+    {
+      "destinationId": "worker.schedule.reminders",
+      "surface": "WORKER",
+      "panel": "V4WorkerScheduleOpsPanel",
+      "verdict": "PASS",
+      "checks": [
+        {
+          "id": "C1_UNAUTH_401",
+          "pass": true,
+          "status": 401,
+          "detail": "unauth GET -> 401"
+        },
+        {
+          "id": "C2_WRONG_ROLE_403",
+          "pass": true,
+          "status": 403,
+          "detail": "BUYER GET WORKER surface -> 403"
+        },
+        {
+          "id": "C3_NO_CSRF_403",
+          "pass": true,
+          "status": 403,
+          "detail": "POST without X-CSRF-Token -> 403"
+        },
+        {
+          "id": "C4_OWN_TENANT_WRITE_READBACK",
+          "pass": true,
+          "status": 201,
+          "detail": "write -> 201; read-back -> 200; own marker visible=true; write body={\"ok\":true,\"workerFeePaise\":0,\"walletModel\":\"NO_WORKER_WALLET\",\"settlementRail\":\"DIRECT_BANK_DBT\",\"zeroFeeForever\":true,"
+        },
+        {
+          "id": "C5_TENANT_ISOLATION",
+          "pass": true,
+          "status": 200,
+          "detail": "tenant B write=201; B sees own=true; B sees tenant-A marker=false"
+        },
+        {
+          "id": "C6_NO_SECRET_KEYS",
+          "pass": true,
+          "detail": "none"
+        },
+        {
+          "id": "C7_ZERO_WORKER_FEE",
+          "pass": true,
+          "detail": "workerFeePaise values=[0]"
+        }
+      ]
+    }
+  ]
+}

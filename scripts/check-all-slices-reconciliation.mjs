@@ -88,6 +88,11 @@ export const HUB_OVERLAP_WINNER_RULES = Object.freeze([
   { id: 'worker.scan.receipts', preferredOwners: ['037_batch3'], group: 'Batch6/037_' },
   { id: 'worker.scan.history', preferredOwners: ['037_batch3'], group: 'Batch6/037_' },
   { id: 'worker.scan.fallback', preferredOwners: ['037_batch3'], group: 'Batch6/037_' },
+  // Batch 7: reports panels (agency reliability) -> 036_ reporting slice; worker shift summary + schedule reminders -> 037_batch3.
+  { id: 'agency.reliability.metrics', preferredOwners: ['036_'], group: 'Batch7/036_' },
+  { id: 'agency.reliability.variance', preferredOwners: ['036_'], group: 'Batch7/036_' },
+  { id: 'worker.shift.summary', preferredOwners: ['037_batch3'], group: 'Batch7/037_' },
+  { id: 'worker.schedule.reminders', preferredOwners: ['037_batch3'], group: 'Batch7/037_' },
 ]);
 
 // Owner ruling: the dedicated PG reporting slice owns the scorecard aggregate, not the general partner panel.

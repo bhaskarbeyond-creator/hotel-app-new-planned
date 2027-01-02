@@ -36,7 +36,8 @@ const BATCH3_TOTAL = 35;
 const BATCH4_TOTAL = 6;
 const BATCH5_TOTAL = 11;
 const BATCH6_TOTAL = 6;
-const PROMOTED_TOTAL = BATCH1_TOTAL + BATCH2_TOTAL + BATCH3_TOTAL + BATCH4_TOTAL + BATCH5_TOTAL + BATCH6_TOTAL;
+const BATCH7_TOTAL = 5;
+const PROMOTED_TOTAL = BATCH1_TOTAL + BATCH2_TOTAL + BATCH3_TOTAL + BATCH4_TOTAL + BATCH5_TOTAL + BATCH6_TOTAL + BATCH7_TOTAL;
 /** Rail-visible totals per role across the whole promoted cohort, measured post-merge. */
 const COMBINED_BY_ROLE: Record<string, number> = { ADMIN: 26, BUYER: 38, AGENCY: 33, WORKER: 7 };
 
@@ -83,7 +84,9 @@ const B5 = parseMounts('BATCH5_MOUNTS');
 const B5_IDS = new Set(B5.map((m) => m.id));
 const B6 = parseMounts('BATCH6_MOUNTS');
 const B6_IDS = new Set(B6.map((m) => m.id));
-const MOUNTED_IDS = new Set([...B1_IDS, ...B2_IDS, ...B3_IDS, ...B4_IDS, ...B5_IDS, ...B6_IDS]);
+const B7 = parseMounts('BATCH7_MOUNTS');
+const B7_IDS = new Set(B7.map((m) => m.id));
+const MOUNTED_IDS = new Set([...B1_IDS, ...B2_IDS, ...B3_IDS, ...B4_IDS, ...B5_IDS, ...B6_IDS, ...B7_IDS]);
 
 type Row = {
   id: string;
@@ -160,9 +163,9 @@ test('[V4-B3M-01] BATCH3_MOUNTS holds exactly 35 unique destinations, disjoint f
   assert.equal(B2.length, BATCH2_TOTAL, 'Batch 2 must still declare its own 14 mounts');
 });
 
-test('[V4-B3M-02] the four maps partition the 87 promoted rows exactly', () => {
+test('[V4-B3M-02] the maps partition the 109 promoted rows exactly', () => {
   assert.equal(PROMOTED.length, PROMOTED_TOTAL, `promoted rows (legacyTabId === id) must total ${PROMOTED_TOTAL}`);
-  assert.equal(MOUNTED_IDS.size, PROMOTED_TOTAL, 'the four maps must cover 87 distinct ids');
+  assert.equal(MOUNTED_IDS.size, PROMOTED_TOTAL, 'the maps must cover 109 distinct ids');
   assert.deepEqual(
     PROMOTED.map((r) => r.id).sort(),
     [...MOUNTED_IDS].sort(),
@@ -171,7 +174,7 @@ test('[V4-B3M-02] the four maps partition the 87 promoted rows exactly', () => {
   );
   assert.deepEqual(
     B3.map((m) => m.id).sort(),
-    PROMOTED.filter((r) => !B1_IDS.has(r.id) && !B2_IDS.has(r.id) && !B4_IDS.has(r.id) && !B5_IDS.has(r.id) && !B6_IDS.has(r.id)).map((r) => r.id).sort(),
+    PROMOTED.filter((r) => !B1_IDS.has(r.id) && !B2_IDS.has(r.id) && !B4_IDS.has(r.id) && !B5_IDS.has(r.id) && !B6_IDS.has(r.id) && !B7_IDS.has(r.id)).map((r) => r.id).sort(),
     'Batch 3 must be exactly the promoted rows Batches 1, 2 and 4 do not own',
   );
 });
@@ -188,9 +191,9 @@ test('[V4-B3M-03] every Batch 3 row is WIRED + API_READY + UNVERIFIED, and the c
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, `manifest must hold 288 destinations, found ${ROWS.length}`);
-  assert.equal(census.get('WIRED'), 176, 'Batches 1-6 put WIRED at 176/288 = 61.11%');
+  assert.equal(census.get('WIRED'), 181, 'Batches 1-7 put WIRED at 181/288 = 62.85%');
   assert.equal(census.get('INTEGRATION_PENDING'), 21, 'INTEGRATION_PENDING must fall to 21');
-  assert.equal(census.get('NOT_AVAILABLE'), 65, 'NOT_AVAILABLE must fall to 65 after Batch 5');
+  assert.equal(census.get('NOT_AVAILABLE'), 60, 'NOT_AVAILABLE must fall to 60 after Batch 7');
   assert.equal(census.get('STATIC_LOCAL'), 26, 'STATIC_LOCAL is untouched by promotion');
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0');
 });
@@ -351,7 +354,7 @@ test('[V4-B3M-08] the Batch 3 render wrapper is destination-scoped and keeps its
   );
   assert.match(
     view,
-    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems\];/,
+    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems, \.\.\.batch7RailItems\];/,
     'Batch 3 must join the rail after Batch 1 and Batch 2',
   );
   const wrapper = /<div data-testid="batch3-live-destination" data-destination-id=\{effectiveNavId\}([^>]*)>/.exec(view);
@@ -378,7 +381,7 @@ test('[V4-B3M-08] the Batch 3 render wrapper is destination-scoped and keeps its
   );
 });
 
-test('[V4-B3M-09] rail labels stay pairwise unique across all 87 promoted destinations', () => {
+test('[V4-B3M-09] rail labels stay pairwise unique across all 109 promoted destinations', () => {
   const labels = PROMOTED.map((r) => r.label);
   assert.equal(labels.length, PROMOTED_TOTAL);
   const dupes = labels.filter((l, i) => labels.indexOf(l) !== i);

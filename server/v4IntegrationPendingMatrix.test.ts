@@ -1131,6 +1131,19 @@ const BATCH6_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
   'worker.scan.fallback': { handlerFile: 'server/v4FinalWorkerOpsApi.ts', mountToken: '/api/v1/final-ops/worker/', probeMethod: 'GET',
     probePath: '/api/v1/final-ops/worker/support-tickets?limit=100', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: ['BUYER', 'AGENCY'] },
 };
+/** Batch 7: 5 NOT_AVAILABLE destinations proven on live PG16 (reports-exports analytics/jobs; worker shift-ops / availability). */
+const BATCH7_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  'buyer.disputes.patterns': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=buyer.disputes.patterns&windowDays=30', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'agency.reliability.metrics': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=agency.reliability.metrics&windowDays=30', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.reliability.variance': { handlerFile: 'server/v4ReportsExportsApi.ts', mountToken: '/api/v1/reports-exports/', probeMethod: 'GET',
+    probePath: '/api/v1/reports-exports/analytics?reportKey=agency.reliability.variance&windowDays=30', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'worker.shift.summary': { handlerFile: 'server/v4FinalWorkerOpsApi.ts', mountToken: '/api/v1/final-ops/worker/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/worker/shift-ops?limit=100', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: ['BUYER', 'AGENCY'] },
+  'worker.schedule.reminders': { handlerFile: 'server/v4FinalWorkerOpsApi.ts', mountToken: '/api/v1/final-ops/worker/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/worker/availability?limit=100', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: ['BUYER', 'AGENCY'] },
+};
 /** Batch 4 (PG16-proven finance & governance). Routes and RBAC are taken from the live proof in
  *  engineering/blueprints/batch4-finance-gov-proof.json and the handler guards in financeControlsApi.ts /
  *  governanceSettingsApi.ts. Allowed roles: ADMIN-only panels, TDS (ADMIN | AGENCY own-scope), exports (ADMIN | BUYER | AGENCY). */
@@ -1563,9 +1576,9 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   const unverifiedWiredDests = wiredDests.filter((d) => d.verificationStatus !== 'VERIFIED');
   const plannedDests = allDests.filter((d) => d.deliveryStatus === 'NOT_AVAILABLE');
 
-  assert.equal(wiredDests.length, 176);
-  assert.equal(unverifiedWiredDests.length, 176);
-  assert.equal(plannedDests.length, 65);
+  assert.equal(wiredDests.length, 181);
+  assert.equal(unverifiedWiredDests.length, 181);
+  assert.equal(plannedDests.length, 60);
   const batch2Candidates = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch2-candidates.json'), 'utf8')).candidates as Array<{destinationId: string}>;
   assert.equal(batch2Candidates.length, 14);
   assert.deepEqual(Object.keys(BATCH2_WIRED_ROUTE_MATRIX).sort(), batch2Candidates.map((row) => row.destinationId).sort());
@@ -1590,6 +1603,15 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   assert.deepEqual(Object.keys(BATCH6_WIRED_ROUTE_MATRIX).sort(), batch6Ids);
   for (const id of batch6Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
 
+  const batch7Proof = [
+    ...JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch7-reports-proof.json'), 'utf8')).results,
+    ...JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch7-worker-proof.json'), 'utf8')).results,
+  ] as Array<{destinationId: string; verdict: string}>;
+  const batch7Ids = batch7Proof.filter((r) => r.verdict === 'PASS').map((r) => r.destinationId).sort();
+  assert.equal(batch7Ids.length, 5);
+  assert.deepEqual(Object.keys(BATCH7_WIRED_ROUTE_MATRIX).sort(), batch7Ids);
+  for (const id of batch7Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
+
   const srv = await setupAuditServer();
   const pendingFindings: DestinationAuditFinding[] = [];
   const wiredFindings: DestinationAuditFinding[] = [];
@@ -1609,6 +1631,7 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
     for (const dest of wiredDests) {
       const spec =
         BATCH4_WIRED_ROUTE_MATRIX[dest.id] ??
+        BATCH7_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH6_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH5_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH3_WIRED_ROUTE_MATRIX[dest.id] ??
