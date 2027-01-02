@@ -310,7 +310,6 @@
                   "e2e/v4SessionAndCsrfFlow.spec.ts":  "770bc91a762e5dfed881e8459a1d1814b64d3adf",
                   "e2e/v4WaveCRbacAndSecurityHeaders.spec.ts":  "fdc9f27ac2cb6beec21970730a07906ea01c7374",
                   "e2e/v4Wcag21AaLightMode.spec.ts":  "673dbbf44088e50b7d71bec33c071be08ea9fafd",
-                  "e2e/verify-core15.pg16.spec.ts":  "2ba6e0396aa8c51fe00bbb2b3bea580b19496b95",
                   "engineering/blueprints/batch1-candidates.json":  "fb5ea934d01267a5d7b1c8a2b15e93a208af3964",
                   "engineering/blueprints/batch1-proof-results.json":  "6da59dd245f89fe66ba496e8759068b0d1ea42ef",
                   "engineering/blueprints/batch1-route-panel-map.ts":  "dbfc50dd355ae1bd415de57b4e04624df088fdf6",
@@ -1032,6 +1031,7 @@
                   "e2e/v4Batch13WiredMount.spec.ts":  "704b86916e59b3cdc8bf9d8a2eb357cd34a59b48",
                   "src/components/WorkerPayStatementsPanel.tsx":  "73205decaa4b60ce37a38ea6ae307414728d2312",
                   "docs/SECURITY_HEADERS_AND_COOKIE_HARDENING_REFERENCE.md":  "3fa7d971140ff89f7a92731b429f28d234f74a38",
-                  "src/components/V4WorkerShiftOpsPanel.tsx":  "e44fdf7ce644db1da934d89be35a435e54046faf"
+                  "src/components/V4WorkerShiftOpsPanel.tsx":  "e44fdf7ce644db1da934d89be35a435e54046faf",
+                  "e2e/verify-core15.pg16.spec.ts":  "b7e6b3e4f55eacb2ef1d38642c834d7fe338f379"
               }
 }
