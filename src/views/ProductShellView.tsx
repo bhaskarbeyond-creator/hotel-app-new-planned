@@ -473,6 +473,9 @@ const LazyBulkAgencySettlementsSummaryPanel = lazy(() =>
 const LazyBulkWorkerEarningsOvertimePanel = lazy(() =>
   import('../components/v4bulk/BulkWorkerEarningsOvertimePanel').then((m) => ({ default: m.BulkWorkerEarningsOvertimePanel }))
 );
+const LazyBulkWorkerEarningsHistoryPanel = lazy(() =>
+  import('../components/v4bulk/BulkWorkerEarningsHistoryPanel').then((m) => ({ default: m.BulkWorkerEarningsHistoryPanel }))
+);
 
 // Batch 10 gate-free NEEDS_DECISION row promoted on live PG16.16 (proof: batch10-past-proof.json): worker past-shifts
 // reader (own worker only, workerFeePaise 0), rendered by the V4WorkerScheduleOpsPanel 'past' section.
@@ -492,6 +495,7 @@ const BATCH14_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1M
   ['buyer.invoices.payment-status', { role: 'BUYER', render: ({ user, token }) => <LazyBulkBuyerInvoicePaymentStatusPanel authToken={token} authUser={user} /> }],
   ['agency.settlements.summary', { role: 'AGENCY', render: ({ user, token }) => <LazyBulkAgencySettlementsSummaryPanel authToken={token} authUser={user} /> }],
   ['worker.earnings.overtime', { role: 'WORKER', render: ({ user, token }) => <LazyBulkWorkerEarningsOvertimePanel authToken={token} authUser={user} /> }],
+  ['worker.earnings.history', { role: 'WORKER', render: ({ user, token }) => <LazyBulkWorkerEarningsHistoryPanel authToken={token} authUser={user} /> }],
 ]);
 
 // Batch 12: Wave C contract-driven destinations. Each one is backed by an existing Wave C binding

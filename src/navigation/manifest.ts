@@ -776,7 +776,7 @@ const WORKER_MODULES: readonly NavModule[] = [
       wired('WORKER', 'worker-earnings', 3, 'worker.earnings.overtime', 'Approved Overtime', 'Track approved extra hours clearly per shift.', 'worker.earnings.overtime', { shortLabel: 'Overtime' }),
       planned('WORKER', 'worker-earnings', 4, 'worker.earnings.zero-fee', '₹0 Fee Guarantee', 'Clear breakdown showing zero platform fee deductions.'),
       planned('WORKER', 'worker-earnings', 5, 'worker.earnings.status', 'Payment Tracker', 'Status confirmation from verified shift to bank transfer.'),
-      planned('WORKER', 'worker-earnings', 6, 'worker.earnings.history', 'Monthly Summary', 'Simple calendar summary of completed shifts.'),
+      wired('WORKER', 'worker-earnings', 6, 'worker.earnings.history', 'Monthly Summary', 'Simple calendar summary of completed shifts.', 'worker.earnings.history', { shortLabel: 'History' }),
     ],
   },
   {
