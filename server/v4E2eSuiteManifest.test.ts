@@ -17,9 +17,9 @@ const EXPECTED_V4_SPECS = [
   'e2e/v4-market-ready-19cat.spec.ts',
   'e2e/v4AdminSurfaceContract.spec.ts',
   'e2e/v4AgencyWorkerSurfaceContract.spec.ts',
-  // discoverV4Specs() matches every e2e/v4*.spec.ts, so the Batch 1-7 shell-mount click-through suites are
+  // discoverV4Specs() matches every e2e/v4*.spec.ts, so the Batch 1-8 shell-mount click-through suites are
   // part of this inventory (sorted). They were missing from the list when they landed, which made suiteCount
-  // and the deepEqual below fail against disk (24 pinned vs 31 discovered today). Keep this list derived from the
+  // and the deepEqual below fail against disk (24 pinned vs 32 discovered today). Keep this list derived from the
   // sorted directory listing whenever a v4 spec is added or removed.
   'e2e/v4Batch1WiredMount.spec.ts',
   'e2e/v4Batch2WiredMount.spec.ts',
@@ -28,6 +28,7 @@ const EXPECTED_V4_SPECS = [
   'e2e/v4Batch5WiredMount.spec.ts',
   'e2e/v4Batch6WiredMount.spec.ts',
   'e2e/v4Batch7WiredMount.spec.ts',
+  'e2e/v4Batch8WiredMount.spec.ts',
   'e2e/v4BuyerSurfaceContract.spec.ts',
   'e2e/v4CoreRenderBudgets.spec.ts',
   'e2e/v4ErrorHandlingAndOfflineState.spec.ts',
@@ -98,6 +99,11 @@ test('04. Zero hardcoded live secrets, tokens, or real production cookies in e2e
     /['"`]ghp_[A-Za-z0-9]{20,}['"`]/,
     /['"`]-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/,
     /['"`]atithiops_session=[A-Za-z0-9._-]{16,}['"`]/,
+    // Mirrors scripts/check-secrets.mjs' "Hardcoded 3-segment JWT" rule, quoted-anchored so the PII control in
+    // v4PendingPublicCatalog.spec.ts may still ASSEMBLE a token from fragments (`['eyJ', 'hbGci…']`): that file has
+    // to plant a JWT-shaped string to prove the runtime scanner catches one, and it must do it without writing a
+    // literal the repo-wide secret gate rejects. CI #611 proved a red SECRETS gate is invisible until you run it.
+    /['"`]eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}['"`]/,
   ];
 
   for (const spec of specs) {

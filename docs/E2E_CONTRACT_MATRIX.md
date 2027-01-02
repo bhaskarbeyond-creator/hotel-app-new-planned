@@ -1070,3 +1070,145 @@ Also recorded from Batch 7's own proof file: **B7-F1** — `containsCohortKeyPii
 rejects valid buyer property-tagged cohort keys because its digit-run rule fires on the hyphens inside a random v4
 property UUID (`prop:<uuid>`), measured ~38% rejection per UUID. Not weakened upstream; needs a structured
 product fix.
+
+## 18. Batch 8 (`a48667f` / `fb7dc65`), the session stubs that broke CI #610-#611, and a scanner flake with real evidence
+
+### Merge arithmetic (re-derived from the merged tree, not copied from the commit message)
+
+| figure | Batch 7 (`bc52225`) | Batch 8 (`1fc5f16`) |
+| --- | --- | --- |
+| WIRED | 181/288 = 62.85% | **190/288 = 65.97%** |
+| INTEGRATION_PENDING | 21 | 21 |
+| NOT_AVAILABLE | 60 | **51** |
+| STATIC_LOCAL | 26 | 26 |
+| VERIFIED | 0 | 0 |
+| promoted (`legacyTabId === id`) | 109 | **118 = 32 + 14 + 35 + 6 + 11 + 6 + 5 + 9** |
+| visible rail per role | 26 / 39 / 35 / 9 / 0 | **26 / 39 / 35 / 18 / 0** |
+| drawer-free WORKER destinations | 9 of 9 | **18 of 18 (= 100% of WORKER's cohort)** |
+| blueprint gate | 107/107 (181 excluded) | **98/98 pending parity (190 excluded)** |
+| mount specs | 7 (186 tests) | **8 (204 tests)** |
+| e2e inventory `[V4-LIVE-E2E-13]` | 39/39, 7 mount steps | **40/40, `uncovered = []`, 8 mount steps** |
+| inherited blob manifest | 945 | **946 entries, SHAs refreshed for every path this turn touched** |
+
+`INTEGRATION_PENDING`, `STATIC_LOCAL` and `VERIFIED` are untouched: Batch 8 promoted **only** `NOT_AVAILABLE` rows, and
+all nine of them are WORKER. The pending count moving 107 -> 98 is Batch 9's audit (`c9b8fb7`), not Batch 8's wiring.
+
+### Batch 8's mount shape: one role, four panels, two of them brand new
+
+`BATCH8_MOUNTS` (`src/views/ProductShellView.tsx:438-448`), region `batch8-live-destination` (`:3770-3785`):
+
+| destination | panel | `initialSection` | rail label | group |
+| --- | --- | --- | --- | --- |
+| `worker.shift.captain` | `V4WorkerShiftOpsPanel` (re-used from Batch 7) | `captain` | Team Lead Contact | Work |
+| `worker.shift.checklist` | `V4WorkerShiftOpsPanel` | `checklist` | Shift Checklist | Work |
+| `worker.shift.break-timer` | `V4WorkerShiftOpsPanel` | `break-timer` | Break Log | Work |
+| `worker.schedule.availability` | `V4WorkerScheduleOpsPanel` (re-used) | `availability` | My Availability | Work |
+| `worker.schedule.cancellation` | `V4WorkerScheduleOpsPanel` | `cancellation` | Cancellation Notice | Work |
+| `worker.trust.badges` | `V4WorkerTrustOpsPanel` (**new**) | `badges` | Verified Badges | Trust |
+| `worker.account.language` | `V4WorkerAccountOpsPanel` (**new**) | `language` | Language Choice | Trust |
+| `worker.account.profile` | `V4WorkerAccountOpsPanel` | `profile` | Work Profile | Trust |
+| `worker.account.notifications` | `V4WorkerAccountOpsPanel` | `notifications` | Alert Settings | Trust |
+
+Every `initialSection` is a bare panel-internal token — Batch 8 is the first batch with **no** full-destination-id
+vocabulary at all. Re-using Batch 7's two panels is what makes `(panel, section)` uniqueness load-bearing across
+**eight** maps rather than seven: ids are unique by construction, but a repeated section would silently double-render
+one tab. `[V4-B8M-06]` pins it, and mutation-proves it — retargeting `captain` to Batch 7's `summary` turns
+`[V4-B8M-02]` **and** `[V4-B8M-06]` red, restoring them turns both green.
+
+Batch 8 repeats the Batch 5/6/7 habit exactly: all nine closures destructure `{ user, token }`, so the shell offers
+`onCurrentSessionRevoked` + `onSessionExpired` at `:3783` and every one of them drops both. Neither new `*PanelProps`
+declares either callback. `[V4-B8M-04]` pins both halves (closures drop them **and** the panels cannot accept them),
+so the day a panel grows the prop this file has to change with it.
+
+### CI #610/#611: the `Batch 2/3/4/5` Chromium reds were the specs' session stubs, not the shell
+
+`Run Batch 1 shell mount click-through` was 100% green while Batches 2, 3, 4 and 5 all died identically:
+
+```
+Error: expect(locator).toBeVisible() failed
+Locator:  nav[aria-label="Live workspace navigation"]
+Expected: visible  -  Error: element(s) not found
+Call log: desktop sidebar nav must be visible above 1024px
+```
+
+The assertion is the *symptom*. `ProductShellView.tsx:1468-1478` GETs `/api/v1/auth/session` and only calls
+`setToken(COOKIE_SESSION_MARKER)` when `validateSessionProbeResponse` (`authenticatedSessionProbeSchema` in
+`src/domain/productApiClient.ts`) accepts the body; with no token the shell renders **no rail at all**, so a nav
+visibility check cannot pass however correct the shell is. Each of the four specs carried its own copy-pasted
+`page.route` stub, and three independent defects made all four invalid:
+
+1. body `{ ok: true, data: {…} }` — that envelope is `apiFetch`'s **result wrapper**, not the HTTP body;
+2. Batches 2/3 intercepted `/api/auth/session`, which the shell never calls (`/api/v1/auth/session` does);
+3. `user.role` lowercase (`userRoleSchema` wants `BUYER|AGENCY|WORKER|ADMIN`) and `propertyId: 4242` as a number
+   (`nullable(string())` wants a string).
+
+Fixed by **one** implementation rather than four patched copies: `installShellSession(page, profile, { csrfTag })` in
+`e2e/fixtures/v4ShellNav.ts`, which emits `authenticated` / `authMethod: 'cookie'` / `csrfToken` / `audience:
+'product-v1'` / `persistenceMode: 'memory'` / `expiresAt` / `user{ sub, tenantId, role, displayName, propertyId }`
+and answers both `/api/v1/auth/session` and the legacy path. Batches 2-5 now delegate to it; Batch 1 keeps its
+CI-proven inline probe. `tsc --noEmit` reports 0 errors and `playwright --list` still collects the same tests per
+file, so the repair changed stub content, not suite shape. Batch 6/7 were audited for the same bug and are clean.
+
+The regression guard is `[V4-LIVE-E2E-15]` (`server/v4LiveApiE2eWiring.test.ts`): every mount spec must either route
+`/api/v1/auth/session` or delegate to the fixture, a hand-rolled probe must carry all five schema keys and reject the
+`{ ok, data }` envelope, no lowercase role, and every spec must call `expectNavSurface`. Mutation-proved by
+re-injecting the old Batch 2 stub (red) and restoring from a backup (green).
+
+### `rejected constructor leaked raw Aadhaar` was a false positive, and it was proven that way
+
+`e2e/v4PendingPublicCatalog.spec.ts` test 12 asserts that the body of a rejected `GET /api/v1/public/catalog/<slug>`
+contains no raw Aadhaar, and CI #611 failed it. Rather than relax anything, the endpoint was executed: a real
+`tsx server/index.ts` on `:4000`, all three prototype-pollution slugs returned
+
+```
+HTTP/1.1 400 Bad Request
+{"ok":false,"error":"PROTOTYPE_POLLUTION_REJECTED","requestId":"79b16122-675a-45e1-a461-28e956646530"}
+```
+
+and the scan rule is `RAW_AADHAAR_RE = /\b[2-9][0-9]{3}[\s-]?[0-9]{4}[\s-]?[0-9]{4}\b/`. A UUID's last three groups
+are exactly 12 hex characters, and whenever all twelve come out decimal the regex fires. Measured over **200,000**
+random UUIDv4s in node: **0.90%** match rate — one flake per ~111 runs, which is precisely how a suite that runs this
+assertion a handful of times per job started failing at random while Batch 1 stayed green.
+
+The fix keeps the assertion's teeth and narrows only the false-positive channel, inside `piiScanText()`: a 12-digit
+run is masked **only** when it sits in a correlation field (`requestId` / `traceId` / `correlationId` / `x-request-id`)
+**and** the whole value matches `SERVER_ISSUED_UUID_RE` (a v4 UUID, version nibble `4` and variant nibble `8|9|a|b`
+required). A real Aadhaar arrives under `aadhaar` / `aadhaarNumber` / `passwordHash`, so it is still caught; digits are
+substituted rather than deleted, so byte-length and layout assertions stay meaningful. Global UUID masking or dropping
+matches were both rejected for exactly that reason.
+
+Because a mask can hide a leak, a positive control ships with it — the 13th test, *PII scanner self-check*: the
+exact CI-shape body (a UUID with a digit-only tail, which `RAW_AADHAAR_RE` really does match) must **pass**, and ten
+planted leaks (Aadhaar, Aadhaar beside a `requestId`, spaced Aadhaar, PAN, `+91` mobile, postgres DSN, bearer token,
+3-segment JWT, PEM block, `passwordHash`) must all still **throw**. Both controls were caught being wrong before they
+were right: the mobile needed `+91` (the scanner's group is not optional), and the PEM/JWT controls could not be
+written as literals — see below. The spec was then **executed**: 26/26 (`13` tests × `desktop` + `mobile`) against the
+live server, including `Rejects unknown, path-traversal, and prototype-pollution slugs fail-closed`.
+
+### Two reds this branch created and its own gates caught
+
+* **`b7probe.tmp.mts`** was committed by accident in `90d2dcd` and tracked at `5752a90`. Deleted with `git rm`; it was
+  absent from the blob manifest, so no SHA needed re-pinning for it. (`.tmp.*` must never be committed.)
+* **`scripts/check-secrets.mjs` rejected the new JWT control**: its "Hardcoded 3-segment JWT" rule bans a literal
+  `eyJ….eyJ….…` anywhere in tracked files, and the control had written one. Fixed the way the repo already fixes this
+  class of problem — assemble from fragments (`JWT_HEADER` / `JWT_CLAIMS` / `JWT_SIGNATURE` joined at runtime, the
+  same idiom as `PEM_HEADER`), so the string the runtime scanner must catch still exists but no literal does. Gate
+  result: `SECRETS & SINKS GATE: PASS (tracked=1588, distFiles=170, sw.js=SCANNED, 0 secrets, 0 first-party sinks,
+  0 blueprint leaks)`. `server/v4E2eSuiteManifest.test.ts` test 04 now also carries a quoted-anchored version of the
+  JWT rule, so this is caught by `npx tsx --test` in seconds instead of by the secret gate: mutation-proved with a
+  planted literal (red) and its removal (green).
+
+### What Batch 8 added, and what is still unproven locally
+
+`server/v4Batch8MountContract.test.ts` `[V4-B8M-01..10]` (10/10) and `e2e/v4Batch8WiredMount.spec.ts`
+(`B8-01..B8-09`, which delegates to `installShellSession()` like Batches 2-5), plus the
+`Run Batch 8 shell mount click-through (built dist/)` step in ci.yml. `[V4-B7M-10]` gave up its hard-coded step count
+to the newest contract — one file per number — and `[V4-LIVE-E2E-13]` / `-14` / `-15` and
+`server/v4E2eSuiteManifest.test.ts` (31 -> 32 specs) were re-pinned by re-derivation. The whole mount cluster is
+**102/102** green (`v4Batch1-8MountContract` + wiring + suite manifest).
+
+Still not executed in this sandbox, and recorded as such rather than claimed: the Batch 8 spec's browser half (no
+Chromium — the gate is `playwright --list` collecting 204 tests in 8 files, plus `npm run build` succeeding);
+`server/v4Batch8Proof.pg16.test.ts` and every other `*.pg16.test.ts` (no PG16); and
+`server/v4ManifestPromotionDryRun.test.ts`, which `bc52225` left red on its own tree and whose interlocked
+`65 / 37 / 22-of-70` figures belong to its owner, not to a merge bystander.

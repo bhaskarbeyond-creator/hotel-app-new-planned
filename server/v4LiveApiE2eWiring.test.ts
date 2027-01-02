@@ -367,10 +367,10 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
     .filter((f) => f.endsWith('.spec.ts'))
     .map((f) => `e2e/${f}`)
     .sort();
-  // Batch 1-3 added their mount specs, then Batches 4, 5, 6 and 7 added theirs, so the whole-repo inventory is 39
-  // files and every one of them must have an executor. Pinning the count is the point: a new spec that nobody runs would otherwise
+  // Batch 1-3 added their mount specs, then Batches 4, 5, 6, 7 and 8 added theirs, so the whole-repo inventory is
+  // 40 files and every one of them must have an executor. Pinning the count is the point: a new spec that nobody runs would otherwise
   // only show up as a missing entry in the uncovered list, and a deleted spec would vanish silently.
-  assert.equal(onDisk.length, 39, `expected the full 39-spec e2e inventory, found ${onDisk.length}`);
+  assert.equal(onDisk.length, 40, `expected the full 40-spec e2e inventory, found ${onDisk.length}`);
 
   // Files named literally by some RUN step: comments and echo text are excluded by CI_EXECUTABLE.
   const literal = new Set([...CI_EXECUTABLE.matchAll(/(e2e\/[A-Za-z0-9._-]+\.spec\.ts)/g)].map((m) => m[1]));
@@ -495,15 +495,15 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
   }
   assert.equal(
     stepBlocks.filter(
-      (b) => /- name: Run Batch [1-7] shell mount click-through/.test(b) && !/npx playwright test e2e\/v4Batch[1-7]WiredMount\.spec\.ts/.test(b),
+      (b) => /- name: Run Batch [1-8] shell mount click-through/.test(b) && !/npx playwright test e2e\/v4Batch[1-8]WiredMount\.spec\.ts/.test(b),
     ).length,
     0,
     'each Batch mount step must actually invoke its spec',
   );
   assert.equal(
-    stepBlocks.filter((b) => /- name: Run Batch [1-7] shell mount click-through/.test(b)).length,
-    7,
-    'all seven Batch mount steps must exist (32 + 14 + 35 + 6 + 11 + 6 + 5 = 109 promoted destinations need executors)',
+    stepBlocks.filter((b) => /- name: Run Batch [1-8] shell mount click-through/.test(b)).length,
+    8,
+    'all eight Batch mount steps must exist (32 + 14 + 35 + 6 + 11 + 6 + 5 + 9 = 118 promoted destinations need executors)',
   );
 });
 
@@ -532,7 +532,7 @@ test('[V4-LIVE-E2E-14] every ci.yml step item is structurally valid and carries 
   );
   // The !cancelled() annotations must exist, and must live INSIDE their step.
   const annotated = items.filter((item) => /^        if: \$\{\{ !cancelled\(\) \}\}$/m.test(item.body));
-  assert.equal(annotated.length, 7, 'all seven Batch mount steps must carry if: !cancelled() inside the step');
+  assert.equal(annotated.length, 8, 'all eight Batch mount steps must carry if: !cancelled() inside the step');
 
   // Duplicate mapping keys are the OTHER way this file can be rejected: merging two branches that each added an
   // `if:` (one before `run:`, one after) yields `- name:/if:/run:/if:`, which GitHub's parser refuses even though
@@ -579,6 +579,7 @@ test('[V4-LIVE-E2E-15] every Batch mount spec installs a schema-valid session pr
     'e2e/v4Batch5WiredMount.spec.ts',
     'e2e/v4Batch6WiredMount.spec.ts',
     'e2e/v4Batch7WiredMount.spec.ts',
+    'e2e/v4Batch8WiredMount.spec.ts',
   ];
   const REQUIRED_PROBE_KEYS = ['authenticated', 'csrfToken', 'audience', 'persistenceMode', 'user'];
 
@@ -624,7 +625,7 @@ test('[V4-LIVE-E2E-15] every Batch mount spec installs a schema-valid session pr
   assert.match(helper, /persistenceMode:\s*'memory'/, 'persistenceMode must be a schema member');
   assert.equal(
     (mountSpecs.filter((rel) => read(rel).includes('installShellSession(')).length),
-    4,
-    'Batches 2-5 delegate to the shared fixture; Batch 1 keeps its CI-proven inline probe and 6/7 their own fixed copies'
+    5,
+    'Batches 2-5 and 8 delegate to the shared fixture; Batch 1 keeps its CI-proven inline probe and 6/7 their own fixed copies'
   );
 });

@@ -145,6 +145,15 @@ function extractPayloadText(json: unknown): string {
  * If anyone widens `piiScanText`, this test fails.
  */
 const PEM_HEADER = ['-----', 'BEGIN RSA PRIVATE KEY', '-----'].join('');
+/**
+ * `scripts/check-secrets.mjs` bans a literal 3-segment JWT anywhere in the repo (`\beyJ…\.eyJ…\.[A-Za-z0-9_-]{8,}`),
+ * and this file has to plant one to prove the runtime scanner still catches a real leak. Same trick as PEM_HEADER:
+ * keep the fragments, so no banned literal is ever written, but assemble the exact token at runtime.
+ */
+const JWT_HEADER = ['eyJ', 'hbGciOiJIUzI1NiJ9'].join('');
+const JWT_CLAIMS = ['eyJ', 'zdWIiOiIxMjM0NTY3ODkwIn0'].join('');
+const JWT_SIGNATURE = 'abcdefghijklmnopqrstuvwxyz123456';
+const JWT_TOKEN = `${JWT_HEADER}.${JWT_CLAIMS}.${JWT_SIGNATURE}`;
 
 test('PII scanner self-check: a server correlation id passes, planted Aadhaar/PAN/mobile/secret still fail', () => {
   // The exact shape that flaked in CI #610/#611: a UUID whose final 12 characters are all decimal digits.
@@ -164,9 +173,10 @@ test('PII scanner self-check: a server correlation id passes, planted Aadhaar/PA
     ['planted mobile', `{"phone":"+91 6398745621"}`],
     ['planted db uri', `{"dsn":"postgres://u:p@10.0.0.1:5432/db"}`],
     ['planted bearer', `{"authz":"Bearer abcdefghijklmnop"}`],
-    ['planted jwt', '{"tok":"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnopqrstuvwxyz123456"}'],
-    // Assembled at runtime from fragments: [V4-E2E] test 04 forbids a quoted `-----BEGIN ... PRIVATE KEY-----`
-    // literal anywhere in e2e/v4*.spec.ts, so the control must build it without ever writing the whole marker.
+    // Both assembled at runtime from fragments: [V4-E2E] test 04 forbids a quoted
+    // `-----BEGIN ... PRIVATE KEY-----` literal in e2e/v4*.spec.ts and scripts/check-secrets.mjs forbids a literal
+    // 3-segment JWT anywhere in the repo, so the controls must build the shapes without ever writing them whole.
+    ['planted jwt', `{"tok":"${JWT_TOKEN}"}`],
     ['planted pem', `{"k":"${PEM_HEADER}"}`],
     ['planted secret field', `{"passwordHash":"$2b$10$xyz"}`],
   ];

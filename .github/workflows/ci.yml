@@ -1107,6 +1107,14 @@ jobs:
       - name: Run Batch 7 shell mount click-through (built dist/)
         run: npx playwright test e2e/v4Batch7WiredMount.spec.ts
         if: ${{ !cancelled() }}
+      # Batch 8 (fb7dc65, merged as a48667f) promoted 9 gate-free worker/shift/account destinations, taking WIRED to
+      # 190/288 = 65.97% and the promoted cohort to 118 (32 + 14 + 35 + 6 + 11 + 6 + 5 + 9). Every one of them is a
+      # WORKER row, so this batch DOUBLES the drawer-free mobile gap: 18 of 18 promoted WORKER destinations have no
+      # <1024px affordance. Browser half: e2e/v4Batch8WiredMount.spec.ts. Static half:
+      # server/v4Batch8MountContract.test.ts. Not executed in the authoring sandbox (no Chromium).
+      - name: Run Batch 8 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch8WiredMount.spec.ts
+        if: ${{ !cancelled() }}
 
       - name: Run dev-workbench (/dev) Playwright E2E & axe-core suite
         env:
