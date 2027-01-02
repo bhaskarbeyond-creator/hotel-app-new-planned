@@ -1,7 +1,14 @@
 /**
- * [V4-B8M] Batch 8 shell-mount contract — the 9 worker destinations promoted by `a48667f` (`fb7dc65`), which moves
- * the census to **WIRED 190/288 = 65.97%**, `INTEGRATION_PENDING 21`, `NOT_AVAILABLE 51` (60 -> 51), `STATIC_LOCAL 26`,
- * `VERIFIED 0`, and the promoted cohort to **118** (`32 + 14 + 35 + 6 + 11 + 6 + 5 + 9`).
+ * [V4-B8M] Batch 8 shell-mount contract — the 9 worker destinations promoted by `a48667f` (`fb7dc65`), which moved
+ * the census to WIRED 190/288 = 65.97% / NOT_AVAILABLE 51 and the promoted cohort to **118**
+ * (`32 + 14 + 35 + 6 + 11 + 6 + 5 + 9`).
+ *
+ * RE-PINNED FOR BATCHES 9 + 10 (`d8bca34`): manifest-wide the census is now **WIRED 194/288 = 67.36%** /
+ * `NOT_AVAILABLE 47` / `INTEGRATION_PENDING 21` / `STATIC_LOCAL 26` / `VERIFIED 0` and the cohort is **122**
+ * (`118 + 3 + 1`). This file keeps its eight-batch identity — `PROMOTED_TOTAL`/`RAIL_AFTER` describe Batches 1-8 —
+ * and the two later maps appear only where the arithmetic must be manifest-wide: `[V4-B8M-02]` partitions 122 with
+ * Batches 9-10 as the remainder, `[V4-B8M-05]` adds the 26/40/36/20/0 ten-batch rail, `[V4-B8M-06]` spans ten maps
+ * because Batch 10 mounted the LAST `V4WorkerScheduleOpsPanel` section, and `[V4-B8M-07]` measures 20 of 20.
  *
  * Batch 8 is structurally different from every batch before it in three ways, and each one is pinned here:
  *
@@ -55,12 +62,18 @@ const BATCH_COUNTS = {
   BATCH7_MOUNTS: 5,
   BATCH8_MOUNTS: 9,
 } as const;
-/** Eight-batch total: 32 + 14 + 35 + 6 + 11 + 6 + 5 + 9. */
+/** What Batches 1-8 account for — the cohort this file owns. */
 const PROMOTED_TOTAL = 118;
+/** Manifest-wide after Batch 10 (`d8bca34`): 118 + 3 + 1. */
+const MANIFEST_PROMOTED_TOTAL = 122;
+const BATCH9_IDS = ['buyer.settings.sessions', 'agency.settings.sessions', 'worker.account.devices'] as const;
+const BATCH10_IDS = ['worker.schedule.past'] as const;
 /** The seven maps that existed before Batch 8. */
 const SEVEN_MAP_TOTAL = 109;
 const RAIL_BEFORE = { ADMIN: 26, BUYER: 39, AGENCY: 35, WORKER: 9, PUBLIC: 0 } as const;
 const RAIL_AFTER = { ADMIN: 26, BUYER: 39, AGENCY: 35, WORKER: 18, PUBLIC: 0 } as const;
+/** Batches 1-10, for the manifest-wide half of [V4-B8M-05]. */
+const RAIL_TEN = { ADMIN: 26, BUYER: 40, AGENCY: 36, WORKER: 20, PUBLIC: 0 } as const;
 const EXPECTED_BY_ROLE: Record<string, number> = { ADMIN: 0, BUYER: 0, AGENCY: 0, WORKER: 9 };
 const REGION_REL = 'batch8-live-destination';
 const ALL_REGIONS = [
@@ -72,6 +85,8 @@ const ALL_REGIONS = [
   'batch6-live-destination',
   'batch7-live-destination',
   REGION_REL,
+  'batch9-live-destination',
+  'batch10-live-destination',
 ];
 
 const BATCH8_IDS = [
@@ -102,7 +117,7 @@ const NEW_PANELS = ['V4WorkerTrustOpsPanel', 'V4WorkerAccountOpsPanel'];
 const REUSED_PANELS = ['V4WorkerShiftOpsPanel', 'V4WorkerScheduleOpsPanel'];
 /**
  * Every promoted WORKER destination with no <1024px affordance: 4 Batch 6 scan rows + 3 Batch 1 appeals rows
- * + 2 Batch 7 ops rows + 9 Batch 8 rows. Equal to the whole promoted WORKER cohort.
+ * + 2 Batch 7 ops rows + 9 Batch 8 rows + 1 Batch 9 row + 1 Batch 10 row. Equal to the whole promoted WORKER cohort.
  */
 const WORKER_UNREACHABLE_ON_MOBILE = [
   'worker.scan.offline-queue',
@@ -115,6 +130,8 @@ const WORKER_UNREACHABLE_ON_MOBILE = [
   'worker.shift.summary',
   'worker.schedule.reminders',
   ...BATCH8_IDS,
+  'worker.account.devices',
+  ...BATCH10_IDS,
 ] as const;
 
 /** section union per panel: [panel file, exported union type name]. */
@@ -158,6 +175,8 @@ function parseMounts(name: string): MountEntry[] {
   return out;
 }
 
+const B10 = parseMounts('BATCH10_MOUNTS');
+const B9 = parseMounts('BATCH9_MOUNTS');
 const B8 = parseMounts('BATCH8_MOUNTS');
 const B7 = parseMounts('BATCH7_MOUNTS');
 const B6 = parseMounts('BATCH6_MOUNTS');
@@ -171,7 +190,8 @@ const EARLIER_SEVEN = [...B1, ...B2, ...B3, ...B4, ...B5, ...B6, ...B7];
 const SEVEN_IDS = new Set<string>(EARLIER_SEVEN.map((m) => m.id));
 const B8_IDS_SET = new Set(B8.map((m) => m.id));
 const ALL_MOUNTED_EIGHT = new Set<string>([...SEVEN_IDS, ...B8_IDS_SET]);
-const MOUNTED_BY_ID = new Map<string, MountEntry>([...EARLIER_SEVEN, ...B8].map((m) => [m.id, m]));
+const ALL_MOUNTED_TEN = new Set<string>([...ALL_MOUNTED_EIGHT, ...B9.map((m) => m.id), ...B10.map((m) => m.id)]);
+const MOUNTED_BY_ID = new Map<string, MountEntry>([...EARLIER_SEVEN, ...B8, ...B9, ...B10].map((m) => [m.id, m]));
 
 type Row = {
   id: string;
@@ -283,15 +303,23 @@ test('[V4-B8M-02] the 9 ids are exactly the PG16 PASS rows, and eight maps parti
     }
   }
 
-  assert.equal(PROMOTED.length, PROMOTED_TOTAL, `promoted rows must total ${PROMOTED_TOTAL}, found ${PROMOTED.length}`);
+  assert.equal(PROMOTED.length, MANIFEST_PROMOTED_TOTAL, `promoted rows must total ${MANIFEST_PROMOTED_TOTAL}, found ${PROMOTED.length}`);
   assert.equal(SEVEN_IDS.size, SEVEN_MAP_TOTAL, 'the seven earlier maps must still cover 109 ids');
   assert.equal(ALL_MOUNTED_EIGHT.size, PROMOTED_TOTAL, 'eight maps must cover 118 distinct ids');
-  assert.deepEqual(PROMOTED.map((r) => r.id).sort(), [...ALL_MOUNTED_EIGHT].sort(), 'no dead rail button, no unreachable mount');
+  assert.equal(ALL_MOUNTED_TEN.size, MANIFEST_PROMOTED_TOTAL, 'ten maps must cover 122 distinct ids');
+  assert.deepEqual(PROMOTED.map((r) => r.id).sort(), [...ALL_MOUNTED_TEN].sort(), 'no dead rail button, no unreachable mount');
+  assert.deepEqual(
+    PROMOTED.filter((r) => !ALL_MOUNTED_EIGHT.has(r.id)).map((r) => r.id).sort(),
+    [...BATCH9_IDS, ...BATCH10_IDS].sort(),
+    'the promoted rows outside Batches 1-8 must be exactly the 3 Batch 9 + 1 Batch 10 ids'
+  );
   assert.deepEqual(B8.filter((m) => SEVEN_IDS.has(m.id)).map((m) => m.id), [], 'Batch 8 must be disjoint from Batches 1-7');
+  assert.deepEqual(B9.filter((m) => ALL_MOUNTED_EIGHT.has(m.id)).map((m) => m.id), [], 'Batch 9 must be disjoint from Batches 1-8');
+  assert.deepEqual(B10.filter((m) => ALL_MOUNTED_EIGHT.has(m.id) || B9.some((x) => x.id === m.id)).map((m) => m.id), [], 'Batch 10 must be disjoint from Batches 1-9');
   assert.equal(
     Object.values(BATCH_COUNTS).reduce((a, b) => a + b, 0),
     PROMOTED_TOTAL,
-    '32 + 14 + 35 + 6 + 11 + 6 + 5 + 9 must equal the promoted total'
+    '32 + 14 + 35 + 6 + 11 + 6 + 5 + 9 must equal this file\'s cohort'
   );
 });
 
@@ -299,12 +327,13 @@ test('[V4-B8M-03] every Batch 8 row is WIRED + API_READY + UNVERIFIED, and the c
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, 'the manifest must still be 288 rows');
-  assert.equal(census.get('WIRED'), 190, 'Batches 1-8 put WIRED at 190/288 = 65.97%');
+  assert.equal(census.get('WIRED'), 194, 'Batches 1-10 put WIRED at 194/288 = 67.36% (Batch 8 alone reached 190)');
   assert.equal(census.get('INTEGRATION_PENDING'), 21, 'INTEGRATION_PENDING must stay 21: Batch 8 promoted no pending rows');
-  assert.equal(census.get('NOT_AVAILABLE'), 51, 'NOT_AVAILABLE must be 51: 65 -> 60 (Batch 7) -> 51 (Batch 8)');
+  assert.equal(census.get('NOT_AVAILABLE'), 47, 'NOT_AVAILABLE must be 47: 65 -> 60 -> 51 (B8) -> 48 (B9) -> 47 (B10)');
   assert.equal(census.get('STATIC_LOCAL'), 26, 'STATIC_LOCAL must stay 26');
   assert.equal(census.get('VERIFIED') ?? 0, 0, 'nothing may be VERIFIED while the VERIFIED column is empty');
-  assert.equal((190 / 288) * 100 > 65.9 && (190 / 288) * 100 < 66.0, true, 'the 65.97% the commit claims must actually compute');
+  assert.equal((190 / 288) * 100 > 65.9 && (190 / 288) * 100 < 66.0, true, 'the 65.97% Batch 8 claimed must still compute');
+  assert.equal((194 / 288) * 100 > 67.3 && (194 / 288) * 100 < 67.4, true, 'the 67.36% Batch 10 claims must compute');
   for (const id of BATCH8_IDS) {
     const r = ROW_BY_ID.get(id)!;
     assert.equal(r.deliveryStatus, 'WIRED', `${id}: Batch 8 may only promote WIRED rows`);
@@ -381,7 +410,11 @@ test('[V4-B8M-05] only WORKER moves: the eight-batch rail is 26/39/35/18/0 and s
   const after: Record<string, number> = {};
   for (const role of ROLE_ORDER) after[role] = railIdsFor(role, ALL_MOUNTED_EIGHT).length;
   assert.deepEqual(after, RAIL_AFTER, `the eight-batch rail must be 26/39/35/18/0, got ${JSON.stringify(after)}`);
-  assert.equal((Object.values(RAIL_AFTER) as number[]).reduce((a, b) => a + b, 0), PROMOTED_TOTAL, 'rail sum must equal the promoted total');
+  assert.equal((Object.values(RAIL_AFTER) as number[]).reduce((a, b) => a + b, 0), PROMOTED_TOTAL, 'eight-batch rail sum must be 118');
+  const ten: Record<string, number> = {};
+  for (const role of ROLE_ORDER) ten[role] = railIdsFor(role, ALL_MOUNTED_TEN).length;
+  assert.deepEqual(ten, RAIL_TEN, `the ten-batch rail must be 26/40/36/20/0, got ${JSON.stringify(ten)}`);
+  assert.equal((Object.values(RAIL_TEN) as number[]).reduce((a, b) => a + b, 0), MANIFEST_PROMOTED_TOTAL, 'ten-batch rail sum must equal the promoted total');
   assert.equal(after.WORKER - before.WORKER, 9, 'Batch 8 must add exactly 9 WORKER tabs');
   assert.equal(after.ADMIN, before.ADMIN, 'ADMIN must not gain a Batch 8 tab');
   assert.equal(after.BUYER, before.BUYER, 'BUYER must not gain a Batch 8 tab');
@@ -396,8 +429,8 @@ test('[V4-B8M-05] only WORKER moves: the eight-batch rail is 26/39/35/18/0 and s
   assert.match(gate, /icon: <ClipboardList className="h-4 w-4" \/>/, 'batch8RailItems must use the ClipboardList affordance');
   assert.match(
     view,
-    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems\];/,
-    'Batch 8 must extend the same rail concatenation, last'
+    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems, \.\.\.batch5RailItems, \.\.\.batch6RailItems, \.\.\.batch7RailItems, \.\.\.batch8RailItems, \.\.\.batch9RailItems, \.\.\.batch10RailItems\];/,
+    'Batch 8 must extend the same rail concatenation, with Batches 9-10 appended after it'
   );
   assert.equal(view.split('...batch8RailItems').length - 1, 1, 'railItems must append batch8RailItems exactly once');
 
@@ -461,7 +494,8 @@ test('[V4-B8M-06] lazies resolve, and (panel, section) is unique across all eigh
   }
 
   const seen = new Map<string, string>();
-  for (const m of [...EARLIER_SEVEN, ...B8]) {
+  for (const m of [...EARLIER_SEVEN, ...B8, ...B9, ...B10]) {
+    // Batch 9 passes no initialSection at all (the sessions panel has none), so its mounts key on the id.
     const section = sectionOf(m) ?? m.id;
     const key = `${m.component}#${section}`;
     assert.equal(seen.has(key), false, `${key}: mounted twice (by ${seen.get(key)} and ${m.id}) — two tabs for one section`);
@@ -470,7 +504,7 @@ test('[V4-B8M-06] lazies resolve, and (panel, section) is unique across all eigh
 
   // Section coverage: Batch 8 must leave exactly the sections whose rows are NOT promoted unmounted.
   const eightMounted = new Map<string, Set<string>>();
-  for (const m of [...EARLIER_SEVEN, ...B8]) {
+  for (const m of [...EARLIER_SEVEN, ...B8, ...B9, ...B10]) {
     const panel = m.component.replace(/^Lazy/, '');
     if (!SECTION_TYPE[panel]) continue;
     if (!eightMounted.has(panel)) eightMounted.set(panel, new Set());
@@ -488,12 +522,14 @@ test('[V4-B8M-06] lazies resolve, and (panel, section) is unique across all eigh
   // Batch 8 finished shift-ops (5 declared, 4 mounted after B7+B8) and left exactly `reporting`/`past` behind;
   // the new panels are 1-of-4 and 3-of-4 mounted. These numbers are the whole point of the batch.
   assert.deepEqual(unionMembers('V4WorkerShiftOpsPanel', 'WorkerShiftOpsSection').filter((x) => !sectionsFor('V4WorkerShiftOpsPanel', [...B7, ...B8]).has(x)), ['reporting'], 'shift-ops keeps exactly reporting unmounted');
-  assert.deepEqual(unionMembers('V4WorkerScheduleOpsPanel', 'WorkerScheduleOpsSection').filter((x) => !sectionsFor('V4WorkerScheduleOpsPanel', [...B7, ...B8]).has(x)), ['past'], 'schedule-ops keeps exactly past unmounted');
+  // Batch 10 (`199f92f`) mounted `past`, which COMPLETES schedule-ops; shift-ops still keeps `reporting`
+  // unmounted, because that row is not WIRED+promoted. [V4-B10M-06] owns the positive half.
+  assert.deepEqual(unionMembers('V4WorkerScheduleOpsPanel', 'WorkerScheduleOpsSection').filter((x) => !sectionsFor('V4WorkerScheduleOpsPanel', [...B7, ...B8, ...B10]).has(x)), [], 'schedule-ops is fully mounted after Batch 10');
   assert.equal(unionMembers('V4WorkerTrustOpsPanel', 'WorkerTrustOpsSection').filter((s) => !sectionsFor('V4WorkerTrustOpsPanel', B8).has(s)).length, 3, 'trust-ops mounts 1 of its 4 declared sections');
   assert.equal(unionMembers('V4WorkerAccountOpsPanel', 'WorkerAccountOpsSection').filter((s) => !sectionsFor('V4WorkerAccountOpsPanel', B8).has(s)).length, 1, 'account-ops mounts 3 of its 4 declared sections');
 });
 
-test('[V4-B8M-07] Batch 8 doubled the drawer-free WORKER gap to 18 of 18 promoted destinations', () => {
+test('[V4-B8M-07] Batch 8 doubled the drawer-free WORKER gap, now 20 of 20 after Batches 9-10', () => {
   const dock = getMobileDockItems('WORKER');
   const primaries = dock.filter((item) => !item.isMore).map((item) => item.targetNavId);
   assert.deepEqual(primaries, ['my-shift', 'scan-qr', 'earnings', 'trust-kyc'], 'WORKER dock must stay 4 fixed primaries');
@@ -503,12 +539,15 @@ test('[V4-B8M-07] Batch 8 doubled the drawer-free WORKER gap to 18 of 18 promote
     assert.ok(railIdsFor('WORKER', B8_IDS_SET).includes(id), `${id}: must be rail-visible, hence unreachable below 1024px`);
   }
 
-  const promotedWorker = railIdsFor('WORKER', ALL_MOUNTED_EIGHT);
-  assert.equal(promotedWorker.length, 18, 'WORKER has 18 promoted, rail-visible destinations after Batch 8');
+  const promotedWorker = railIdsFor('WORKER', ALL_MOUNTED_TEN);
+  assert.equal(promotedWorker.length, 20, 'WORKER has 20 promoted, rail-visible destinations after Batch 10');
+  assert.equal(railIdsFor('WORKER', ALL_MOUNTED_EIGHT).length, 18, 'Batch 8 alone took the gap to 18');
   const unreachable = promotedWorker.filter((id) => !primaries.includes(id));
   assert.deepEqual(unreachable.sort(), [...WORKER_UNREACHABLE_ON_MOBILE].sort(), 'the unreachable set must be enumerated exactly');
   assert.equal(unreachable.length, promotedWorker.length, '100% of promoted WORKER destinations are unreachable below 1024px');
   assert.equal(unreachable.filter((id) => B8_IDS_SET.has(id)).length, 9, 'Batch 8 contributed 9: every one of its rows');
+  assert.equal(unreachable.filter((id) => BATCH9_IDS.includes(id as never)).length, 1, 'Batch 9 contributed worker.account.devices only');
+  assert.equal(unreachable.filter((id) => BATCH10_IDS.includes(id as never)).length, 1, 'Batch 10 contributed worker.schedule.past');
   assert.equal(unreachable.filter((id) => SEVEN_IDS.has(id)).length, 9, 'Batches 1-7 contributed the other 9');
 
   // The other three roles still get a drawer, so their Batch 8-adjacent rows stay reachable.
@@ -639,14 +678,14 @@ test('[V4-B8M-10] the Batch 8 spec is affordance-first, honest about WORKER mobi
   const lines = ci.split('\n');
   const names = lines
     .map((l, i) => ({ l, i }))
-    .filter(({ l }) => /^      - name: Run Batch \d shell mount click-through \(built dist\/\)$/.test(l));
-  assert.equal(names.length, 8, 'all eight Batch mount steps must exist');
+    .filter(({ l }) => /^      - name: Run Batch \d+ shell mount click-through \(built dist\/\)$/.test(l));
+  assert.ok(names.length >= 8, `Batch 1-8 mount steps must all exist, found ${names.length}`);
   const annotated = names.filter(({ i }) => /!cancelled\(\)/.test(lines[i + 1] || '') || /!cancelled\(\)/.test(lines[i + 2] || ''));
-  assert.equal(annotated.length, 8, 'every mount step must carry if: !cancelled() so one failure cannot hide the others');
+  assert.equal(annotated.length, names.length, 'every mount step must carry if: !cancelled() so one failure cannot hide the others');
   assert.equal(/^      - if: /m.test(ci), false, 'an `if:` on its own sequence line would create an invalid step (CI #608/#609)');
   assert.equal(
     (ci.match(/^        if: \$\{\{ !cancelled\(\) \}\}$/gm) ?? []).length,
-    8,
+    names.length,
     'exactly one if: annotation per mount step — duplicate keys also break the workflow parser'
   );
   assert.ok(ci.includes('--exclude server/v4Batch8Proof.pg16.test.ts '), 'the non-DB job must exclude the Batch 8 proof (it needs live PG16)');

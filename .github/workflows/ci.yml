@@ -1118,6 +1118,17 @@ jobs:
         run: npx playwright test e2e/v4Batch8WiredMount.spec.ts
         if: ${{ !cancelled() }}
 
+      # Batch 9 (84b8caa) promoted the three session destinations and Batch 10 (199f92f) the last one, so both
+      # need their own mount steps. `if: ${{ !cancelled() }}` belongs INSIDE each step map: a step-level `if:`
+      # emitted on its own line after `run:` is a YAML syntax error, and on the line before `name:` it silently
+      # becomes an orphan sequence entry (CI #608/#609). See the Batch 4 step above for the full history.
+      - name: Run Batch 9 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch9WiredMount.spec.ts
+        if: ${{ !cancelled() }}
+      - name: Run Batch 10 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch10WiredMount.spec.ts
+        if: ${{ !cancelled() }}
+
       - name: Run dev-workbench (/dev) Playwright E2E & axe-core suite
         env:
           PW_SERVER_MODE: dev

@@ -1212,3 +1212,138 @@ Chromium — the gate is `playwright --list` collecting 204 tests in 8 files, pl
 `server/v4Batch8Proof.pg16.test.ts` and every other `*.pg16.test.ts` (no PG16); and
 `server/v4ManifestPromotionDryRun.test.ts`, which `bc52225` left red on its own tree and whose interlocked
 `65 / 37 / 22-of-70` figures belong to its owner, not to a merge bystander.
+
+---
+
+## 19. Batch 9 (`84b8caa`): one panel for three roles, and a zero-PII projection the client contract disagreed with
+
+### Merge arithmetic (re-derived from the merged tree)
+
+`d8bca34` (Batch 9 `84b8caa` + Batch 10 `199f92f`, 27 files, +859/−121 over `c9b8fb7`) merged with `--no-ff` into
+`db62a11` with **exactly one conflict**: `scripts/audit-inherited-exact-blobs.json`, which is a generated pin
+manifest, so the resolution is a rebuild rather than a text merge. 950 pins were re-derived from the merged tree with
+`git hash-object` (6 ours-only, 2 theirs-only, 0 dropped, self-check 0 mismatches). ci.yml reached `d8bca34` with only
+**two added lines** — the two PG16 excludes — because upstream's own fix for the step-level `if:` bug landed in the
+same key order this branch had already chosen (`name`, `if`, `run`); pyyaml confirms 106 steps, 0 malformed, and
+**10** `Run Batch N shell mount click-through (built dist/)` steps after this branch added Batch 9 and Batch 10.
+
+### Batch 9's mount shape: three rows, one component, and the first forwarded revocation callback
+
+`BATCH9_MOUNTS` (`src/views/ProductShellView.tsx:452-454`) mounts `LazyActiveSessionsPanel` for
+`buyer.settings.sessions` (BUYER), `agency.settings.sessions` (AGENCY) and `worker.account.devices` (WORKER), each as
+`<LazyActiveSessionsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} />`.
+
+Two claims had to be corrected against the tree before `[V4-B9M-04]` could be trusted:
+
+* Batch 9 is **not** the first map to destructure `onCurrentSessionRevoked`. Measured forwarding coverage
+  (`onCurrentSessionRevoked={` per map) is `B1 19/32, B2 6/14, B3 31/35, B4 6/6, B5 0/11, B6 0/6, B7 0/5, B8 0/9,
+  B9 3/3, B10 0/1`. What is unique to Batch 9 is that its panel is the one that can *cause* the revocation, and it
+  wires the callback on every row. The test therefore pins the whole table as a frozen measurement instead of a
+  superlative.
+* There is no `isStandaloneBatch9Destination` (nor `…Batch8…`) helper anywhere in `src/`, and
+  `HUB_OVERLAP_WINNER_RULES` lives in `scripts/check-all-slices-reconciliation.mjs`, not
+  `scripts/check-wave-c-contracts.mjs`. Both were believed from earlier notes and both are false; grep is cheaper
+  than a wrong invariant, so the file cites what exists.
+
+One panel serving three roles is only safe because the scope is clamped twice, and `[V4-B9M-09]` pins both halves:
+`server/productApi.ts` computes `effectiveScope = claims.role === 'ADMIN' && rawScope !== 'self' ? 'tenant' : 'self'`
+and 400s anything else (`INVALID_SCOPE`), while the panel's `isAdminWithTenantView` requires
+`authUser?.role === 'ADMIN' && allowTenantScope` and no Batch 9 mount passes `allowTenantScope`. Mutation-proved:
+adding `allowTenantScope` to a mount turns `[V4-B9M-04]` red.
+
+### The bug the realistic stub found
+
+`84b8caa` removed `displayName` from `ActiveCookieSessionItem`, from the in-memory projection and from the PG16
+`SELECT` (`u.display_name`), and the panel now labels rows `…${sessionRef.slice(-6)}`. What it did not touch was
+`src/domain/productApiClient.ts`, where `activeSessionItemSchema` still listed `displayName` as
+`nonEmptyStringSchema`. Verified by running the validator against the server's own response shape:
+
+```
+Batch 9 server shape (no displayName) -> ok: false | reason: Active sessions response invalid at "sessions.0.displayName": Invalid input
+legacy shape (with displayName)       -> ok: true
+```
+
+so `validateActiveSessionsResponse` rejected **every** non-empty payload and all three destinations rendered
+`Data unavailable (…)` even though `GET /api/v1/auth/sessions` answered 200. An empty list validated fine, which is
+exactly why `[V4-B9M-08]` forbids `sessions: []`-style fixtures and why `B9-01` seeds two rows. The client interface
+and the schema were repaired to agree with the projection (both are now proven to still reject a bad `sessionRef`, so
+the strictness that mattered was kept). Mutation-proved: re-adding `displayName` to the schema makes only
+`[V4-B9M-08]` red.
+
+### Mobile: the drawer-free WORKER gap is 19 after Batch 9
+
+`worker.account.devices` is a WORKER row and `getMobileDockItems('WORKER')` is still
+`my-shift | scan-qr | earnings | trust-kyc` with **no** `More` entry, so 19 of 19 promoted WORKER destinations had no
+affordance below 1024px. `[V4-B9M-07]` enumerates all 19, and pins that the guard in `src/navigation/selectors.ts`
+is unconditional — `if (false && surface === 'WORKER' && item.isMore)` keeps the error message and quietly allows the
+entry, which is how this gap gets "fixed" in a spec instead of in the shell. Planting that `false &&` makes
+`[V4-B9M-07]` red.
+
+Proof input `engineering/blueprints/batch9-sessions-proof.json`: 3 rows × 7 checks,
+`summary { pass: 21, fail: 0, skips: 0, vacuous: 0 }`. Its shape differs from Batches 7/8 (no `run`, `database` or
+`proven` members; rows key on `role`, not `panel`/`section`), which `[V4-B9M-02]` pins rather than assumes.
+
+## 20. Batch 10 (`199f92f`): a batch that adds nothing new, and the plateau that makes it the last one
+
+### What one row can prove
+
+`worker.schedule.past` (WORKER, group `Work`, label `Past Shifts`) is the 122nd promoted destination and reuses
+`LazyV4WorkerScheduleOpsPanel` with `initialSection="past"` — no new panel, no new section, no new testid. So the
+load-bearing invariant is that Batch 10 **closes a union**: `WorkerScheduleOpsSection` is
+`availability | past | reminders | cancellation` and all four are now mounted exactly once
+(`reminders` by Batch 7, `availability` + `cancellation` by Batch 8, `past` by Batch 10). Earlier batches left a
+non-empty unmounted list; `[V4-B10M-04]` asserts `[]`, and pins the full mount set
+`{worker.schedule.reminders=reminders, …availability=availability, …cancellation=cancellation,
+worker.schedule.past=past}` — while shift-ops still legitimately leaves `reporting` unmounted.
+
+The route family is also different from Batch 7's: the panel fetches
+`/api/v1/final-ops/worker/past-shifts?limit=25` (`src/components/V4WorkerScheduleOpsPanel.tsx:211`), handled by
+`server/v4FinalWorkerOpsApi.ts:1475`, not the `/api/v1/w/worker-ops/schedule-ops/*` family. `[V4-B10M-09]` pins the
+GET-only branch, the `FORBIDDEN` role gate, `CROSS_WORKER_FORBIDDEN`, the `PAST_SHIFT_SORT_ALLOWLIST` keyset parse,
+`tenantId: principal.tenantId`, and the hardcoded `workerFeePaise: 0` that *is* the destination's promise.
+
+### Why the proof has an `na` counter, and why its C2 is not Batch 8's C3
+
+`engineering/blueprints/batch10-past-proof.json` is the only proof in the programme whose
+`summary` is `{ pass: 6, fail: 0, na: 1, skips: 0, vacuous: 0 }` for 7 checks: `C3-csrf-na` carries `pass: null`
+because a read-only route has nothing for CSRF middleware to protect. So `summary.pass` is not `rows × checks` and
+any invariant copied from Batches 7/8 would have failed here; `[V4-B10M-02]` pins
+`pass + fail + na === checks.length` instead, forbids an `na` row from carrying a status code, and requires the
+detail to explain itself. Its `C2` is a **role** 403 (`BUYER GET past-shifts returns 403`) rather than Batch 8's
+CSRF 403, and `C4/C5` must show real row counts with `A->B leak=false, B->A leak=false` in both directions — a
+`{ items: [] }` fixture would prove nothing about isolation.
+
+### The plateau is structural, not a shortfall
+
+122/288 = 42.36% promoted, 194/288 = 67.36% WIRED, `VERIFIED` still 0. `[V4-B10M-05]` is the interesting one for a
+final batch: it proves no eleventh batch can raise the number by editing maps, because **every one of the 166
+non-promoted rows has a `legacyTabId` that is not the id of any destination** — they are sub-views of a hub tab
+(`admin.command.overview -> command-centre`, `admin.bookings.list -> bookings`), so mounting one adds a second rail
+button inside a single tab. The 166 break down `WIRED 72 / INTEGRATION_PENDING 21 / NOT_AVAILABLE 47 /
+STATIC_LOCAL 26`, and the 94 non-WIRED ones are exactly the manifest-wide pending set
+(`getPendingDestinations()` = 94 = 21 + 11 + 10 + 19 + 33 by role, which `src/navigation/manifest.test.ts` pins
+independently). Cross-file: `HUB_OVERLAP_WINNER_RULES` in `scripts/check-all-slices-reconciliation.mjs` holds
+**50** rules whose group tally must stay
+`{Base/H.2: 4, Base/034_: 2, Base/035_: 4, 036_: 11, 038_: 9, Batch6/037_: 6, Batch7/036_: 2, Batch7/037_: 2,
+Batch8/037_: 9, Batch10/037_: 1}` — Batch 9 added none, Batch 10 added exactly one, for `worker.schedule.past` owned
+by `037_batch3`.
+
+### Batch 10's mobile leg finishes the gap at 20 of 20
+
+All 20 promoted WORKER destinations remain unreachable below 1024px, so unlike Batches 2, 6 and 9 — where the mobile
+leg walks the More drawer and asserts a mount — `B10-04` asserts **absence**: no dock entry, no drawer, no region, and
+`expect(requests).toEqual([])` so an unreachable panel provably never fetched. This is also why the spec does not
+import `tapThroughDrawer` at all, and why `[V4-B10M-10]` asserts its absence: importing a drawer walk for a role that
+ships no drawer is dead code that reads like coverage.
+
+### Local gate state for Batch 9/10
+
+`server/v4Batch9MountContract.test.ts` and `server/v4Batch10MountContract.test.ts` are 10/10 each, mutation-proved:
+dropping a forwarded callback → `B9M-04`; re-adding `displayName` → `B9M-08`; deleting a mount → six Batch 9 tests;
+`initialSection="past" → "availability"` → `B10M-01/04`; a POST branch on `past-shifts` → `B10M-09`; deleting the
+Batch 10 row → five Batch 10 tests; `false &&` on the WORKER dock guard → `B9M-07` and `B10M-07`.
+`v4Batch1-10MountContract` + `v4LiveApiE2eWiring` + `v4E2eSuiteManifest` = **122/122**, `tsc --noEmit` 0 errors,
+`npm run build` clean, and `playwright --list` collects 478 tests in 38 files including both new specs (26 of them,
+13 × `desktop`/`mobile`). The two no-browser legs of each new spec were actually executed and pass; the browser legs
+remain unproven in this sandbox, as always, because Chromium is not installed here and
+`/root/.cache/ms-playwright` is not readable.

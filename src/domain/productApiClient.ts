@@ -210,7 +210,11 @@ export type ClientActiveSessionScope = 'self' | 'tenant';
 export interface ClientActiveSessionItem {
   sessionRef: string;
   userId: string;
-  displayName: string;
+  // Batch 9 (`84b8caa`) dropped displayName from the server projection (ActiveCookieSessionItem, the in-memory
+  // repository and the PG16 SELECT no longer read u.display_name). The client contract has to agree: leaving a
+  // REQUIRED displayName here made activeSessionsListResponseSchema reject every real non-empty payload, so the
+  // panel rendered "Data unavailable" for all three Batch 9 destinations, and it invited a future edit to
+  // re-display the name Batch 9 removed. Sessions are identified by their trailing sessionRef digits instead.
   role: ClientUserRole;
   createdAt: string;
   lastSeenAt: string;
@@ -872,7 +876,8 @@ const sessionRefSchema = z
 export const activeSessionItemSchema = z.object({
   sessionRef: sessionRefSchema,
   userId: nonEmptyStringSchema,
-  displayName: nonEmptyStringSchema,
+  // No displayName: the Batch 9 zero-PII projection never sends one, and a required PII key here fails closed on
+  // every real payload. See ClientActiveSessionItem above for the full reason.
   role: userRoleSchema,
   createdAt: nonEmptyStringSchema,
   lastSeenAt: nonEmptyStringSchema,
