@@ -1,8 +1,8 @@
-# Final 86 Stub Disposition Matrix (Batches 7-9)
+# Final 86 Stub Disposition Matrix (Batches 7-10)
 
 Every destination that was NOT_AVAILABLE or INTEGRATION_PENDING at the start of Batch 7 (86 rows: 65 NOT_AVAILABLE + 21 INTEGRATION_PENDING) has exactly one disposition below.
 
-Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_BLUEPRINTS` (`engineering/blueprints/pendingBlueprints.ts`), and `scripts/check-not-available-promotion-ready.mjs`. The 5 PROMOTED rows were NOT_AVAILABLE before Batch 7 and are now WIRED. Post-Batch 7 census: WIRED 181/288, NOT_AVAILABLE 60, INTEGRATION_PENDING 21, STATIC_LOCAL 26, VERIFIED 0.
+Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_BLUEPRINTS` (`engineering/blueprints/pendingBlueprints.ts`), and `scripts/check-not-available-promotion-ready.mjs`. The 5 PROMOTED rows were NOT_AVAILABLE before Batch 7 and are now WIRED. Post-Batch 7 census: WIRED 181/288, NOT_AVAILABLE 60, INTEGRATION_PENDING 21, STATIC_LOCAL 26, VERIFIED 0. Post-Batch 10 census: WIRED 194/288 (67.36%), NOT_AVAILABLE 47, INTEGRATION_PENDING 21, STATIC_LOCAL 26, VERIFIED 0. Reconciliation: 65 NOT_AVAILABLE in the 86-row set minus 18 promoted (5 + 9 + 3 + 1) = 47; 21 INTEGRATION_PENDING unchanged.
 
 ## Summary
 
@@ -11,18 +11,20 @@ Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_
 | `PROMOTED_BATCH7` | 5 |
 | `PROMOTED_BATCH8` | 9 |
 | `PROMOTED_BATCH9` | 3 |
+| `PROMOTED_BATCH10` | 1 |
 | `EXTERNAL_VENDOR_CREDENTIAL` | 12 |
 | `NO_TABLE_BY_DESIGN` | 1 |
 | `PUBLIC_STATIC_OR_CATALOG` | 11 |
 | `FEATURE_HELD_PENDING_035` | 12 |
 | `NO_PROD_WRITER` | 0 |
-| `NEEDS_DECISION_OR_PRODUCT_WORK` | 33 |
+| `NEEDS_DECISION_OR_PRODUCT_WORK` | 32 |
 | **Total** | **86** |
 
 ## Disposition definitions
 
 - `PROMOTED_BATCH7`: live PG16.16 `app_runtime` proof, non-vacuous test, real panel, mounted in `BATCH7_MOUNTS`.
 - `PROMOTED_BATCH8`: live PG16.16 `app_runtime` proof (`server/v4Batch8Proof.pg16.test.ts`, 9 destinations, 0 skips, 0 vacuous), real lazy panel, mounted in `BATCH8_MOUNTS`. Still `WIRED` / `UNVERIFIED`.
+- `PROMOTED_BATCH10`: live PG16.16 `app_runtime` proof (`server/v4Batch10Proof.pg16.test.ts`, 1 destination, 6 applicable checks pass + C3 CSRF N/A for a read-only route, 0 skips, 0 vacuous), real lazy panel mounted in `BATCH10_MOUNTS`. Still `WIRED` / `UNVERIFIED`.
 - `EXTERNAL_VENDOR_CREDENTIAL`: blocked on an external vendor credential or vendor sign-off.
 - `FEATURE_HELD_PENDING_035`: V4-08H.1 feature whose migration 035 is absent. Held.
 - `NO_PROD_WRITER`: no production writer exists for the destination. Assigned to zero rows in this batch: every gate-free destination has a server or UI reference, so none qualified.
@@ -91,7 +93,7 @@ Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_
 | 55 | `worker.trust.support` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
 | 56 | `worker.schedule.offers` | INTEGRATION_PENDING | — | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Batch 9 audit: `WorkerScheduleOffersPanel` is registry-only and unmounted. Accept and decline callbacks are unwired. Not promotable. |
 | 57 | `worker.schedule.availability` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
-| 58 | `worker.schedule.past` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 58 | `worker.schedule.past` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH10` | Batch 10: live PG16.16 `app_runtime` proof (`engineering/blueprints/batch10-past-proof.json`) on `GET /api/v1/final-ops/worker/past-shifts`; own-tenant and cross-tenant checks non-vacuous; zero PII; `workerFeePaise` 0. Mounted in `BATCH10_MOUNTS` via the `V4WorkerScheduleOpsPanel` past section. WIRED / UNVERIFIED. |
 | 59 | `worker.schedule.cancellation` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
 | 60 | `worker.safety.emergency` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
 | 61 | `worker.safety.check-in` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
@@ -140,3 +142,17 @@ Still not promoted from the gate-free set (audit findings from Batch 9 stand):
 - No panel: `admin.approvals.history`, `admin.tenants.maintenance`.
 - No writer: `buyer.settings.integrations`, `agency.crew.csv-import`, `admin.access.invitations`.
 - `worker.schedule.past`: no seeded PG16 writer (excluded).
+
+## Batch 10 (1 promotion, worker past shifts)
+
+Promoted: `worker.schedule.past`, `WIRED` / `UNVERIFIED`, mounted lazily in `BATCH10_MOUNTS` with `initialSection="past"`. The reader is `GET /api/v1/final-ops/worker/past-shifts` (`server/v4FinalWorkerOpsApi.ts`). It is scoped to the caller's own worker and returns `workerFeePaise: 0`. Proof: `server/v4Batch10Proof.pg16.test.ts` on live PG16.16 as `app_runtime`, `engineering/blueprints/batch10-past-proof.json`: pass 6, fail 0, skips 0, vacuous 0. C3 (CSRF) is recorded as N/A because the route is read-only. N/A is not counted as a pass.
+
+Census after Batch 10: WIRED 194/288 (67.36%), NOT_AVAILABLE 47, INTEGRATION_PENDING 21, STATIC_LOCAL 26, VERIFIED 0. Promoted signature 122 (Batch 1 32, 2 14, 3 35, 4 6, 5 11, 6 6, 7 5, 8 9, 9 3, 10 1).
+
+Target was WIRED 198/288. Only +1 is honest this turn. The other four gate-free candidates are deferred:
+- `admin.approvals.inbox`: the decide path requires step-up MFA through `server/unifiedApprovalsApi.ts`, and its item shape (muster, payout, credit, waiver) does not match the unified approvals queue. Not bound to `/api/v1/approvals/*` without an MFA-aware design.
+- `worker.schedule.offers`: overlaps the H.2 standby-callouts surface (`server/standbyCalloutsApi.ts`, `offers/mine` and `offers/:id/respond`). Not claimed without reconciling with that surface.
+- `admin.approvals.history`: no reader route. `unified_approval_decisions` (migration 030) is the only candidate ledger.
+- `admin.tenants.maintenance`: no panel and no writer found in migrations.
+
+The blocked rows from Batch 9 stand: `buyer.settings.integrations`, `agency.crew.csv-import`, `admin.access.invitations` (no writer).

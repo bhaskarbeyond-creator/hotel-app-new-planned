@@ -1,0 +1,58 @@
+{
+  "schema": "ATITHIOPS_V4_BATCH10_PAST_PG16_PROOF_V1",
+  "results": [
+    {
+      "destinationId": "worker.schedule.past",
+      "role": "WORKER",
+      "verdict": "PASS",
+      "checks": [
+        {
+          "id": "C1-unauth-401",
+          "pass": true,
+          "status": 401,
+          "detail": "unauthenticated GET returns 401"
+        },
+        {
+          "id": "C2-wrong-role-403",
+          "pass": true,
+          "status": 403,
+          "detail": "BUYER GET past-shifts returns 403"
+        },
+        {
+          "id": "C3-csrf-na",
+          "pass": null,
+          "detail": "N/A: read-only destination, no state-changing route; not counted as a pass"
+        },
+        {
+          "id": "C4-own-tenant-listed",
+          "pass": true,
+          "status": 200,
+          "detail": "tenant A worker lists 1 item(s), own marker listed=true"
+        },
+        {
+          "id": "C5-cross-tenant-zero-leak",
+          "pass": true,
+          "status": 200,
+          "detail": "tenant B lists 1 item(s), own marker listed=true, A->B leak=false, B->A leak=false"
+        },
+        {
+          "id": "C6-zero-pii",
+          "pass": true,
+          "detail": "pii keys=0 leaked seeded values=0"
+        },
+        {
+          "id": "C7-zero-worker-fee",
+          "pass": true,
+          "detail": "workerFeePaise present=4 nonzero=0"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "pass": 6,
+    "fail": 0,
+    "na": 1,
+    "skips": 0,
+    "vacuous": 0
+  }
+}
