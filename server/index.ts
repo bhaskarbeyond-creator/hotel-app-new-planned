@@ -60,7 +60,7 @@ import {
 } from '../src/domain/geoLocation';
 import { evaluateContactChannelPolicy, scanAndRedactMessage } from '../src/domain/commGuard';
 import { signFloorOverrideApproval, type SaasTierCode } from '../src/domain/promotions';
-import { SUBMISSION_UNKNOWN_MARKER } from './payoutWorker';
+import { DUPLICATE_PROVIDER_UTR_PENDING_RECONCILIATION_REASON, SUBMISSION_UNKNOWN_MARKER } from './payoutWorker';
 import {
   authenticateProductRequest,
   createProductApiContext,
@@ -2712,6 +2712,9 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
             pending_count: number;
             dispatching_count: number;
             retry_wait_count: number;
+            pending_reconciliation_count: number;
+            duplicate_utr_reconciliation_count: number;
+            pending_reconciliation_paise: string;
             succeeded_count: number;
             dead_letter_count: number;
             stale_lease_count: number;
@@ -2723,6 +2726,7 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
                COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending_count,
                COUNT(*) FILTER (WHERE status = 'DISPATCHING')::int AS dispatching_count,
                COUNT(*) FILTER (WHERE status = 'RETRY_WAIT')::int AS retry_wait_count,
+               COUNT(*) FILTER (WHERE status = 'PENDING_RECONCILIATION')::int AS pending_reconciliation_count,
                COUNT(*) FILTER (WHERE status = 'SUCCEEDED')::int AS succeeded_count,
                COUNT(*) FILTER (WHERE status = 'DEAD_LETTER')::int AS dead_letter_count,
                COUNT(*) FILTER (
@@ -2736,10 +2740,19 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
                )::int AS missing_utr_count,
                COUNT(*) FILTER (
                  WHERE last_error LIKE $2
-               )::int AS ambiguous_outcome_count
+               )::int AS ambiguous_outcome_count,
+               COUNT(*) FILTER (
+                 WHERE status = 'PENDING_RECONCILIATION'
+                   AND last_error LIKE $3
+               )::int AS duplicate_utr_reconciliation_count,
+               COALESCE(SUM(amount_paise) FILTER (WHERE status = 'PENDING_RECONCILIATION'), 0)::text AS pending_reconciliation_paise
              FROM atithi_v14.payout_outbox
              WHERE tenant_id = $1`,
-            [auth.ctx.tenantId, `%${SUBMISSION_UNKNOWN_MARKER}%`]
+            [
+              auth.ctx.tenantId,
+              `%${SUBMISSION_UNKNOWN_MARKER}%`,
+              `%${DUPLICATE_PROVIDER_UTR_PENDING_RECONCILIATION_REASON}%`,
+            ]
           );
           const whRes = await client.query<{ unmatched_webhook_count: number }>(
             `SELECT COUNT(*)::int AS unmatched_webhook_count
@@ -2798,6 +2811,16 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
         const staleLeaseCount = Number(metrics?.stale_lease_count ?? 0);
         const missingUtrCount = Number(metrics?.missing_utr_count ?? 0);
         const ambiguousOutcomeCount = Number(metrics?.ambiguous_outcome_count ?? 0);
+        // PENDING_RECONCILIATION is a provider-confirmed, non-terminal park: the payout may already have
+        // moved but the row is not SUCCEEDED. Its money stays OUT of totalSucceededPaise /
+        // totalDisbursedPaise and is reported separately as pendingReconciliationPaise.
+        const pendingReconciliationCount = Number(metrics?.pending_reconciliation_count ?? 0);
+        const duplicateUtrReconciliationCount = Number(metrics?.duplicate_utr_reconciliation_count ?? 0);
+        const pendingReconciliationPaise = parseSafePgBigInt(metrics?.pending_reconciliation_paise);
+        if (pendingReconciliationPaise === null || pendingReconciliationPaise < 0) {
+          sendJson(res, 500, { error: 'SAFE_INTEGER_OVERFLOW' });
+          return;
+        }
         const unmatchedWebhookCount = reconcileData.unmatchedWebhookCount;
 
         const outboxConsistent = staleLeaseCount === 0 && missingUtrCount === 0;
@@ -2807,6 +2830,7 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
           pendingCount === 0 &&
           dispatchingCount === 0 &&
           retryWaitCount === 0 &&
+          pendingReconciliationCount === 0 &&
           deadLetterCount === 0 &&
           ambiguousOutcomeCount === 0 &&
           unmatchedWebhookCount === 0 &&
@@ -2817,6 +2841,9 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
           pendingCount,
           dispatchingCount,
           retryWaitCount,
+          pendingReconciliationCount,
+          duplicateUtrReconciliationCount,
+          pendingReconciliationPaise,
           succeededCount,
           deadLetterCount,
           staleLeaseCount,
