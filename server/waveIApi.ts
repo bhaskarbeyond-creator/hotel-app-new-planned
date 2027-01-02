@@ -147,22 +147,44 @@ const optionalNoteSchema = z.string().check(
   z.refine((v) => !CONTROL_CHARS_REGEX.test(v))
 );
 
-const createCaseSchema = z.strictObject({
+export const createCaseSchema = z.strictObject({
   bookingId: z.optional(z.nullable(uuidSchema)),
   disputeKind: z.enum(DISPUTE_KINDS),
   claimedPaise: z.number().check(z.int(), z.minimum(0), z.maximum(MAX_CLAIMED_PAISE)),
-  workerFeeDeductionPaise: z.optional(z.number()),
+  workerFeeDeductionPaise: z.optional(
+    z.number().check(
+      z.refine((v) => {
+        try {
+          exactNonNegativeLegacyPaise(v);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+    )
+  ),
   disqualifiedZeroFee: z.optional(z.boolean()),
   evidenceSha256: z.optional(z.nullable(sha256Schema)),
   summary: summarySchema,
 });
 
-const patchCaseSchema = z.strictObject({
+export const patchCaseSchema = z.strictObject({
   rowVersion: z.number().check(z.int(), z.minimum(1), z.maximum(1_000_000)),
   status: z.optional(z.enum(DISPUTE_STATUSES)),
   evidenceSha256: z.optional(z.nullable(sha256Schema)),
   disqualifiedZeroFee: z.optional(z.boolean()),
-  workerFeeDeductionPaise: z.optional(z.number()),
+  workerFeeDeductionPaise: z.optional(
+    z.number().check(
+      z.refine((v) => {
+        try {
+          exactNonNegativeLegacyPaise(v);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+    )
+  ),
   note: z.optional(optionalNoteSchema),
 });
 
