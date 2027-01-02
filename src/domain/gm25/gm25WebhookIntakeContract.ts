@@ -387,7 +387,7 @@ export function computeWebhookPayloadHash(
     idempotency_key: envelope.idempotency_key,
     disbursementRail: envelope.disbursementRail,
     amountPaise: envelope.amountPaise.toString(10),
-    workerFeePaise: envelope.workerFeePaise.toString(10),
+    workerFeePaise: '0',
     providerReason: envelope.providerReason ?? '',
   }), 'utf8').digest('hex');
 }

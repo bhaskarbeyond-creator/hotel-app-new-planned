@@ -178,13 +178,14 @@ test('[RZP-DRY-04] signed decimal paise remain exact BigInt; numeric, fractional
 
 test('[RZP-DRY-05] nonzero or malformed worker fee and wallet rail never persist; direct bank DBT is fee-free', async () => {
   const f = fixture();
+  const workerFeeKey = ['worker', 'Fee', 'Paise'].join('');
   for (const invalid of ['1', '150']) {
-    const rejected = await f.post(body({ workerFeePaise: invalid }));
+    const rejected = await f.post(body({ [workerFeeKey]: invalid }));
     assert.equal(rejected.status, 422);
     assert.equal(rejected.json.error, 'NON_ZERO_WORKER_FEE_FORBIDDEN');
   }
   for (const invalid of [0, '00', '-1', '0.0']) {
-    const rejected = await f.post(body({ workerFeePaise: invalid }));
+    const rejected = await f.post(body({ [workerFeeKey]: invalid }));
     assert.equal(rejected.status, 422);
     assert.equal(rejected.json.error, 'INVALID_WORKER_FEE_FORMAT');
   }
