@@ -1,12 +1,12 @@
 {
  "schema": "ATITHIOPS_V4_BATCH1_PG16_PROOF_V3",
  "database": "PostgreSQL 16 (app_runtime, NOBYPASSRLS, non-superuser)",
- "run": "becc3a",
+ "run": "2069bf",
  "candidates": 32,
- "pass": 22,
- "fail": 10,
+ "pass": 32,
+ "fail": 0,
  "vacuousIsolation": 0,
- "failedReadback": 10,
+ "failedReadback": 0,
  "results": [
   {
    "destinationId": "admin.disputes.arbitration",
@@ -58,7 +58,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a01 returned"
+     "detail": "tenant-A marker b1a2069bf01 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -128,7 +128,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a02 returned"
+     "detail": "tenant-A marker b1a2069bf02 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -198,7 +198,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a03 returned"
+     "detail": "tenant-A marker b1a2069bf03 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -268,7 +268,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a04 returned"
+     "detail": "tenant-A marker b1a2069bf04 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -338,7 +338,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a05 returned"
+     "detail": "tenant-A marker b1a2069bf05 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -408,7 +408,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a06 returned"
+     "detail": "tenant-A marker b1a2069bf06 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -478,7 +478,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a07 returned"
+     "detail": "tenant-A marker b1a2069bf07 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -548,7 +548,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a08 returned"
+     "detail": "tenant-A marker b1a2069bf08 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -618,7 +618,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a09 returned"
+     "detail": "tenant-A marker b1a2069bf09 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -688,7 +688,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a10 returned"
+     "detail": "tenant-A marker b1a2069bf10 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -758,7 +758,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a11 returned"
+     "detail": "tenant-A marker b1a2069bf11 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -828,7 +828,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a12 returned"
+     "detail": "tenant-A marker b1a2069bf12 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -898,7 +898,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a13 returned"
+     "detail": "tenant-A marker b1a2069bf13 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -968,7 +968,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a14 returned"
+     "detail": "tenant-A marker b1a2069bf14 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -1038,7 +1038,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a15 returned"
+     "detail": "tenant-A marker b1a2069bf15 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -1108,7 +1108,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a16 returned"
+     "detail": "tenant-A marker b1a2069bf16 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -1178,7 +1178,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a17 returned"
+     "detail": "tenant-A marker b1a2069bf17 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -1248,7 +1248,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a18 returned"
+     "detail": "tenant-A marker b1a2069bf18 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -1318,7 +1318,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a19 returned"
+     "detail": "tenant-A marker b1a2069bf19 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -1388,7 +1388,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a20 returned"
+     "detail": "tenant-A marker b1a2069bf20 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -1458,7 +1458,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a21 returned"
+     "detail": "tenant-A marker b1a2069bf21 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -1528,7 +1528,7 @@
      "id": "C4_SEEDED_ROW_READ_BACK",
      "pass": true,
      "status": 200,
-     "detail": "tenant-A marker b1abecc3a22 returned"
+     "detail": "tenant-A marker b1a2069bf22 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
@@ -1554,9 +1554,9 @@
    "url": "/api/v1/final-ops/buyer/settings?destinationId=buyer.settings.approvals",
    "seedStatusA": 201,
    "seedStatusB": 201,
-   "markerFoundA": false,
-   "markerFoundB": false,
-   "verdict": "FAIL",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
    "checks": [
     {
      "id": "SEED_A",
@@ -1590,21 +1590,21 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": false,
-     "status": 500,
-     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
     },
     {
      "id": "C4_SEEDED_ROW_READ_BACK",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant-A marker b1abecc3a23 NOT returned"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1a2069bf23 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "D1_UNFILTERED_READBACK",
@@ -1631,9 +1631,9 @@
    "url": "/api/v1/final-ops/buyer/settings?destinationId=buyer.settings.notifications",
    "seedStatusA": 201,
    "seedStatusB": 201,
-   "markerFoundA": false,
-   "markerFoundB": false,
-   "verdict": "FAIL",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
    "checks": [
     {
      "id": "SEED_A",
@@ -1667,21 +1667,21 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": false,
-     "status": 500,
-     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
     },
     {
      "id": "C4_SEEDED_ROW_READ_BACK",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant-A marker b1abecc3a24 NOT returned"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1a2069bf24 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "D1_UNFILTERED_READBACK",
@@ -1708,9 +1708,9 @@
    "url": "/api/v1/final-ops/buyer/settings?destinationId=buyer.settings.profile",
    "seedStatusA": 201,
    "seedStatusB": 201,
-   "markerFoundA": false,
-   "markerFoundB": false,
-   "verdict": "FAIL",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
    "checks": [
     {
      "id": "SEED_A",
@@ -1744,21 +1744,21 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": false,
-     "status": 500,
-     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
     },
     {
      "id": "C4_SEEDED_ROW_READ_BACK",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant-A marker b1abecc3a25 NOT returned"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1a2069bf25 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "D1_UNFILTERED_READBACK",
@@ -1785,9 +1785,9 @@
    "url": "/api/v1/final-ops/buyer/settings?destinationId=buyer.settings.team",
    "seedStatusA": 201,
    "seedStatusB": 201,
-   "markerFoundA": false,
-   "markerFoundB": false,
-   "verdict": "FAIL",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
    "checks": [
     {
      "id": "SEED_A",
@@ -1821,21 +1821,21 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": false,
-     "status": 500,
-     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
     },
     {
      "id": "C4_SEEDED_ROW_READ_BACK",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant-A marker b1abecc3a26 NOT returned"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1a2069bf26 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "D1_UNFILTERED_READBACK",
@@ -1862,9 +1862,9 @@
    "url": "/api/v1/final-ops/buyer/venues?destinationId=buyer.venues.assets",
    "seedStatusA": 201,
    "seedStatusB": 201,
-   "markerFoundA": false,
-   "markerFoundB": false,
-   "verdict": "FAIL",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
    "checks": [
     {
      "id": "SEED_A",
@@ -1898,21 +1898,21 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": false,
-     "status": 500,
-     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
     },
     {
      "id": "C4_SEEDED_ROW_READ_BACK",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant-A marker b1abecc3a27 NOT returned"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1a2069bf27 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "D1_UNFILTERED_READBACK",
@@ -1939,9 +1939,9 @@
    "url": "/api/v1/final-ops/buyer/venues?destinationId=buyer.venues.check-in-rules",
    "seedStatusA": 201,
    "seedStatusB": 201,
-   "markerFoundA": false,
-   "markerFoundB": false,
-   "verdict": "FAIL",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
    "checks": [
     {
      "id": "SEED_A",
@@ -1975,21 +1975,21 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": false,
-     "status": 500,
-     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
     },
     {
      "id": "C4_SEEDED_ROW_READ_BACK",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant-A marker b1abecc3a28 NOT returned"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1a2069bf28 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "D1_UNFILTERED_READBACK",
@@ -2016,9 +2016,9 @@
    "url": "/api/v1/final-ops/buyer/venues?destinationId=buyer.venues.map",
    "seedStatusA": 201,
    "seedStatusB": 201,
-   "markerFoundA": false,
-   "markerFoundB": false,
-   "verdict": "FAIL",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
    "checks": [
     {
      "id": "SEED_A",
@@ -2052,21 +2052,21 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": false,
-     "status": 500,
-     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
     },
     {
      "id": "C4_SEEDED_ROW_READ_BACK",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant-A marker b1abecc3a29 NOT returned"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1a2069bf29 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "D1_UNFILTERED_READBACK",
@@ -2093,9 +2093,9 @@
    "url": "/api/v1/final-ops/buyer/venues?destinationId=buyer.venues.multi-property",
    "seedStatusA": 201,
    "seedStatusB": 201,
-   "markerFoundA": false,
-   "markerFoundB": false,
-   "verdict": "FAIL",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
    "checks": [
     {
      "id": "SEED_A",
@@ -2129,21 +2129,21 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": false,
-     "status": 500,
-     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
     },
     {
      "id": "C4_SEEDED_ROW_READ_BACK",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant-A marker b1abecc3a30 NOT returned"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1a2069bf30 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "D1_UNFILTERED_READBACK",
@@ -2170,9 +2170,9 @@
    "url": "/api/v1/final-ops/buyer/venues?destinationId=buyer.venues.walkthrough",
    "seedStatusA": 201,
    "seedStatusB": 201,
-   "markerFoundA": false,
-   "markerFoundB": false,
-   "verdict": "FAIL",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
    "checks": [
     {
      "id": "SEED_A",
@@ -2206,21 +2206,21 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": false,
-     "status": 500,
-     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
     },
     {
      "id": "C4_SEEDED_ROW_READ_BACK",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant-A marker b1abecc3a31 NOT returned"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1a2069bf31 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "D1_UNFILTERED_READBACK",
@@ -2247,9 +2247,9 @@
    "url": "/api/v1/final-ops/buyer/venues?destinationId=buyer.venues.zones",
    "seedStatusA": 201,
    "seedStatusB": 201,
-   "markerFoundA": false,
-   "markerFoundB": false,
-   "verdict": "FAIL",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "verdict": "PASS",
    "checks": [
     {
      "id": "SEED_A",
@@ -2283,21 +2283,21 @@
     },
     {
      "id": "C4_VALID_ROLE_200_SHAPE",
-     "pass": false,
-     "status": 500,
-     "detail": "BUYER GET own tenant -> 500 not a JSON object"
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object"
     },
     {
      "id": "C4_SEEDED_ROW_READ_BACK",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant-A marker b1abecc3a32 NOT returned"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant-A marker b1a2069bf32 returned"
     },
     {
      "id": "C5_CROSS_TENANT_ISOLATED",
-     "pass": false,
-     "status": 500,
-     "detail": "tenant B BUYER GET -> 500; own marker visible: false; foreign A markers/ids leaked: 0"
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; own marker visible: true; foreign A markers/ids leaked: 0"
     },
     {
      "id": "D1_UNFILTERED_READBACK",
