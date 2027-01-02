@@ -1,5 +1,11 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { hasMoreDrawer, tapThroughDrawer } from './fixtures/v4ShellNav';
+import {
+  expectNavSurface,
+  expectNoAffordance,
+  hasMoreDrawer,
+  tapThroughDrawer,
+  trySelectDestination,
+} from './fixtures/v4ShellNav';
 
 /**
  * [V4-B4E] Batch 4 shell-mount click-through in a real browser: the 6 finance/governance destinations promoted by
@@ -97,10 +103,43 @@ async function installSession(page: Page, role: Role): Promise<{ label: string; 
   return { label, calls };
 }
 
-async function enterShell(page: Page, role: Role, destinationId: string): Promise<void> {
-  await page.goto(`${ROUTE_BY_ROLE[role]}?destination=${encodeURIComponent(destinationId)}`, {
-    waitUntil: 'domcontentloaded',
-  });
+const OWNER_BY_PREFIX: Record<string, Role> = { admin: 'ADMIN', buyer: 'BUYER', agency: 'AGENCY', worker: 'WORKER' };
+const OWN_IDS = new Set<string>(BATCH4_IDS);
+
+/**
+ * Navigate to the shell as `role` and reach `destinationId` the only way the product allows: by activating a real
+ * control.
+ *
+ * THIS REPLACED A FALSE ASSUMPTION. These specs used to goto `?destination=<id>` and assert the panel mounted.
+ * `src/views/ProductShellView.tsx` reads no such parameter - the only query string it consumes is `?wave-c=`
+ * (`:681-705`, `:1570`), and that renders the pending-blueprint view rather than a batch mount region. So the
+ * mount never happened and every such assertion was unfalsifiable in the wrong direction: the steps after Batch 1
+ * were skipped in CI (`42a77c1`: Batch 1 failed, Batch 2/3/4 reported `skipped`), which is why this went unseen.
+ *
+ * Two honest outcomes are returned instead of one assumed one:
+ *  - `true`: the destination belongs to this role, a control existed, it was clicked, and the exact region mounted;
+ *  - `false`: the shell offers no control for it (foreign role, other batch, or an id that is not in the
+ *    manifest), which is asserted as absence rather than as a mount.
+ */
+async function enterShell(page: Page, role: Role, destinationId: string): Promise<boolean> {
+  await page.goto(ROUTE_BY_ROLE[role], { waitUntil: 'domcontentloaded' });
+  await expectNavSurface(page, role);
+  const label = LABELS.get(destinationId) ?? destinationId;
+  const own =
+    LABELS.has(destinationId) &&
+    OWN_IDS.has(destinationId) &&
+    OWNER_BY_PREFIX[destinationId.split('.')[0]] === role;
+  if (!own) {
+    await expectNoAffordance(page, role, { id: destinationId, label });
+    await expect(
+      page.locator(`${BATCH4_REGION}[data-destination-id="${destinationId}"]`),
+      `${role}/${destinationId}: no region may mount without a real tap`
+    ).toHaveCount(0);
+    return false;
+  }
+  const selected = await trySelectDestination(page, role, { id: destinationId, label }, BATCH4_REGION);
+  expect(selected, `${role}/${destinationId}: its own destination must be reachable by a real control`).toBe(true);
+  return true;
 }
 
 async function loadManifestLabels(): Promise<Map<string, string>> {

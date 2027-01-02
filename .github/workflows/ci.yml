@@ -1048,6 +1048,7 @@ jobs:
       # lazy chunk for each destination resolves, which the dev workbench cannot show because it never
       # code-splits. Runs both projects, so 1280 and 375 are both measured. Session is installed with
       # page.route() because vite.config.ts declares no preview proxy for /api (see the spec header).
+      - if: ${{ !cancelled() }}
       - name: Run Batch 1 shell mount click-through (built dist/)
         run: npx playwright test e2e/v4Batch1WiredMount.spec.ts
 
@@ -1055,6 +1056,7 @@ jobs:
       # reuses Batch 1's mount machinery but is its own allowlist, so a Batch 1 pass says nothing about it.
       # Browser half: e2e/v4Batch2WiredMount.spec.ts. Static half: server/v4Batch2MountContract.test.ts.
       # Neither has run in the authoring sandbox (no Chromium can be downloaded there).
+      - if: ${{ !cancelled() }}
       - name: Run Batch 2 shell mount click-through (built dist/)
         run: npx playwright test e2e/v4Batch2WiredMount.spec.ts
 
@@ -1062,6 +1064,7 @@ jobs:
       # and 6 of its 15 panels are components Batch 1/2 already mount, so a Batch 1+2 pass says nothing about it.
       # Browser half: e2e/v4Batch3WiredMount.spec.ts. Static half: server/v4Batch3MountContract.test.ts.
       # Neither has run in the authoring sandbox (no Chromium can be downloaded there).
+      - if: ${{ !cancelled() }}
       - name: Run Batch 3 shell mount click-through (built dist/)
         run: npx playwright test e2e/v4Batch3WiredMount.spec.ts
       # Batch 4 (669b677) promoted 6 finance/governance destinations (WIRED 153 -> 159/288 = 55.21%), and unlike
@@ -1069,8 +1072,17 @@ jobs:
       # CI #597 also showed the desktop sidebar is `hidden lg:flex`, so this spec walks the mobile dock + More
       # drawer through e2e/fixtures/v4ShellNav.ts instead of assuming the rail. Browser half:
       # e2e/v4Batch4WiredMount.spec.ts. Static half: server/v4Batch4MountContract.test.ts.
+      - if: ${{ !cancelled() }}
       - name: Run Batch 4 shell mount click-through (built dist/)
         run: npx playwright test e2e/v4Batch4WiredMount.spec.ts
+      # Batch 5 (5c88af4) promoted 11 Chunk C reports-exports/analytics destinations, taking WIRED to
+      # 170/288 = 59.03% and the promoted cohort to 98 (32 + 14 + 35 + 6 + 11). Its initialSection values are the
+      # destination ids themselves and its panels render real role="tab" controls, so the walk can read
+      # aria-selected instead of inferring state from text. Static half:
+      # server/v4Batch5MountContract.test.ts.
+      - if: ${{ !cancelled() }}
+      - name: Run Batch 5 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch5WiredMount.spec.ts
 
       - name: Run dev-workbench (/dev) Playwright E2E & axe-core suite
         env:
@@ -1106,15 +1118,15 @@ jobs:
       - name: Report remaining deferred Playwright E2E specs honestly
         run: |
           echo "=== Deferred Playwright specs NOT run in this frontend-only e2e job ==="
-          echo "Batch 1-4 mount specs: e2e/v4Batch1WiredMount.spec.ts, e2e/v4Batch2WiredMount.spec.ts,"
-          echo "e2e/v4Batch3WiredMount.spec.ts and e2e/v4Batch4WiredMount.spec.ts RUN in this job against built"
-          echo "dist/ (both projects), asserting all 87 promoted tabs (32 + 14 + 35 + 6), their role scoping,"
-          echo "exact data-destination-id mounts, >=44px targets, zero overflow at 1280 and 375 and zero"
-          echo "page/console errors. On mobile they assert the bottom dock + More drawer, never the hidden"
-          echo "sidebar (e2e/fixtures/v4ShellNav.ts). Static halves: server/v4Batch1MountContract.test.ts,"
-          echo "server/v4Batch2MountContract.test.ts, server/v4Batch3MountContract.test.ts and"
-          echo "server/v4Batch4MountContract.test.ts. They prove the"
-          echo "SHELL only - the session is installed with page.route() because the preview declares no /api"
+          echo "Batch 1-5 mount specs: e2e/v4Batch1WiredMount.spec.ts, e2e/v4Batch2WiredMount.spec.ts,"
+          echo "e2e/v4Batch3WiredMount.spec.ts, e2e/v4Batch4WiredMount.spec.ts and"
+          echo "e2e/v4Batch5WiredMount.spec.ts RUN in this job against built dist/ (both projects), asserting"
+          echo "all 98 promoted tabs (32 + 14 + 35 + 6 + 11), their role scoping, exact data-destination-id"
+          echo "mounts, >=44px targets, zero overflow at 1280 and 375 and zero page/console errors. On mobile"
+          echo "they assert the bottom dock + More drawer, never the hidden sidebar. Navigation is by real"
+          echo "controls only: the shell reads no ?destination= parameter (e2e/fixtures/v4ShellNav.ts). Static"
+          echo "halves: server/v4Batch1MountContract.test.ts through server/v4Batch5MountContract.test.ts."
+          echo "They prove the SHELL only - the session is installed with page.route() because the preview declares no /api"
           echo "proxy - so data claims stay with the PG16 proofs. Neither spec has run in the authoring"
           echo "sandbox (no Chromium), so this job holds their first real verdict and a failure stays red."
           echo "PG16: all 3 *.pg16.spec.ts browser specs RUN in the postgres16 job (gm25 + waveC +"

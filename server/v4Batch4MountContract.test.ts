@@ -2,7 +2,9 @@
  * [V4-B4M] Batch 4 shell-mount contract — the 6 finance/governance destinations promoted by `669b677`.
  *
  * Batch 4 added `BATCH4_MOUNTS` and flipped 6 more rows on the same signature, taking WIRED 153 -> 159 of 288
- * (55.21%) and the promoted cohort 81 -> **87**. Two things make it different from Batches 1-3, and both are why
+ * (55.21%) and the promoted cohort 81 -> 87; Batch 5 (`5c88af4`) then took the census to **170/288 = 59.03%** and
+ * the promoted cohort to **98**, which is what the assertions below measure. Two things make Batch 4 different
+ * from Batches 1-3, and both are why
  * it needs its own tests rather than an assumption that the earlier ones cover it:
  *
  *  1. **Its `initialTab` values are panel-internal, not destination-derived.** `admin.governance.change-log`
@@ -135,9 +137,9 @@ test('[V4-B4M-01] BATCH4_MOUNTS holds exactly 6 unique destinations, disjoint fr
   );
 });
 
-test('[V4-B4M-02] all four maps partition the 87 promoted rows exactly', () => {
+test('[V4-B4M-02] all five maps partition the 98 promoted rows exactly', () => {
   assert.equal(PROMOTED.length, PROMOTED_TOTAL, `promoted rows must total ${PROMOTED_TOTAL}, found ${PROMOTED.length}`);
-  assert.equal(ALL_MOUNTED.size, PROMOTED_TOTAL, 'the four mount maps must cover 87 distinct ids');
+  assert.equal(ALL_MOUNTED.size, PROMOTED_TOTAL, 'the five mount maps must cover 98 distinct ids');
   assert.deepEqual(PROMOTED.map((r) => r.id).sort(), [...ALL_MOUNTED].sort(), 'no dead rail button, no unreachable mount');
   assert.deepEqual(
     B4.map((m) => m.id).sort(),
@@ -149,7 +151,7 @@ test('[V4-B4M-02] all four maps partition the 87 promoted rows exactly', () => {
   }
 });
 
-test('[V4-B4M-03] every Batch 4 row is WIRED + API_READY + UNVERIFIED, and the census is 159/27/76', () => {
+test('[V4-B4M-03] every Batch 4 row is WIRED + API_READY + UNVERIFIED, and the census is 170/27/65/26', () => {
   for (const mount of B4) {
     const row = ROW_BY_ID.get(mount.id);
     assert.ok(row, `manifest row for '${mount.id}' must exist`);
@@ -177,7 +179,7 @@ test('[V4-B4M-04] Batch 4 role scoping is ADMIN 4 / AGENCY 2, with no BUYER or W
   }
 });
 
-test('[V4-B4M-05] a wrong role never renders a Batch 4 tab, and all four batches sum to 87 visible tabs', () => {
+test('[V4-B4M-05] a wrong role never renders a Batch 4 tab, and all five batches sum to 98 visible tabs', () => {
   const b4PerRole = new Map<AppSurface, string[]>();
   for (const role of ROLE_ORDER) b4PerRole.set(role, railIdsFor(role, IDS.BATCH4_MOUNTS));
   for (const m of B4) {
@@ -291,7 +293,7 @@ test('[V4-B4M-08] the Batch 4 render wrapper and rail wiring exist', () => {
   assert.equal((view.match(/data-testid="batch4-live-destination"/g) ?? []).length, 1, 'exactly one Batch 4 wrapper');
 });
 
-test('[V4-B4M-09] rail labels stay pairwise unique across all 87 promoted destinations', () => {
+test('[V4-B4M-09] rail labels stay pairwise unique across all 98 promoted destinations', () => {
   const labels = PROMOTED.map((r) => r.label);
   assert.equal(labels.length, PROMOTED_TOTAL);
   const dupes = labels.filter((l, i) => labels.indexOf(l) !== i);
