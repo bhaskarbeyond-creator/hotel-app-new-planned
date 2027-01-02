@@ -3,7 +3,7 @@
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
   "note": "Owner-approved content-bound exact Git blob SHAs for already-merged audit/v4-isolated-slices files. Never exempts ui-kit/, package-lock.json, or metadata.json. Any future modification or deletion fails closed.",
-  "count": 786,
+  "count": 787,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
     ".github/workflows/ci.yml": "c012043599609c4fd2d9a431e8c18ff5fa78fe08",
@@ -121,6 +121,7 @@
     "docs/PUBLIC_COPY_AND_PANDIA_AUDIT.md": "912eb6cc8dfdd8f4bab7dabf63ead7f61264bc7b",
     "docs/PUBLIC_SUPPORT_CONTRACT.md": "dd5aa13fc60a51fe634820a63200de8ba0c136c1",
     "docs/RATE_LIMIT_PRODUCTION_TUNING.md": "8469226c6b83166c05ce9b24a3cdb9be62357796",
+    "docs/RBAC_TENANT_IDOR_TEST_PACK.md": "945bbed6eb8e8397481e0124d4f3833a891a6ab5",
     "docs/RELEASE_GATE_AUDIT_SUMMARY.md": "501dc213ef639ff687943219435d8e9cd3d0f09d",
     "docs/REMEDIATION_R1_R5_3AUDITOR_REPORT.md": "366e1cb64cf60695afc8b8fc4afc2b34acdaf6d3",
     "docs/REMOTE_CI_3OF3_RUNBOOK.md": "226a31800685b1c2b33b7c607f6e0b272072801b",
