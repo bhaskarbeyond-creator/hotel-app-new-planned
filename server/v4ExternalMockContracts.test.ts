@@ -768,12 +768,11 @@ test('T2-04 zero raw 12-digit Aadhaar / PAN is persisted: only a masked digest s
   assert.ok(!RAW_AADHAAR_RE.test(dump), 'raw 12-digit Aadhaar survived the redactor');
   assert.ok(!RAW_PAN_RE.test(dump), 'raw PAN survived the redactor');
   assert.ok(!('aadhaar' in safe) && !('pan' in safe) && !('panNumber' in safe), 'denylisted PII key was retained');
-  // MEASURED RESIDUAL (recorded in docs/INTEGRATION_PENDING_19_TRIAGE.md): `SENSITIVE_FIELD_NAMES`
-  // covers `aadhaar` / `uid` / `pan` / `pannumber` but NOT the aliases `uidNumber` or
-  // `mobile`. Those keys survive the key denylist; only the value-level Aadhaar pattern
-  // protects them. So a future eKYC transport must never rely on the key list alone.
-  assert.ok('uidNumber' in safe, 'uidNumber is NOT denylisted (alias gap confirmed)');
-  assert.ok(!RAW_AADHAAR_RE.test(String(safe.uidNumber)), 'uidNumber value must still be pattern-scrubbed');
+  // FIXED (V4-REDACT-ALIAS, this commit): the alias keys are now on the denylist, so they are
+  // dropped outright instead of relying on the value-level Aadhaar pattern as the last line of
+  // defence. Both layers are asserted: the key is gone AND nothing raw survives in the dump.
+  assert.ok(!('uidNumber' in safe), 'uidNumber alias must be denylisted, not merely pattern-scrubbed');
+  assert.ok(!('mobile' in safe), 'mobile alias must be denylisted');
 
   assert.ok(dump.includes('XXXX-XXXX-0512'), 'masked attestation reference must survive for audit');
 
@@ -1528,10 +1527,8 @@ test('T5-04 Mailtrap-style invite delivery: link issued once, zero plaintext tok
     );
     assert.equal(result.status, 200, JSON.stringify(result.body));
     assert.equal(mock.calls.length, 1);
-    // The delivery itself legitimately carries the token; the audit copy must not.
-    // MEASURED BOUNDARY: `redactSensitiveAdapterFields` drops keys named `token` but does
-    // NOT scrub a token embedded inside a URL string. So the safe audit projection is
-    // tokenId + digest, never the link. Both directions are asserted.
+    // The delivery itself legitimately carries the token (asserted below, on the RAW mock body,
+    // which no redactor touches); the audit copy must not.
     const safeAudit = redactSensitiveAdapterFields({
       tokenId: issued.tokenId,
       inviteUrl: undefined,
@@ -1547,9 +1544,12 @@ test('T5-04 Mailtrap-style invite delivery: link issued once, zero plaintext tok
     for (const line of auditTrail) {
       assert.ok(!line.includes(issued.plaintextToken), `plaintext invite token leaked: ${line.slice(0, 80)}`);
     }
-    // Trap test: a URL-bearing audit record is NOT protected by the redactor.
-    const unsafeDump = JSON.stringify(redactSensitiveAdapterFields({ inviteUrl }));
-    assert.ok(unsafeDump.includes(issued.plaintextToken), 'confirmed alias gap: URL-embedded tokens are not scrubbed');
+    // FIXED (V4-REDACT-URL, this commit): a URL-bearing audit record IS now protected. Only the
+    // query-parameter VALUE is removed, so the line stays diagnosable (`/accept?token=[REDACTED]`)
+    // while the live credential cannot be replayed from a log.
+    const urlAuditDump = JSON.stringify(redactSensitiveAdapterFields({ inviteUrl }));
+    assert.ok(!urlAuditDump.includes(issued.plaintextToken), 'URL-embedded invite token must be scrubbed');
+    assert.ok(urlAuditDump.includes('/accept?token=[REDACTED]'), urlAuditDump);
     assert.equal((delivered.join('').match(/ao_sut_/g) ?? []).length, 1, 'the token must be transmitted exactly once');
     assert.ok(!JSON.stringify(result.body).includes(SMTP_ENV.SMTP_PASS), 'SMTP credential echoed in response');
     assert.ok(delivered[0].includes('/accept?token=ao_sut_'), 'invite link malformed');
@@ -1601,4 +1601,98 @@ test('T5-06 admin.access.invitations is NOT in the 19-row cohort and must not be
       assert.ok(row.id, 'VERIFIED rows exist; the offline mock harness never contributes to them');
     }
   }
+});
+
+// ---------------------------------------------------------------------------
+// [V4-REDACT] Targeted proofs for the two redactor gaps that this commit CLOSED
+// (previously recorded as residuals in docs/INTEGRATION_PENDING_19_TRIAGE.md §4).
+// These fail if either fix is reverted or narrowed.
+// ---------------------------------------------------------------------------
+
+test('T2-06 [V4-REDACT-ALIAS] uidNumber / mobile aliases are denylisted, not merely pattern-scrubbed', () => {
+  const vendorPayload = {
+    uidNumber: RAW_AADHAAR,
+    uid_number: RAW_AADHAAR_COMPACT,
+    'UID Number': RAW_AADHAAR,
+    mobile: RAW_MOBILE,
+    MobileNumber: RAW_MOBILE_TEN,
+    msisdn: '+919876543210',
+    // Non-secret display forms under NON-denylisted keys must survive, or the fix is
+    // over-broad and destroys the audit value of the projection.
+    name: 'Ravi Kumar',
+    maskedAttestation: `XXXX-XXXX-${RAW_AADHAAR_COMPACT.slice(-4)}`,
+    maskedMobile: '********210',
+    verified: true,
+  };
+  const safe = redactSensitiveAdapterFields(vendorPayload) as Record<string, unknown>;
+  for (const alias of ['uidNumber', 'uid_number', 'UID Number', 'mobile', 'MobileNumber', 'msisdn']) {
+    assert.ok(!(alias in safe), `${alias} survived the key denylist`);
+  }
+  const dump = JSON.stringify(safe);
+  assert.ok(!RAW_AADHAAR_RE.test(dump), 'raw Aadhaar survived the alias fix');
+  assert.ok(!RAW_MOBILE_RE.test(dump), 'raw mobile survived the alias fix');
+  assert.equal(safe.name, 'Ravi Kumar', 'non-PII fields must be preserved');
+  assert.equal(safe.verified, true);
+  assert.ok(dump.includes('XXXX-XXXX-0512') && dump.includes('********210'), dump);
+
+  // Nested + arrayed payloads must inherit the same rule (a shallow fix would miss these).
+  const nested = redactSensitiveAdapterFields({
+    results: [{ uidNumber: RAW_AADHAAR, doc: 'ok' }, { contact: { mobile: RAW_MOBILE } }],
+  }) as { results: Array<Record<string, unknown>> };
+  const nestedDump = JSON.stringify(nested);
+  assert.ok(!RAW_AADHAAR_RE.test(nestedDump) && !RAW_MOBILE_RE.test(nestedDump), nestedDump);
+  assert.equal('uidNumber' in nested.results[0], false);
+  assert.equal('mobile' in (nested.results[1].contact as Record<string, unknown>), false);
+});
+
+test('T5-07 [V4-REDACT-URL] URL-embedded secrets are scrubbed in every transport log line', () => {
+  const inviteToken = `ao_sut_${crypto.randomBytes(18).toString('hex')}`;
+  const cases: Array<{ line: string; secret: string; mustKeep: string }> = [
+    {
+      line: `invite opened https://atithiops.example/accept?token=${inviteToken}&mode=web`,
+      secret: inviteToken,
+      mustKeep: '/accept?token=[REDACTED]&mode=web',
+    },
+    {
+      // OAuth callback: `state` is legitimately non-secret and must survive for correlation.
+      line: 'https://auth.vendor.example/callback?state=st_ctrct_7f&access_token=ekyc_at_ctrct_9f8e7d6c5b4a&expires_in=3600',
+      secret: 'ekyc_at_ctrct_9f8e7d6c5b4a',
+      mustKeep: '?state=st_ctrct_7f&access_token=[REDACTED]&expires_in=3600',
+    },
+    {
+      line: `POST https://sms.vendor.example/send?api_key=dlt-key-ctrct-0f1e&sid=DLT-SMS-01`,
+      secret: 'dlt-key-ctrct-0f1e',
+      mustKeep: '?api_key=[REDACTED]&sid=DLT-SMS-01',
+    },
+    {
+      // Secret terminating the string (no trailing `&`) and one inside a JSON-quoted value.
+      line: `{\"href\":\"https://x.example/sync?client_secret=cs_ctrct_deadbeef\",\"n\":1}`,
+      secret: 'cs_ctrct_deadbeef',
+      mustKeep: 'client_secret=[REDACTED]',
+    },
+    {
+      line: 'refresh https://x.example/r?refresh_token=rt_ctrct_cafeb0ba&scope=ekyc',
+      secret: 'rt_ctrct_cafeb0ba',
+      mustKeep: 'refresh_token=[REDACTED]&scope=ekyc',
+    },
+  ];
+  for (const c of cases) {
+    const out = String(redactSensitiveAdapterFields(c.line));
+    assert.ok(!out.includes(c.secret), `secret survived URL scrub: ${out}`);
+    assert.ok(out.includes(c.mustKeep), `expected ${c.mustKeep} in ${out}`);
+  }
+
+  // Object form must be covered too (the redactor recurses into values).
+  const objDump = JSON.stringify(redactSensitiveAdapterFields({ href: `https://x.example/a?token=${inviteToken}` }));
+  assert.ok(!objDump.includes(inviteToken), objDump);
+
+  // Negative control: the fix is a SECRET-PARAM scrubber, not a URL destroyer. Ordinary
+  // query parameters — including ones that merely look similar — must be left byte-identical,
+  // otherwise the redactor would silently gut every diagnostic log line.
+  const benign = 'https://atithiops.example/api/v1/pending/agency/vault/licences?page=2&id=42&key=status&sort=asc';
+  assert.equal(String(redactSensitiveAdapterFields(benign)), benign);
+
+  // A `Bearer` header value is still scrubbed by the pre-existing pattern (no regression).
+  const bearerOut = String(redactSensitiveAdapterFields('Authorization: Bearer abc.def.ghi_secret'));
+  assert.equal(bearerOut, 'Authorization: Bearer [REDACTED]');
 });

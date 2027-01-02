@@ -2029,8 +2029,124 @@ test(
       assert.ok(lookupKeys.includes(`4c3-rec-pend-${poReclaimedPending}`));
       assert.ok(lookupKeys.includes(`4c3-rec-nf-${poReclaimedNotFound}`));
       assert.ok(reclaimRun.succeededIds.includes(poReclaimedOk));
-      assert.ok(reclaimRun.ambiguousQuarantinedIds.includes(poReclaimedPending));
+      // e8ba250 (migration 034e) added the NON-terminal state 'PENDING_RECONCILIATION': a
+      // reclaimed row whose provider lookup answers PENDING is routed there by
+      // markPendingReconciliation (server/payoutWorker.ts:566-568, :499-507) so a genuine later
+      // webhook can still settle it. The pre-034e behaviour (immutable DEAD_LETTER quarantine) is
+      // exactly the P0 funds-reconciliation defect, so asserting ambiguousQuarantinedIds here was
+      // pinning the bug, not the contract. NOT_FOUND stays quarantined (:557-560).
+      assert.ok(
+        reclaimRun.pendingReconciliationIds.includes(poReclaimedPending),
+        'lookup=PENDING on a reclaimed job must land in pendingReconciliationIds, NOT ambiguousQuarantinedIds'
+      );
+      assert.equal(
+        reclaimRun.ambiguousQuarantinedIds.includes(poReclaimedPending),
+        false,
+        'accepted-but-pending payout must NEVER be quarantined to immutable DEAD_LETTER'
+      );
       assert.ok(reclaimRun.ambiguousQuarantinedIds.includes(poReclaimedNotFound));
+
+      // 3b. P0-034e STATE MACHINE, PROVEN ON REAL PG16 (not text-matched):
+      //     (i)   lookup=PENDING actually persisted status='PENDING_RECONCILIATION',
+      //     (ii)  the exact webhook UPDATE (server/webhooks.ts:275-287) settles it forward to
+      //           SUCCEEDED, i.e. the row is NOT stranded,
+      //     (iii) the 034e CHECK constraint is live (an invented status is rejected), and
+      //     (iv)  terminal rows stay immutable: guard_payout_outbox_update
+      //           (db/migrations/001_atithi_v14.sql:672-692) raises on any status change of a
+      //           SUCCEEDED or DEAD_LETTER row -> zero weakening of the audit guarantees.
+      const reconRow = await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        const r = await client.query<{ status: string; attempts: number }>(
+          'SELECT status, attempts FROM atithi_v14.payout_outbox WHERE tenant_id = $1 AND id = $2',
+          [TENANT_B, poReclaimedPending]
+        );
+        return r.rows[0];
+      });
+      assert.equal(
+        reconRow.status,
+        'PENDING_RECONCILIATION',
+        'pendingReconciliationIds must correspond to a real persisted non-terminal state'
+      );
+
+      const settledRecon = await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        const r = await client.query<{ status: string; provider_utr: string | null }>(
+          `UPDATE atithi_v14.payout_outbox
+           SET status = 'SUCCEEDED',
+               provider_utr = $3,
+               last_dispatched_at = GREATEST(COALESCE(last_dispatched_at, created_at), created_at),
+               settled_at = GREATEST(now(), COALESCE(last_dispatched_at, created_at), created_at),
+               lease_expires_at = NULL,
+               claim_owner = NULL
+           WHERE tenant_id = $1
+             AND id = $2::uuid
+             AND status NOT IN ('SUCCEEDED', 'DEAD_LETTER')
+           RETURNING status, provider_utr`,
+          [TENANT_B, poReclaimedPending, 'icic261226rec02']
+        );
+        return r.rows[0];
+      });
+      assert.equal(
+        settledRecon.status,
+        'SUCCEEDED',
+        'PENDING_RECONCILIATION -> SUCCEEDED MUST be allowed (webhook settles it forward)'
+      );
+      assert.equal(settledRecon.provider_utr, 'icic261226rec02');
+
+      // Negative control: 034e replaced the status CHECK, it did not remove it.
+      await assert.rejects(
+        withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+          await client.query(
+            `INSERT INTO atithi_v14.payout_outbox (tenant_id, id, idempotency_key, amount_paise, channel, status)
+             VALUES ($1, $2, $3, 100000, 'UPI', 'ALMOST_SUCCEEDED')`,
+            [TENANT_B, crypto.randomUUID(), `4c3-034e-neg-${crypto.randomUUID()}`]
+          );
+        }),
+        /check constraint/i,
+        'status CHECK constraint must still reject values outside the 034e allowlist'
+      );
+
+      // (iv-a) the row that just became terminal must refuse any further status change.
+      await assert.rejects(
+        withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+          await client.query(
+            `UPDATE atithi_v14.payout_outbox SET status = 'RETRY_WAIT'
+             WHERE tenant_id = $1 AND id = $2`,
+            [TENANT_B, poReclaimedPending]
+          );
+        }),
+        /Terminal payout_outbox rows/i,
+        'SUCCEEDED rows must remain immutable (034e kept the terminal guard intact)'
+      );
+
+      // (iv-b) same for DEAD_LETTER, and the allowed audit-note-only write must still work.
+      const poDeadImmutable = crypto.randomUUID();
+      await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_v14.payout_outbox (tenant_id, id, idempotency_key, amount_paise, channel, status, attempts, max_attempts, last_error)
+           VALUES ($1, $2, $3, 150000, 'NEFT', 'DEAD_LETTER', 5, 5, 'original quarantine reason')`,
+          [TENANT_B, poDeadImmutable, `4c3-034e-dead-${poDeadImmutable}`]
+        );
+      });
+      await assert.rejects(
+        withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+          await client.query(
+            `UPDATE atithi_v14.payout_outbox SET status = 'SUCCEEDED', provider_utr = 'icic261226rec99'
+             WHERE tenant_id = $1 AND id = $2`,
+            [TENANT_B, poDeadImmutable]
+          );
+        }),
+        /Terminal payout_outbox rows/i,
+        'DEAD_LETTER rows must remain immutable'
+      );
+      const deadNote = await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        const r = await client.query<{ status: string; last_error: string | null }>(
+          `UPDATE atithi_v14.payout_outbox SET last_error = last_error || ' | audit note only'
+           WHERE tenant_id = $1 AND id = $2 RETURNING status, last_error`,
+          [TENANT_B, poDeadImmutable]
+        );
+        return r.rows[0];
+      });
+      assert.equal(deadNote.status, 'DEAD_LETTER', 'audit notes must remain the ONLY permitted terminal write');
+      assert.ok(deadNote.last_error?.includes('audit note only'));
 
       // 4. P1-05: ₹5,000 payout with 2,000-char last_error receives TWO distinct payout.reversed webhooks
       //    -> first succeeds (netDisbursedPaise delta === 0), second rejected REVERSAL_EXCEEDS_DISBURSED (never negative!)

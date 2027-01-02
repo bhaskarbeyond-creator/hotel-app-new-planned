@@ -393,7 +393,6 @@
                   "server/opsEngine.test.ts":  "74e23d11f6ebe8fec0550a8f0d9c4452d54708eb",
                   "server/opsEngineApi.ts":  "5672693822f60535bd922794dab4072987185d91",
                   "server/packB3Hardening.test.ts":  "62bd17acd6bb1079b94c6d37dbb1dcc6e16e61ab",
-                  "server/pg.integration.test.ts":  "ffc2e308bf9e768dcefc2e7eb839dec5a6afd8e9",
                   "server/pgRepositories.ts":  "6f917b45a4806f2b400483b3c653ef1636ac3f1f",
                   "server/pilotGoldenPath.test.ts":  "3ba11ba0237fabd589a951ec86fde2c4fb19132c",
                   "server/pilotModules.test.ts":  "1343442477f86806e55f82766be476aea31a88e3",
@@ -557,7 +556,6 @@
                   "server/v4ErrorRecoveryContract.ts":  "d96eeb6c4f841932fc1f2d6e5fc4637be6221530",
                   "server/v4ExactInrFormat.test.ts":  "977583432288069e563cf6f2fa87735bf33c91d1",
                   "server/v4ExternalAdapters.test.ts":  "be51e39382ee600d000f552cc0b1293adf199497",
-                  "server/v4ExternalAdapters.ts":  "c8df74b59524d47bb37f62312b77afbfacc49aab",
                   "server/v4ExternalProviderGate.test.ts":  "b97ee803f8d849d42acbd6f98ed9b847c2cc14e1",
                   "server/v4ExternalProviderGate.ts":  "4b8d5a3af87e2bab4c2510690740e1af7b9e460c",
                   "server/v4FeatureFlagRolloutGuard.test.ts":  "b8f1921439074d88e1c0db4ced7d1804f1552c92",
@@ -1036,12 +1034,14 @@
                   "docs/FIELD_QA_5LOCALE_ANDROID_3G_SCRIPT.md":  "ad4af32a3865139483c458eab384bd84e5c0bb50",
                   "db/migrations/034e_payout_outbox_pending_reconciliation.sql":  "2552147a6c483fe8d7b3d2db057ab85b18c4bd3f",
                   "server/payoutWorker.ts":  "825798bdf3fd56e1a38c045ae4614e27dfcae522",
-                  "server/payoutWorker.pendingReconciliation.test.ts":  "1d7605b3d4f13d32145cd5b029b2b4c8fff7c381",
                   "server/v4ErrorRecoveryContract.test.ts":  "6693d3a22c68b76323c79666d3b4d7d2221bffda",
-                  "docs/INTEGRATION_PENDING_19_TRIAGE.md":  "4f2f90b0a260aca997d3ecf9e938c7857ff59437",
                   "server/publicIntakePg16.test.ts":  "20de98c2ee50b6808b864d1fa73530e61739cbe2",
-                  "server/v4ExternalMockContracts.test.ts":  "5740364482560e001db9175beed695c42491263e",
                   "docs/EXTERNAL_GATES_BURNDOWN_TICKETS.md":  "67b5f0202c59b26a9ebbb512a157d90bc5f9cf36",
-                  "docs/LIVE_ADAPTER_SWAP_READINESS_OTP_RAZORPAYX.md":  "2856be8a4693dc0bea83a26f974c27148ac52a0e"
+                  "docs/LIVE_ADAPTER_SWAP_READINESS_OTP_RAZORPAYX.md":  "2856be8a4693dc0bea83a26f974c27148ac52a0e",
+                  "docs/INTEGRATION_PENDING_19_TRIAGE.md":  "2ae97ddb64157bcc64f13e67447d24624edcd9e9",
+                  "server/payoutWorker.pendingReconciliation.test.ts":  "03cb7d9156a2689553777bd10bacf761636c83dc",
+                  "server/pg.integration.test.ts":  "e20c88a5efc531147aa7e43f65aa01d51af7461a",
+                  "server/v4ExternalAdapters.ts":  "352cfa1a19af527b819102a578f0dd56d21d3c7c",
+                  "server/v4ExternalMockContracts.test.ts":  "968c432bb883ff4052df1b5741a7265be282bc1a"
               }
 }
