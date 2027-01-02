@@ -2,8 +2,8 @@
   "schemaVersion": "1.0.0",
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
-  "note": "Exact git blob SHAs refreshed after merging Arena #4 1b780ce (Batch 5 11/11 proofs) + Arena #3 8a9c67c (81/81 Batch 1+2+3 mount contracts + E2E specs + 35/35 CI wiring).",
-  "count": 925,
+  "note": "Exact git blob SHAs refreshed after adding caveated AI Studio docs: BATCH5_RETIREMENT_AND_MOUNT_CHECKLIST.md & EXTERNAL_VENDOR_CUTOVER_PACK.md.",
+  "count": 927,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
     ".github/workflows/ci.yml": "94114ba5a8ca075bd60cc66c6473a4aabd222a05",
@@ -929,6 +929,8 @@
     "e2e/v4Batch3WiredMount.spec.ts": "07c1cae3ed102a9e25fdf84e0c5c1834888e7f7a",
     "server/v4Batch1MountContract.test.ts": "452ae8f1ec64be97d95e976913e9b6806d0c7db2",
     "server/v4Batch2MountContract.test.ts": "00c25de8554f15fd54a9faff56c78773f18d59e6",
-    "server/v4Batch3MountContract.test.ts": "ab779664fd5a978201dd30c2c02c3a7df28311b3"
+    "server/v4Batch3MountContract.test.ts": "ab779664fd5a978201dd30c2c02c3a7df28311b3",
+    "docs/BATCH5_RETIREMENT_AND_MOUNT_CHECKLIST.md": "83229b7239dfae59b6aa3b2c901ea88c08ef5d35",
+    "docs/EXTERNAL_VENDOR_CUTOVER_PACK.md": "94eee2efb1800911dcff153046f49c6345a59f80"
   }
 }
