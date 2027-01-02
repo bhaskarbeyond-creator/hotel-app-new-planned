@@ -33,9 +33,10 @@ const EXPECTED_BY_ROLE: Record<string, number> = { ADMIN: 6, BUYER: 12, AGENCY: 
 const BATCH1_TOTAL = 32;
 const BATCH2_TOTAL = 14;
 const BATCH3_TOTAL = 35;
-const PROMOTED_TOTAL = BATCH1_TOTAL + BATCH2_TOTAL + BATCH3_TOTAL;
+const BATCH4_TOTAL = 6;
+const PROMOTED_TOTAL = BATCH1_TOTAL + BATCH2_TOTAL + BATCH3_TOTAL + BATCH4_TOTAL;
 /** Rail-visible totals per role across the whole promoted cohort, measured post-merge. */
-const COMBINED_BY_ROLE: Record<string, number> = { ADMIN: 17, BUYER: 30, AGENCY: 31, WORKER: 3 };
+const COMBINED_BY_ROLE: Record<string, number> = { ADMIN: 21, BUYER: 30, AGENCY: 33, WORKER: 3 };
 
 const view = fs.readFileSync(path.join(ROOT, VIEW_REL), 'utf8');
 
@@ -74,7 +75,9 @@ const B1 = parseMounts('BATCH1_MOUNTS');
 const B1_IDS = new Set(B1.map((m) => m.id));
 const B2_IDS = new Set(B2.map((m) => m.id));
 const B3_IDS = new Set(B3.map((m) => m.id));
-const MOUNTED_IDS = new Set([...B1_IDS, ...B2_IDS, ...B3_IDS]);
+const B4 = parseMounts('BATCH4_MOUNTS');
+const B4_IDS = new Set(B4.map((m) => m.id));
+const MOUNTED_IDS = new Set([...B1_IDS, ...B2_IDS, ...B3_IDS, ...B4_IDS]);
 
 type Row = {
   id: string;
@@ -108,7 +111,13 @@ const PROMOTED = ROWS.filter((r) => r.legacyTabId === r.id);
  * be resolved from whichever map declares it, exactly as the shell does with three `.get()` lookups.
  */
 function mountFor(id: string): MountEntry | undefined {
-  return B3_IDS.has(id) ? B3.find((m) => m.id === id) : B2_IDS.has(id) ? B2.find((m) => m.id === id) : B1.find((m) => m.id === id);
+  return B4_IDS.has(id)
+    ? B4.find((m) => m.id === id)
+    : B3_IDS.has(id)
+      ? B3.find((m) => m.id === id)
+      : B2_IDS.has(id)
+        ? B2.find((m) => m.id === id)
+        : B1.find((m) => m.id === id);
 }
 
 function railIdsFor(role: AppSurface, ids: Set<string>): string[] {
@@ -141,9 +150,9 @@ test('[V4-B3M-01] BATCH3_MOUNTS holds exactly 35 unique destinations, disjoint f
   assert.equal(B2.length, BATCH2_TOTAL, 'Batch 2 must still declare its own 14 mounts');
 });
 
-test('[V4-B3M-02] the three maps partition the 81 promoted rows exactly', () => {
+test('[V4-B3M-02] the four maps partition the 87 promoted rows exactly', () => {
   assert.equal(PROMOTED.length, PROMOTED_TOTAL, `promoted rows (legacyTabId === id) must total ${PROMOTED_TOTAL}`);
-  assert.equal(MOUNTED_IDS.size, PROMOTED_TOTAL, 'the three maps must cover 81 distinct ids');
+  assert.equal(MOUNTED_IDS.size, PROMOTED_TOTAL, 'the four maps must cover 87 distinct ids');
   assert.deepEqual(
     PROMOTED.map((r) => r.id).sort(),
     [...MOUNTED_IDS].sort(),
@@ -152,12 +161,12 @@ test('[V4-B3M-02] the three maps partition the 81 promoted rows exactly', () => 
   );
   assert.deepEqual(
     B3.map((m) => m.id).sort(),
-    PROMOTED.filter((r) => !B1_IDS.has(r.id) && !B2_IDS.has(r.id)).map((r) => r.id).sort(),
-    'Batch 3 must be exactly the promoted rows Batches 1 and 2 do not own',
+    PROMOTED.filter((r) => !B1_IDS.has(r.id) && !B2_IDS.has(r.id) && !B4_IDS.has(r.id)).map((r) => r.id).sort(),
+    'Batch 3 must be exactly the promoted rows Batches 1, 2 and 4 do not own',
   );
 });
 
-test('[V4-B3M-03] every Batch 3 row is WIRED + API_READY + UNVERIFIED, and the census is 153/27/82', () => {
+test('[V4-B3M-03] every Batch 3 row is WIRED + API_READY + UNVERIFIED, and the census is 159/27/76', () => {
   for (const mount of B3) {
     const row = ROW_BY_ID.get(mount.id);
     assert.ok(row, `manifest row for '${mount.id}' must exist`);
@@ -169,9 +178,9 @@ test('[V4-B3M-03] every Batch 3 row is WIRED + API_READY + UNVERIFIED, and the c
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, `manifest must hold 288 destinations, found ${ROWS.length}`);
-  assert.equal(census.get('WIRED'), 153, 'Batches 1-3 put WIRED at 153/288 = 53.13%');
+  assert.equal(census.get('WIRED'), 159, 'Batches 1-4 put WIRED at 159/288 = 55.21%');
   assert.equal(census.get('INTEGRATION_PENDING'), 27, 'INTEGRATION_PENDING must fall to 27');
-  assert.equal(census.get('NOT_AVAILABLE'), 82, 'NOT_AVAILABLE must fall to 82');
+  assert.equal(census.get('NOT_AVAILABLE'), 76, 'NOT_AVAILABLE must fall to 76 after Batch 4');
   assert.equal(census.get('STATIC_LOCAL'), 26, 'STATIC_LOCAL is untouched by promotion');
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0');
 });
@@ -190,7 +199,7 @@ test('[V4-B3M-04] Batch 3 role scoping is ADMIN 6 / BUYER 12 / AGENCY 17 / WORKE
   }
 });
 
-test('[V4-B3M-05] a wrong role never renders a Batch 3 tab, and all three batches sum to 81 visible tabs', () => {
+test('[V4-B3M-05] a wrong role never renders a Batch 3 tab, and all four batches sum to 87 visible tabs', () => {
   const b3PerRole = new Map<AppSurface, string[]>();
   for (const role of ROLE_ORDER) b3PerRole.set(role, railIdsFor(role, B3_IDS));
   for (const m of B3) {
@@ -202,12 +211,15 @@ test('[V4-B3M-05] a wrong role never renders a Batch 3 tab, and all three batche
   const combined: Record<string, number> = {};
   for (const role of ROLE_ORDER) {
     combined[role] =
-      railIdsFor(role, B1_IDS).length + railIdsFor(role, B2_IDS).length + railIdsFor(role, B3_IDS).length;
+      railIdsFor(role, B1_IDS).length +
+      railIdsFor(role, B2_IDS).length +
+      railIdsFor(role, B3_IDS).length +
+      railIdsFor(role, B4_IDS).length;
   }
   assert.deepEqual(
     { ADMIN: combined.ADMIN, BUYER: combined.BUYER, AGENCY: combined.AGENCY, WORKER: combined.WORKER },
     COMBINED_BY_ROLE,
-    'the combined rail must expose 17/30/31/3 = 81 promoted tabs',
+    'the combined rail must expose 21/30/33/3 = 87 promoted tabs',
   );
   assert.equal(combined.PUBLIC, 0, 'PUBLIC must expose no promoted tab');
   assert.equal(
@@ -327,7 +339,7 @@ test('[V4-B3M-08] the Batch 3 render wrapper is destination-scoped and keeps its
   );
   assert.match(
     view,
-    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems\];/,
+    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems\];/,
     'Batch 3 must join the rail after Batch 1 and Batch 2',
   );
   const wrapper = /<div data-testid="batch3-live-destination" data-destination-id=\{effectiveNavId\}([^>]*)>/.exec(view);
@@ -354,7 +366,7 @@ test('[V4-B3M-08] the Batch 3 render wrapper is destination-scoped and keeps its
   );
 });
 
-test('[V4-B3M-09] rail labels stay pairwise unique across all 81 promoted destinations', () => {
+test('[V4-B3M-09] rail labels stay pairwise unique across all 87 promoted destinations', () => {
   const labels = PROMOTED.map((r) => r.label);
   assert.equal(labels.length, PROMOTED_TOTAL);
   const dupes = labels.filter((l, i) => labels.indexOf(l) !== i);

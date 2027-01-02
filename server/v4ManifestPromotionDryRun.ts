@@ -28,7 +28,7 @@ import vm from 'node:vm';
 
 export const PROMOTION_DRYRUN_SCHEMA_VERSION = '1' as const;
 export const PROMOTION_DRYRUN_DOMAIN_TAG = 'ATITHIOPS_V4_MANIFEST_PROMO_DRYRUN_V1' as const;
-export const TARGET_NOT_AVAILABLE_COHORT = 82 as const;
+export const TARGET_NOT_AVAILABLE_COHORT = 76 as const; // 82 before Batch 4 (6 promoted to WIRED)
 
 export type AppSurface = 'ADMIN' | 'BUYER' | 'AGENCY' | 'WORKER' | 'PUBLIC';
 export type CapabilityStatus = 'API_READY' | 'PLANNED_BACKEND' | 'DEFERRED';

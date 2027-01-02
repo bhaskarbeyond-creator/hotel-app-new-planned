@@ -61,6 +61,7 @@ function siblingMountBlock(name: string): string {
 
 const BLOCK2 = siblingMountBlock('BATCH2_MOUNTS');
 const BLOCK3 = siblingMountBlock('BATCH3_MOUNTS');
+const BLOCK4 = siblingMountBlock('BATCH4_MOUNTS');
 
 function parseEntries(block: string): MountEntry[] {
   const entryLines = block.split('\n').filter((line) => /^\s*\['[a-z0-9]/.test(line));
@@ -113,10 +114,12 @@ function parseMountEntries(): MountEntry[] {
 const MOUNTS = parseMountEntries();
 const MOUNTS2 = parseEntries(BLOCK2);
 const MOUNTS3 = parseEntries(BLOCK3);
+const MOUNTS4 = parseEntries(BLOCK4);
 const BATCH2_IDS = new Set(MOUNTS2.map((m) => m.id));
 const BATCH3_IDS = new Set(MOUNTS3.map((m) => m.id));
-/** Everything Batch 2 + Batch 3 own; Batch 1 must be exactly the promoted rows outside this set. */
-const OTHER_BATCH_IDS = new Set([...BATCH2_IDS, ...BATCH3_IDS]);
+const BATCH4_IDS = new Set(MOUNTS4.map((m) => m.id));
+/** Everything Batch 2, 3 and 4 own; Batch 1 must be exactly the promoted rows outside this set. */
+const OTHER_BATCH_IDS = new Set([...BATCH2_IDS, ...BATCH3_IDS, ...BATCH4_IDS]);
 
 /** Manifest rows, taken from the same module the app imports. */
 type ManifestRow = {
@@ -180,13 +183,14 @@ test('[V4-B1M-01] BATCH1_MOUNTS holds exactly 32 unique destinations and partiti
   const promotedIds = ROWS.filter((r) => r.legacyTabId === r.id).map((r) => r.id);
   // Batch 2 promoted 14 more rows and Batch 3 promoted 35 more on the same signature, so Batch 1's 32 must be a
   // strict SUBSET of the promoted population, and the three maps must cover it exactly and disjointly.
-  assert.equal(promotedIds.length, 81, `promoted (legacyTabId === id) rows must total 81, found ${promotedIds.length}`);
+  assert.equal(promotedIds.length, 87, `promoted (legacyTabId === id) rows must total 87 (Batch 1-4), found ${promotedIds.length}`);
   assert.equal(MOUNTS2.length, 14, `expected 14 Batch 2 mounts, found ${MOUNTS2.length}`);
   assert.equal(MOUNTS3.length, 35, `expected 35 Batch 3 mounts, found ${MOUNTS3.length}`);
+  assert.equal(MOUNTS4.length, 6, `expected 6 Batch 4 mounts, found ${MOUNTS4.length}`);
   assert.equal(
     OTHER_BATCH_IDS.size,
-    49,
-    'Batch 2 and Batch 3 must be disjoint from each other (14 + 35 = 49), found ' + OTHER_BATCH_IDS.size,
+    55,
+    'Batch 2, 3 and 4 must be disjoint from each other (14 + 35 + 6 = 55), found ' + OTHER_BATCH_IDS.size,
   );
   for (const mount of MOUNTS) {
     assert.ok(promotedIds.includes(mount.id), `Batch 1 mount '${mount.id}' has no promoted manifest row`);
@@ -196,7 +200,7 @@ test('[V4-B1M-01] BATCH1_MOUNTS holds exactly 32 unique destinations and partiti
   assert.deepEqual(
     MOUNTS.map((m) => m.id).sort(),
     ROWS.filter((r) => r.legacyTabId === r.id && !OTHER_BATCH_IDS.has(r.id)).map((r) => r.id).sort(),
-    'Batch 1 must be exactly the promoted rows that Batch 2 and Batch 3 do not cover ' +
+    'Batch 1 must be exactly the promoted rows that Batch 2, 3 and 4 do not cover ' +
       '(a promoted row in no map is a dead rail button)',
   );
 });
@@ -365,7 +369,7 @@ test('[V4-B1M-08] the rail plumbing keeps Batch 1 ids reachable in the desktop r
   // Batch 2 and Batch 3 appended further lists; pin that Batch 1 still joins, ahead of both siblings.
   assert.match(
     view,
-    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems\];/,
+    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems, \.\.\.batch3RailItems, \.\.\.batch4RailItems\];/,
     'batch1 items must still join railItems, before the Batch 2 and Batch 3 items',
   );
   assert.match(
@@ -415,16 +419,16 @@ test('[V4-B1M-10] manifest Batch 1 promotion counts are exactly 32 and the cohor
   const census = new Map<string, number>();
   for (const row of ROWS) census.set(row.deliveryStatus, (census.get(row.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, `manifest must hold 288 destinations, found ${ROWS.length}`);
-  // Post Batch 3: WIRED 118 -> 153, INTEGRATION_PENDING 32 -> 27, NOT_AVAILABLE 112 -> 82, VERIFIED still 0.
-  assert.equal(census.get('WIRED'), 153, `WIRED must be 153/288 after Batches 1-3, found ${census.get('WIRED')}`);
-  assert.equal(census.get('NOT_AVAILABLE'), 82, `NOT_AVAILABLE must be 82, found ${census.get('NOT_AVAILABLE')}`);
+  // Post Batch 4: WIRED 153 -> 159, INTEGRATION_PENDING 27 (unchanged), NOT_AVAILABLE 82 -> 76, VERIFIED still 0.
+  assert.equal(census.get('WIRED'), 159, `WIRED must be 159/288 after Batches 1-4, found ${census.get('WIRED')}`);
+  assert.equal(census.get('NOT_AVAILABLE'), 76, `NOT_AVAILABLE must be 76, found ${census.get('NOT_AVAILABLE')}`);
   assert.equal(census.get('INTEGRATION_PENDING'), 27, `INTEGRATION_PENDING must be 27, found ${census.get('INTEGRATION_PENDING')}`);
   assert.equal(census.get('STATIC_LOCAL'), 26, 'STATIC_LOCAL is untouched by promotion and must stay 26');
   assert.equal(census.get('VERIFIED') ?? 0, 0, 'VERIFIED must remain 0');
   assert.equal(
     ROWS.filter((r) => r.deliveryStatus === 'WIRED' && r.legacyTabId === r.id).length,
-    81,
-    'the promoted signature (legacyTabId === id) covers 81 rows: Batch 1 32 + Batch 2 14 + Batch 3 35',
+    87,
+    'the promoted signature (legacyTabId === id) covers 87 rows: Batch 1 32 + Batch 2 14 + Batch 3 35 + Batch 4 6',
   );
   assert.equal(
     ROWS.filter((r) => r.legacyTabId === r.id && MOUNTS.some((m) => m.id === r.id)).length,

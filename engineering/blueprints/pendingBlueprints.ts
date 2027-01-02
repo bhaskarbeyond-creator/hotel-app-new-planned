@@ -51,15 +51,13 @@ export interface PendingBlueprint {
 }
 
 export type PendingDestinationId =
-  // ADMIN (30 pending)
+  // ADMIN (26 pending)
   | 'admin.approvals.inbox'
   | 'admin.approvals.payout-releases'
   | 'admin.approvals.history'
   | 'admin.finance.payout-batches'
   | 'admin.finance.dead-letter'
   | 'admin.finance.credit-notes'
-  | 'admin.finance.tds-register'
-  | 'admin.finance.month-close'
   | 'admin.reports.fill-rate'
   | 'admin.reports.attendance-sla'
   | 'admin.reports.dispute-ratios'
@@ -70,9 +68,7 @@ export type PendingDestinationId =
   | 'admin.compliance.vendor-docs'
   | 'admin.governance.rbac-matrix'
   | 'admin.governance.rls-register'
-  | 'admin.governance.change-log'
   | 'admin.governance.risk-register'
-  | 'admin.governance.board-evidence'
   | 'admin.adapters.webhooks'
   | 'admin.adapters.messaging'
   | 'admin.adapters.payments'
@@ -104,7 +100,7 @@ export type PendingDestinationId =
   | 'buyer.compliance.muster-archive'
   | 'buyer.settings.integrations'
   | 'buyer.settings.sessions'
-  // AGENCY (15 pending)
+  // AGENCY (13 pending)
   | 'agency.crew.csv-import'
   | 'agency.vault.licences'
   | 'agency.vault.pf-esic'
@@ -114,8 +110,6 @@ export type PendingDestinationId =
   | 'agency.settlements.summary'
   | 'agency.settlements.invoices'
   | 'agency.settlements.holds'
-  | 'agency.settlements.tds'
-  | 'agency.settlements.exports'
   | 'agency.reliability.metrics'
   | 'agency.reliability.variance'
   | 'agency.reliability.actions'
@@ -587,7 +581,7 @@ const PUBLIC_WEB_SPEC: BlueprintTemplateSpec = {
 };
 
 export const PENDING_BLUEPRINTS = {
-  // ── ADMIN (30 pending) ──
+  // ── ADMIN (26 pending) ──
 
   'admin.approvals.inbox': bp(OPS_COMMAND_SPEC, 'admin.approvals.inbox'),
   'admin.approvals.payout-releases': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.approvals.payout-releases'),
@@ -596,8 +590,6 @@ export const PENDING_BLUEPRINTS = {
   'admin.finance.payout-batches': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.finance.payout-batches'),
   'admin.finance.dead-letter': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.finance.dead-letter'),
   'admin.finance.credit-notes': bp(COMMERCIAL_FINANCE_SPEC, 'admin.finance.credit-notes'),
-  'admin.finance.tds-register': bp(COMMERCIAL_FINANCE_SPEC, 'admin.finance.tds-register'),
-  'admin.finance.month-close': bp(COMMERCIAL_FINANCE_SPEC, 'admin.finance.month-close'),
 
   'admin.reports.fill-rate': bp(ANALYTICS_INSIGHTS_SPEC, 'admin.reports.fill-rate'),
   'admin.reports.attendance-sla': bp(ANALYTICS_INSIGHTS_SPEC, 'admin.reports.attendance-sla'),
@@ -613,9 +605,7 @@ export const PENDING_BLUEPRINTS = {
 
   'admin.governance.rbac-matrix': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.governance.rbac-matrix'),
   'admin.governance.rls-register': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.governance.rls-register'),
-  'admin.governance.change-log': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.governance.change-log'),
   'admin.governance.risk-register': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.governance.risk-register'),
-  'admin.governance.board-evidence': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.governance.board-evidence'),
 
   'admin.adapters.webhooks': bp(ADAPTER_MESSAGING_EXTERNAL_SPEC, 'admin.adapters.webhooks'),
   'admin.adapters.messaging': bp(ADAPTER_MESSAGING_EXTERNAL_SPEC, 'admin.adapters.messaging'),
@@ -663,7 +653,7 @@ export const PENDING_BLUEPRINTS = {
   'buyer.settings.integrations': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.integrations'),
   'buyer.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.sessions'),
 
-  // ── AGENCY (15 pending) ──
+  // ── AGENCY (13 pending) ──
 
 
 
@@ -681,8 +671,6 @@ export const PENDING_BLUEPRINTS = {
   'agency.settlements.summary': bp(PAYOUT_RAILS_GATED_SPEC, 'agency.settlements.summary'),
   'agency.settlements.invoices': bp(COMMERCIAL_FINANCE_SPEC, 'agency.settlements.invoices'),
   'agency.settlements.holds': bp(PAYOUT_RAILS_GATED_SPEC, 'agency.settlements.holds'),
-  'agency.settlements.tds': bp(COMMERCIAL_FINANCE_SPEC, 'agency.settlements.tds'),
-  'agency.settlements.exports': bp(COMMERCIAL_FINANCE_SPEC, 'agency.settlements.exports'),
 
   'agency.reliability.metrics': bp(ANALYTICS_INSIGHTS_SPEC, 'agency.reliability.metrics'),
   'agency.reliability.variance': bp(ANALYTICS_INSIGHTS_SPEC, 'agency.reliability.variance'),

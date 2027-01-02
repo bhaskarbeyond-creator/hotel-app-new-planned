@@ -376,6 +376,8 @@ test('[V4-08C.4a-01] AGENCY rail derives strictly from API_READY + WIRED manifes
     'agency.settings.privacy',
     'agency.vault.audits',
     'agency.vault.gst',
+    'agency.settlements.tds',
+    'agency.settlements.exports',
   ];
   assert.equal(liveAgencyTabs.size, expectedAgencyTabs.length);
   for (const tabId of expectedAgencyTabs) {
@@ -617,7 +619,7 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 4 active Standby, Swap & Quote destinat
   assert.ok(shellSrc.includes("'standby-pool':"));
 });
 
-test('[V4-08NAV.1-01] Wave V4-08NAV.1: 135/135 pending blueprint & localized customer copy parity with zero wired leakage and 0 VERIFIED', async () => {
+test('[V4-08NAV.1-01] Wave V4-08NAV.1: 129/129 pending blueprint & localized customer copy parity with zero wired leakage and 0 VERIFIED', async () => {
   const { PENDING_BLUEPRINTS } = await import('../../engineering/blueprints/pendingBlueprints');
   const {
     PENDING_PUBLIC_BY_ID,
@@ -630,11 +632,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 135/135 pending blueprint & localized cus
   const wired = allDestinationsCount(allDests);
 
   assert.equal(allDests.length, 288);
-  assert.equal(wired.length, 153);
-  assert.equal(nonWired.length, 135);
+  assert.equal(wired.length, 159);
+  assert.equal(nonWired.length, 129);
   assert.equal(allDests.filter((d) => d.verificationStatus === 'VERIFIED').length, 0);
-  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 135);
-  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 135);
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 129);
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 129);
 
   for (const dest of nonWired) {
     const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
@@ -665,10 +667,10 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 135/135 pending blueprint & localized cus
 });
 
 test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
-  assert.equal(getPendingDestinations().length, 135);
-  assert.equal(getPendingDestinations('ADMIN').length, 30);
+  assert.equal(getPendingDestinations().length, 129);
+  assert.equal(getPendingDestinations('ADMIN').length, 26);
   assert.equal(getPendingDestinations('BUYER').length, 21);
-  assert.equal(getPendingDestinations('AGENCY').length, 15);
+  assert.equal(getPendingDestinations('AGENCY').length, 13); // 15 before Batch 4 (agency.settlements.{tds,exports})
   assert.equal(getPendingDestinations('WORKER').length, 36);
   assert.equal(getPendingDestinations('PUBLIC').length, 33);
 
@@ -937,9 +939,9 @@ test('GM25 35 canonical destinations: 27 still integration-pending, 8 Batch 2/3 
     assert.equal(dest.verificationStatus, 'UNVERIFIED');
   }
   const counts = getManifestCounts();
-  assert.equal(counts.byDelivery.WIRED, 153);
+  assert.equal(counts.byDelivery.WIRED, 159);
   assert.equal(counts.byDelivery.INTEGRATION_PENDING, 27);
-  assert.equal(counts.byDelivery.NOT_AVAILABLE, 82);
+  assert.equal(counts.byDelivery.NOT_AVAILABLE, 76);
   assert.equal(counts.byDelivery.STATIC_LOCAL, 26);
 });
 
