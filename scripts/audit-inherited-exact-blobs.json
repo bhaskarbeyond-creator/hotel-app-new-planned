@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
-  "note": "Exact git blob SHAs refreshed after merging Arena #4 95fc8f1 (Batch 4: 6/6 feasible PG16 proofs 16/16 PASS, GOVERNANCE_SETTING_DECIDE step-up fix, 11 canonical-panel table) + GATE-B exclude.",
+  "note": "Exact git blob SHAs refreshed after verify-core15 #new-booking-role input fill fix (waveCE2e already 57/57 GREEN in CI #592!).",
   "count": 916,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
@@ -920,6 +920,7 @@
     "src/components/V4ExtBuyerApprovalsPanel.tsx": "c424a1b81ba1d44935794ef28d4bf02089f528da",
     "src/components/remaining038Client.ts": "333ecac6dc09561927c60a571cfb32a262cd157a",
     "docs/BATCH4_SHELL_MOUNT_SPEC.md": "19cd2fc3fe3e77da4d238aed4315b90e98c84c5a",
-    "server/v4Batch4FinanceGovProof.pg16.test.ts": "856213f3cdcfe08807d6ebb3d24552496990b80a"
+    "server/v4Batch4FinanceGovProof.pg16.test.ts": "856213f3cdcfe08807d6ebb3d24552496990b80a",
+    "e2e/verify-core15.pg16.spec.ts": "2ba6e0396aa8c51fe00bbb2b3bea580b19496b95"
   }
 }

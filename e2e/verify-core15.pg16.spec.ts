@@ -176,7 +176,7 @@ test.describe('V4-08BRUTAL Core-15 Real PG16 + Browser E2E Suite', () => {
     };
 
     await page.locator('#new-booking-title').fill(title);
-    await page.locator('#new-booking-role').selectOption('BANQUET_SERVER');
+    await page.locator('#new-booking-role').fill('BANQUET_SERVER');
     await page.locator('#new-booking-headcount').fill('1');
     await page.locator('#new-booking-start').fill(toLocalInput(startMs));
     await page.locator('#new-booking-end').fill(toLocalInput(endMs));
