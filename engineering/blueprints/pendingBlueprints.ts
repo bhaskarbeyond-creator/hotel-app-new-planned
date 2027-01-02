@@ -86,7 +86,6 @@ export type PendingDestinationId =
   | 'agency.vault.insurance'
   | 'agency.onboarding.bank'
   | 'agency.onboarding.go-live'
-  | 'agency.settlements.summary'
   | 'agency.settlements.invoices'
   | 'agency.settlements.holds'
   | 'agency.reliability.actions'
@@ -603,7 +602,6 @@ export const PENDING_BLUEPRINTS = {
   'agency.onboarding.go-live': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.onboarding.go-live'),
 
 
-  'agency.settlements.summary': bp(PAYOUT_RAILS_GATED_SPEC, 'agency.settlements.summary'),
   'agency.settlements.invoices': bp(COMMERCIAL_FINANCE_SPEC, 'agency.settlements.invoices'),
   'agency.settlements.holds': bp(PAYOUT_RAILS_GATED_SPEC, 'agency.settlements.holds'),
 

@@ -678,7 +678,7 @@ const AGENCY_MODULES: readonly NavModule[] = [
     group: 'Compliance & Payouts',
     order: 9,
     destinations: [
-      planned('AGENCY', 'agency-settlements', 1, 'agency.settlements.summary', 'Settlement Tracker', 'View cleared and pending shift settlement batches.'),
+      wired('AGENCY', 'agency-settlements', 1, 'agency.settlements.summary', 'Settlement Tracker', 'View cleared and pending shift settlement batches.', 'agency.settlements.summary', { shortLabel: 'Settlements' }),
       planned('AGENCY', 'agency-settlements', 2, 'agency.settlements.invoices', 'Agency Invoices', 'Monthly billing statements and GST breakdowns.'),
       planned('AGENCY', 'agency-settlements', 3, 'agency.settlements.holds', 'Held Adjustments', 'Inspect items awaiting dispute or muster clearance.'),
       wired('AGENCY', 'agency-settlements', 4, 'agency.settlements.tds', 'TDS Statements', 'Withholding summary certificates by quarter.', 'agency.settlements.tds'),

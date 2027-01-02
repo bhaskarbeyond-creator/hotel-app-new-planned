@@ -578,7 +578,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'agency.vault.insurance': entry('agency-vault', 'APPROVAL_REQUIRED'),
   'agency.onboarding.bank': entry('agency-onboarding', 'APPROVAL_REQUIRED'),
   'agency.onboarding.go-live': entry('agency-onboarding', 'APPROVAL_REQUIRED'),
-  'agency.settlements.summary': entry('agency-settlements', 'APPROVAL_REQUIRED'),
   'agency.settlements.invoices': entry('agency-settlements', 'APPROVAL_REQUIRED'),
   'agency.settlements.holds': entry('agency-settlements', 'APPROVAL_REQUIRED'),
   'agency.reliability.actions': entry('agency-reliability', 'COMING_SOON'),
