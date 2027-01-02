@@ -3,7 +3,7 @@
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
   "note": "Owner-approved content-bound exact Git blob SHAs for already-merged audit/v4-isolated-slices files. Never exempts ui-kit/, package-lock.json, or metadata.json. Any future modification or deletion fails closed.",
-  "count": 745,
+  "count": 746,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
     ".github/workflows/ci.yml": "c012043599609c4fd2d9a431e8c18ff5fa78fe08",
@@ -84,6 +84,7 @@
     "docs/INTEGRATION_PENDING_ROUTE_AUDIT.md": "81b0f332825e34e24bd9bb71d77957adcbb5909f",
     "docs/INTEGRATION_WIRING_PLAN_CORE_15.md": "f1ffc1f9171c29ba166f5314b32d3446b3c963b7",
     "docs/L10N_TRANSLATION_SIGN_OFF_CHECKLIST.md": "c5847ccfbb0a635caafd1575531a3175bcada7e9",
+    "docs/LIVE_API_17_E2E_DEFECT_TRIAGE.md": "6ddfa4e3c506c2c5dee4a96f115d0a4ea2d2f81c",
     "docs/LOCALE_DRAFT_PRESERVATION_GUIDE.md": "b4612bb74358b59d5b8fe484a2f1a2be532c96ff",
     "docs/M3_DISTINCT_WORKER_AUDIT.md": "4ddba276aa8672e96d1b4b06868acc3ffea71d06",
     "docs/MANIFEST_PROMOTION_RUNBOOK.md": "bdc4f4e4412ea9b5a133d9ea15c0954ab9f41233",
