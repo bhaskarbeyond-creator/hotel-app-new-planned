@@ -566,6 +566,16 @@ export async function handlePendingAgencyRequest(
           // the keyset predicate now lives inside the SQL body, so the sql-template guard can prove the
           // query is fully parameter-bound. The texts differ ONLY by that single AND line, and the params
           // arrays are unchanged (the 2 extra binds still appear only when a cursor is present).
+          // CPO #007 + the 0309c59 HOLD: `OR b.agency_tenant_id = $1::uuid` is now gone from BOTH texts.
+          // It was not a redundant convenience clause - `b.tenant_id = $1::uuid` is already required above,
+          // and bookings in this deployment are written with agency_tenant_id = the tenant id, so the
+          // disjunct evaluated TRUE for essentially every in-scope row and voided the per-actor `$2`
+          // binding entirely. The effect: one agency user's dispatch board listed bookings staffed by a
+          // DIFFERENT agency user in the same tenant (booking titles, headcount, starts_at/ends_at,
+          // property id and allocated_count of another agency's work). AGENCY now sees a booking only
+          // when it actually holds a worker_shift_assignment on it (`wsa2.agency_user_id = $2::uuid`),
+          // exactly like `agency.dispatch.transport`; ADMIN keeps the tenant-wide `$2 IS NULL` branch.
+          // Pinned from the database by [PENDING-AGENCY-PG16-13] (pre-fix: colleague bookings visible).
           const sqlKeysetPair1NoCursor = `SELECT b.id,
                     b.tenant_id,
                     b.property_id,
@@ -587,7 +597,6 @@ export async function handlePendingAgencyRequest(
              WHERE b.tenant_id = $1::uuid
                AND (
                  $2::uuid IS NULL
-                 OR b.agency_tenant_id = $1::uuid
                  OR EXISTS (
                    SELECT 1 FROM atithi_product_v1.worker_shift_assignments wsa2
                    WHERE wsa2.tenant_id = b.tenant_id
@@ -618,7 +627,6 @@ export async function handlePendingAgencyRequest(
              WHERE b.tenant_id = $1::uuid
                AND (
                  $2::uuid IS NULL
-                 OR b.agency_tenant_id = $1::uuid
                  OR EXISTS (
                    SELECT 1 FROM atithi_product_v1.worker_shift_assignments wsa2
                    WHERE wsa2.tenant_id = b.tenant_id
@@ -660,6 +668,18 @@ export async function handlePendingAgencyRequest(
           // the keyset predicate now lives inside the SQL body, so the sql-template guard can prove the
           // query is fully parameter-bound. The texts differ ONLY by that single AND line, and the params
           // arrays are unchanged (the 2 extra binds still appear only when a cursor is present).
+          //
+          // 0309c59 HOLD: the EXISTS used to match on (tenant, worker, agency_user) only. `shift_ref` is
+          // the booking id as text (the writer validates it: server/pilotOpsApi.ts:1008 inserts it and
+          // A51-06 rejects unsafe refs; the reader joins `b.id::text = sa.shift_ref` at
+          // server/pilotOpsApi.ts:895,919,942), so an alert about booking B was visible to EVERY agency
+          // that employed that worker anywhere in the tenant - including agencies that never staffed B,
+          // and including assignments already CLOSED/CANCELLED. The join now also requires
+          // wsa.status IN ('ACTIVE','CONFIRMED') and wsa.booking_id::text = sa.shift_ref, so a worker
+          // shared by two agencies leaks nothing: each agency sees only alerts for the bookings it
+          // actually holds a live assignment on. Text-side uuid->text comparison (not shift_ref::uuid)
+          // keeps a legacy non-UUID ref from raising 22P02 and killing the whole read.
+          // Pinned by [PENDING-AGENCY-PG16-14] (pre-fix: the shared worker's other-agency alert leaked).
           const sqlKeysetPair2NoCursor = `SELECT sa.id,
                     sa.tenant_id,
                     sa.shift_ref,
@@ -677,6 +697,8 @@ export async function handlePendingAgencyRequest(
                    WHERE wsa.tenant_id = sa.tenant_id
                      AND wsa.worker_user_id = sa.worker_user_id
                      AND wsa.agency_user_id = $2::uuid
+                     AND wsa.status IN ('ACTIVE', 'CONFIRMED')
+                     AND wsa.booking_id::text = sa.shift_ref
                  )
                )
              ORDER BY sa.created_at DESC, sa.id DESC
@@ -698,6 +720,8 @@ export async function handlePendingAgencyRequest(
                    WHERE wsa.tenant_id = sa.tenant_id
                      AND wsa.worker_user_id = sa.worker_user_id
                      AND wsa.agency_user_id = $2::uuid
+                     AND wsa.status IN ('ACTIVE', 'CONFIRMED')
+                     AND wsa.booking_id::text = sa.shift_ref
                  )
                )
                AND (sa.created_at, sa.id) < ($4::timestamptz, $5::uuid)
@@ -747,7 +771,6 @@ export async function handlePendingAgencyRequest(
                AND (
                  $2::uuid IS NULL
                  OR rr.submitted_by = $2::uuid
-                 OR b.agency_tenant_id = $1::uuid
                )
              ORDER BY rr.created_at DESC, rr.id DESC
              LIMIT $3`;
@@ -767,7 +790,6 @@ export async function handlePendingAgencyRequest(
                AND (
                  $2::uuid IS NULL
                  OR rr.submitted_by = $2::uuid
-                 OR b.agency_tenant_id = $1::uuid
                )
                AND (rr.created_at, rr.id) < ($4::timestamptz, $5::uuid)
              ORDER BY rr.created_at DESC, rr.id DESC
