@@ -1,0 +1,155 @@
+{
+  "schema": "ATITHIOPS_V4_BATCH9_SESSIONS_PG16_PROOF_V1",
+  "summary": {
+    "pass": 21,
+    "fail": 0,
+    "skips": 0,
+    "vacuous": 0
+  },
+  "results": [
+    {
+      "destinationId": "buyer.settings.sessions",
+      "role": "BUYER",
+      "checks": [
+        {
+          "id": "C1-unauth-401",
+          "pass": true,
+          "status": 401,
+          "detail": "unauthenticated GET returns 401"
+        },
+        {
+          "id": "C2-no-tenant-widen",
+          "pass": true,
+          "status": 200,
+          "detail": "scope=self items=1 roles=BUYER"
+        },
+        {
+          "id": "C3-csrf-403",
+          "pass": true,
+          "status": 403,
+          "detail": "revoke-others without CSRF returns 403"
+        },
+        {
+          "id": "C4-own-tenant-current",
+          "pass": true,
+          "status": 200,
+          "detail": "own list has 1 item(s), current listed=true"
+        },
+        {
+          "id": "C5-cross-tenant-zero-leak",
+          "pass": true,
+          "status": 200,
+          "detail": "tenantA refs=1 tenantB refs=1 overlap=0"
+        },
+        {
+          "id": "C6-zero-pii",
+          "pass": true,
+          "status": 200,
+          "detail": "pii keys=0 leaked seeded values=0 nonEmpty=true"
+        },
+        {
+          "id": "C7-zero-worker-fee",
+          "pass": true,
+          "detail": "workerFeePaise values=0 nonzero=0"
+        }
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "destinationId": "agency.settings.sessions",
+      "role": "AGENCY",
+      "checks": [
+        {
+          "id": "C1-unauth-401",
+          "pass": true,
+          "status": 401,
+          "detail": "unauthenticated GET returns 401"
+        },
+        {
+          "id": "C2-no-tenant-widen",
+          "pass": true,
+          "status": 200,
+          "detail": "scope=self items=1 roles=AGENCY"
+        },
+        {
+          "id": "C3-csrf-403",
+          "pass": true,
+          "status": 403,
+          "detail": "revoke-others without CSRF returns 403"
+        },
+        {
+          "id": "C4-own-tenant-current",
+          "pass": true,
+          "status": 200,
+          "detail": "own list has 1 item(s), current listed=true"
+        },
+        {
+          "id": "C5-cross-tenant-zero-leak",
+          "pass": true,
+          "status": 200,
+          "detail": "tenantA refs=1 tenantB refs=1 overlap=0"
+        },
+        {
+          "id": "C6-zero-pii",
+          "pass": true,
+          "status": 200,
+          "detail": "pii keys=0 leaked seeded values=0 nonEmpty=true"
+        },
+        {
+          "id": "C7-zero-worker-fee",
+          "pass": true,
+          "detail": "workerFeePaise values=0 nonzero=0"
+        }
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "destinationId": "worker.account.devices",
+      "role": "WORKER",
+      "checks": [
+        {
+          "id": "C1-unauth-401",
+          "pass": true,
+          "status": 401,
+          "detail": "unauthenticated GET returns 401"
+        },
+        {
+          "id": "C2-no-tenant-widen",
+          "pass": true,
+          "status": 200,
+          "detail": "scope=self items=1 roles=WORKER"
+        },
+        {
+          "id": "C3-csrf-403",
+          "pass": true,
+          "status": 403,
+          "detail": "revoke-others without CSRF returns 403"
+        },
+        {
+          "id": "C4-own-tenant-current",
+          "pass": true,
+          "status": 200,
+          "detail": "own list has 1 item(s), current listed=true"
+        },
+        {
+          "id": "C5-cross-tenant-zero-leak",
+          "pass": true,
+          "status": 200,
+          "detail": "tenantA refs=1 tenantB refs=1 overlap=0"
+        },
+        {
+          "id": "C6-zero-pii",
+          "pass": true,
+          "status": 200,
+          "detail": "pii keys=0 leaked seeded values=0 nonEmpty=true"
+        },
+        {
+          "id": "C7-zero-worker-fee",
+          "pass": true,
+          "detail": "workerFeePaise values=0 nonzero=0"
+        }
+      ],
+      "verdict": "PASS"
+    }
+  ]
+}

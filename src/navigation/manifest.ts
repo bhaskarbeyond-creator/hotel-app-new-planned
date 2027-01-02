@@ -542,7 +542,7 @@ const BUYER_MODULES: readonly NavModule[] = [
       wired('BUYER', 'buyer-settings', 3, 'buyer.settings.approvals', 'Approval Thresholds', 'OT and booking approval sign-off limits.', 'buyer.settings.approvals'),
       wired('BUYER', 'buyer-settings', 4, 'buyer.settings.notifications', 'Alert Preferences', 'Configure shift reminder and shortfall channels.', 'buyer.settings.notifications'),
       planned('BUYER', 'buyer-settings', 5, 'buyer.settings.integrations', 'ERP References', 'Map booking IDs to internal hotel systems.'),
-      planned('BUYER', 'buyer-settings', 6, 'buyer.settings.sessions', 'My Active Sessions', 'Review and sign out active browser sessions.'),
+      wired('BUYER', 'buyer-settings', 6, 'buyer.settings.sessions', 'My Browser Sessions', 'Review and sign out active browser sessions.', 'buyer.settings.sessions'),
     ],
   },
 ];
@@ -725,7 +725,7 @@ const AGENCY_MODULES: readonly NavModule[] = [
       wired('AGENCY', 'agency-settings', 3, 'agency.settings.notifications', 'Alert Rules', 'Configure urgent gap and dispute notifications.', 'agency.settings.notifications'),
       wired('AGENCY', 'agency-settings', 4, 'agency.settings.templates', 'Roster Templates', 'Save recurring crew mixes for fast assignment.', 'agency.settings.templates'),
       wired('AGENCY', 'agency-settings', 5, 'agency.settings.privacy', 'Data Handling', 'Zero raw-PII export rules and consent summary.', 'agency.settings.privacy'),
-      planned('AGENCY', 'agency-settings', 6, 'agency.settings.sessions', 'My Active Sessions', 'Inspect and sign out active browser sessions.'),
+      wired('AGENCY', 'agency-settings', 6, 'agency.settings.sessions', 'My Agency Sessions', 'Inspect and sign out active browser sessions.', 'agency.settings.sessions'),
     ],
   },
 ];
@@ -850,7 +850,7 @@ const WORKER_MODULES: readonly NavModule[] = [
       wired('WORKER', 'worker-account', 2, 'worker.account.profile', 'Work Profile', 'Display name, preferred roles, and operating city.', 'worker.account.profile'),
       wired('WORKER', 'worker-account', 3, 'worker.account.notifications', 'Alert Settings', 'Control shift offer and payout notification preferences.', 'worker.account.notifications'),
       planned('WORKER', 'worker-account', 4, 'worker.account.data-copy', 'My Data Summary', 'Request a readable summary of stored work records.'),
-      planned('WORKER', 'worker-account', 5, 'worker.account.devices', 'Signed-In Devices', 'View and sign out active mobile sessions.'),
+      wired('WORKER', 'worker-account', 5, 'worker.account.devices', 'Signed-In Devices', 'View and sign out active mobile sessions.', 'worker.account.devices'),
       planned('WORKER', 'worker-account', 6, 'worker.account.help', 'FAQ & Help', 'Answers to common check-in, QR, and shift questions.'),
     ],
   },

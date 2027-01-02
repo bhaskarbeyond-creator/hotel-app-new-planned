@@ -269,7 +269,6 @@ export interface IdempotencyRecord {
 export interface ActiveCookieSessionItem {
   sessionRef: string;
   userId: string;
-  displayName: string;
   role: ProductRole;
   createdAt: string;
   lastSeenAt: string;
@@ -1366,7 +1365,6 @@ export function createInMemoryProductRepository(options?: {
         items.push({
           sessionRef: deriveSessionRefHandle(digest),
           userId: s.userId,
-          displayName: u.displayName,
           role: s.role,
           createdAt: s.createdAt,
           lastSeenAt: s.lastSeenAt,
