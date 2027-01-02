@@ -404,7 +404,7 @@ export function SessionExpiryDraftBar({
 }
 
 export function PrepaidExhaustedCard({
-  availableLabel = '₹0',
+  availableLabel = '—',
   requiredLabel,
   onTopUp,
 }: {
@@ -421,7 +421,7 @@ export function PrepaidExhaustedCard({
       <div className="flex items-start gap-2.5">
         <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-[var(--ao-brass)]" aria-hidden="true" />
         <div className="space-y-1">
-          <h3 className="font-semibold text-sm">{ft("appStates.prepaidExhaustedCard.heading", "Prepaid Balance Exhausted")}</h3>
+          <h3 className="font-semibold text-sm">{ft("appStates.prepaidExhaustedCard.heading", "Buyer Booking Credit Exhausted")}</h3>
           <p>
             {ft("appStates.prepaidExhaustedCard.availableBalance", "Available booking balance: {availableLabel}", { availableLabel })}
             {requiredLabel ? ft("appStates.prepaidExhaustedCard.requiredToConfirm", " · Required to confirm: {requiredLabel}", { requiredLabel: String(requiredLabel) }) : ''}. {ft("appStates.prepaidExhaustedCard.hint", "Add booking balance before confirming new bookings.")}

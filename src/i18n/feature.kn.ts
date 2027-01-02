@@ -87,7 +87,7 @@ export const featureKn = {
   "appStates.partialSuccessPanel.retryFailed": "ವಿಫಲವಾದವುಗಳನ್ನು ಮರುಪ್ರಯತ್ನಿಸಿ",
   "appStates.prepaidExhaustedCard.availableBalance": "ಲಭ್ಯವಿರುವ ಬುಕಿಂಗ್ ಬ್ಯಾಲೆನ್ಸ್: {availableLabel}",
   "appStates.prepaidExhaustedCard.cta": "ಪ್ರೀಪೇಯ್ಡ್ ಕ್ರೆಡಿಟ್ ಸೇರಿಸಿ",
-  "appStates.prepaidExhaustedCard.heading": "ಪ್ರೀಪೇಯ್ಡ್ ಬುಕಿಂಗ್ ಬ್ಯಾಲೆನ್ಸ್ ಖಾಲಿಯಾಗಿದೆ",
+  "appStates.prepaidExhaustedCard.heading": "ಖರೀದಿದಾರರ ಬುಕಿಂಗ್ ಕ್ರೆಡಿಟ್ ಖಾಲಿಯಾಗಿದೆ",
   "appStates.prepaidExhaustedCard.hint": "ಹೊಸ ಬುಕಿಂಗ್‌ಗಳನ್ನು ದೃಢೀಕರಿಸುವ ಮೊದಲು ಪ್ರೀಪೇಯ್ಡ್ ಕ್ರೆಡಿಟ್ ಸೇರಿಸಿ.",
   "appStates.prepaidExhaustedCard.requiredToConfirm": " · ದೃಢೀಕರಿಸಲು ಅಗತ್ಯವಿರುವುದು: {requiredLabel}",
   "appStates.rateLimitBanner.generic": "ಹೆಚ್ಚು ವಿನಂತಿಗಳು (429). ಮರುಪ್ರಯತ್ನಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಸಮಯ ಕಾಯಿರಿ.",

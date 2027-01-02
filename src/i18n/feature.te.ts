@@ -87,7 +87,7 @@ export const featureTe = {
   "appStates.partialSuccessPanel.retryFailed": "విఫలమైనవి మళ్ళీ ప్రయత్నించండి",
   "appStates.prepaidExhaustedCard.availableBalance": "అందుబాటులో ఉన్న బుకింగ్ బ్యాలెన్స్: {availableLabel}",
   "appStates.prepaidExhaustedCard.cta": "ప్రీపెయిడ్ క్రెడిట్ జోడించండి",
-  "appStates.prepaidExhaustedCard.heading": "ప్రీపెయిడ్ బుకింగ్ బ్యాలెన్స్ ముగిసింది",
+  "appStates.prepaidExhaustedCard.heading": "కొనుగోలుదారు బుకింగ్ క్రెడిట్ అయిపోయింది",
   "appStates.prepaidExhaustedCard.hint": "కొత్త బుకింగ్‌లను నిర్ధారించే ముందు ప్రీపెయిడ్ క్రెడిట్ జోడించండి.",
   "appStates.prepaidExhaustedCard.requiredToConfirm": " · నిర్ధారించడానికి అవసరం: {requiredLabel}",
   "appStates.rateLimitBanner.generic": "అత్యధిక అభ్యర్థనలు (429). మళ్ళీ ప్రయత్నించడానికి ముందు దయచేసి కొద్దిసేపు వేచి ఉండండి.",

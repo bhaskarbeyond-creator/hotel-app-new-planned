@@ -400,7 +400,7 @@ export const te: I18nDictionary = {
   'shell.placeholder.phoneFallback': 'ఫోన్',
   'shell.placeholder.otpFor': '{dest} కోసం OTP',
   'shell.placeholder.filterBookings': 'లోడ్ అయిన పేజీని ఫిల్టర్ చేయండి (టైటిల్, రోల్, ID)…',
-  'shell.prepaid.creditNote': 'ఇక్కడ స్వయం-సేవ అక్కౌంట్ క్రెడిట్ సక్రియం కాలేదు. అక్కౌంట్‌లో క్రెడిట్ చేయడానికి ఆపరేషన్స్‌ను సంప్రదించండి.',
+  'shell.prepaid.creditNote': 'కొనుగోలుదారు బుకింగ్ క్రెడిట్‌ను స్వయంగా జోడించే సదుపాయం ఇక్కడ లేదు. బుకింగ్ క్రెడిట్ జోడించడానికి ఆపరేషన్స్‌ను సంప్రదించండి.',
   'shell.error.backToOverview': 'ప్రధాన విభాగానికి తిరిగి',
   'shell.error.failedToLoad': 'వీక్షణాన్ని లోడ్ చేయడం విఫలమైంది.',
   'shell.loading.generic': 'లోడ్ అవుతోంది…',

@@ -87,7 +87,7 @@ export const featureTa = {
   "appStates.partialSuccessPanel.retryFailed": "தோல்வியுற்றதை மீண்டும் முயற்சி",
   "appStates.prepaidExhaustedCard.availableBalance": "கிடைக்கும் முன்பதிவு இருப்பு: {availableLabel}",
   "appStates.prepaidExhaustedCard.cta": "முன்பணக் கடன் சேர்க்கவும்",
-  "appStates.prepaidExhaustedCard.heading": "முன்பணம் செலுத்திய முன்பதிவு இருப்பு தீர்ந்தது",
+  "appStates.prepaidExhaustedCard.heading": "வாங்குபவரின் முன்பதிவுக் கடன் தீர்ந்துவிட்டது",
   "appStates.prepaidExhaustedCard.hint": "புதிய முன்பதிவுகளை உறுதிப்படுத்தும் முன் முன்பணக் கடன் (Prepaid credit) சேர்க்கவும்.",
   "appStates.prepaidExhaustedCard.requiredToConfirm": " · உறுதிப்படுத்தத் தேவை: {requiredLabel}",
   "appStates.rateLimitBanner.generic": "அதிகப்படியான கோரிக்கைகள் (429). மீண்டும் முயற்சிக்கும் முன் சிறிது நேரம் காத்திருக்கவும்.",

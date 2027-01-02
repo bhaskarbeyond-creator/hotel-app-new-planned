@@ -365,7 +365,7 @@ export const kn: I18nDictionary = {
   "shell.placeholder.phoneFallback": "ಫೋನ್",
   "shell.placeholder.otpFor": "{dest} ಗಾಗಿ OTP",
   "shell.placeholder.filterBookings": "ಲೋಡ್ ಮಾಡಿದ ಪುಟವನ್ನು ಫಿಲ್ಟರ್ ಮಾಡಿ (ಶೀರ್ಷಿಕೆ, ಪಾತ್ರ, ID)…",
-  "shell.prepaid.creditNote": "ಖಾತೆಗೆ ಸ್ವಯಂ ಕ್ರೆಡಿಟ್ ಸೇರಿಸುವ ಸೌಲಭ್ಯ ಇಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ. ಖಾತೆಗೆ ಕ್ರೆಡಿಟ್ ಸೇರಿಸಲು ಕಾರ್ಯಾಚರಣೆ ತಂಡವನ್ನು ಸಂಪರ್ಕಿಸಿ.",
+  "shell.prepaid.creditNote": "ಖರೀದಿದಾರರು ಸ್ವತಃ ಬುಕಿಂಗ್ ಕ್ರೆಡಿಟ್ ಸೇರಿಸುವ ಸೌಲಭ್ಯ ಇಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ. ಬುಕಿಂಗ್ ಕ್ರೆಡಿಟ್ ಸೇರಿಸಲು ಕಾರ್ಯಾಚರಣೆ ತಂಡವನ್ನು ಸಂಪರ್ಕಿಸಿ.",
   "shell.error.backToOverview": "ಅವಲೋಕನಕ್ಕೆ ಹಿಂತಿರುಗಿ",
   "shell.error.failedToLoad": "ವೀಕ್ಷಣೆಯನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
   "shell.loading.generic": "ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ…",

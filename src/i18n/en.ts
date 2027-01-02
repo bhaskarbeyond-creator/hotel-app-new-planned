@@ -399,7 +399,7 @@ export const en = {
   'shell.placeholder.phoneFallback': 'phone',
   'shell.placeholder.otpFor': 'OTP for {dest}',
   'shell.placeholder.filterBookings': 'Filter loaded page (title, role, ID)…',
-  'shell.prepaid.creditNote': 'Self-serve account credit is not enabled here. Contact Operations to credit your account.',
+  'shell.prepaid.creditNote': 'Self-serve buyer booking credit is unavailable here. Contact Operations to add buyer booking credit.',
   'shell.error.backToOverview': 'Back to overview',
   'shell.error.failedToLoad': 'Failed to load view.',
   'shell.loading.generic': 'Loading…',

@@ -87,7 +87,7 @@ export const featureHi = {
   "appStates.partialSuccessPanel.retryFailed": "विफल पुनः प्रयास करें",
   "appStates.prepaidExhaustedCard.availableBalance": "उपलब्ध बुकिंग बैलेंस: {availableLabel}",
   "appStates.prepaidExhaustedCard.cta": "प्रीपेड क्रेडिट जोड़ें",
-  "appStates.prepaidExhaustedCard.heading": "प्रीपेड बुकिंग बैलेंस समाप्त हो गया",
+  "appStates.prepaidExhaustedCard.heading": "खरीदार का बुकिंग क्रेडिट समाप्त हो गया",
   "appStates.prepaidExhaustedCard.hint": "नई बुकिंग की पुष्टि करने से पहले प्रीपेड क्रेडिट जोड़ें।",
   "appStates.prepaidExhaustedCard.requiredToConfirm": " · पुष्टि के लिए आवश्यक: {requiredLabel}",
   "appStates.rateLimitBanner.generic": "बहुत अधिक अनुरोध (429)। पुनः प्रयास करने से पहले कृपया कुछ क्षण प्रतीक्षा करें।",

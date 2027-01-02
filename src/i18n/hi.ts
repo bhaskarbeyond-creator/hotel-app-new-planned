@@ -400,7 +400,7 @@ export const hi: I18nDictionary = {
   'shell.placeholder.phoneFallback': 'फ़ोन',
   'shell.placeholder.otpFor': '{dest} के लिए OTP',
   'shell.placeholder.filterBookings': 'लोड किया गया पेज फ़िल्टर करें (टाइटल, रोल, ID)…',
-  'shell.prepaid.creditNote': 'इसके लिए स्वयं-सेवा खाते क्रेडिट सक्षम नहीं है। खाते में क्रेडिट करने के लिए ऑपरेशन्स से संपर्क करें।',
+  'shell.prepaid.creditNote': 'खरीदार का बुकिंग क्रेडिट स्वयं जोड़ने की सुविधा यहाँ उपलब्ध नहीं है। बुकिंग क्रेडिट जोड़ने के लिए ऑपरेशन्स से संपर्क करें।',
   'shell.error.backToOverview': 'ओवरव्यू पर वापस जाएँ',
   'shell.error.failedToLoad': 'व्यू लोड करने में असफलता हुई।',
   'shell.loading.generic': 'लोड हो रहा है…',

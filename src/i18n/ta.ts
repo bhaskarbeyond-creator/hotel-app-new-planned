@@ -365,7 +365,7 @@ export const ta: I18nDictionary = {
   "shell.placeholder.phoneFallback": "தொலைபேசி",
   "shell.placeholder.otpFor": "{dest} க்கான OTP",
   "shell.placeholder.filterBookings": "ஏற்றப்பட்ட பக்கத்தை வடிகட்டவும் (தலைப்பு, பங்கு, ID)…",
-  "shell.prepaid.creditNote": "கணக்கில் தாங்களே வரவு சேர்க்கும் வசதி இங்கே இல்லை. கணக்கில் வரவு சேர்க்க செயல்பாட்டுக் குழுவைத் தொடர்பு கொள்ளவும்.",
+  "shell.prepaid.creditNote": "வாங்குபவர் தாமாகவே முன்பதிவுக் கடன் சேர்க்கும் வசதி இங்கே இல்லை. முன்பதிவுக் கடன் சேர்க்க செயல்பாட்டுக் குழுவைத் தொடர்புகொள்ளவும்.",
   "shell.error.backToOverview": "மேலோட்டத்திற்குத் திரும்பவும்",
   "shell.error.failedToLoad": "காட்சியை ஏற்ற முடியவில்லை.",
   "shell.loading.generic": "ஏற்றப்படுகிறது…",

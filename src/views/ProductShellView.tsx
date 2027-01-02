@@ -2331,16 +2331,22 @@ export function ProductShellView({
         </div>
       );
     }
-    if (
+    // Legacy backend alias for B2B buyer booking credit only; never a worker wallet.
+    const isLegacyBuyerCreditError = upperCode === 'WALLET_EXHAUSTED';
+    if (isLegacyBuyerCreditError && user?.role !== 'BUYER') {
+      return <ErrorBanner title={t('shell.error.failedToLoad')} message={t('shell.error.invalidResponse')}
+        onRetry={() => { setApiError(null); if (user) void loadBookings(); }} />;
+    }
+    if (user?.role === 'BUYER' && (
       apiError.status === 402 ||
       upperCode.includes('PREPAID') ||
       upperCode.includes('INSUFFICIENT_BALANCE') ||
-      upperCode.includes('WALLET_EXHAUSTED')
-    ) {
-      // P1-UI-01: Never fake a top-up success toast — surface honest unavailable status
+      isLegacyBuyerCreditError
+    )) {
+      // No self-serve credit action or fabricated available balance.
       return (
         <div className="space-y-2">
-          <PrepaidExhaustedCard availableLabel="₹0" />
+          <PrepaidExhaustedCard />
           <p className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] px-3 py-2">
             {t('shell.prepaid.creditNote')}
           </p>
