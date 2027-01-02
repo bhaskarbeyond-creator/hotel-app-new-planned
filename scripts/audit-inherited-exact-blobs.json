@@ -2,8 +2,8 @@
   "schemaVersion": "1.0.0",
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
-  "note": "Exact git blob SHAs refreshed after historic CI #582 4/4 GREEN, Arena #4 b5d750a (77/155 live PG16 FORCE RLS + 32 Batch 1 STUB->WIRED candidates), Arena #3 (09c66f6, 7b52136, a7bf1af), and 7 caveated AI Studio blueprints.",
-  "count": 869,
+  "note": "Exact git blob SHAs refreshed after Arena #4 afae024 (Batch 1 32/32 live PG16 proof + shell mount spec) and 2 caveated AI Studio docs (7-table DDL draft, GST/Tally/Zoho spec).",
+  "count": 874,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
     ".github/workflows/ci.yml": "43fd067e346009b32ac40b798dedd876aeba9103",
@@ -873,6 +873,11 @@
     "server/waveM.test.ts": "6803db258786779f31d4770e3060bfa1ab48e6ac",
     "server/waveN.test.ts": "ee4a6c0e1d09ad9ea90515450b56bfff7a77ec87",
     "server/waveO.test.ts": "a7db17edf6b2966d105de47c85ff3c671435d5ac",
-    "server/waveP.test.ts": "ddea1cc862f38bb5c31dcd4e8856a865bccd3c02"
+    "server/waveP.test.ts": "ddea1cc862f38bb5c31dcd4e8856a865bccd3c02",
+    "docs/BATCH1_SHELL_MOUNT_SPEC.md": "6a9929b56b96c962aa3eba22e1634b9d90137ab3",
+    "docs/GST_INVOICE_TALLY_ZOHO_EXPORT_SPEC.md": "659e5c327b7dad92504e9cf7aeb5b003b56c501f",
+    "docs/MISSING_7_TABLES_DDL_DRAFT.md": "aeaad469d1ac6aa6673aa873c795fc679e51a21d",
+    "engineering/blueprints/batch1-proof-results.json": "23678dca454e375384ab4e19948e0fdd73f5a78c",
+    "server/v4Batch1WiredProof.pg16.test.ts": "9f347b6d44d881b0698fae5c0c61691e57ff8683"
   }
 }
