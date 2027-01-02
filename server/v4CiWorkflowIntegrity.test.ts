@@ -178,13 +178,36 @@ test('05. Real .github/workflows/ci.yml passes structural, job, path, and secret
   assert.equal(report.checks.secrets.ok, true, report.checks.secrets.blockers.join('; '));
   assert.equal(report.summary.secretFindingsCount, 0);
 
-  // Honestly assert unwired disk coverage visibility (zero silent omission).
-  // 033k is now wired into ci.yml; 034_v4_08h3_settings_governance.sql is the
-  // genuinely unwired on-disk migration, so the report must surface it.
+  // Zero silent omission, in BOTH directions.
+  //
+  // This assertion used to demand the opposite: it pinned 034_v4_08h3_settings_governance.sql as "genuinely
+  // unwired". That was a false negative in the checker, not a gap in CI — the checker matched literal
+  // `db/migrations/<file>.sql` strings only, so it could not see that ci.yml applies the whole 034-038 range
+  // through a shell glob (`for prefix in 034 035 036 037 038; do files=(db/migrations/${prefix}*.sql ...)`,
+  // ci.yml:292). Verified empirically: a fresh database built solely from scripts/ci-apply-database.sh
+  // contains `governance_setting_proposals` and `governance_evidence_events`, both with RLS enabled AND forced,
+  // `app_runtime` holding INSERT but not UPDATE, and the migration applies twice without error.
+  //
+  // So the honest expectation is now: 034 must be recognised as glob-covered and must NOT be listed as
+  // unwired. A test that defends a stale tooling artifact would have made the next reader re-wire a migration
+  // that is already wired.
+  const unwired = report.checks.migrations.unreferencedOnDisk;
+  const globCovered = report.checks.migrations.globCoveredOnDisk ?? [];
   assert.ok(
-    report.checks.migrations.unreferencedOnDisk.includes('db/migrations/034_v4_08h3_settings_governance.sql'),
-    'Report must surface unwired db/migrations/034_v4_08h3_settings_governance.sql honestly'
+    !unwired.includes('db/migrations/034_v4_08h3_settings_governance.sql'),
+    `034_v4_08h3_settings_governance.sql is applied by the 034* prefix glob; listing it as unwired is a false negative: ${unwired.join(', ')}`
   );
+  assert.ok(
+    globCovered.includes('db/migrations/034_v4_08h3_settings_governance.sql'),
+    'the checker must attribute 034 to prefix-glob coverage rather than drop it silently'
+  );
+  assert.deepEqual(
+    [...new Set([...unwired, ...globCovered])].sort(),
+    [...unwired, ...globCovered].sort(),
+    'a migration cannot be both unwired and glob-covered'
+  );
+  // Prefix detection must be driven by the loop body, not by the mere mention of a prefix anywhere.
+  assert.deepEqual(report.checks.migrations.globPrefixes, ['034', '035', '036', '037', '038']);
   assert.equal(report.ok, true);
 });
 
