@@ -95,7 +95,8 @@ async function issueProductToken(
   sub: string,
   role: ProductRole
 ): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
+  const nowMs = Date.now();
+  const now = Math.floor(nowMs / 1000);
   const jti = crypto.randomUUID();
   const token = signProductSessionToken(
     {
@@ -118,7 +119,7 @@ async function issueProductToken(
     audience: PRODUCT_TOKEN_AUDIENCE,
     expiresAt: new Date((now + 3600) * 1000).toISOString(),
     revokedAt: null,
-    createdAt: new Date(now * 1000).toISOString(),
+    createdAt: new Date(nowMs).toISOString(),
   });
   return token;
 }
