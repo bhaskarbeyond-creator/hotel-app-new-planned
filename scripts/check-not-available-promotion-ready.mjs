@@ -730,7 +730,7 @@ export function evaluateNotAvailablePromotionReadiness({
   );
   const reconciliationClauses = {
     statusAccountingCovers288: allDestinations.length === accountedCount,
-    exactNotAvailableCohort: notAvailableDests.length === 60, // 65 before Batch 7 (5 promoted); 82 before Batch 4 (6), 76 before Batch 5 (11)
+    exactNotAvailableCohort: notAvailableDests.length === 51, // 54 before Batch 8 (3 more promoted; 9 total); 60 before Batch 8 (6 promoted); 65 before Batch 7 (5 promoted); 82 before Batch 4 (6), 76 before Batch 5 (11)
     noUnknownDeliveryStatus: unknownStatusDests.length === 0,
     sliceManifestTotalMatches: sliceRecon.manifestTotal === allDestinations.length,
     sliceCoverageSumsToTotal:

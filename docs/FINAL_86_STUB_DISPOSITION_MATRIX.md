@@ -1,4 +1,4 @@
-# Final 86 Stub Disposition Matrix (Batch 7)
+# Final 86 Stub Disposition Matrix (Batches 7-8)
 
 Every destination that was NOT_AVAILABLE or INTEGRATION_PENDING at the start of Batch 7 (86 rows: 65 NOT_AVAILABLE + 21 INTEGRATION_PENDING) has exactly one disposition below.
 
@@ -9,17 +9,19 @@ Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_
 | Disposition | Count |
 |---|---:|
 | `PROMOTED_BATCH7` | 5 |
+| `PROMOTED_BATCH8` | 9 |
 | `EXTERNAL_VENDOR_CREDENTIAL` | 12 |
 | `NO_TABLE_BY_DESIGN` | 1 |
 | `PUBLIC_STATIC_OR_CATALOG` | 11 |
 | `FEATURE_HELD_PENDING_035` | 12 |
 | `NO_PROD_WRITER` | 0 |
-| `NEEDS_DECISION_OR_PRODUCT_WORK` | 45 |
+| `NEEDS_DECISION_OR_PRODUCT_WORK` | 36 |
 | **Total** | **86** |
 
 ## Disposition definitions
 
 - `PROMOTED_BATCH7`: live PG16.16 `app_runtime` proof, non-vacuous test, real panel, mounted in `BATCH7_MOUNTS`.
+- `PROMOTED_BATCH8`: live PG16.16 `app_runtime` proof (`server/v4Batch8Proof.pg16.test.ts`, 9 destinations, 0 skips, 0 vacuous), real lazy panel, mounted in `BATCH8_MOUNTS`. Still `WIRED` / `UNVERIFIED`.
 - `EXTERNAL_VENDOR_CREDENTIAL`: blocked on an external vendor credential or vendor sign-off.
 - `FEATURE_HELD_PENDING_035`: V4-08H.1 feature whose migration 035 is absent. Held.
 - `NO_PROD_WRITER`: no production writer exists for the destination. Assigned to zero rows in this batch: every gate-free destination has a server or UI reference, so none qualified.
@@ -75,27 +77,27 @@ Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_
 | 42 | `agency.settlements.holds` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
 | 43 | `agency.reliability.actions` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
 | 44 | `agency.settings.sessions` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
-| 45 | `worker.shift.captain` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (031_v4_08f2_dispatch_gate.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
-| 46 | `worker.shift.checklist` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (031_v4_08f2_dispatch_gate.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
-| 47 | `worker.shift.break-timer` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 45 | `worker.shift.captain` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
+| 46 | `worker.shift.checklist` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
+| 47 | `worker.shift.break-timer` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
 | 48 | `worker.earnings.statements` | INTEGRATION_PENDING | — | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
 | 49 | `worker.earnings.overtime` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
 | 50 | `worker.earnings.zero-fee` | INTEGRATION_PENDING | — | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
 | 51 | `worker.earnings.status` | INTEGRATION_PENDING | — | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
 | 52 | `worker.earnings.history` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
-| 53 | `worker.trust.badges` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 53 | `worker.trust.badges` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
 | 54 | `worker.trust.documents` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
 | 55 | `worker.trust.support` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
 | 56 | `worker.schedule.offers` | INTEGRATION_PENDING | — | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
-| 57 | `worker.schedule.availability` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 57 | `worker.schedule.availability` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
 | 58 | `worker.schedule.past` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
-| 59 | `worker.schedule.cancellation` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; migration present (032_v4_08f3_crew_schedules.sql). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 59 | `worker.schedule.cancellation` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
 | 60 | `worker.safety.emergency` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
 | 61 | `worker.safety.check-in` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
 | 62 | `worker.safety.training` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
-| 63 | `worker.account.language` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
-| 64 | `worker.account.profile` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
-| 65 | `worker.account.notifications` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
+| 63 | `worker.account.language` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
+| 64 | `worker.account.profile` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
+| 65 | `worker.account.notifications` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
 | 66 | `worker.account.data-copy` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
 | 67 | `worker.account.devices` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Gate-free; routes exist in server/ (read path). PG16 proof and panel not built in Batch 7. Next-batch candidate. |
 | 68 | `worker.account.help` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
@@ -120,6 +122,8 @@ Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_
 
 ## Notes
 
+- Batch 8 census: WIRED 190/288, NOT_AVAILABLE 51, INTEGRATION_PENDING 21, STATIC_LOCAL 26, VERIFIED 0. Promoted signature 118 (Batch 1 32, 2 14, 3 35, 4 6, 5 11, 6 6, 7 5, 8 9).
+- Remaining `NEEDS_DECISION_OR_PRODUCT_WORK` rows (gate-free, not yet promoted) need writer, reader, and section coverage checks before any promotion. Not promoted in Batch 8: admin.approvals.inbox/history, admin.tenants.maintenance, admin.access.invitations, buyer.settings.integrations/sessions, agency.crew.csv-import, agency.settings.sessions, worker.schedule.offers, worker.account.devices.
 - The DPDP, CA, and pilot-entity gates are human sign-offs. They are not vendor credentials, so they are recorded as `NEEDS_DECISION_OR_PRODUCT_WORK`.
 - `FEATURE_HELD_PENDING_035` is unchanged. Migration 035 is not added and no gate is weakened.
 - RLS, RBAC, MFA, and Maker≠Checker are unchanged. `VERIFIED` stays 0.
