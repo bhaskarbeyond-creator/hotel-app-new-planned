@@ -66,7 +66,9 @@ const CANDIDATES: Candidate[] = (JSON.parse(
   fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch1-candidates.json'), 'utf8'),
 ) as { candidates: Candidate[] }).candidates;
 
-const RUN = crypto.randomBytes(3).toString('hex');
+const RUN_ALPHABET = 'abcdefghjkmnpqrstuvwxyz';
+// Strictly alphabetic so random markers can never accidentally form 10-digit phone or 12-digit Aadhaar runs rejected by assertSafeAuditReason().
+const RUN = Array.from(crypto.randomBytes(6), (b) => RUN_ALPHABET[b % RUN_ALPHABET.length]).join('');
 const markerFor = (label: 'A' | 'B', rank: number) => `b1${label.toLowerCase()}${RUN}${String(rank).padStart(2, '0')}`;
 const sha256Hex = (s: string) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
@@ -272,7 +274,7 @@ test('Batch 1 backend proof: 32 candidates against live PostgreSQL 16 (app_runti
       for (const { name, probe } of writeRoutes) {
         await tw.test(`${name} (via ${probe.destinationId})`, async () => {
           const { role: routeRole } = resolveRoute(probe);
-          const marker = `wc${RUN}${name.length}${sha256Hex(name).slice(0, 4)}`;
+          const marker = `wc-${RUN}-${name.length}-${sha256Hex(name).slice(0, 4)}`;
           const spec = seedSpec(probe, marker);
           const wrong: Role = spec.role === 'BUYER' ? 'AGENCY' : 'BUYER';
           const readUrl = resolveRoute(probe).url;
