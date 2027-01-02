@@ -83,6 +83,38 @@ export interface PublicCatalogDestination {
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
+/**
+ * The single source of truth for the anonymous public intake contracts this server actually answers.
+ *
+ * Both destinations are POSTs guarded by CSRF whose token is minted by GET /api/v1/public/csrf (a Host-only
+ * cookie plus a JSON csrfToken; the intake handler compares the token against that cookie, and also honours
+ * an `atithi_csrf` double-submit cookie when one is present). They are kept in one table so the two
+ * destinations cannot drift apart, and so the catalogue entry and any consumer read the same values.
+ * Cardinality is deliberately NOT changed here: PUBLIC_CATALOG_SLUGS is a separately reconciled count
+ * (CPO #016), so public.access.support is exposed through `intakeContracts` on the index payload instead of
+ * being smuggled in as a new catalogue slug.
+ */
+export const PUBLIC_INTAKE_CONTRACTS = Object.freeze({
+  'public.hotels.demo': Object.freeze({
+    intakeRoute: '/api/v1/public/demo-requests',
+    intakeMethod: 'POST' as const,
+    csrfBootstrapRoute: '/api/v1/public/csrf',
+    requiresCsrf: true as const,
+    csrfHeader: 'X-CSRF-Token' as const,
+    csrfCookie: '__Host-ao_public_csrf' as const,
+  }),
+  'public.access.support': Object.freeze({
+    intakeRoute: '/api/v1/public/support-tickets',
+    intakeMethod: 'POST' as const,
+    csrfBootstrapRoute: '/api/v1/public/csrf',
+    requiresCsrf: true as const,
+    csrfHeader: 'X-CSRF-Token' as const,
+    csrfCookie: '__Host-ao_public_csrf' as const,
+  }),
+} as const);
+
+export type PublicIntakeDestinationId = keyof typeof PUBLIC_INTAKE_CONTRACTS;
+
 export const WORKER_ZERO_FEE_GUARANTEE: WorkerZeroFeeGuarantee = Object.freeze({
   amountInr: 0,
   amountPaise: '0',
@@ -249,12 +281,7 @@ const CATALOG_ENTRIES: readonly PublicCatalogDestination[] = Object.freeze([
       // sequence src/components/gm25/Gm25PublicRoute.tsx performs. Pinned live by
       // server/v4PendingPublicIntakeWiring.test.ts, which boots the server and calls the advertised route,
       // so this metadata cannot rot back to a dead path or a fictional cookie name.
-      intakeRoute: '/api/v1/public/demo-requests',
-      intakeMethod: 'POST',
-      csrfBootstrapRoute: '/api/v1/public/csrf',
-      requiresCsrf: true,
-      csrfHeader: 'X-CSRF-Token',
-      csrfCookie: '__Host-ao_public_csrf',
+      ...PUBLIC_INTAKE_CONTRACTS['public.hotels.demo'],
       availableCities: PAN_INDIA_CITY_LIST,
     },
   },
@@ -414,6 +441,9 @@ export function getPublicCatalogIndexPayload() {
     panIndiaCities: PAN_INDIA_CITY_LIST,
     slugs: PUBLIC_CATALOG_SLUGS,
     destinations: CATALOG_ENTRIES,
+    // Parity surface for every public intake destination, including the ones that are not marketing
+    // catalogue slugs (public.access.support). Counts above are unchanged.
+    intakeContracts: PUBLIC_INTAKE_CONTRACTS,
   };
 }
 
