@@ -463,34 +463,56 @@ test('[PENDING-AGENCY-07] Vault PF/ESIC, Licences, and Admin vendor-docs classif
     'REJECTED'
   );
 
-  const { pool } = makeFakePool({
-    queryHandler(sql) {
+  const VAULT_ROWS = [
+    {
+      id: '66666666-6666-4666-8666-666666666621',
+      tenant_id: TENANT_A,
+      agency_user_id: AGENCY_USER_A,
+      doc_type: 'LABOUR_LICENSE',
+      ref_masked: 'LAB-1234ABCD',
+      expiry_date: '2026-12-30',
+      status: 'VERIFIED',
+      review_decision: 'VERIFIED',
+      created_at_cursor: '2026-12-31 09:00:00+00',
+    },
+    {
+      id: '66666666-6666-4666-8666-666666666622',
+      tenant_id: TENANT_A,
+      agency_user_id: AGENCY_USER_A,
+      doc_type: 'GST_REG',
+      ref_masked: 'GST-5678EF01',
+      expiry_date: '2027-01-10',
+      status: 'VERIFIED',
+      review_decision: null,
+      created_at_cursor: '2026-12-30 09:00:00+00',
+    },
+    {
+      id: '66666666-6666-4666-8666-666666666623',
+      tenant_id: TENANT_A,
+      agency_user_id: AGENCY_USER_A,
+      doc_type: 'INSURANCE',
+      ref_masked: 'INS-9900PLQQ',
+      expiry_date: '2027-06-30',
+      status: 'VERIFIED',
+      review_decision: 'VERIFIED',
+      created_at_cursor: '2026-12-29 09:00:00+00',
+    },
+  ];
+
+  // [PF-ESIC-BUCKET-CONTAINMENT] The fake pool now honours the BOUND $3::text[] allowlist exactly
+  // the way PostgreSQL's `= ANY(...)` does. A fake that ignores its parameters would keep returning
+  // rows for the emptied PF/ESIC bucket and the containment assertion would be vacuous — the test
+  // would pass even with the SQL predicate deleted.
+  const { pool, calls } = makeFakePool({
+    queryHandler(sql, params) {
       if (/FROM atithi_product_v1\.agency_compliance_docs/i.test(sql)) {
-        return [
-          {
-            id: '66666666-6666-4666-8666-666666666621',
-            tenant_id: TENANT_A,
-            agency_user_id: AGENCY_USER_A,
-            doc_type: 'LABOUR_LICENSE',
-            ref_masked: 'LAB-1234ABCD',
-            expiry_date: '2026-12-30',
-            status: 'VERIFIED',
-            review_decision: 'VERIFIED',
-            created_at_cursor: '2026-12-31 09:00:00+00',
-          },
-          {
-            id: '66666666-6666-4666-8666-666666666622',
-            tenant_id: TENANT_A,
-            agency_user_id: AGENCY_USER_A,
-            doc_type: 'GST_REG',
-            ref_masked: 'GST-5678EF01',
-            expiry_date: '2027-01-10',
-            status: 'VERIFIED',
-            review_decision: null,
-            created_at_cursor: '2026-12-30 09:00:00+00',
-          },
-        ];
+        if (!/d\.doc_type = ANY\(\$3::text\[\]\)/.test(sql)) {
+          throw new Error('vault query lost its bound doc_type predicate');
+        }
+        const allow = (params[2] ?? []) as readonly string[];
+        return VAULT_ROWS.filter((r) => allow.includes(r.doc_type));
       }
+      if (/FROM atithi_product_v1\.agency_bookings/i.test(sql)) return [];
       return [];
     },
   });
@@ -506,18 +528,55 @@ test('[PENDING-AGENCY-07] Vault PF/ESIC, Licences, and Admin vendor-docs classif
       const pf = await fetch(`${baseUrl}/api/v1/pending/agency/vault/pf-esic`, {
         headers: { 'x-test-role': 'AGENCY' },
       });
-      assert.equal(pf.status, 200);
+      assert.equal(pf.status, 200, 'an authorized read of an emptied bucket must be 200, never 403/500');
       const pfBody = (await pf.json()) as {
         data: {
           items: Array<{ validityStatus: string; isCurrentlyValid: boolean; daysRemaining: number }>;
+          hasMore?: boolean;
+          nextCursor?: string | null;
         };
       };
-      assert.equal(pfBody.data.items[0].validityStatus, 'EXPIRED');
-      assert.equal(pfBody.data.items[0].isCurrentlyValid, false);
-      assert.equal(pfBody.data.items[0].daysRemaining, -1);
-      assert.equal(pfBody.data.items[1].validityStatus, 'EXPIRING_SOON');
-      assert.equal(pfBody.data.items[1].isCurrentlyValid, true);
-      assert.equal(pfBody.data.items[1].daysRemaining, 10);
+      // Containment: zero fake proof rows, zero green/compliant badge, no cursor, no hasMore.
+      assert.deepEqual(pfBody.data.items, [], 'PF/ESIC returned cross-bucket evidence');
+      assert.equal(pfBody.data.hasMore, false);
+      assert.equal(pfBody.data.nextCursor ?? null, null);
+      const pfDump = JSON.stringify(pfBody);
+      for (const row of VAULT_ROWS) {
+        assert.ok(!pfDump.includes(row.id), `${row.doc_type} id leaked into the PF/ESIC payload`);
+        assert.ok(!pfDump.includes(row.ref_masked), `${row.doc_type} ref leaked into the PF/ESIC payload`);
+      }
+      assert.ok(!/"validityStatus":"VALID"/.test(pfDump), 'a VALID badge was minted from another bucket');
+
+      // The bound predicate must still be sent, with an EMPTY array literal — not omitted.
+      const pfCall = calls.filter((c) => /agency_compliance_docs/i.test(c.sql)).slice(-1)[0];
+      assert.ok(pfCall, 'no vault query was recorded');
+      assert.match(pfCall.sql, /d\.doc_type = ANY\(\$3::text\[\]\)/);
+      assert.deepEqual(pfCall.params[2], [], 'PF/ESIC must bind an empty allowlist, not drop the clause');
+
+      // The same rows remain reachable through their legitimate buckets, with expiry classification
+      // intact (LABOUR_LICENSE: EXPIRED at -1 day, INSURANCE: VALID).
+      const lic = await (
+        await fetch(`${baseUrl}/api/v1/pending/agency/vault/licences`, {
+          headers: { 'x-test-role': 'AGENCY' },
+        })
+      ).json();
+      assert.deepEqual(lic.data.items.map((i: { id: string }) => i.id), ['66666666-6666-4666-8666-666666666621']);
+      assert.equal(lic.data.items[0].validityStatus, 'EXPIRED');
+      assert.equal(lic.data.items[0].isCurrentlyValid, false);
+      assert.equal(lic.data.items[0].daysRemaining, -1);
+      const ins = await (
+        await fetch(`${baseUrl}/api/v1/pending/agency/vault/insurance`, {
+          headers: { 'x-test-role': 'AGENCY' },
+        })
+      ).json();
+      assert.deepEqual(ins.data.items.map((i: { id: string }) => i.id), ['66666666-6666-4666-8666-666666666623']);
+      assert.equal(ins.data.items[0].validityStatus, 'VALID');
+      assert.equal(ins.data.items[0].isCurrentlyValid, true);
+      // And each bucket bound its own allowlist (no shared/leaked parameter).
+      const vaultBinds = calls
+        .filter((c) => /agency_compliance_docs/i.test(c.sql))
+        .map((c) => JSON.stringify(c.params[2]));
+      assert.deepEqual(vaultBinds, ['[]', '["LABOUR_LICENSE","FSSAI","POLICE_VERIFICATION"]', '["INSURANCE"]']);
     }
   );
 });

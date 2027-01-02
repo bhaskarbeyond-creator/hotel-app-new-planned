@@ -355,13 +355,32 @@ test('[PENDING-AGENCY-PG16-05] AGENCY vault PF/ESIC, licences, insurance each re
       .map((d) => d.id)
       .sort();
   const ids = (c: Captured) => itemsOf(c).map((i) => i.id).sort();
-  assert.deepEqual(ids(pf), expect(['LABOUR_LICENSE', 'GST_REG']));
+
+  // [PF-ESIC-BUCKET-CONTAINMENT] PF/ESIC must return NOTHING, even though the tenant genuinely
+  // has reviewed LABOUR_LICENSE / GST_REG rows — i.e. this is a containment proof against real
+  // cross-bucket rows, not a vacuous pass over an empty fixture.
+  const impostors = expect(['LABOUR_LICENSE', 'GST_REG']);
+  assert.ok(impostors.length >= 2, `fixture must hold reviewed cross-bucket docs, got ${impostors.length}`);
+  assert.ok(ids(pf).length === 0, `PF/ESIC vault leaked cross-bucket doc types: ${JSON.stringify(ids(pf))}`);
+  assert.deepEqual(itemsOf(pf), []);
+  assert.equal(pf.body.data?.hasMore, false, 'an empty bucket must report hasMore=false');
+  assert.equal(pf.body.data?.nextCursor ?? null, null, 'an empty bucket must issue no cursor');
+  assert.equal(pf.body.data?.destinationId, 'agency.vault.pf-esic');
+  // Zero fake proof: no green/compliant badge may be minted from the other buckets.
+  const pfJson = JSON.stringify(pf.body);
+  for (const impostorId of impostors) assert.ok(!pfJson.includes(impostorId), 'cross-bucket doc echoed in PF/ESIC payload');
+  // The cross-bucket rows must still be visible where they legitimately belong.
   assert.deepEqual(ids(lic), expect(['LABOUR_LICENSE', 'FSSAI', 'POLICE_VERIFICATION']));
+  assert.ok(ids(lic).includes(f.docs[0].id), 'LABOUR_LICENSE must still surface under licences');
+  assert.ok(!ids(lic).includes(impostors.find((x) => x !== f.docs[0].id)!), 'GST_REG must not appear under licences');
   assert.deepEqual(ids(ins), expect(['INSURANCE']));
   assert.ok(!ids(pf).includes(f.docs[6].id), 'other agency doc hidden');
-  const reviewed = itemsOf(pf).find((i) => i.id === f.docs[0].id) as unknown as Record<string, unknown>;
+  const reviewed = itemsOf(lic).find((i) => i.id === f.docs[0].id) as unknown as Record<string, unknown>;
   assert.equal(reviewed.latestReviewDecision, 'VERIFIED');
   assert.equal(typeof reviewed.validityStatus, 'string');
+  // Insurance and licences must not bleed into each other either (bucket isolation, both ways).
+  const insIds = ids(ins);
+  assert.ok(insIds.every((id) => !ids(lic).includes(id)), 'INSURANCE rows must not appear under licences');
 });
 
 test('[PENDING-AGENCY-PG16-06] AGENCY settlements summary returns exact BigInt paise totals and ₹0 worker fee', { skip: SKIP }, async () => {
@@ -404,7 +423,9 @@ test('[PENDING-AGENCY-PG16-09] Keyset cursor paging executes on all 8 routes wit
     [ROUTES.board.path, agencyPrincipal(), 'board'],
     [ROUTES.transport.path, agencyPrincipal(), 'transport'],
     [ROUTES.reports.path, agencyPrincipal(), 'reports'],
-    [ROUTES.pfEsic.path, agencyPrincipal(), 'pf-esic'],
+    // [PF-ESIC-BUCKET-CONTAINMENT] pf-esic is intentionally absent from the keyset-paging cases:
+    // its allowlist is now empty, so it can never produce a cursor. Its paging contract is proven
+    // separately below (empty envelope + the bound `= ANY($3::text[])` predicate still present).
     [ROUTES.licences.path, agencyPrincipal(), 'licences'],
     [ROUTES.insurance.path, agencyPrincipal(), 'insurance'],
     [ROUTES.settlements.path, agencyPrincipal(), 'settlements'],
@@ -424,6 +445,20 @@ test('[PENDING-AGENCY-PG16-09] Keyset cursor paging executes on all 8 routes wit
     assert.equal(page2.length, 1, `${label} page 2 size`);
     assert.notEqual(page2[0].id, page1[0].id, `${label} cursor advances`);
   }
+
+  // PF/ESIC containment under paging: a limit=1 request against an emptied bucket must still be a
+  // clean 200/empty envelope, and a cursor request against it must not resurrect any row.
+  const emptyFirst = await call(agencyPrincipal(), `${ROUTES.pfEsic.path}?limit=1`);
+  assert.equal(emptyFirst.status, 200, JSON.stringify(emptyFirst.body));
+  assert.deepEqual(itemsOf(emptyFirst), []);
+  assert.equal(emptyFirst.body.data?.hasMore, false);
+  assert.equal(emptyFirst.body.data?.nextCursor ?? null, null);
+  const emptyPaged = await call(
+    agencyPrincipal(),
+    `${ROUTES.pfEsic.path}?limit=1&cursor=${encodeURIComponent('00000000-0000-4000-8000-000000000000|2026-01-01T00:00:00.000Z')}`
+  );
+  assert.ok([200, 400].includes(emptyPaged.status), `unexpected cursor handling: ${emptyPaged.status}`);
+  if (emptyPaged.status === 200) assert.deepEqual(itemsOf(emptyPaged), []);
 });
 
 test('[PENDING-AGENCY-PG16-10] Cross-route cursor replay is rejected before SQL runs', { skip: SKIP }, async () => {
