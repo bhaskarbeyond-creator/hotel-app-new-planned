@@ -601,10 +601,11 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 4 active Standby, Swap & Quote destinat
     .flatMap((m) => m.destinations)
     .find((d) => d.id === 'worker.schedule.offers');
   assert.ok(workerOffersDest);
-  assert.equal(workerOffersDest.capabilityStatus, 'PLANNED_BACKEND');
-  assert.equal(workerOffersDest.deliveryStatus, 'INTEGRATION_PENDING');
+  assert.equal(workerOffersDest.capabilityStatus, 'API_READY');
+  assert.equal(workerOffersDest.deliveryStatus, 'WIRED');
   assert.equal(workerOffersDest.verificationStatus, 'UNVERIFIED');
-  assert.equal(workerOffersDest.legacyTabId, undefined);
+  assert.equal(workerOffersDest.legacyTabId, 'worker.schedule.offers');
+  assert.equal(resolveLegacyTabToDestinationId('WORKER', 'worker.schedule.offers'), 'worker.schedule.offers');
   assert.equal(resolveLegacyTabToDestinationId('AGENCY', 'standby-pool'), 'agency.standby.pool');
   assert.equal(resolveLegacyTabToDestinationId('WORKER', 'standby-replacements'), null);
 
@@ -636,11 +637,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 129/129 pending blueprint & localized cus
   const wired = allDestinationsCount(allDests);
 
   assert.equal(allDests.length, 288);
-  assert.equal(wired.length, 194);
-  assert.equal(nonWired.length, 94);
+  assert.equal(wired.length, 197);
+  assert.equal(nonWired.length, 91);
   assert.equal(allDests.filter((d) => d.verificationStatus === 'VERIFIED').length, 0);
-  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 94);
-  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 94);
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 91);
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 91);
 
   for (const dest of nonWired) {
     const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
@@ -671,11 +672,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 129/129 pending blueprint & localized cus
 });
 
 test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
-  assert.equal(getPendingDestinations().length, 94);
-  assert.equal(getPendingDestinations('ADMIN').length, 21);
+  assert.equal(getPendingDestinations().length, 91);
+  assert.equal(getPendingDestinations('ADMIN').length, 19); // 21 before Batch 11 (admin.approvals.inbox + history WIRED)
   assert.equal(getPendingDestinations('BUYER').length, 11);
   assert.equal(getPendingDestinations('AGENCY').length, 10); // 15 before Batch 4 (agency.settlements.{tds,exports}); 13 before Batch 7; 11 before Batch 9
-  assert.equal(getPendingDestinations('WORKER').length, 19); // 20 before Batch 10 (worker.schedule.past WIRED)
+  assert.equal(getPendingDestinations('WORKER').length, 18); // 19 before Batch 11 (worker.schedule.offers WIRED); 20 before Batch 10
   assert.equal(getPendingDestinations('PUBLIC').length, 33);
 
   const workerDock = getMobileDockItems('WORKER');
@@ -704,9 +705,9 @@ test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending 
       {
         id: 'bad-demoted-approvals',
         surface: 'ADMIN',
-        label: 'Approvals',
+        label: 'Payout Releases',
         targetNavId: 'approvals',
-        destinationId: 'admin.approvals.inbox',
+        destinationId: 'admin.approvals.payout-releases', // still planned; admin.approvals.inbox is WIRED since Batch 11
         order: 3,
       },
     ])
@@ -759,8 +760,12 @@ test('[V4-08F.1-01] Wave V4-08F.1 (2/2): legacy Unified Approvals stays scoped t
   assert.equal(resolveLegacyTabToDestinationId('AGENCY', 'unified-approvals'), 'agency.jobs.amendments');
   assert.equal(resolveDestinationIdToLegacyTab('agency.jobs.amendments'), 'unified-approvals');
 
+  const adminHistory = NAVIGATION_MODULES_BY_SURFACE.ADMIN.flatMap((m) => m.destinations).find((d) => d.id === 'admin.approvals.history');
+  assert.ok(adminHistory);
+  assert.equal(adminHistory.capabilityStatus, 'API_READY');
+  assert.equal(adminHistory.deliveryStatus, 'WIRED');
+  assert.equal(adminHistory.legacyTabId, 'admin.approvals.history');
   for (const [surface, destId] of [
-    ['ADMIN', 'admin.approvals.history'],
     ['BUYER', 'buyer.approvals.pending-reports'],
     ['BUYER', 'buyer.approvals.history'],
   ] as const) {
@@ -932,8 +937,8 @@ test('GM25 35 canonical destinations: promoted cohort wired through Batch 8, nev
   assert.equal(GM25_CATALOG.length, 35);
   assert.equal(new Set(GM25_CATALOG.map((entry) => entry.id)).size, 35);
   const dests = NAVIGATION_MANIFEST.flatMap((module) => module.destinations);
-  const promoted = new Set(['buyer.compliance.records', 'buyer.compliance.muster-archive', 'worker.scan.offline-queue', 'worker.scan.receipts', 'worker.scan.history', 'worker.scan.fallback', 'buyer.approvals.pending-reports', 'buyer.home.shift-feed', 'buyer.home.today-shifts', 'agency.dispatch.board', 'agency.dispatch.reports', 'agency.dispatch.transport', 'buyer.gate.checkouts', 'buyer.gate.supervisor-pad']);
-  assert.equal(GM25_CATALOG.filter((entry) => promoted.has(entry.id)).length, 14);
+  const promoted = new Set(['buyer.compliance.records', 'buyer.compliance.muster-archive', 'worker.scan.offline-queue', 'worker.scan.receipts', 'worker.scan.history', 'worker.scan.fallback', 'buyer.approvals.pending-reports', 'buyer.home.shift-feed', 'buyer.home.today-shifts', 'agency.dispatch.board', 'agency.dispatch.reports', 'agency.dispatch.transport', 'buyer.gate.checkouts', 'buyer.gate.supervisor-pad', 'admin.approvals.inbox', 'worker.schedule.offers']);
+  assert.equal(GM25_CATALOG.filter((entry) => promoted.has(entry.id)).length, 16);
   for (const entry of GM25_CATALOG) {
     const dest = dests.find((item) => item.id === entry.id);
     assert.ok(dest, entry.id);
@@ -943,9 +948,9 @@ test('GM25 35 canonical destinations: promoted cohort wired through Batch 8, nev
     assert.equal(dest.verificationStatus, 'UNVERIFIED');
   }
   const counts = getManifestCounts();
-  assert.equal(counts.byDelivery.WIRED, 194);
-  assert.equal(counts.byDelivery.INTEGRATION_PENDING, 21);
-  assert.equal(counts.byDelivery.NOT_AVAILABLE, 47);
+  assert.equal(counts.byDelivery.WIRED, 197);
+  assert.equal(counts.byDelivery.INTEGRATION_PENDING, 19);
+  assert.equal(counts.byDelivery.NOT_AVAILABLE, 46);
   assert.equal(counts.byDelivery.STATIC_LOCAL, 26);
 });
 

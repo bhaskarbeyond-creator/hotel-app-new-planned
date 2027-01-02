@@ -1153,6 +1153,14 @@ const BATCH9_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
   'worker.account.devices': { handlerFile: 'server/productApi.ts', mountToken: '/api/v1/auth/sessions', probeMethod: 'GET',
     probePath: '/api/v1/auth/sessions', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: [] },
 };
+const BATCH11_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  'admin.approvals.inbox': { handlerFile: 'server/unifiedApprovalsApi.ts', mountToken: '/api/v1/approvals/', probeMethod: 'GET',
+    probePath: '/api/v1/approvals/queue?limit=25', allowedRoles: ['ADMIN', 'BUYER', 'AGENCY'], deniedRoles: ['WORKER'] },
+  'admin.approvals.history': { handlerFile: 'server/unifiedApprovalsApi.ts', mountToken: '/api/v1/approvals/', probeMethod: 'GET',
+    probePath: '/api/v1/approvals/history?limit=25', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'worker.schedule.offers': { handlerFile: 'server/standbyCalloutsApi.ts', mountToken: '/api/v1/standby-callouts/', probeMethod: 'GET',
+    probePath: '/api/v1/standby-callouts/offers/mine?limit=25', allowedRoles: ['WORKER'], deniedRoles: ['ADMIN', 'BUYER', 'AGENCY'] },
+};
 const BATCH10_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
   'worker.schedule.past': { handlerFile: 'server/v4FinalWorkerOpsApi.ts', mountToken: '/api/v1/final-ops/worker/', probeMethod: 'GET',
     probePath: '/api/v1/final-ops/worker/past-shifts?limit=25', allowedRoles: ['WORKER', 'ADMIN'], deniedRoles: ['BUYER', 'AGENCY'] },
@@ -1609,9 +1617,9 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   const unverifiedWiredDests = wiredDests.filter((d) => d.verificationStatus !== 'VERIFIED');
   const plannedDests = allDests.filter((d) => d.deliveryStatus === 'NOT_AVAILABLE');
 
-  assert.equal(wiredDests.length, 194);
-  assert.equal(unverifiedWiredDests.length, 194);
-  assert.equal(plannedDests.length, 47);
+  assert.equal(wiredDests.length, 197);
+  assert.equal(unverifiedWiredDests.length, 197);
+  assert.equal(plannedDests.length, 46);
   const batch2Candidates = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch2-candidates.json'), 'utf8')).candidates as Array<{destinationId: string}>;
   assert.equal(batch2Candidates.length, 14);
   assert.deepEqual(Object.keys(BATCH2_WIRED_ROUTE_MATRIX).sort(), batch2Candidates.map((row) => row.destinationId).sort());
@@ -1659,6 +1667,11 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
     .filter((r) => r.verdict === 'PASS').map((r) => r.destinationId).sort();
   assert.equal(batch10Ids.length, 1);
   assert.deepEqual(Object.keys(BATCH10_WIRED_ROUTE_MATRIX).sort(), batch10Ids);
+  const batch11Ids = (JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch11-proof.json'), 'utf8')).results as Array<{destinationId: string; verdict: string}>)
+    .filter((r) => r.verdict === 'PASS').map((r) => r.destinationId).sort();
+  assert.equal(batch11Ids.length, 3);
+  assert.deepEqual(Object.keys(BATCH11_WIRED_ROUTE_MATRIX).sort(), batch11Ids);
+  for (const id of batch11Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
   for (const id of batch10Ids) assert.ok(wiredDests.some((d) => d.id === id), id);
 
   const srv = await setupAuditServer();
@@ -1680,6 +1693,7 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
     for (const dest of wiredDests) {
       const spec =
         BATCH4_WIRED_ROUTE_MATRIX[dest.id] ??
+        BATCH11_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH10_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH9_WIRED_ROUTE_MATRIX[dest.id] ??
         BATCH8_WIRED_ROUTE_MATRIX[dest.id] ??
@@ -1758,7 +1772,7 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
         `(${wiredDests.length} WIRED [${unverifiedWiredDests.length} UNVERIFIED], ${plannedDests.length} NOT_AVAILABLE).`
     );
   }
-  assert.equal(integrationPendingDests.length, 21);
+  assert.equal(integrationPendingDests.length, 19);
   for (const pf of pendingWithGaps) {
     honestBlockers.push(`PENDING[${pf.destinationId}] -> ${pf.gaps.join(', ')}`);
   }

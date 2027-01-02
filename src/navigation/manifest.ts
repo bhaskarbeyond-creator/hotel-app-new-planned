@@ -222,12 +222,12 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Operations & Finance',
     order: 3,
     destinations: [
-      planned('ADMIN', 'admin-approvals', 1, 'admin.approvals.inbox', 'Approvals', 'Unified maker-checker inbox for reports, flags, OT, and disputes.'),
+      wired('ADMIN', 'admin-approvals', 1, 'admin.approvals.inbox', 'Approvals', 'Unified maker-checker inbox for reports, flags, OT, and disputes.', 'admin.approvals.inbox'),
       wired('ADMIN', 'admin-approvals', 2, 'admin.approvals.rate-cards', 'Rate Card Approvals', 'Dual-approval workflow for hospitality role rate changes.', 'admin.approvals.rate-cards'),
       wired('ADMIN', 'admin-approvals', 3, 'admin.approvals.credit-limits', 'Credit Limit Reviews', 'Hotel credit ceiling increases and payment term approvals.', 'admin.approvals.credit-limits'),
       planned('ADMIN', 'admin-approvals', 4, 'admin.approvals.payout-releases', 'Payout Hold Releases', 'Exception release sign-off for held settlement batches.'),
       wired('ADMIN', 'admin-approvals', 5, 'admin.approvals.waivers', 'Fee Waiver Queue', 'Documented commercial waiver review trail.', 'admin.approvals.waivers'),
-      planned('ADMIN', 'admin-approvals', 6, 'admin.approvals.history', 'Approval History', 'Unified tenant-wide approval queue and maker-checker audit trail.'),
+      wired('ADMIN', 'admin-approvals', 6, 'admin.approvals.history', 'Approval History', 'Unified tenant-wide approval queue and maker-checker audit trail.', 'admin.approvals.history'),
     ],
   },
   {
@@ -801,7 +801,7 @@ const WORKER_MODULES: readonly NavModule[] = [
     group: 'Work',
     order: 5,
     destinations: [
-      planned('WORKER', 'worker-schedule', 1, 'worker.schedule.offers', 'Shift Offers', 'Accept or decline incoming hospitality shift invitations.'),
+      wired('WORKER', 'worker-schedule', 1, 'worker.schedule.offers', 'Shift Offers', 'Accept or decline incoming hospitality shift invitations.', 'worker.schedule.offers'),
       wired('WORKER', 'worker-schedule', 2, 'worker.schedule.upcoming', 'Upcoming Shifts', 'Accepted events sorted chronologically.', 'schedule-calendar', { shortLabel: 'Schedule' }),
       wired('WORKER', 'worker-schedule', 3, 'worker.schedule.availability', 'My Availability', 'Set preferred days, shift windows, and zones.', 'worker.schedule.availability'),
       wired('WORKER', 'worker-schedule', 4, 'worker.schedule.past', 'Past Shifts', 'Completed assignments and verified hours.', 'worker.schedule.past'),

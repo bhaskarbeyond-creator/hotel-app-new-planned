@@ -1,4 +1,4 @@
-# Final 86 Stub Disposition Matrix (Batches 7-10)
+# Final 86 Stub Disposition Matrix (Batches 7-11)
 
 Every destination that was NOT_AVAILABLE or INTEGRATION_PENDING at the start of Batch 7 (86 rows: 65 NOT_AVAILABLE + 21 INTEGRATION_PENDING) has exactly one disposition below.
 
@@ -12,18 +12,20 @@ Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_
 | `PROMOTED_BATCH8` | 9 |
 | `PROMOTED_BATCH9` | 3 |
 | `PROMOTED_BATCH10` | 1 |
+| `PROMOTED_BATCH11` | 3 |
 | `EXTERNAL_VENDOR_CREDENTIAL` | 12 |
 | `NO_TABLE_BY_DESIGN` | 1 |
 | `PUBLIC_STATIC_OR_CATALOG` | 11 |
 | `FEATURE_HELD_PENDING_035` | 12 |
 | `NO_PROD_WRITER` | 0 |
-| `NEEDS_DECISION_OR_PRODUCT_WORK` | 32 |
+| `NEEDS_DECISION_OR_PRODUCT_WORK` | 29 |
 | **Total** | **86** |
 
 ## Disposition definitions
 
 - `PROMOTED_BATCH7`: live PG16.16 `app_runtime` proof, non-vacuous test, real panel, mounted in `BATCH7_MOUNTS`.
 - `PROMOTED_BATCH8`: live PG16.16 `app_runtime` proof (`server/v4Batch8Proof.pg16.test.ts`, 9 destinations, 0 skips, 0 vacuous), real lazy panel, mounted in `BATCH8_MOUNTS`. Still `WIRED` / `UNVERIFIED`.
+- `PROMOTED_BATCH11`: live PG16.16 `app_runtime` proof (`server/v4Batch11Proof.pg16.test.ts`, 3 destinations, `engineering/blueprints/batch11-proof.json`), real lazy panels mounted in `BATCH11_MOUNTS`. Still `WIRED` / `UNVERIFIED`.
 - `PROMOTED_BATCH10`: live PG16.16 `app_runtime` proof (`server/v4Batch10Proof.pg16.test.ts`, 1 destination, 6 applicable checks pass + C3 CSRF N/A for a read-only route, 0 skips, 0 vacuous), real lazy panel mounted in `BATCH10_MOUNTS`. Still `WIRED` / `UNVERIFIED`.
 - `EXTERNAL_VENDOR_CREDENTIAL`: blocked on an external vendor credential or vendor sign-off.
 - `FEATURE_HELD_PENDING_035`: V4-08H.1 feature whose migration 035 is absent. Held.
@@ -36,9 +38,9 @@ Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_
 
 | # | Destination | Prior status | Readiness (pre-Batch 7) | External gates | Disposition | Reason |
 |---:|---|---|---|---|---|---|
-| 1 | `admin.approvals.inbox` | INTEGRATION_PENDING | — | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Batch 9 audit: `AdminApprovalsInboxPanel` is registry-only (gm25Registry), props-driven, not mounted in ProductShellView, no server data binding. Not promotable until a live reader and writer are wired. |
+| 1 | `admin.approvals.inbox` | INTEGRATION_PENDING | — | — | `PROMOTED_BATCH11` | Batch 11: bound to the unified approvals queue `GET /api/v1/approvals/queue` and decide `POST /api/v1/approvals/:kind/:id/decide` in `server/unifiedApprovalsApi.ts`. Step-up `X-MFA-Step-Up` required for high-risk kinds; cross-org Maker≠Checker enforced. Shows the six unified kinds only. The muster `AdminApprovalsInboxPanel` was NOT bound (item shape differs). WIRED / UNVERIFIED. |
 | 2 | `admin.approvals.payout-releases` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
-| 3 | `admin.approvals.history` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Batch 9 audit: no panel for this destination. Needs a reader route, a panel, and a PG16 proof before any promotion. |
+| 3 | `admin.approvals.history` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH11` | Batch 11: ADMIN-only, tenant-scoped, read-only keyset reader `GET /api/v1/approvals/history` over `unified_approval_decisions` (migration 030). Zero-PII projection, `limit` clamped to 100, `kind` filter. Lazy `V4AdminApprovalsHistoryPanel`. WIRED / UNVERIFIED. |
 | 4 | `admin.finance.payout-batches` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
 | 5 | `admin.finance.dead-letter` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | RAZORPAY_NPCI_DBT_GATE, CA_ESCROW_RECONCILIATION_SIGN_OFF | `EXTERNAL_VENDOR_CREDENTIAL` | Blocked on an external vendor credential or sign-off (Razorpay/NPCI/DBT, DLT template approval, or external pen test). No credential in this sandbox; not faked. |
 | 6 | `admin.finance.credit-notes` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | CA_SAC_TDS_SIGN_OFF | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human CA sign-off (CA_SAC_TDS_SIGN_OFF) required before promotion. Not a vendor credential. |
@@ -91,7 +93,7 @@ Source of truth: `NAVIGATION_MANIFEST` (`src/navigation/manifest.ts`), `PENDING_
 | 53 | `worker.trust.badges` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
 | 54 | `worker.trust.documents` | NOT_AVAILABLE | EXTERNAL_CREDENTIAL_GATED | DPDP_LEGAL_SIGN_OFF, PILOT_ENTITY_INCORPORATION_GATE | `NEEDS_DECISION_OR_PRODUCT_WORK` | Human legal/DPDP sign-off and pilot entity incorporation required before promotion. |
 | 55 | `worker.trust.support` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `FEATURE_HELD_PENDING_035` | V4-08H.1 feature held: its additive migration 035 is not present. Held, not weakened. Not promoted. |
-| 56 | `worker.schedule.offers` | INTEGRATION_PENDING | — | — | `NEEDS_DECISION_OR_PRODUCT_WORK` | Batch 9 audit: `WorkerScheduleOffersPanel` is registry-only and unmounted. Accept and decline callbacks are unwired. Not promotable. |
+| 56 | `worker.schedule.offers` | INTEGRATION_PENDING | — | — | `PROMOTED_BATCH11` | Batch 11: reconciled with the H.2 standby-callouts surface, not duplicated. Uses `GET /api/v1/standby-callouts/offers/mine` and `POST /offers/:id/respond` (`server/standbyCalloutsApi.ts`), own-worker scoped, `workerFeePaise` 0. Lazy `V4WorkerStandbyOffersPanel`. WIRED / UNVERIFIED. |
 | 57 | `worker.schedule.availability` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
 | 58 | `worker.schedule.past` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH10` | Batch 10: live PG16.16 `app_runtime` proof (`engineering/blueprints/batch10-past-proof.json`) on `GET /api/v1/final-ops/worker/past-shifts`; own-tenant and cross-tenant checks non-vacuous; zero PII; `workerFeePaise` 0. Mounted in `BATCH10_MOUNTS` via the `V4WorkerScheduleOpsPanel` past section. WIRED / UNVERIFIED. |
 | 59 | `worker.schedule.cancellation` | NOT_AVAILABLE | MISSING_EVIDENCE | — | `PROMOTED_BATCH8` | Live PG16.16 app_runtime proof (9/9 in batch8 proof) + non-vacuous test + real panel; mounted in BATCH8_MOUNTS. |
@@ -156,3 +158,27 @@ Target was WIRED 198/288. Only +1 is honest this turn. The other four gate-free 
 - `admin.tenants.maintenance`: no panel and no writer found in migrations.
 
 The blocked rows from Batch 9 stand: `buyer.settings.integrations`, `agency.crew.csv-import`, `admin.access.invitations` (no writer).
+
+## Batch 11 (3 promotions, approvals inbox and history, standby offers)
+
+Promoted: `admin.approvals.inbox`, `admin.approvals.history`, `worker.schedule.offers`, all `WIRED` / `UNVERIFIED`, mounted lazily in `BATCH11_MOUNTS`.
+
+- `admin.approvals.inbox`: `server/unifiedApprovalsApi.ts`, queue and decide. The decide request sends `decision`, `expectedRowVersion`, and `reason` in the JSON body, with `X-CSRF-Token` and, for high-risk kinds, `X-MFA-Step-Up`. The panel runs `POST /api/v1/auth/mfa/step-up` first and then decides. Migration 030 has a 7th kind, `POLICY_APPROVAL`, that `APPROVAL_KINDS` in code does not include, so the inbox does not show it.
+- `admin.approvals.history`: ADMIN-only keyset reader over `unified_approval_decisions`. It is read-only, has zero PII, and clamps `limit` to 100. The proof's clamp check is weak: the ledger holds one row, so `limit=5000` returns 1 item and does not exercise the ≤100 bound. The bound is enforced by `server/keyset.ts`.
+- `worker.schedule.offers`: reconciled with H.2. It uses the existing `offers/mine` and `offers/:id/respond` routes, not new ones. `workerFeePaise` is 0.
+
+Proof: `server/v4Batch11Proof.pg16.test.ts` on live PG16.16 as `app_runtime`, `engineering/blueprints/batch11-proof.json`.
+
+| Destination | Pass | Fail | N/A | Skips | Vacuous |
+|---|---:|---:|---:|---:|---:|
+| `admin.approvals.inbox` | 10 | 0 | 1 (C7 no fee field) | 0 | 0 |
+| `admin.approvals.history` | 6 | 0 | 2 (C3 CSRF read-only; C7 no fee field) | 0 | 0 |
+| `worker.schedule.offers` | 9 | 0 | 0 | 0 | 0 |
+
+Census after Batch 11: WIRED 197/288 (68.40%), NOT_AVAILABLE 46, INTEGRATION_PENDING 19, STATIC_LOCAL 26, VERIFIED 0. Promoted signature 125 (Batch 1 32, 2 14, 3 35, 4 6, 5 11, 6 6, 7 5, 8 9, 9 3, 10 1, 11 3).
+
+Still not promoted from the gate-free set:
+- `admin.tenants.maintenance`: no panel and no writer found in migrations.
+- No writer: `buyer.settings.integrations`, `agency.crew.csv-import`, `admin.access.invitations`.
+- Disclosed for the merge: `server/v4Batch11Proof.pg16.test.ts` is not yet in the GATE-B exclude in `.github/workflows/ci.yml`. It is added on merge, as for earlier batches.
+

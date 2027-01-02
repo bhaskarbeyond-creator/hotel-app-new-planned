@@ -108,6 +108,13 @@ const QUEUE_SORT_ALLOWLIST: Readonly<Record<string, KeysetColumnSpec>> = {
   createdAt: { sqlExpr: 'u.sort_at', pgType: 'timestamptz', defaultDir: 'desc' },
 };
 
+// Wave B11: read-only, ADMIN-only ledger of finalized unified decisions (unified_approval_decisions, migration 030).
+// Exposes ids, kind, decision, reason and timestamps only. The step-up grant is reported as a boolean, never as its hash.
+const APPROVALS_HISTORY_PATH = '/api/v1/approvals/history';
+const HISTORY_SORT_ALLOWLIST: Readonly<Record<string, KeysetColumnSpec>> = {
+  createdAt: { sqlExpr: 'uad.created_at', pgType: 'timestamptz', defaultDir: 'desc' },
+};
+
 const decideApprovalSchema = z.strictObject({
   decision: z.enum(APPROVAL_DECISIONS),
   expectedRowVersion: z.number().check(z.int(), z.minimum(1)),
@@ -734,6 +741,77 @@ export async function handleUnifiedApprovalsRequest(
       tenantId: principal.tenantId,
       ...(ctx.txRole ? { role: ctx.txRole } : {}),
     };
+
+    // ── 0. GET /api/v1/approvals/history (ADMIN only, read-only ledger) ──────────
+    if (pathname === APPROVALS_HISTORY_PATH) {
+      if (method !== 'GET') {
+        setMethodAllowHeader(res, ['GET']); // RFC 9110 15.5.6
+        sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed for approvals history');
+        return true;
+      }
+      if (principal.role !== 'ADMIN') {
+        sendErr(res, 403, 'FORBIDDEN', 'Only ADMIN may read the approval decision ledger');
+        return true;
+      }
+      const rawKind = parsedUrl.searchParams.get('kind')?.trim().toUpperCase() || null;
+      if (rawKind && !isValidApprovalKind(rawKind)) {
+        sendErr(res, 400, 'INVALID_APPROVAL_KIND', 'Unsupported approval kind filter');
+        return true;
+      }
+      const hk = parseKeysetParams(parsedUrl.searchParams, HISTORY_SORT_ALLOWLIST, 'createdAt');
+      if (!hk.ok) {
+        sendErr(res, 400, hk.code, hk.error);
+        return true;
+      }
+      const pool = await requireSafePool(res, ctx);
+      if (!pool) return true;
+
+      const outcome = await withTenantTx(pool, txOpts, async (c) => {
+        const params: unknown[] = [principal.tenantId];
+        let kindSql = 'TRUE';
+        if (rawKind) {
+          params.push(rawKind);
+          kindSql = `uad.kind = $${params.length}::text`;
+        }
+        const ks = buildKeysetClause(hk.params, 'uad.id', params.length + 1);
+        params.push(...ks.values, hk.params.limit + 1);
+        const q = await c.query(
+          `SELECT uad.id, uad.kind, uad.target_id, uad.target_version, uad.maker_user_id,
+                  uad.checker_user_id, uad.decision, uad.reason,
+                  (uad.mfa_grant_id IS NOT NULL) AS step_up_recorded,
+                  uad.created_at::text AS created_at_text
+             FROM atithi_product_v1.unified_approval_decisions uad
+            WHERE uad.tenant_id = $1::uuid
+              AND ${kindSql}
+              AND ${ks.predicateSql}
+            ${ks.orderBySql}
+            LIMIT $${params.length}`,
+          params
+        );
+        const hasMore = q.rows.length > hk.params.limit;
+        const page = hasMore ? q.rows.slice(0, hk.params.limit) : q.rows;
+        const last = page[page.length - 1] as Record<string, unknown> | undefined;
+        const nextCursor =
+          hasMore && last ? encodeKeysetCursor('createdAt', String(last.created_at_text ?? ''), String(last.id)) : null;
+        return {
+          items: page.map((r) => ({
+            id: String(r.id).toLowerCase(),
+            kind: String(r.kind),
+            targetId: String(r.target_id).toLowerCase(),
+            targetVersion: Number(r.target_version),
+            makerUserId: String(r.maker_user_id).toLowerCase(),
+            checkerUserId: String(r.checker_user_id).toLowerCase(),
+            decision: String(r.decision),
+            reason: String(r.reason),
+            stepUpRecorded: r.step_up_recorded === true,
+            createdAt: String(r.created_at_text),
+          })),
+          nextCursor,
+        };
+      });
+      sendOk(res, 200, { items: outcome.items, nextCursor: outcome.nextCursor });
+      return true;
+    }
 
     // ── 1. GET /api/v1/approvals/queue ─────────────────────────────────────────
     if (pathname === APPROVALS_QUEUE_PATH) {

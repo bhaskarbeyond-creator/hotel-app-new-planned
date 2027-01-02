@@ -52,9 +52,7 @@ export interface PendingBlueprint {
 
 export type PendingDestinationId =
   // ADMIN (21 pending)
-  | 'admin.approvals.inbox'
   | 'admin.approvals.payout-releases'
-  | 'admin.approvals.history'
   | 'admin.finance.payout-batches'
   | 'admin.finance.dead-letter'
   | 'admin.finance.credit-notes'
@@ -107,7 +105,6 @@ export type PendingDestinationId =
   | 'worker.trust.conduct'
   | 'worker.trust.documents'
   | 'worker.trust.support'
-  | 'worker.schedule.offers'
   | 'worker.appeals.rights'
   | 'worker.safety.emergency'
   | 'worker.safety.guidelines'
@@ -548,9 +545,7 @@ const PUBLIC_WEB_SPEC: BlueprintTemplateSpec = {
 export const PENDING_BLUEPRINTS = {
   // ── ADMIN (21 pending) ──
 
-  'admin.approvals.inbox': bp(OPS_COMMAND_SPEC, 'admin.approvals.inbox'),
   'admin.approvals.payout-releases': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.approvals.payout-releases'),
-  'admin.approvals.history': bp(OPS_COMMAND_SPEC, 'admin.approvals.history'),
 
   'admin.finance.payout-batches': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.finance.payout-batches'),
   'admin.finance.dead-letter': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.finance.dead-letter'),
@@ -640,7 +635,6 @@ export const PENDING_BLUEPRINTS = {
   'worker.trust.documents': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'worker.trust.documents'),
   'worker.trust.support': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.trust.support'),
 
-  'worker.schedule.offers': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.offers'),
 
   'worker.appeals.rights': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.rights'),
 
