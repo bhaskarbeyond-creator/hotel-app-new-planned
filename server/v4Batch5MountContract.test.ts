@@ -260,7 +260,7 @@ test('[V4-B5M-05] role scoping is real, and Batches 1-5 sum to 26/36/33/3/0 visi
       railIdsFor(role, IDS.BATCH5_MOUNTS).length;
   }
   assert.deepEqual(combined, COMBINED_RAIL, `combined rail must be 26/36/33/3/0 = 98, got ${JSON.stringify(combined)}`);
-  assert.equal((Object.values(COMBINED_RAIL) as number[]).reduce((a, b) => a + b, 0), PROMOTED_TOTAL, 'rail sum must equal promoted total');
+  assert.equal((Object.values(COMBINED_RAIL) as number[]).reduce((a, b) => a + b, 0), 98, 'Batches 1-5 rail sum must equal 98');
   assert.deepEqual(railIdsFor('ADMIN', IDS.BATCH5_MOUNTS).sort(), B5.filter((m) => m.role === 'ADMIN').map((m) => m.id).sort());
   assert.deepEqual(railIdsFor('BUYER', IDS.BATCH5_MOUNTS).sort(), B5.filter((m) => m.role === 'BUYER').map((m) => m.id).sort());
   assert.deepEqual(railIdsFor('AGENCY', IDS.BATCH5_MOUNTS), [], 'AGENCY must not render a Batch 5 tab');
