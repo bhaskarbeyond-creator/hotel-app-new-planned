@@ -799,7 +799,10 @@ describe('AtithiOps V4 — Pending Worker Endpoints (/api/v1/pending/worker/*)',
     const importMatches = [...source.matchAll(/import\s+(?:type\s+)?[^'"]+from\s+['"]([^'"]+)['"]/g)].map(
       (m) => m[1]
     );
-    assert.deepEqual(importMatches, ['node:http', './v4PendingReadSafety']);
+    // './v4MethodAllowHeader' ([V4-ALLOW-R1], RFC 9110 405 Allow) is first-party; the transitive census
+    // below proves it contributes no third-party and no runtime `node:` dependency.
+    assert.deepEqual(importMatches, ['node:http', './v4PendingReadSafety', './v4MethodAllowHeader']);
+    assertTransitiveFirstPartyOnly(importMatches, path.join(process.cwd(), 'server'));
     const safetySource = fs.readFileSync(path.join(process.cwd(), 'server', 'v4PendingReadSafety.ts'), 'utf8');
     assert.doesNotMatch(safetySource, /\b(?:import|require)\s*(?:\(|[^;]*from)/);
     assert.equal(/\brequire\s*\(/.test(source), false);
@@ -807,6 +810,41 @@ describe('AtithiOps V4 — Pending Worker Endpoints (/api/v1/pending/worker/*)',
     assert.equal(PENDING_WORKER_MAX_LIMIT, 100);
   });
 });
+
+/**
+ * Transitive first-party dependency census.
+ *
+ * The import list asserted above is an exact allowlist, so admitting a first-party specifier is only
+ * honest if that module cannot smuggle a real dependency in behind it. This walks the relative
+ * specifiers recursively and requires every transitive import to be a `node:` specifier that is
+ * imported **type-only** (erased at runtime). Strictly stronger than the previous one-level check.
+ */
+function assertTransitiveFirstPartyOnly(
+  specifiers: string[],
+  entryDir: string,
+  seen = new Set<string>()
+): void {
+  for (const spec of specifiers) {
+    if (spec.startsWith('node:')) continue;
+    assert.ok(spec.startsWith('.'), `dependency census: non-first-party dependency ${spec}`);
+    const resolved = path.resolve(entryDir, `${spec}.ts`);
+    if (seen.has(resolved)) continue;
+    seen.add(resolved);
+    const depSrc = fs.readFileSync(resolved, 'utf8');
+    const stmts = [...depSrc.matchAll(/\bimport\s+(type\s+)?[^;]*?from\s+['"]([^'"]+)['"]/g)];
+    for (const [, typeOnly, depSpec] of stmts) {
+      assert.ok(
+        depSpec.startsWith('node:'),
+        `${spec} must contribute zero dependencies to the census (found ${depSpec})`
+      );
+      assert.ok(
+        Boolean(typeOnly),
+        `${spec} may only use ${depSpec} type-only, otherwise the census module gains a runtime dependency`
+      );
+    }
+    assertTransitiveFirstPartyOnly(stmts.map((m) => m[2]), path.dirname(resolved), seen);
+  }
+}
 
 it('re-probes runtime role on the same read-only transaction and never echoes poisoned payment data', async () => {
   const options = { rolbypassrls: false, fixtures: createDefaultFixtures() };

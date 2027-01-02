@@ -234,6 +234,11 @@ export function runAllV4ContractTests(options = {}) {
     allowlistedSkips,
     skippedTests: parsed.skippedTests,
     unallowlistedSkips,
+    // Diagnostics, not gating: a red gate used to print only `TEST_FAILURES:24`, which is undiagnosable
+    // in a CI log. These names come from the same TAP parse that produced `fail`, so they cannot disagree
+    // with the counters, and adding a field cannot weaken a check (v4GateRunner's tamper test only proves
+    // that changing a counter invalidates summarySha256).
+    failedTests: parsed.failedTests,
     failureReasons,
     checkedAt: new Date().toISOString(),
   };

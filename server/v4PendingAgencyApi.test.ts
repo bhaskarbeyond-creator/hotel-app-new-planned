@@ -123,11 +123,49 @@ function authFromHeader(req: http.IncomingMessage): PendingAgencyAuthOutcome {
   };
 }
 
+/**
+ * Transitive first-party dependency census.
+ *
+ * The import list above is an exact allowlist, so adding a first-party specifier is only honest if that
+ * module cannot smuggle a real dependency in behind it. This walks the relative specifiers recursively and
+ * requires every transitive import to be a `node:` specifier that is imported **type-only** (erased at
+ * runtime). Strictly stronger than the previous one-level check.
+ */
+function assertTransitiveFirstPartyOnly(
+  specifiers: string[],
+  entryDir: string,
+  seen = new Set<string>()
+): void {
+  for (const spec of specifiers) {
+    if (spec.startsWith('node:')) continue;
+    assert.ok(spec.startsWith('.'), `dependency census: non-first-party dependency ${spec}`);
+    const resolved = path.resolve(entryDir, `${spec}.ts`);
+    if (seen.has(resolved)) continue;
+    seen.add(resolved);
+    const depSrc = fs.readFileSync(resolved, 'utf8');
+    const stmts = [...depSrc.matchAll(/\bimport\s+(type\s+)?[^;]*?from\s+['"]([^'"]+)['"]/g)];
+    for (const [, typeOnly, depSpec] of stmts) {
+      assert.ok(
+        depSpec.startsWith('node:'),
+        `${spec} must contribute zero dependencies to the census (found ${depSpec})`
+      );
+      assert.ok(
+        Boolean(typeOnly),
+        `${spec} may only use ${depSpec} type-only, otherwise the census module gains a runtime dependency`
+      );
+    }
+    assertTransitiveFirstPartyOnly(stmts.map((m) => m[2]), path.dirname(resolved), seen);
+  }
+}
+
 test('[PENDING-AGENCY-01] Module uses zero external dependencies beyond node:http and zero Number() on paise', () => {
   const src = fs.readFileSync(path.join(process.cwd(), 'server/v4PendingAgencyApi.ts'), 'utf8');
   const imports = [...src.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
-  assert.deepEqual(imports, ['node:http']);
+  // './v4MethodAllowHeader' ([V4-ALLOW-R1], RFC 9110 405 Allow) is first-party and is admitted ONLY because
+  // the transitive census below proves it carries no third-party and no runtime `node:` dependency.
+  assert.deepEqual(imports, ['node:http', './v4MethodAllowHeader']);
   assert.equal(/Number\([^)]*paise/i.test(src), false);
+  assertTransitiveFirstPartyOnly(imports, path.join(process.cwd(), 'server'));
 });
 
 test('[PENDING-AGENCY-02] All 8 endpoints return 401 UNAUTHENTICATED when caller is unauthenticated and 405 METHOD_NOT_ALLOWED on POST', async () => {

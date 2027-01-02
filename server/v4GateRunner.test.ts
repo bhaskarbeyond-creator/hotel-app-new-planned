@@ -213,6 +213,16 @@ test('[PACK-W49-03] Full repository discovery includes all v4 suites and runs cl
           '[PENDING-AGENCY-PG16-11] Database rows stay restricted: app_runtime sees no cross-tenant rows when tenant GUC is unset',
           '[PENDING-PG16] 14 mounted read endpoints: durable auth, PG16/RLS, populated 401/403/200, privacy, precision and keyset isolation',
           '[V4-BPM-T10-R5] live catalogue: canonical names absent and queue index present',
+          // 034c shift-close integrity proofs (server/v4ShiftCloseIntegrity.pg16.test.ts): each one opens a
+          // real PG16 connection, so they skip without a DSN. `summary.skipped` is asserted to equal this
+          // list's length below, and the list is EMPTY whenever DATABASE_URL is present — i.e. in the
+          // postgres16 job any one of these skipping still fails the gate.
+          '[034c-01] finance_shift_closes carries UNIQUE (tenant_id, id)',
+          '[034c-02] composite FK exists and is RESTRICT on both delete and update (never CASCADE)',
+          '[034c-03] the FK-supporting index exists',
+          '[034c-04/05/06/07] live insert behaviour: cross-tenant and dangling rejected, valid and NULL accepted',
+          '[034c-08/09] RESTRICT is real and the UNIQUE is enforced',
+          '[034c-10] RLS posture on both tables is unchanged by 034c',
         ];
     const { summary } = runAllV4ContractTests({
       rootDir: ROOT,

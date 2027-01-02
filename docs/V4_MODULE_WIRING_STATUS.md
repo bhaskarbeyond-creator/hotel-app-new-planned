@@ -12,7 +12,7 @@ Tests (`*.test.ts`) never count toward any class.
 
 ## Totals
 
-Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 45 + GUARD_CLI 14 + STANDALONE_LIBRARY 84
+Total server/v4*.ts production modules: **144** = WIRED_CORE_ROUTER 46 + GUARD_CLI 14 + STANDALONE_LIBRARY 84
 
 ## Modules
 
@@ -90,6 +90,7 @@ Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 45 + GUARD_C
 | `server/v4LogSanitizer.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4MakerCheckerContract.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4ManifestPromotionDryRun.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4MethodAllowHeader.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4MigrationOrderGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4MoneyContractGuard.ts` | GUARD_CLI | referenced by scripts/verify-v4-money-payout-contracts.ts |
 | `server/v4MultiCityTaxZoneResolver.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
