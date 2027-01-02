@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Landmark } from 'lucide-react';
 import { DataTableShell } from '../../DataTableShell';
@@ -20,9 +20,13 @@ import {
   MaskedRefCell,
   RoleRestrictionBanner,
   SignInRequiredNotice,
-  detectRawCompliancePii,
   formatComplianceResourceError,
 } from './complianceShared';
+import {
+  agencyVaultResourceKey,
+  agencyVaultSessionScope,
+  evaluateMaskedRefInput,
+} from './agencyVaultPrivacy';
 
 export interface AgencyVaultPfEsicPanelProps {
   authToken?: string | null;
@@ -42,10 +46,24 @@ export function AgencyVaultPfEsicPanel({ authToken, authUser }: AgencyVaultPfEsi
   const isAllowed = authUser?.role === 'AGENCY' || authUser?.role === 'ADMIN';
   const canQuery = Boolean(authToken && isAllowed);
 
+  // CPO #008 P0 (2): the resource cache key is scoped by the authenticated user id
+  // AND role (plus tenant), so two identities inside one tenant never reuse each
+  // other's cached compliance rows.
+  const sessionScope = useMemo(() => agencyVaultSessionScope(authUser), [authUser]);
+
+  // CPO #008 P0 (3): shared-device handover must not leave stale pagination or
+  // form state behind for the next identity that signs in on this device.
+  useEffect(() => {
+    setCursor(null);
+    setMaskedTagInput('');
+    setGuardMessage(null);
+    setGuardValid(false);
+  }, [authToken, authUser?.sub, authUser?.tenantId, authUser?.role]);
+
   const vaultRes = usePilotOpsResource<PendingAgencyVaultPage>({
     authToken: canQuery ? authToken : null,
     enabled: canQuery,
-    resourceKey: `gm25-agency-pf-esic|${authUser?.tenantId ?? 'anon'}|${cursor ?? ''}`,
+    resourceKey: agencyVaultResourceKey(sessionScope, 'gm25-agency-pf-esic', cursor),
     // Destination-scoped route: the PF/ESIC doc_type allowlist is bound server-side, so an empty
     // bucket renders as an empty bucket instead of borrowing another bucket's documents.
     loader: (tok) => fetchPendingAgencyVault(tok, 'pf-esic', { limit: 25, cursor }),
@@ -59,25 +77,19 @@ export function AgencyVaultPfEsicPanel({ authToken, authUser }: AgencyVaultPfEsi
   );
 
   const handleCheckMaskedReference = (raw: string) => {
-    setMaskedTagInput(raw.toUpperCase());
-    setGuardValid(false);
-    const piiErr = detectRawCompliancePii(raw);
-    if (piiErr) {
-      setMaskedTagInput('');
-      setGuardMessage(piiErr);
-      return;
-    }
-    const trimmed = raw.trim().toUpperCase();
-    if (!trimmed) {
-      setGuardMessage(null);
-      return;
-    }
-    if (!MASKED_PF_ESIC_TAIL_RE.test(trimmed)) {
-      setGuardMessage('Format must be UAN-XXXX, EPF-XXXX, or ESI-XXXX (masked 4-char tail only).');
-      return;
-    }
-    setGuardValid(true);
-    setGuardMessage('Masked tail format verified locally. EPFO/ESIC challan verification remains PENDING backend integration.');
+    // CPO #008 P0 (1): the raw PII guard runs BEFORE any controlled-state update.
+    // Rejected input is replaced by an empty value, so a raw UAN/Aadhaar/PAN/phone
+    // can never reach `<input value>` — not even for a single render.
+    const guard = evaluateMaskedRefInput(raw, {
+      formatPattern: MASKED_PF_ESIC_TAIL_RE,
+      formatErrorMessage:
+        'Format must be UAN-XXXX, EPF-XXXX, or ESI-XXXX (masked 4-char tail only).',
+      successMessage:
+        'Masked tail format verified locally. EPFO/ESIC challan verification remains PENDING backend integration.',
+    });
+    setMaskedTagInput(guard.value);
+    setGuardValid(guard.valid);
+    setGuardMessage(guard.message);
   };
 
   const columns = useMemo<ColumnDef<PendingAgencyVaultItem, unknown>[]>(

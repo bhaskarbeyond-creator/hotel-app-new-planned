@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Shield } from 'lucide-react';
 import { DataTableShell } from '../../DataTableShell';
@@ -35,6 +35,11 @@ import {
   sanitizeActionError,
   shortComplianceTs,
 } from './complianceShared';
+import {
+  agencyVaultResourceKey,
+  agencyVaultSessionScope,
+  evaluateMaskedRefInput,
+} from './agencyVaultPrivacy';
 
 export interface AgencyVaultInsurancePanelProps {
   authToken?: string | null;
@@ -59,10 +64,25 @@ export function AgencyVaultInsurancePanel({
   const isAllowed = authUser?.role === 'AGENCY' || authUser?.role === 'ADMIN';
   const canQuery = Boolean(authToken && isAllowed);
 
+  // CPO #008 P0 (2): the resource cache key is scoped by the authenticated user id
+  // AND role (plus tenant), so two identities inside one tenant never reuse each
+  // other's cached compliance rows.
+  const sessionScope = useMemo(() => agencyVaultSessionScope(authUser), [authUser]);
+
+  // CPO #008 P0 (3): shared-device handover must not leave stale pagination, form
+  // input, notice or error state behind for the next identity on this device.
+  useEffect(() => {
+    setCursor(null);
+    setPolicyRefMasked('');
+    setExpiryDate('');
+    setFormError(null);
+    setFormNotice(null);
+  }, [authToken, authUser?.sub, authUser?.tenantId, authUser?.role]);
+
   const docsRes = usePilotOpsResource<PendingAgencyVaultPage>({
     authToken: canQuery ? authToken : null,
     enabled: canQuery,
-    resourceKey: `gm25-agency-insurance|${authUser?.tenantId ?? 'anon'}|${cursor ?? ''}`,
+    resourceKey: agencyVaultResourceKey(sessionScope, 'gm25-agency-insurance', cursor),
     loader: (tok) => fetchPendingAgencyVault(tok, 'insurance', { limit: 25, cursor }),
     schema: pendingAgencyVaultPageSchema,
     previewData: null,
@@ -75,14 +95,16 @@ export function AgencyVaultInsurancePanel({
   );
 
   const handleRefChange = (nextRaw: string) => {
-    setFormError(null);
-    const piiErr = detectRawCompliancePii(nextRaw);
-    if (piiErr) {
-      setPolicyRefMasked('');
-      setFormError(piiErr);
-      return;
-    }
-    setPolicyRefMasked(nextRaw.toUpperCase());
+    // CPO #008 P0 (1): the raw PII guard runs BEFORE any controlled-state update.
+    // Rejected input is replaced by an empty value, so a raw UAN/Aadhaar/PAN/phone
+    // can never reach `<input value>` — not even for a single render.
+    const guard = evaluateMaskedRefInput(nextRaw, {
+      formatPattern: MASKED_DOC_REF_RE,
+      formatErrorMessage: `Masked policy ref must match ${MASKED_DOC_REF_HINT} (e.g. INS-4B8E).`,
+    });
+    // Format feedback stays on submit for this form; only a PII block is surfaced live.
+    setFormError(guard.piiBlocked ? guard.message : null);
+    setPolicyRefMasked(guard.value);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
