@@ -2936,3 +2936,26 @@ test('[033s] memory repo: revoke-other sweeps an idle-expired cookie and kills i
   const otherLookup = await repo.lookupCookieSession(other.record.sessionDigest);
   assert.ok(otherLookup && otherLookup.session.revokedAt !== null, 'other cookie revoked');
 });
+
+// [V4-WIRE-T16-R4] Session Set-Cookie builders are gated by the v4 cookie hygiene audit (`auditSetCookieHeader`).
+// Every emitted header must pass the audit; the audit must reject a weakened header (proves the gate is real).
+import { auditSetCookieHeader } from './v4CookieSecurityGuard';
+
+test('[V4-WIRE-T16-R4] issued and cleared session cookies pass the v4 cookie audit at every TTL', () => {
+  const { rawToken } = generateCookieSessionToken();
+  for (const maxAge of [0, 1, 900, 1800, ABSOLUTE_SESSION_LIFETIME_SEC]) {
+    const header = buildSessionSetCookieHeader(rawToken, maxAge);
+    const audit = auditSetCookieHeader(header, { isProd: true });
+    assert.equal(audit.ok, true, `${header} -> ${JSON.stringify(audit.violations)}`);
+  }
+  const clear = auditSetCookieHeader(buildClearSessionCookieHeader(), { isProd: true });
+  assert.equal(clear.ok, true, JSON.stringify(clear.violations));
+  assert.equal(clear.cookieName, SESSION_COOKIE_NAME);
+});
+
+test('[V4-WIRE-T16-R5] the audit rejects a weakened session header (gate is not a no-op)', () => {
+  const weakened = `${SESSION_COOKIE_NAME}=abc; Secure; SameSite=Lax; Path=/; Max-Age=3600`;
+  const audit = auditSetCookieHeader(weakened, { isProd: true });
+  assert.equal(audit.ok, false);
+  assert.ok(audit.violations.some((v) => v.code === 'MISSING_HTTP_ONLY'));
+});

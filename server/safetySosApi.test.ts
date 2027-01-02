@@ -2538,3 +2538,76 @@ test(
     }
   }
 );
+
+// [V4-WIRE-T16] Equivalence: `applyComplementarySuppressionGroup` now delegates to the v4 contract
+// (`suppressSosIncidentBands`). The previous in-file implementation is kept verbatim below as an oracle
+// and must agree on every input, so the public `cohortBands` labels and counts are unchanged.
+import { applyComplementarySuppressionGroup } from './safetySosApi';
+import { applyKAnonymityBucket as legacyBucket } from './waveSApi';
+
+function legacyApplyComplementarySuppressionGroup(rawCounts: readonly number[], minK = 5) {
+  const cells = rawCounts.map((raw) => {
+    const safeRaw = Number.isFinite(raw) && raw >= 0 ? Math.trunc(raw) : 0;
+    return {
+      count: safeRaw >= minK ? (safeRaw as number | null) : (null as number | null),
+      band: legacyBucket(safeRaw, minK) as { band: string; suppressed: boolean },
+    };
+  });
+  const suppressed: number[] = [];
+  const visible: number[] = [];
+  for (let i = 0; i < cells.length; i += 1) (cells[i].count === null ? suppressed : visible).push(i);
+  if (suppressed.length === 1 && visible.length >= 1) {
+    let victim = visible[0];
+    for (const idx of visible.slice(1)) if (cells[idx].count! < cells[victim].count!) victim = idx;
+    cells[victim] = { count: null, band: { band: 'UNKNOWN', suppressed: true } };
+  }
+  return cells;
+}
+
+function seededRng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+}
+
+test('[V4-WIRE-T16-R1] SOS complementary suppression delegating to v4 matches the legacy oracle on edge vectors', () => {
+  const vectors: number[][] = [
+    [], [0], [4], [5], [9], [10], [14], [15], [4, 7], [4, 4], [0, 0, 0], [2, 10, 30],
+    [-1, Number.NaN, 5.9], [1_000_000, 3], [5, 5], [4, 5, 6], [3, 3, 3], [12, 4, 9, 2],
+    [Number.POSITIVE_INFINITY, 6], [7, 0, 0], [0, 5, 14, 15],
+  ];
+  for (const v of vectors) {
+    assert.deepEqual(applyComplementarySuppressionGroup(v, 5), legacyApplyComplementarySuppressionGroup(v, 5), JSON.stringify(v));
+  }
+});
+
+test('[V4-WIRE-T16-R2] randomized equivalence over 20000 seeded arrays (incl. fractions, negatives, NaN)', () => {
+  const rng = seededRng(20260102);
+  for (let iter = 0; iter < 20000; iter += 1) {
+    const len = 1 + Math.floor(rng() * 6);
+    const arr: number[] = [];
+    for (let i = 0; i < len; i += 1) {
+      const r = rng();
+      arr.push(r < 0.03 ? Number.NaN : r < 0.06 ? -Math.floor(rng() * 5) - 1 : r < 0.1 ? rng() * 20 : Math.floor(rng() * 32));
+    }
+    assert.deepEqual(applyComplementarySuppressionGroup(arr, 5), legacyApplyComplementarySuppressionGroup(arr, 5), JSON.stringify(arr));
+  }
+});
+
+test('[V4-WIRE-T16-R3] suppressed cells never expose a raw count; at most one complementary cell per group; k must equal 5', () => {
+  const rng = seededRng(7);
+  for (let iter = 0; iter < 2000; iter += 1) {
+    const arr = Array.from({ length: 1 + Math.floor(rng() * 5) }, () => Math.floor(rng() * 20));
+    const cells = applyComplementarySuppressionGroup(arr, 5);
+    for (const c of cells) {
+      if (c.band.suppressed) assert.equal(c.count, null);
+      else assert.ok(c.count !== null && c.count >= 5);
+    }
+    const primary = arr.filter((n) => n < 5).length;
+    const complementary = cells.filter((c) => c.band.band === 'UNKNOWN').length;
+    assert.equal(complementary, primary === 1 && arr.length > 1 ? 1 : 0, JSON.stringify(arr));
+  }
+  assert.throws(() => applyComplementarySuppressionGroup([1, 2], 10), /SOS_SUPPRESSION_K_MUST_MATCH_CONTRACT/);
+});

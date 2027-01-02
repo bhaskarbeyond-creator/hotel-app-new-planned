@@ -12,7 +12,7 @@ Tests (`*.test.ts`) never count toward any class.
 
 ## Totals
 
-Total server/v4*.ts production modules: **144** = WIRED_CORE_ROUTER 46 + GUARD_CLI 14 + STANDALONE_LIBRARY 84
+Total server/v4*.ts production modules: **144** = WIRED_CORE_ROUTER 48 + GUARD_CLI 14 + STANDALONE_LIBRARY 82
 
 ## Modules
 
@@ -43,7 +43,7 @@ Total server/v4*.ts production modules: **144** = WIRED_CORE_ROUTER 46 + GUARD_C
 | `server/v4CanaryAutoRollbackEvaluator.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4CidrLockoutGuard.ts` | GUARD_CLI | referenced by scripts/fix-report-static-sec.mjs |
 | `server/v4ContractLock.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
-| `server/v4CookieSecurityGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4CookieSecurityGuard.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4CsrfOriginGuard.ts` | GUARD_CLI | referenced by scripts/fix-report-static-sec.mjs |
 | `server/v4CsvSafeExporter.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4DataRetentionPurgeCli.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
@@ -126,7 +126,7 @@ Total server/v4*.ts production modules: **144** = WIRED_CORE_ROUTER 46 + GUARD_C
 | `server/v4RlsPolicyVerifier.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4RollbackSafetyCheck.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4RuntimeGuardMiddleware.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
-| `server/v4SafetySosContract.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4SafetySosContract.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4ScheduledExportPackager.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4SecurityHeadersGuard.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4SecurityMiddlewareBundle.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
