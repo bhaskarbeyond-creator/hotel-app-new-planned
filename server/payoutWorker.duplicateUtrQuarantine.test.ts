@@ -65,7 +65,13 @@ function pgUniqueViolation(constraint: string): Error {
   return err;
 }
 
-function makeMockPool(initial: MockRow, succeedWrite: () => never | { rows: unknown[]; rowCount: number }) {
+function makeMockPool(
+  initial: MockRow,
+  succeedWrite: () => never | { rows: unknown[]; rowCount: number },
+  // Optional hook so a test can inject a failure INSIDE the PENDING_RECONCILIATION park write (CPO P0-02).
+  // Omitted by every pre-existing test, whose behaviour is unchanged.
+  parkWrite?: (row: MockRow, params: unknown[]) => { rows: unknown[]; rowCount: number }
+) {
   const row: MockRow = { ...initial };
   const queries: Array<{ sql: string; params: unknown[] }> = [];
 
@@ -126,6 +132,7 @@ function makeMockPool(initial: MockRow, succeedWrite: () => never | { rows: unkn
         return succeedWrite() as { rows: unknown[]; rowCount: number };
       }
       if (/UPDATE atithi_v14\.payout_outbox/i.test(sql) && sql.includes("SET status = 'PENDING_RECONCILIATION'")) {
+        if (parkWrite) return parkWrite(row, params) as { rows: unknown[]; rowCount: number };
         row.status = 'PENDING_RECONCILIATION';
         row.claim_owner = null;
         row.last_error = String(params[4] ?? '');
@@ -313,4 +320,81 @@ test('[P1-PAYOUT-DUPUTR-05] the schema still raises the constraint the worker no
   const repoSrc = fs.readFileSync(path.join(process.cwd(), 'server', 'pgRepositories.ts'), 'utf8');
   assert.ok(repoSrc.includes("WHERE status IN ('PENDING', 'RETRY_WAIT')"), 'claimNextPayoutBatch must never re-claim PENDING_RECONCILIATION (zero double-dispatch)');
   assert.equal(workerSrc.split('throw err;').length - 1, 1, 'handleSucceeded must keep exactly one rethrow for everything else');
+});
+
+/**
+ * CPO P0-02 (merge blocker). In `catch (jobErr)` the recovery path branched only on
+ * `providerCallAttempted`, so when the DUPLICATE-UTR park write itself threw after the provider had already
+ * confirmed the payout, control fell through to `quarantineJob()` -> immutable DEAD_LETTER: the very routing
+ * CPO #010 vetoed, just reached through the back door. A DEAD_LETTER row is frozen by
+ * atithi_v14.guard_payout_outbox_update (db/migrations/001_atithi_v14.sql:689) and is excluded by the
+ * settlement webhook (`status NOT IN ('SUCCEEDED','DEAD_LETTER')`, server/webhooks.ts:285), so the
+ * provider-confirmed money would have been permanently unreconcilable.
+ *
+ * The worker now tracks that a provider-confirmed, must-stay-reconcilable outcome was observed on this job
+ * (`providerConfirmedOutcomePending`) and re-parks non-terminally instead of quarantining. The park is fenced
+ * on (tenant, id, claim_owner, claim_generation), so the retry cannot double-dispatch or clobber a row that
+ * someone else already settled.
+ */
+async function runOnceWithParkFailure(
+  key: string,
+  parkFails: 'always' | 'first',
+  rowSink: { attempts: number; row: MockRow | null }
+) {
+  const counter = { dispatch: 0 };
+  const error = pgUniqueViolation(DUP_CONSTRAINT);
+  const harness = makeMockPool(freshJob(key), throwing(error), (row, params) => {
+    rowSink.attempts += 1;
+    rowSink.row = row;
+    if (parkFails === 'always' || rowSink.attempts === 1) {
+      throw new Error('park write failed: connection terminated mid-transaction');
+    }
+    row.status = 'PENDING_RECONCILIATION';
+    row.claim_owner = null;
+    row.last_error = String(params[4] ?? '');
+    return { rows: [{ id: row.id }], rowCount: 1 };
+  });
+  const summary = await runPayoutDispatchCycle(harness.pool as never, TENANT_ID, 'worker-test', succeedingAdapter(error, counter), {
+    batchLimit: 1,
+    reclaimExpired: false,
+  });
+  return { ...harness, summary, counter, row: rowSink.row ?? harness.row };
+}
+
+test('[P1-PAYOUT-DUPUTR-06] CPO P0-02: when the PENDING_RECONCILIATION park THROWS after the provider call, recovery issues ZERO DEAD_LETTER writes and reports the job as unrecoverable', async () => {
+  const sink = { attempts: 0, row: null as MockRow | null };
+  const { queries, summary, counter, row } = await runOnceWithParkFailure('idem-dup-utr-p002-always', 'always', sink);
+
+  assert.equal(queries.some((q) => q.sql.includes("SET status = 'DEAD_LETTER'")), false, 'P0-02: a provider-confirmed payout must NEVER be written to immutable DEAD_LETTER');
+  assert.equal(queries.some((q) => q.sql.includes("SET status = 'RETRY_WAIT'")), false, 'and never into RETRY_WAIT (second DBT risk)');
+  assert.notEqual(row.status, 'DEAD_LETTER', 'the row itself must not be in a terminal state');
+  assert.equal(row.status, 'DISPATCHING', 'with every write path failing, the lease is left in place rather than stranding the payout in a frozen state');
+  assert.equal(counter.dispatch, 1, 'zero double-dispatch: exactly one provider call');
+  assert.deepEqual(summary.deadLetteredIds, [], 'nothing is reported as dead-lettered');
+  assert.deepEqual(summary.retryWaitIds, []);
+  assert.deepEqual(summary.succeededIds, [], 'the SUCCEEDED write failed, so it is not counted as succeeded');
+  assert.deepEqual(summary.unexpectedJobFailureIds, [JOB_ID], 'the failure is surfaced, never swallowed');
+  assert.deepEqual(summary.unrecoverableJobIds, [JOB_ID], 'and honestly reported as needing manual/lease-expiry recovery');
+  assert.equal(sink.attempts, 2, 'the arm attempted the park once and recovery re-parked once - two attempts, no quarantine');
+  assert.equal(queries.filter((q) => q.sql.includes("SET status = 'PENDING_RECONCILIATION'")).length, 2, 'both attempts target the non-terminal park');
+});
+
+test('[P1-PAYOUT-DUPUTR-07] CPO P0-02: a TRANSIENT park failure recovers into PENDING_RECONCILIATION with zero DEAD_LETTER writes and one dispatch', async () => {
+  const sink = { attempts: 0, row: null as MockRow | null };
+  const { queries, summary, counter, row } = await runOnceWithParkFailure('idem-dup-utr-p002-transient', 'first', sink);
+
+  assert.equal(row.status, 'PENDING_RECONCILIATION', 'the re-park must land the provider-confirmed payout in the non-terminal, webhook-settleable state');
+  assert.equal(row.claim_owner, null, 'the successful park releases the lease (no reclaim loop)');
+  assert.match(row.last_error ?? '', /PROVIDER_PENDING_RECONCILIATION/);
+  assert.match(row.last_error ?? '', /DUPLICATE_PROVIDER_UTR_PENDING_RECONCILIATION/);
+  assert.match(row.last_error ?? '', /UNEXPECTED_JOB_FAILURE_AFTER_PROVIDER_CALL/, 'the recovery reason names the unexpected failure too');
+  assert.equal(queries.some((q) => q.sql.includes("SET status = 'DEAD_LETTER'")), false, 'P0-02: no immutable DEAD_LETTER on the recovery path');
+  assert.equal(queries.some((q) => q.sql.includes("SET status = 'RETRY_WAIT'")), false);
+  assert.equal(counter.dispatch, 1, 'zero double-dispatch');
+  assert.deepEqual(summary.pendingReconciliationIds, [JOB_ID]);
+  assert.deepEqual(summary.deadLetteredIds, []);
+  assert.deepEqual(summary.ambiguousQuarantinedIds, []);
+  assert.deepEqual(summary.unrecoverableJobIds, [], 'the retry succeeded, so nothing is left unrecoverable');
+  assert.deepEqual(summary.unexpectedJobFailureIds, [JOB_ID], 'the injected write failure is still reported');
+  assert.equal(sink.attempts, 2);
 });

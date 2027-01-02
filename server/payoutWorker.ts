@@ -144,6 +144,15 @@ export interface PayoutDispatchCycleSummary {
 }
 
 export const SUBMISSION_UNKNOWN_MARKER = '[SUBMISSION_UNKNOWN_QUARANTINED]';
+
+/**
+ * The reason a provider-CONFIRMED payout is parked in PENDING_RECONCILIATION when the SUCCEEDED write hits
+ * the duplicate-UTR guard. Exported so GET /api/payouts/reconcile counts exactly this reason (its SQL LIKE
+ * parameter must not drift from the string the worker writes) and so tests can pin both sides.
+ * NB: the call site below keeps the literal inline on purpose - server/v4PayoutPendingReconciliationSlaRunbook.test.ts
+ * pins the runbook row against that literal, and a test must not be weakened to accommodate a refactor.
+ */
+export const DUPLICATE_PROVIDER_UTR_PENDING_RECONCILIATION_REASON = 'DUPLICATE_PROVIDER_UTR_PENDING_RECONCILIATION';
 const LEASE_SAFETY_BUFFER_MS = 5_000;
 const DEFAULT_DISPATCH_TIMEOUT_MS = 5_000;
 const DEFAULT_LOOKUP_TIMEOUT_MS = 5_000;
@@ -504,6 +513,16 @@ export async function runPayoutDispatchCycle(
   const unexpectedJobFailureIds: string[] = [];
   const unrecoverableJobIds: string[] = [];
 
+  // CPO P0-02: set the instant a provider-CONFIRMED outcome that must stay reconcilable is observed on the
+  // current job (duplicate-UTR 23505 during the SUCCEEDED write, or a post-dispatch lookup=PENDING). From
+  // then on the money may already have moved AND the row must remain webhook-settleable, so NO
+  // failure-recovery path may take it to immutable DEAD_LETTER: atithi_v14.guard_payout_outbox_update
+  // (db/migrations/001_atithi_v14.sql:689) freezes terminal rows except last_error, and
+  // server/webhooks.ts:285 only settles `status NOT IN ('SUCCEEDED','DEAD_LETTER')`. RETRY_WAIT is equally
+  // forbidden (second DBT risk), so recovery re-parks non-terminally or reports the job as unrecoverable.
+  // Cycle scope because handleSucceeded() is declared before the per-job loop.
+  let providerConfirmedOutcomePendingReason: string | null = null;
+
   const markPendingReconciliation = async (job: PayoutJob, reason: string): Promise<void> => {
     const diag = sanitizeDiagnosticError(`${PENDING_RECONCILIATION_MARKER} ${reason}`);
     const updated = await transitionToPendingReconciliation(pool, normalizedTenantId, job, cleanWorkerId, diag);
@@ -556,6 +575,7 @@ export async function runPayoutDispatchCycle(
         // re-claimed (claimNextPayoutBatch only takes status IN ('PENDING','RETRY_WAIT'),
         // server/pgRepositories.ts:303) so there is zero double-dispatch, and an authorized
         // reconciliation/webhook can still resolve it cleanly.
+        providerConfirmedOutcomePendingReason = 'DUPLICATE_PROVIDER_UTR_PENDING_RECONCILIATION';
         await markPendingReconciliation(job, 'DUPLICATE_PROVIDER_UTR_PENDING_RECONCILIATION');
       } else {
         // Unrelated 23505s (and every other error) must still surface, never be swallowed here.
@@ -575,6 +595,9 @@ export async function runPayoutDispatchCycle(
     // the entire tenant queue. Each job is now handled independently and the failure is surfaced
     // honestly in unexpectedJobFailureIds / unrecoverableJobIds (never swallowed).
     let providerCallAttempted = false;
+    // CPO P0-02: per-job reset of the provider-confirmed-outcome reason (declared in cycle scope so the
+    // handleSucceeded closure can raise it).
+    providerConfirmedOutcomePendingReason = null;
     try {
       // P1-06: Fast in-memory full-cycle headroom check before lookup/dispatch
       const leaseRemainingMs = job.leaseExpiresAt ? job.leaseExpiresAt.getTime() - Date.now() : -1;
@@ -680,6 +703,7 @@ export async function runPayoutDispatchCycle(
             continue;
           } else if (lookup.status === 'PENDING') {
             // Provider accepted the payout and reports processing/pending: keep non-terminal so real webhooks can settle it.
+            providerConfirmedOutcomePendingReason = `${initialDiag} (lookup=PENDING)`;
             await markPendingReconciliation(job, `${initialDiag} (lookup=PENDING)`);
             continue;
           } else if (lookup.status === 'SUCCEEDED') {
@@ -745,7 +769,21 @@ export async function runPayoutDispatchCycle(
         `UNEXPECTED_JOB_FAILURE_${providerCallAttempted ? 'AFTER' : 'BEFORE'}_PROVIDER_CALL ${jobFailureMessage}`
       );
       try {
-        if (providerCallAttempted) {
+        if (providerConfirmedOutcomePendingReason !== null) {
+          // CPO P0-02 (ChatGPT Researcher veto of the DEAD_LETTER routing, applied to the recovery path):
+          // markPendingReconciliation() itself threw, so the row is still DISPATCHING + leased and every
+          // later failure-recovery attempt used to fall through to quarantineJob() -> immutable
+          // DEAD_LETTER on a payout the provider already confirmed. Retry the NON-TERMINAL park instead:
+          // transitionToPendingReconciliation is fenced on (tenant, id, claim_owner, claim_generation), so
+          // a repeat can neither double-dispatch nor clobber a row someone else already settled, and
+          // PENDING_RECONCILIATION is outside claimNextPayoutBatch's `status IN ('PENDING','RETRY_WAIT')`
+          // so it is never re-claimed. If this write fails too, the inner catch leaves the lease in place
+          // (never RETRY_WAIT, never released) and reports the id in unrecoverableJobIds.
+          // The re-park reason keeps the original outcome name: GET /api/payouts/reconcile counts the
+          // duplicate-UTR subset with `last_error LIKE '%DUPLICATE_PROVIDER_UTR_PENDING_RECONCILIATION%'`,
+          // so dropping it here would hide a reconcilable payout from that counter too.
+          await markPendingReconciliation(job, `${reason} (provider-confirmed: ${providerConfirmedOutcomePendingReason})`);
+        } else if (providerCallAttempted) {
           // Provider may have been reached: outcome unknown -> DEAD_LETTER via the existing
           // quarantine path (never RETRY_WAIT, never released: double-DBT risk).
           await quarantineJob(job, reason);
