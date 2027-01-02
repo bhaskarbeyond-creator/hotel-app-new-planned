@@ -83,7 +83,10 @@ test('[PACK-W8-02] Every role is one of ADMIN/BUYER/AGENCY/WORKER/PUBLIC and get
   assert.equal(lazyBound?.category, 'LAZY_REGISTRY_BOUND');
   assert.equal(lazyBound?.unifiedChunkSource, 'remaining038Bindings');
 
-  const pendingSlice = getHubDestinationStatus('admin.command.city-board');
+  const cityBoard = getHubDestinationStatus('admin.command.city-board');
+  assert.equal(cityBoard?.category, 'WIRED_LIVE');
+
+  const pendingSlice = getHubDestinationStatus('admin.governance.rbac-matrix');
   assert.equal(pendingSlice?.category, 'PENDING_SLICE_MOUNT');
 });
 

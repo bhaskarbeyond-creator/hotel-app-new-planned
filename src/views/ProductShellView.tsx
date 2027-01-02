@@ -603,7 +603,11 @@ export function ProductShellView({
         setWaveCDeepLinkId(wiredDest.id);
         setSelectedPendingDest(wiredDest);
       }
-    }).catch(() => {});
+    }).catch((err: unknown) => {
+      if (!cancelled) {
+        setToast(err instanceof Error ? `Could not open route: ${err.message}` : 'Could not open requested route.');
+      }
+    });
     return () => { cancelled = true; };
   }, [standalone, user]);
   const [comingSoonDrawerOpen, setComingSoonDrawerOpen] = useState(false);
