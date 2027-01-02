@@ -652,3 +652,99 @@ pass (`ci.yml:778-781`, including `v4Batch4FinanceGovProof`). Batch 4's 6 financ
 proven at the data layer by `95fc8f1`/`b4b488b` but declare **no** `BATCH4_MOUNTS` map in
 `src/views/ProductShellView.tsx`, so they are deliberately absent from this shell coverage — claiming them would
 be exactly the kind of unearned green this matrix exists to prevent.
+
+---
+
+## 13. CI #596 root cause: the rail badge leaked into the accessible name
+
+### 13.1 What failed and what was ruled out first
+
+`postgres16` Step 17: `e2e/verify-core15.pg16.spec.ts:204` timed out after 60s waiting for
+
+```
+aside[aria-label="Live workspace navigation"] >> role=button[name="Bookings"] [exact]
+```
+
+immediately after `signInViaUi(page, '/agency', …)`. `waveCE2e.pg16.spec.ts` was already 57/57 green, so this was
+the last failure in the job. Measured before touching anything, from the real `getVisibleRailModules('AGENCY')`:
+54 visible AGENCY destinations, of which exactly **one** has `legacyTabId === 'bookings'`
+(`agency.jobs.list`, label `Bookings`, group `Dispatch`) — so the item was **not** missing, **not** renamed, **not**
+duplicated (a duplicate would have been a strict-mode violation, not a wait), and **not** hidden: `collapsedGroups`
+initialises to `{}` and the group toggle only collapses on click. The aside/nav selector was fine —
+`src/ui/AppShellRail.tsx:122` renders `<aside aria-label={ariaLabel}>` and `:160` a nested `<nav>` with the same
+label, which is why `expect(rail).toBeVisible()` passed and the `click()` is what hung.
+
+### 13.2 The actual defect
+
+`renderItem()` put the count badge **inside the button as a plain descendant**:
+
+```tsx
+{!railCollapsed && showBadge && (<span className="…">{badgeText}</span>)}
+```
+
+A button's accessible name comes from its contents, so once `badgeCount > 0` the name became **"Bookings 5"** and
+`exact: true` matched nothing. `ProductShellView.tsx` passes `badgeCount: bookingsTotal` at four sites
+(`:2312` ADMIN rail, `:2364` AGENCY rail, `:2414` BUYER rail, `:2446` dock). The frontend-only `e2e` job has no
+`/api`, so `bookingsTotal` stays 0, no badge renders, and the bug is invisible there — only the pg16 job, which
+seeds bookings and creates one before this step, could ever catch it. `src/ui/MobileBottomDock.tsx` already got
+this right (its badge sits under an `aria-hidden` icon wrapper), which is why the mobile path never failed.
+
+### 13.3 Fix — no assertion weakened anywhere
+
+`src/ui/AppShellRail.tsx` (only file changed):
+
+- `aria-label={item.label}` is now **always** set, not only when the rail is collapsed, so the name is
+  author-supplied and data-independent.
+- the badge `<span>` is `aria-hidden="true"`, so the digits never reach the name.
+- the count is still announced: `aria-describedby` points at an `sr-only` **sibling after the button** (a
+  descendant would be folded back into the name), rendered only when a badge exists, so no item dangles a
+  reference.
+- each item is wrapped in a `React.Fragment` for that sibling; `key` moved onto the fragment, and
+  `min-h-11` / one-button-per-item are asserted so the wrapper cannot duplicate or shrink anything.
+
+`e2e/verify-core15.pg16.spec.ts` was **not** modified: `exact: true` stays, because a name that changes with the
+data is the product bug. Verified: `npx tsc --noEmit` 0 errors; `npm run build` emits the fix into
+`dist/assets/gm25Catalog-*.js` (`aria-describedby` and `Badge: ` both present, 1 occurrence each) and `sr-only` is
+in the built CSS (`dist/assets/index-7jUy_bOh.css`) so nothing becomes visible; `check-ui-rollout-gates.mjs`
+reports `touchTargetViolations = 0` and `RATCHET GATE: PASS`; `server/masterP0Closure.test.ts` 5/5.
+
+### 13.4 New permanent guard: `server/v4RailAccessibleNameGuard.test.ts` `[V4-RAN-01..08]`
+
+These render the **real components** with `react-dom/server` and compute the accessible name the way accname and
+Playwright do (`aria-label` wins; otherwise contents minus `aria-hidden` subtrees; HTML entities unescaped, since
+`renderToStaticMarkup` escapes `&`). They cover: badged name is exactly `Bookings`; name identical with and without
+data; count announced via a sibling `sr-only` description and no dangling reference for unbadged items; collapsed
+64px rail keeps names with a decorative dot instead of digits; `badgeLabel` variants; rail/dock structure and
+`min-h-11` intact; the mobile dock regression lock; and `[V4-RAN-08]` pins the four `badgeCount: bookingsTotal`
+call sites so nobody "fixes" the a11y test by deleting the feature.
+
+| Gate (measured) | Value |
+| --- | --- |
+| 13-file V4 + P0 cluster, `--test-concurrency=1` | **96 tests / 96 pass / 0 fail / 0 skipped** |
+| `[V4-RAN-*]` alone | 8 / 8 pass |
+| Mutation: restore the old `aria-label`/badge markup | **5 tests fail** (`RAN-01/02/03/05/06`), file then restored and `sha256sum -c` verified |
+| `tsc --noEmit` / `check-ci-hardening` / `check-ci-workflow-integrity` | 0 errors · 1/1 · `Status: PASS` |
+| `check-pending-blueprints` / `check-ui-rollout-gates` | 135/135 · RATCHET PASS (all metrics non-increasing) |
+| Aggregate runner discovery | `run-all-v4-contract-tests.mjs --list` includes the new file, so no ci.yml entry is needed |
+
+### 13.5 Batch 6 pre-flight (§ new document) and honest leftovers
+
+`docs/BATCH6_INTEGRATION_PENDING_MOUNT_SPEC.md` records the measured audit of the 10 candidates: all four panels
+exist with the tab/section vocabularies the destinations need, all 10 labels are globally unique, and all four
+panels are `dark:*`-free with 44px targets — but **none of the 10 can be promoted today**: all still lack
+`legacyTabId`, all are `PLANNED_BACKEND` (the selector is fail-closed), `V4WorkerScanOpsPanel` takes
+`initialSection` and has **no** `onCurrentSessionRevoked` prop, and upstream's own regenerated candidate audit
+rejects all 10 (`NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews` × 6,
+`NO_DECLARED_ENDPOINT` + `NO_REAL_SEED_WRITE_ROUTE` × 4) — `compliance_reviews` exists in neither local PG16
+cluster and in no migration, by design per `[V4-BPM-T10]`. Batch 4 (+6) and Batch 5 (+11) are likewise
+data-proven but **not shell-mounted** (`BATCH4_MOUNTS` / `BATCH5_MOUNTS` appear 0 times), so the 180/288 = 62.50%
+figure needs mount maps for those batches too, not only promotions.
+
+Unrelated pre-existing local observation, deliberately left alone: `scripts/check-remaining038.mjs` fails
+`EXT038-01: Expected 38 binding IDs, got 37` **with my changes stashed** (identical at clean HEAD), and that
+script is not referenced anywhere in `ci.yml`. Fixing it would mean editing `src/navigation/manifest.ts` or
+`engineering/blueprints/`, both read-only for this workstream.
+
+Still unrunnable here, stated plainly: Chromium cannot be installed in this sandbox, so
+`verify-core15.pg16.spec.ts` has **never been executed** in this session. The root cause is proven by rendered
+markup rather than by a passing browser run, and CI's `postgres16` job holds the actual verdict for Step 17.

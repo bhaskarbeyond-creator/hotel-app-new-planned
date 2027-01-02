@@ -2,8 +2,8 @@
   "schemaVersion": "1.0.0",
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
-  "note": "Exact git blob SHAs refreshed after adding caveated AI Studio docs: BATCH5_RETIREMENT_AND_MOUNT_CHECKLIST.md & EXTERNAL_VENDOR_CUTOVER_PACK.md.",
-  "count": 927,
+  "note": "Exact git blob SHAs refreshed after merging Arena #3 17b436a (AppShellRail accessible-name badge fix + v4RailAccessibleNameGuard + Batch 6 pre-flight audit).",
+  "count": 930,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
     ".github/workflows/ci.yml": "94114ba5a8ca075bd60cc66c6473a4aabd222a05",
@@ -73,7 +73,7 @@
     "docs/DPDP_DSAR_RUNBOOK.md": "3262bc20a30b0d1e91be254386bf4ba340b2c1e6",
     "docs/DPDP_RETENTION_AND_PII_REDACTION_AUDIT.md": "772cde9cf86f89490edfaeeb288f3e66d4965d14",
     "docs/DYNAMIC_QR_CHECKIN_SPEC.md": "9a12dfab9a0a836a2775d6e0549acd524bf1c688",
-    "docs/E2E_CONTRACT_MATRIX.md": "ea8b2aae078e50c6658901a7998f60951aee08d7",
+    "docs/E2E_CONTRACT_MATRIX.md": "6f8cf2161de829c9809d4e46c7098a30a96e9c6a",
     "docs/ENV_AND_VENDOR_INTEGRATION_CHECKLIST.md": "def9158ad82edfaa22f85bd2e993bb03c20984ac",
     "docs/ENV_PROVISIONING_RUNBOOK_AUDIT.md": "8692f0bdf2b70f5f2e203d90f81ccc1209c81f67",
     "docs/EXEC_PROGRESS_SUMMARY_1330IST.md": "6b3d8623996860f53afee0eaea86370b81d47308",
@@ -931,6 +931,9 @@
     "server/v4Batch2MountContract.test.ts": "00c25de8554f15fd54a9faff56c78773f18d59e6",
     "server/v4Batch3MountContract.test.ts": "ab779664fd5a978201dd30c2c02c3a7df28311b3",
     "docs/BATCH5_RETIREMENT_AND_MOUNT_CHECKLIST.md": "83229b7239dfae59b6aa3b2c901ea88c08ef5d35",
-    "docs/EXTERNAL_VENDOR_CUTOVER_PACK.md": "94eee2efb1800911dcff153046f49c6345a59f80"
+    "docs/EXTERNAL_VENDOR_CUTOVER_PACK.md": "94eee2efb1800911dcff153046f49c6345a59f80",
+    "docs/BATCH6_INTEGRATION_PENDING_MOUNT_SPEC.md": "8ab71b35803fdb93dcc03a9384eca14fa473bdb9",
+    "server/v4RailAccessibleNameGuard.test.ts": "01afede697b5077283355a3b3ac428c45677fba4",
+    "src/ui/AppShellRail.tsx": "78294d3b0e25b5d304da9ed79c8869a3dbd4191b"
   }
 }

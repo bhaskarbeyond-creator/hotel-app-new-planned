@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 export interface AppShellRailItem {
@@ -43,6 +43,11 @@ export function AppShellRail({
 }: AppShellRailProps) {
   const [railCollapsed, setRailCollapsed] = useState(defaultCollapsed);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  // Namespace for per-item badge descriptions. The badge text must NOT become part of the button's accessible
+  // name: with live data a rail item renders as e.g. `Bookings 5`, which breaks any exact-name lookup
+  // (`verify-core15.pg16.spec.ts:204` timed out exactly this way, because the desktop rail put the count inside
+  // the button's name while MobileBottomDock correctly keeps it under an aria-hidden icon span).
+  const badgeIdBase = useId();
 
   const hasGroups = useMemo(() => items.some((item) => Boolean(item.group)), [items]);
 
@@ -72,13 +77,18 @@ export function AppShellRail({
     const showCount = typeof item.badgeCount === 'number' && item.badgeCount > 0;
     const showBadge = showCount || Boolean(item.badgeLabel);
     const badgeText = item.badgeLabel ?? String(item.badgeCount);
+    // An explicit aria-label makes the accessible name exactly the item label whether or not a badge is
+    // rendered, so the name is stable across empty and populated data. The count stays available to AT through
+    // aria-describedby on a sibling description node, never through the name.
+    const describedBy = showBadge ? `${badgeIdBase}-${item.id}-badge` : undefined;
     return (
+      <React.Fragment key={item.id}>
       <button
-        key={item.id}
         type="button"
         disabled={item.disabled}
         title={railCollapsed ? item.label : undefined}
-        aria-label={railCollapsed ? item.label : undefined}
+        aria-label={item.label}
+        aria-describedby={describedBy}
         aria-current={isActive ? 'page' : undefined}
         onClick={() => onSelect(item.id)}
         className={`ao-focus relative w-full min-h-11 ${
@@ -99,6 +109,7 @@ export function AppShellRail({
         </span>
         {!railCollapsed && showBadge && (
           <span
+            aria-hidden="true"
             className={`inline-flex items-center justify-center px-1.5 py-0.5 text-xs font-semibold font-mono tabular-nums rounded-full shrink-0 ${
               isActive
                 ? 'bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)]'
@@ -115,6 +126,14 @@ export function AppShellRail({
           />
         )}
       </button>
+      {describedBy && (
+        // Sibling, not descendant: a node inside the button would be folded into its accessible name, which is
+        // the exact defect this fixes. sr-only keeps it out of the visual layout while remaining announced.
+        <span id={describedBy} className="sr-only">
+          {`Badge: ${badgeText}`}
+        </span>
+      )}
+      </React.Fragment>
     );
   };
 
