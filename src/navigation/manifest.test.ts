@@ -355,6 +355,10 @@ test('[V4-08C.4a-01] AGENCY rail derives strictly from API_READY + WIRED manifes
     'agency.settings.profile',
     'agency.settings.team',
     'agency.settings.templates',
+    'agency.home.check-in-live',
+    'agency.home.handover',
+    'agency.home.notifications',
+    'agency.home.urgent-fill',
   ];
   assert.equal(liveAgencyTabs.size, expectedAgencyTabs.length);
   for (const tabId of expectedAgencyTabs) {
@@ -596,7 +600,7 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 4 active Standby, Swap & Quote destinat
   assert.ok(shellSrc.includes("'standby-pool':"));
 });
 
-test('[V4-08NAV.1-01] Wave V4-08NAV.1: 184/184 pending blueprint & localized customer copy parity with zero wired leakage and 0 VERIFIED', async () => {
+test('[V4-08NAV.1-01] Wave V4-08NAV.1: 170/170 pending blueprint & localized customer copy parity with zero wired leakage and 0 VERIFIED', async () => {
   const { PENDING_BLUEPRINTS } = await import('../../engineering/blueprints/pendingBlueprints');
   const {
     PENDING_PUBLIC_BY_ID,
@@ -609,11 +613,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 184/184 pending blueprint & localized cus
   const wired = allDestinationsCount(allDests);
 
   assert.equal(allDests.length, 288);
-  assert.equal(wired.length, 104);
-  assert.equal(nonWired.length, 184);
+  assert.equal(wired.length, 118);
+  assert.equal(nonWired.length, 170);
   assert.equal(allDests.filter((d) => d.verificationStatus === 'VERIFIED').length, 0);
-  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 184);
-  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 184);
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 170);
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 170);
 
   for (const dest of nonWired) {
     const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
@@ -644,10 +648,10 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 184/184 pending blueprint & localized cus
 });
 
 test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
-  assert.equal(getPendingDestinations().length, 184);
-  assert.equal(getPendingDestinations('ADMIN').length, 40);
-  assert.equal(getPendingDestinations('BUYER').length, 39);
-  assert.equal(getPendingDestinations('AGENCY').length, 36);
+  assert.equal(getPendingDestinations().length, 170);
+  assert.equal(getPendingDestinations('ADMIN').length, 36);
+  assert.equal(getPendingDestinations('BUYER').length, 33);
+  assert.equal(getPendingDestinations('AGENCY').length, 32);
   assert.equal(getPendingDestinations('WORKER').length, 36);
   assert.equal(getPendingDestinations('PUBLIC').length, 33);
 
@@ -716,7 +720,7 @@ function allDestinationsCount(allDests: readonly ManifestDestination[]) {
   return allDests.filter((d) => d.deliveryStatus === 'WIRED');
 }
 
-test('[V4-08F.1-01] Wave V4-08F.1 (2/2): Unified Approvals stays scoped to AGENCY (3 demoted destinations stay NOT_AVAILABLE)', () => {
+test('[V4-08F.1-01] Wave V4-08F.1 (2/2): legacy Unified Approvals stays scoped to AGENCY; two separately proven Buyer approval tabs are wired', () => {
   const counts = getManifestCounts();
   assert.equal(counts.totalModules, 51);
   assert.equal(counts.totalDestinations, 288);
@@ -741,10 +745,10 @@ test('[V4-08F.1-01] Wave V4-08F.1 (2/2): Unified Approvals stays scoped to AGENC
       .flatMap((m) => m.destinations)
       .find((d) => d.id === destId);
     assert.ok(dest);
-    assert.equal(dest.capabilityStatus, 'PLANNED_BACKEND');
-    assert.equal(dest.deliveryStatus, destId === 'buyer.approvals.pending-reports' ? 'INTEGRATION_PENDING' : 'NOT_AVAILABLE');
+    assert.equal(dest.capabilityStatus, surface === 'BUYER' ? 'API_READY' : 'PLANNED_BACKEND');
+    assert.equal(dest.deliveryStatus, surface === 'BUYER' ? 'WIRED' : 'NOT_AVAILABLE');
     assert.equal(dest.verificationStatus, 'UNVERIFIED');
-    assert.equal(dest.legacyTabId, undefined);
+    assert.equal(dest.legacyTabId, surface === 'BUYER' ? destId : undefined);
   }
 
   assert.equal(resolveLegacyTabToDestinationId('ADMIN', 'unified-approvals'), null);
@@ -770,7 +774,7 @@ test('[V4-08F.1-01] Wave V4-08F.1 (2/2): Unified Approvals stays scoped to AGENC
   );
 });
 
-test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinations remain wired (104/288 total wired, 0 VERIFIED) with WORKER dock & role isolation intact', () => {
+test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinations remain wired (118/288 total wired, 0 VERIFIED) with WORKER dock & role isolation intact', () => {
   const counts = getManifestCounts();
   assert.equal(counts.totalModules, 51);
   assert.equal(counts.totalDestinations, 288);
@@ -832,7 +836,7 @@ test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinat
   );
 });
 
-test('[V4-08H.2-01] Wave V4-08H.2: +17 Team Reliability & Standby Callout destinations wired (104/288 total wired, 0 VERIFIED) with Light Mode purity', () => {
+test('[V4-08H.2-01] Wave V4-08H.2: +17 Team Reliability & Standby Callout destinations wired (118/288 total wired, 0 VERIFIED) with Light Mode purity', () => {
   const counts = getManifestCounts();
   assert.equal(counts.totalModules, 51);
   assert.equal(counts.totalDestinations, 288);
@@ -901,21 +905,24 @@ test('[V4-08H.2-01] Wave V4-08H.2: +17 Team Reliability & Standby Callout destin
   }
 });
 
-test('GM25 35 canonical destinations are integration-pending and never falsely verified', () => {
+test('GM25 35 canonical destinations: 32 still integration-pending, 3 Batch 2 wired, never falsely verified', () => {
   assert.equal(GM25_CATALOG.length, 35);
   assert.equal(new Set(GM25_CATALOG.map((entry) => entry.id)).size, 35);
   const dests = NAVIGATION_MANIFEST.flatMap((module) => module.destinations);
+  const promoted = new Set(['buyer.approvals.pending-reports', 'buyer.home.shift-feed', 'buyer.home.today-shifts']);
+  assert.equal(GM25_CATALOG.filter((entry) => promoted.has(entry.id)).length, 3);
   for (const entry of GM25_CATALOG) {
     const dest = dests.find((item) => item.id === entry.id);
     assert.ok(dest, entry.id);
     assert.equal(dest.surface, entry.surface);
-    assert.equal(dest.deliveryStatus, 'INTEGRATION_PENDING');
+    assert.equal(dest.deliveryStatus, promoted.has(entry.id) ? 'WIRED' : 'INTEGRATION_PENDING');
+    if (promoted.has(entry.id)) assert.equal(dest.legacyTabId, entry.id);
     assert.equal(dest.verificationStatus, 'UNVERIFIED');
   }
   const counts = getManifestCounts();
-  assert.equal(counts.byDelivery.WIRED, 104);
-  assert.equal(counts.byDelivery.INTEGRATION_PENDING, 35);
-  assert.equal(counts.byDelivery.NOT_AVAILABLE, 123);
+  assert.equal(counts.byDelivery.WIRED, 118);
+  assert.equal(counts.byDelivery.INTEGRATION_PENDING, 32);
+  assert.equal(counts.byDelivery.NOT_AVAILABLE, 112);
   assert.equal(counts.byDelivery.STATIC_LOCAL, 26);
 });
 
@@ -974,4 +981,137 @@ test('Batch 1: exactly 32 role-scoped lazy rail mounts with exact initial destin
   assert.ok(shell.includes('hideErrorDetail'));
   assert.ok(shell.includes('data-testid="batch1-live-destination"'));
   assert.ok(shell.includes('standalone && batch1RailItems.length > 0'));
+});
+
+test('Batch 2: exactly 14 role-scoped lazy rail mounts with exact initial destination and no false VERIFIED', () => {
+  const candidates = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'engineering/blueprints/batch2-candidates.json'), 'utf8')).candidates as Array<{
+    destinationId: string; surface: AppSurface; panel: string; panelFile: string;
+  }>;
+  const shell = fs.readFileSync(path.join(process.cwd(), 'src/views/ProductShellView.tsx'), 'utf8');
+  const mountBlock = shell.split('const BATCH2_MOUNTS = ')[1].split(']);')[0];
+  const rows = [...mountBlock.matchAll(/\['([^']+)', \{ role: '([^']+)', render: .*?<Lazy(\w+) (.*?) \/> \}\],/g)];
+  assert.equal(candidates.length, 14);
+  assert.equal(rows.length, 14);
+  assert.equal(new Set(rows.map((row) => row[1])).size, 14);
+  const roles = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'PUBLIC'] as const;
+  assert.deepEqual(roles.map((role) => rows.filter((row) => row[2] === role).length), [4, 6, 4, 0, 0]);
+  const directDestinationPanels = new Set(['V4AdminCommandPanel', 'V4BuyerHomeOpsPanel']);
+  for (const candidate of candidates) {
+    const { destinationId: id, surface, panel, panelFile } = candidate;
+    const row = rows.find((r) => r[1] === id);
+    assert.ok(row, id);
+    assert.equal(row[2], surface);
+    assert.equal(row[3], panel);
+    if (panel === 'V4BuyerHomeOpsPanel') assert.ok(row[4].includes('allowedTabs={BATCH2_BUYER_HOME_TABS}'), id);
+    if (panel === 'V4ExtBuyerApprovalsPanel') assert.ok(row[4].includes('allowedTabs={BATCH2_BUYER_APPROVAL_TABS}'), id);
+    assert.ok(shell.includes(`lazy(() => import('../components/${panel}'))`));
+    assert.ok(fs.existsSync(path.join(process.cwd(), panelFile)));
+    if (directDestinationPanels.has(panel)) {
+      assert.ok(row[4].includes(`activeDestinationId="${id}"`), id);
+      assert.ok(row[4].includes('user={user}'), id);
+      assert.ok(row[4].includes('onSessionExpired={onSessionExpired}'), id);
+      if (surface === 'BUYER') assert.ok(row[4].includes('propertyId={user.propertyId ?? null}'), id);
+    } else {
+      const initialTab = id.split('.').at(-1);
+      assert.ok(row[4].includes(`initialTab="${initialTab}"`), id);
+      assert.ok(row[4].includes('authUser={user}'), id);
+      assert.ok(row[4].includes('authToken={token}'), id);
+      assert.ok(row[4].includes('onCurrentSessionRevoked={onCurrentSessionRevoked}'), id);
+    }
+    const dest = NAVIGATION_MODULES_BY_SURFACE[surface].flatMap((mod) => mod.destinations).find((d) => d.id === id);
+    assert.ok(dest, id);
+    assert.equal(dest.deliveryStatus, 'WIRED', id);
+    assert.equal(dest.capabilityStatus, 'API_READY', id);
+    assert.equal(dest.verificationStatus, 'UNVERIFIED', id);
+    assert.equal(dest.legacyTabId, id);
+    assert.equal((dest as ManifestDestination).evidenceRef, undefined);
+    for (const role of roles) {
+      assert.equal(getVisibleRailModules(role).flatMap((m) => m.destinations).some((d) => d.id === id), role === surface, id);
+      assert.equal(getCommandPaletteDestinations(role).some((d) => d.id === id), role === surface, id);
+      assert.equal(resolveLegacyTabToDestinationId(role, id), role === surface ? id : null, id);
+    }
+  }
+  assert.ok(shell.includes('dest.legacyTabId === dest.id && BATCH2_MOUNTS.get(dest.id)?.role === user.role'));
+  assert.ok(shell.includes('batch2Mount && batch2Mount.role === user.role'));
+  assert.ok(shell.includes('batch2RailItems.some((item) => item.id === effectiveNavId)'));
+  assert.ok(shell.includes('hideErrorDetail'));
+  assert.ok(shell.includes('data-testid="batch2-live-destination"'));
+  const homeTabs = shell.split('const BATCH2_BUYER_HOME_TABS = [')[1].split('] as const')[0];
+  const approvalTabs = shell.split('const BATCH2_BUYER_APPROVAL_TABS = [')[1].split('] as const')[0];
+  assert.deepEqual([...homeTabs.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), candidates.filter((c) => c.panel === 'V4BuyerHomeOpsPanel').map((c) => c.destinationId).sort());
+  assert.deepEqual([...approvalTabs.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), candidates.filter((c) => c.panel === 'V4ExtBuyerApprovalsPanel').map((c) => c.destinationId.split('.').at(-1)).sort());
+  assert.ok(fs.readFileSync('src/components/V4BuyerHomeOpsPanel.tsx', 'utf8').includes('allowedTabs.map((dest)'));
+  assert.ok(fs.readFileSync('src/components/V4ExtBuyerApprovalsPanel.tsx', 'utf8').includes('DEST_ENTRIES.filter((entry) => !allowedTabs || allowedTabs.includes('));
+  for (const id of ['buyer.home.quick-rebook', 'buyer.approvals.early-release', 'buyer.approvals.break-rules', 'buyer.approvals.headcount-edits']) {
+    assert.equal(getVisibleRailModules('BUYER').flatMap((m) => m.destinations).some((d) => d.id === id), false, id);
+  }
+  assert.ok(shell.includes('...batch1RailItems, ...batch2RailItems'));
+  assert.ok(shell.includes('[&_button]:min-h-11 [&_button]:min-w-11'));
+  assert.ok(shell.includes('overflow-x-auto [overflow-wrap:anywhere]'));
+  const proof = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'engineering/blueprints/batch2-proof-results.json'), 'utf8'));
+  assert.equal(proof.pass, 14);
+  assert.equal(proof.fail, 0);
+  assert.equal(proof.vacuousIsolation, 0);
+  assert.equal(proof.failedReadback, 0);
+  assert.deepEqual(proof.results.map((r: {destinationId: string}) => r.destinationId).sort(), candidates.map((r) => r.destinationId).sort());
+  for (const result of proof.results) {
+    assert.equal(result.verdict, 'PASS');
+    assert.equal(result.markerFoundA, true);
+    assert.equal(result.markerFoundB, true);
+  }
+});
+
+test('Batch 2: each real React panel renders the exact selected tab and no unpromoted sibling tabs (SSR only)', async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { V4AdminCommandPanel } = await import('../components/V4AdminCommandPanel');
+  const { V4BuyerHomeOpsPanel } = await import('../components/V4BuyerHomeOpsPanel');
+  const { V4ExtBuyerApprovalsPanel } = await import('../components/V4ExtBuyerApprovalsPanel');
+  const { V4AgencyHomeOpsPanel } = await import('../components/V4AgencyHomeOpsPanel');
+  const candidates = JSON.parse(fs.readFileSync('engineering/blueprints/batch2-candidates.json', 'utf8')).candidates as Array<{
+    destinationId: string; surface: 'ADMIN' | 'BUYER' | 'AGENCY'; panel: string;
+  }>;
+  const expectedLabels: Record<string, string> = {
+    'admin.command.broadcasts': 'Broadcasts',
+    'admin.command.city-board': 'City Pulse',
+    'admin.command.handover': 'Shift Handover',
+    'admin.command.sla-timers': 'SLA Watchlist',
+    'agency.home.check-in-live': 'Live Arrival Pulse',
+    'agency.home.handover': 'Desk Handover',
+    'agency.home.notifications': 'Dispatch Feed',
+    'agency.home.urgent-fill': 'Urgent Gaps',
+    'buyer.approvals.history': 'Decision History',
+    'buyer.approvals.pending-reports': 'Shift Reports',
+    'buyer.home.alerts': 'Property Alerts',
+    'buyer.home.contacts': 'Duty Contacts',
+    'buyer.home.shift-feed': 'Activity Timeline',
+    'buyer.home.today-shifts': 'Today’s Shifts',
+  };
+  assert.equal(candidates.length, 14);
+  for (const candidate of candidates) {
+    const { destinationId: id, surface: role, panel } = candidate;
+    const user = { sub: 'test-user', tenantId: 'test-tenant', role, displayName: 'Test user', propertyId: 'test-property' };
+    const tab = id.split('.').at(-1);
+    let markup: string;
+    if (panel === 'V4AdminCommandPanel') {
+      markup = renderToStaticMarkup(createElement(V4AdminCommandPanel, { user, activeDestinationId: id }));
+    } else if (panel === 'V4BuyerHomeOpsPanel') {
+      markup = renderToStaticMarkup(createElement(V4BuyerHomeOpsPanel, { user, activeDestinationId: id,
+        allowedTabs: ['buyer.home.today-shifts', 'buyer.home.alerts', 'buyer.home.shift-feed', 'buyer.home.contacts'] }));
+    } else if (panel === 'V4ExtBuyerApprovalsPanel') {
+      assert.ok(tab === 'history' || tab === 'pending-reports');
+      markup = renderToStaticMarkup(createElement(V4ExtBuyerApprovalsPanel, { authUser: user, initialTab: tab,
+        allowedTabs: ['pending-reports', 'history'] }));
+    } else {
+      assert.equal(panel, 'V4AgencyHomeOpsPanel');
+      assert.ok(tab === 'urgent-fill' || tab === 'check-in-live' || tab === 'notifications' || tab === 'handover');
+      markup = renderToStaticMarkup(createElement(V4AgencyHomeOpsPanel, { authUser: user, initialTab: tab }));
+    }
+    const tabs = [...markup.matchAll(/<button[^>]*role="tab"[^>]*>(.*?)<\/button>/gs)];
+    const labels = tabs.map((match) => match[1].replace(/<[^>]*>/g, ''));
+    const selected = tabs.filter((match) => match[0].includes('aria-selected="true"'));
+    assert.equal(selected.length, 1, id);
+    assert.equal(selected[0][1].replace(/<[^>]*>/g, ''), expectedLabels[id], id);
+    assert.deepEqual(labels.sort(), candidates.filter((c) => c.panel === panel).map((c) => expectedLabels[c.destinationId]).sort(), id);
+  }
 });

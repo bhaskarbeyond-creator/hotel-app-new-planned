@@ -41,6 +41,7 @@ export interface V4ExtBuyerApprovalsPanelProps {
   authToken?: string | null;
   authUser?: ClientSessionUser | null;
   initialTab?: V4ExtBuyerApprovalsTab;
+  allowedTabs?: readonly V4ExtBuyerApprovalsTab[];
   onCurrentSessionRevoked?: (notice?: { status: number; code: string; message: string }) => void;
   onRequestMfaStepUp?: (opts: {
     proposalId: string;
@@ -87,6 +88,7 @@ export function V4ExtBuyerApprovalsPanel({
   authToken,
   authUser,
   initialTab = 'pending-reports',
+  allowedTabs,
   onCurrentSessionRevoked,
   onRequestMfaStepUp,
 }: V4ExtBuyerApprovalsPanelProps) {
@@ -101,9 +103,12 @@ export function V4ExtBuyerApprovalsPanel({
   const checkerReasonInputId = useId();
   const mfaTotpInputId = useId();
 
-  const [activeTab, setActiveTab] = useState<V4ExtBuyerApprovalsTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<V4ExtBuyerApprovalsTab>(() =>
+    !allowedTabs || allowedTabs.includes(initialTab) ? initialTab : allowedTabs[0] ?? 'pending-reports'
+  );
   const [records, setRecords] = useState<Ext038RecordItem[]>([]);
   const [proposals, setProposals] = useState<Ext038ProposalItem[]>([]);
+  const [proposalState, setProposalState] = useState<'loading' | 'ready' | 'partial' | 'unavailable'>('loading');
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -138,6 +143,8 @@ export function V4ExtBuyerApprovalsPanel({
 
   const isAuthorized = Boolean(authUser && (authUser.role === 'BUYER' || authUser.role === 'ADMIN'));
   const currentEntry = DEST_ENTRIES.find((d) => d.panelTab === activeTab) ?? DEST_ENTRIES[0];
+  const scopedDestinationId = allowedTabs ? currentEntry?.id : undefined;
+  const visibleProposals = scopedDestinationId ? proposals.filter((p) => p.destinationId === scopedDestinationId) : proposals;
 
   const loadData = useCallback(
     async (cursor?: string | null) => {
@@ -149,10 +156,14 @@ export function V4ExtBuyerApprovalsPanel({
       const ctrl = new AbortController();
       abortRef.current = ctrl;
       setLoading(true);
-      if (!cursor) setErrorMsg(null);
+      if (!cursor) {
+        setErrorMsg(null);
+        if (allowedTabs) setProposalState('loading');
+      }
       const [recRes, propRes] = await Promise.all([
         fetchExt038Records({
           domainKey: 'BUYER_APPROVALS',
+          destinationId: scopedDestinationId,
           cursor,
           authToken,
           signal: ctrl.signal,
@@ -167,17 +178,24 @@ export function V4ExtBuyerApprovalsPanel({
               onSessionRevoked: onCurrentSessionRevoked,
             }),
       ]);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || ctrl.signal.aborted) return;
       setLoading(false);
+      if (propRes?.ok) {
+        setProposals(propRes.data.items);
+        setProposalState(propRes.data.nextCursor ? 'partial' : 'ready');
+      } else if (propRes && allowedTabs) {
+        setProposals([]);
+        setProposalState('unavailable');
+        if (propRes.code !== 'ABORTED') setErrorMsg(`${propRes.code}: ${propRes.message}`);
+      }
       if (!recRes.ok) {
         if (recRes.code !== 'ABORTED') setErrorMsg(`${recRes.code}: ${recRes.message}`);
         return;
       }
       setRecords((prev) => (cursor ? [...prev, ...recRes.data.items] : recRes.data.items));
       setNextCursor(recRes.data.nextCursor);
-      if (propRes?.ok) setProposals(propRes.data.items);
     },
-    [authToken, isAuthorized, onCurrentSessionRevoked]
+    [authToken, isAuthorized, onCurrentSessionRevoked, scopedDestinationId, allowedTabs]
   );
 
   useEffect(() => {
@@ -266,7 +284,7 @@ export function V4ExtBuyerApprovalsPanel({
   };
 
   const handleOpenDecision = async (proposalId: string, decision: 'APPROVED' | 'REJECTED') => {
-    if (!isAuthorized) return;
+    if (!isAuthorized || (allowedTabs && !visibleProposals.some((p) => p.id === proposalId))) return;
     setErrorMsg(null);
     setStatusMsg(null);
     setMfaError(null);
@@ -288,7 +306,7 @@ export function V4ExtBuyerApprovalsPanel({
 
   const handleConfirmMfaDecision = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mfaPrompt) return;
+    if (!mfaPrompt || (allowedTabs && !visibleProposals.some((p) => p.id === mfaPrompt.proposalId))) return;
     setMfaBusy(true);
     setMfaError(null);
     const stepUpRes = await obtainExt038MfaStepUp({
@@ -348,6 +366,11 @@ export function V4ExtBuyerApprovalsPanel({
   }
 
   const visible = records.filter((r) => !currentEntry || r.destinationId === currentEntry.id);
+  const proposalNotice = lang === 'te'
+    ? { partial: 'మొదటి పేజీ మాత్రమే. మరిన్ని ప్రతిపాదనలు ఉండవచ్చు.', unavailable: 'ప్రతిపాదనల స్థితి తెలియదు. మళ్లీ ప్రయత్నించండి.', empty: 'ఈ ట్యాబ్‌లో ప్రతిపాదనలు లేవు.' }
+    : lang === 'hi'
+      ? { partial: 'केवल पहला पृष्ठ। और प्रस्ताव हो सकते हैं।', unavailable: 'प्रस्तावों की स्थिति अज्ञात है। फिर प्रयास करें।', empty: 'इस टैब में कोई प्रस्ताव नहीं है।' }
+      : { partial: 'First page only. More proposals may exist.', unavailable: 'Proposal status is unknown. Retry to refresh.', empty: 'No proposals in this tab.' };
 
   return (
     <div className="space-y-4">
@@ -371,7 +394,7 @@ export function V4ExtBuyerApprovalsPanel({
         </div>
 
         <div role="tablist" aria-label={meta.title} className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3">
-          {DEST_ENTRIES.map((entry) => {
+          {DEST_ENTRIES.filter((entry) => !allowedTabs || allowedTabs.includes(entry.panelTab as V4ExtBuyerApprovalsTab)).map((entry) => {
             const tabId = entry.panelTab as V4ExtBuyerApprovalsTab;
             const selected = activeTab === tabId;
             return (
@@ -380,7 +403,17 @@ export function V4ExtBuyerApprovalsPanel({
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => setActiveTab(tabId)}
+                onClick={() => {
+                  setActiveTab(tabId);
+                  if (allowedTabs && tabId !== activeTab) {
+                    abortRef.current?.abort();
+                    setProposalState('loading');
+                    setRecords([]);
+                    setNextCursor(null);
+                    setMfaPrompt(null);
+                    setMfaTotpCode('');
+                  }
+                }}
                 className={`inline-flex items-center px-3.5 py-2 min-h-11 rounded-[var(--ao-radius-button)] text-sm font-medium border whitespace-nowrap shrink-0 ${
                   selected
                     ? 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol)]'
@@ -486,10 +519,15 @@ export function V4ExtBuyerApprovalsPanel({
             </SurfaceCard>
           )}
 
-          {proposals.length === 0 ? (
-            <p className="text-sm text-[var(--ao-muted)] py-2">{common.emptyProposals}</p>
+          {allowedTabs && proposalState !== 'ready' && (
+            <p role={proposalState === 'unavailable' ? 'alert' : 'status'} className="text-sm text-[var(--ao-muted)] py-2">
+              {proposalState === 'loading' ? common.loadingLabel : proposalNotice[proposalState]}
+            </p>
+          )}
+          {visibleProposals.length === 0 ? (
+            (!allowedTabs || proposalState === 'ready') && <p className="text-sm text-[var(--ao-muted)] py-2">{allowedTabs ? proposalNotice.empty : common.emptyProposals}</p>
           ) : (
-            proposals.map((prop) => (
+            visibleProposals.map((prop) => (
               <MakerCheckerDiffCard
                 key={prop.id}
                 title={`${prop.actionCode} · ${prop.destinationId}`}
@@ -503,10 +541,10 @@ export function V4ExtBuyerApprovalsPanel({
                 footer={
                   prop.canDecide ? (
                     <>
-                      <Button variant="primary" size="md" className="min-h-11" disabled={submitting || mfaBusy} onClick={() => void handleOpenDecision(prop.id, 'APPROVED')}>
+                      <Button variant="primary" size="md" className="min-h-11" disabled={submitting || mfaBusy || Boolean(allowedTabs && proposalState === 'loading')} onClick={() => void handleOpenDecision(prop.id, 'APPROVED')}>
                         {common.approveBtn}
                       </Button>
-                      <Button variant="secondary" size="md" className="min-h-11" disabled={submitting || mfaBusy} onClick={() => void handleOpenDecision(prop.id, 'REJECTED')}>
+                      <Button variant="secondary" size="md" className="min-h-11" disabled={submitting || mfaBusy || Boolean(allowedTabs && proposalState === 'loading')} onClick={() => void handleOpenDecision(prop.id, 'REJECTED')}>
                         {common.rejectBtn}
                       </Button>
                     </>

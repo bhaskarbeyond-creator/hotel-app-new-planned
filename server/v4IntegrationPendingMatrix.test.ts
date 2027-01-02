@@ -4,7 +4,7 @@
  * Audits:
  *   1. Every destination in `src/navigation/manifest.ts` with `deliveryStatus === 'INTEGRATION_PENDING'`
  *      (and refuses a "fake green" 0-item pass if `INTEGRATION_PENDING` count is 0).
- *   2. Every `WIRED` destination (including the 16 `UNVERIFIED` wired destinations) against live
+ *   2. Every `WIRED` destination (including all `UNVERIFIED` wired destinations) against live
  *      mounted routes in `server/index.ts` + real `createAtithiOpsServer` HTTP probes for:
  *        - Reachability (must NOT 404 or fall back to HTML)
  *        - Fail-closed Authentication (`401` unauthenticated)
@@ -1010,6 +1010,38 @@ const DESTINATION_ID_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
   },
 };
 
+// Batch 2 live routes are distinct from the existing GM25 compatibility probes.
+const BATCH2_WIRED_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  'admin.command.broadcasts': { handlerFile: 'server/v4FinalAdminOpsApi.ts', mountToken: '/api/v1/final-ops/admin/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/admin/command?destinationId=admin.command.broadcasts', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'admin.command.city-board': { handlerFile: 'server/v4FinalAdminOpsApi.ts', mountToken: '/api/v1/final-ops/admin/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/admin/command?destinationId=admin.command.city-board', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'admin.command.handover': { handlerFile: 'server/v4FinalAdminOpsApi.ts', mountToken: '/api/v1/final-ops/admin/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/admin/command?destinationId=admin.command.handover', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'admin.command.sla-timers': { handlerFile: 'server/v4FinalAdminOpsApi.ts', mountToken: '/api/v1/final-ops/admin/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/admin/command?destinationId=admin.command.sla-timers', allowedRoles: ['ADMIN'], deniedRoles: ['BUYER', 'AGENCY', 'WORKER'] },
+  'agency.home.check-in-live': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/home', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.home.handover': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/home', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.home.notifications': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/home', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'agency.home.urgent-fill': { handlerFile: 'server/v4FinalAgencyOpsApi.ts', mountToken: '/api/v1/final-ops/agency/', probeMethod: 'GET',
+    probePath: '/api/v1/final-ops/agency/home', allowedRoles: ['AGENCY', 'ADMIN'], deniedRoles: ['BUYER', 'WORKER'] },
+  'buyer.approvals.history': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=BUYER_APPROVALS&destinationId=buyer.approvals.history', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.approvals.pending-reports': { handlerFile: 'server/remainingOps038Api.ts', mountToken: '/api/v1/ext-038/', probeMethod: 'GET',
+    probePath: '/api/v1/ext-038/records?domainKey=BUYER_APPROVALS&destinationId=buyer.approvals.pending-reports', allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.home.alerts': { handlerFile: 'server/v4FinalBuyerOpsApi.ts', mountToken: '/api/v1/final-ops/buyer/', probeMethod: 'GET',
+    probePath: `/api/v1/final-ops/buyer/home?destinationId=buyer.home.alerts&propertyId=${PROP_A}`, allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.home.contacts': { handlerFile: 'server/v4FinalBuyerOpsApi.ts', mountToken: '/api/v1/final-ops/buyer/', probeMethod: 'GET',
+    probePath: `/api/v1/final-ops/buyer/home?destinationId=buyer.home.contacts&propertyId=${PROP_A}`, allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.home.shift-feed': { handlerFile: 'server/v4FinalBuyerOpsApi.ts', mountToken: '/api/v1/final-ops/buyer/', probeMethod: 'GET',
+    probePath: `/api/v1/final-ops/buyer/home?destinationId=buyer.home.shift-feed&propertyId=${PROP_A}`, allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+  'buyer.home.today-shifts': { handlerFile: 'server/v4FinalBuyerOpsApi.ts', mountToken: '/api/v1/final-ops/buyer/', probeMethod: 'GET',
+    probePath: `/api/v1/final-ops/buyer/home?destinationId=buyer.home.today-shifts&propertyId=${PROP_A}`, allowedRoles: ['BUYER', 'ADMIN'], deniedRoles: ['AGENCY', 'WORKER'] },
+};
+
 function createSafeMockPool(): QueryablePool {
   const client = {
     async query(sql: string, values?: unknown[]) {
@@ -1397,6 +1429,14 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   const unverifiedWiredDests = wiredDests.filter((d) => d.verificationStatus !== 'VERIFIED');
   const plannedDests = allDests.filter((d) => d.deliveryStatus === 'NOT_AVAILABLE');
 
+  assert.equal(wiredDests.length, 118);
+  assert.equal(unverifiedWiredDests.length, 118);
+  assert.equal(plannedDests.length, 112);
+  const batch2Candidates = JSON.parse(fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch2-candidates.json'), 'utf8')).candidates as Array<{destinationId: string}>;
+  assert.equal(batch2Candidates.length, 14);
+  assert.deepEqual(Object.keys(BATCH2_WIRED_ROUTE_MATRIX).sort(), batch2Candidates.map((row) => row.destinationId).sort());
+  for (const row of batch2Candidates) assert.ok(wiredDests.some((d) => d.id === row.destinationId), row.destinationId);
+
   const srv = await setupAuditServer();
   const pendingFindings: DestinationAuditFinding[] = [];
   const wiredFindings: DestinationAuditFinding[] = [];
@@ -1412,9 +1452,10 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
       );
     }
 
-    // 2. Audit EVERY WIRED destination (including all 16 UNVERIFIED destinations)
+    // 2. Audit EVERY WIRED destination, without treating offline reachability as verification.
     for (const dest of wiredDests) {
       const spec =
+        BATCH2_WIRED_ROUTE_MATRIX[dest.id] ??
         DESTINATION_ID_ROUTE_MATRIX[dest.id] ??
         (dest.legacyTabId ? LEGACY_TAB_ROUTE_MATRIX[dest.legacyTabId] : undefined);
       wiredFindings.push(
@@ -1485,6 +1526,7 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
         `(${wiredDests.length} WIRED [${unverifiedWiredDests.length} UNVERIFIED], ${plannedDests.length} NOT_AVAILABLE).`
     );
   }
+  assert.equal(integrationPendingDests.length, 32);
   for (const pf of pendingWithGaps) {
     honestBlockers.push(`PENDING[${pf.destinationId}] -> ${pf.gaps.join(', ')}`);
   }
@@ -1499,9 +1541,11 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   );
 });
 
-test('31 pending Buyer/Worker/Agency/Admin + Public catalog contracts: strict mounted HTTP reachability (offline reachability only)', async () => {
+test('14 pending Buyer/Worker contracts + Agency/Admin/Public catalog: all 31 legacy contracts: strict mounted HTTP reachability (offline reachability only)', async () => {
   const specs = Object.entries(DESTINATION_ID_ROUTE_MATRIX).filter(([, spec]) => spec.expectedSuccessStatus === 200);
   assert.equal(specs.length, 31);
+  const promotedLegacy = new Set(['buyer.home.today-shifts', 'buyer.home.shift-feed']);
+  assert.equal(specs.filter(([id]) => promotedLegacy.has(id)).length, 2);
   const allDests = NAVIGATION_MANIFEST.flatMap((m) => m.destinations);
   const indexSrc = fs.readFileSync(path.join(ROOT, 'server/index.ts'), 'utf8');
   const srv = await setupAuditServer();
@@ -1509,7 +1553,7 @@ test('31 pending Buyer/Worker/Agency/Admin + Public catalog contracts: strict mo
     for (const [id, spec] of specs) {
       const dest = allDests.find((d) => d.id === id);
       assert.ok(dest, id);
-      assert.equal(dest.deliveryStatus, 'INTEGRATION_PENDING');
+      assert.equal(dest.deliveryStatus, promotedLegacy.has(id) ? 'WIRED' : 'INTEGRATION_PENDING');
       const finding = await auditSpec(dest, spec, indexSrc, new Map(), srv.baseUrl, srv.tokens);
       assert.deepEqual(finding.gaps, [], id);
     }

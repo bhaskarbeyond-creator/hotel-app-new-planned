@@ -542,10 +542,6 @@ function destEntry(
 
 export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntry>> = {
   // ADMIN (47)
-  'admin.command.city-board': entry('admin-command', 'COMING_SOON'),
-  'admin.command.sla-timers': entry('admin-command', 'COMING_SOON'),
-  'admin.command.broadcasts': entry('admin-command', 'COMING_SOON'),
-  'admin.command.handover': entry('admin-command', 'COMING_SOON'),
   'admin.approvals.inbox': destEntry('admin.approvals.inbox', 'APPROVAL_REQUIRED'),
   'admin.approvals.rate-cards': entry('admin-approvals', 'APPROVAL_REQUIRED'),
   'admin.approvals.credit-limits': entry('admin-approvals', 'APPROVAL_REQUIRED'),
@@ -584,22 +580,16 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'admin.access.ip-rules': entry('admin-access', 'APPROVAL_REQUIRED'),
 
   // BUYER (51)
-  'buyer.home.today-shifts': entry('buyer-home', 'COMING_SOON'),
-  'buyer.home.alerts': entry('buyer-home', 'COMING_SOON'),
   'buyer.home.quick-rebook': entry('buyer-home', 'COMING_SOON'),
-  'buyer.home.shift-feed': entry('buyer-home', 'COMING_SOON'),
-  'buyer.home.contacts': entry('buyer-home', 'COMING_SOON'),
   'buyer.bookings.templates': entry('buyer-bookings', 'COMING_SOON'),
   'buyer.bookings.drafts': entry('buyer-bookings', 'COMING_SOON'),
   'buyer.bookings.quotes': entry('buyer-bookings', 'COMING_SOON'),
   'buyer.gate.checkouts': entry('buyer-gate', 'COMING_SOON'),
   'buyer.gate.supervisor-pad': entry('buyer-gate', 'COMING_SOON'),
   'buyer.gate.uniform-check': entry('buyer-gate', 'COMING_SOON'),
-  'buyer.approvals.pending-reports': destEntry('buyer.approvals.pending-reports', 'APPROVAL_REQUIRED'),
   'buyer.approvals.early-release': entry('buyer-approvals', 'APPROVAL_REQUIRED'),
   'buyer.approvals.break-rules': entry('buyer-approvals', 'APPROVAL_REQUIRED'),
   'buyer.approvals.headcount-edits': entry('buyer-approvals', 'APPROVAL_REQUIRED'),
-  'buyer.approvals.history': destEntry('buyer.approvals.history', 'APPROVAL_REQUIRED'),
   'buyer.leads.briefing-notes': entry('buyer-leads', 'COMING_SOON'),
   'buyer.invoices.fy-schedule': entry('buyer-invoices', 'APPROVAL_REQUIRED'),
   'buyer.invoices.gst-downloads': entry('buyer-invoices', 'APPROVAL_REQUIRED'),
@@ -625,10 +615,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.settings.sessions': entry('buyer-settings', 'COMING_SOON'),
 
   // AGENCY (46)
-  'agency.home.urgent-fill': entry('agency-home', 'COMING_SOON'),
-  'agency.home.check-in-live': entry('agency-home', 'COMING_SOON'),
-  'agency.home.notifications': entry('agency-home', 'COMING_SOON'),
-  'agency.home.handover': entry('agency-home', 'COMING_SOON'),
   'agency.jobs.open-bids': entry('agency-jobs', 'COMING_SOON'),
   'agency.jobs.history': entry('agency-jobs', 'COMING_SOON'),
   'agency.dispatch.board': entry('agency-dispatch', 'COMING_SOON'),

@@ -220,6 +220,11 @@ const LazyV4ExtAgencyReliabilityPanel = lazy(() => import('../components/V4ExtAg
 const LazyV4ExtBuyerRelationsPanel = lazy(() => import('../components/V4ExtBuyerRelationsPanel'));
 const LazyV4ExtWorkerRightsPanel = lazy(() => import('../components/V4ExtWorkerRightsPanel'));
 
+const LazyV4AdminCommandPanel = lazy(() => import('../components/V4AdminCommandPanel'));
+const LazyV4AgencyHomeOpsPanel = lazy(() => import('../components/V4AgencyHomeOpsPanel'));
+const LazyV4BuyerHomeOpsPanel = lazy(() => import('../components/V4BuyerHomeOpsPanel'));
+const LazyV4ExtBuyerApprovalsPanel = lazy(() => import('../components/V4ExtBuyerApprovalsPanel'));
+
 // Exact shell destinations from the Batch 1 mount spec. This allowlist is separate
 // from pending/unified fallback routes: a destination is mounted only if its live
 // manifest row, rail tab and authenticated role agree.
@@ -262,6 +267,29 @@ const BATCH1_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1Mo
   ['worker.appeals.evidence', { role: 'WORKER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtWorkerRightsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="evidence" /> }],
   ['worker.appeals.resolved', { role: 'WORKER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtWorkerRightsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="resolved" /> }],
   ['worker.appeals.sla', { role: 'WORKER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtWorkerRightsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="sla" /> }],
+]);
+
+const BATCH2_BUYER_HOME_TABS = [
+  'buyer.home.today-shifts', 'buyer.home.alerts', 'buyer.home.shift-feed', 'buyer.home.contacts',
+] as const;
+const BATCH2_BUYER_APPROVAL_TABS = ['pending-reports', 'history'] as const;
+
+// Exact Batch 2 proof cohort; keep separate from legacy GM25 compatibility routes.
+const BATCH2_MOUNTS = new Map<string, { role: UserRole; render: (props: Batch1MountProps) => React.ReactNode }>([
+  ['admin.command.broadcasts', { role: 'ADMIN', render: ({ user, onSessionExpired }) => <LazyV4AdminCommandPanel user={user} onSessionExpired={onSessionExpired} activeDestinationId="admin.command.broadcasts" /> }],
+  ['admin.command.city-board', { role: 'ADMIN', render: ({ user, onSessionExpired }) => <LazyV4AdminCommandPanel user={user} onSessionExpired={onSessionExpired} activeDestinationId="admin.command.city-board" /> }],
+  ['admin.command.handover', { role: 'ADMIN', render: ({ user, onSessionExpired }) => <LazyV4AdminCommandPanel user={user} onSessionExpired={onSessionExpired} activeDestinationId="admin.command.handover" /> }],
+  ['admin.command.sla-timers', { role: 'ADMIN', render: ({ user, onSessionExpired }) => <LazyV4AdminCommandPanel user={user} onSessionExpired={onSessionExpired} activeDestinationId="admin.command.sla-timers" /> }],
+  ['agency.home.check-in-live', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyHomeOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="check-in-live" /> }],
+  ['agency.home.handover', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyHomeOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="handover" /> }],
+  ['agency.home.notifications', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyHomeOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="notifications" /> }],
+  ['agency.home.urgent-fill', { role: 'AGENCY', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4AgencyHomeOpsPanel authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="urgent-fill" /> }],
+  ['buyer.approvals.history', { role: 'BUYER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtBuyerApprovalsPanel allowedTabs={BATCH2_BUYER_APPROVAL_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="history" /> }],
+  ['buyer.approvals.pending-reports', { role: 'BUYER', render: ({ user, token, onCurrentSessionRevoked }) => <LazyV4ExtBuyerApprovalsPanel allowedTabs={BATCH2_BUYER_APPROVAL_TABS} authToken={token} authUser={user} onCurrentSessionRevoked={onCurrentSessionRevoked} initialTab="pending-reports" /> }],
+  ['buyer.home.alerts', { role: 'BUYER', render: ({ user, onSessionExpired }) => <LazyV4BuyerHomeOpsPanel allowedTabs={BATCH2_BUYER_HOME_TABS} user={user} onSessionExpired={onSessionExpired} activeDestinationId="buyer.home.alerts" propertyId={user.propertyId ?? null} /> }],
+  ['buyer.home.contacts', { role: 'BUYER', render: ({ user, onSessionExpired }) => <LazyV4BuyerHomeOpsPanel allowedTabs={BATCH2_BUYER_HOME_TABS} user={user} onSessionExpired={onSessionExpired} activeDestinationId="buyer.home.contacts" propertyId={user.propertyId ?? null} /> }],
+  ['buyer.home.shift-feed', { role: 'BUYER', render: ({ user, onSessionExpired }) => <LazyV4BuyerHomeOpsPanel allowedTabs={BATCH2_BUYER_HOME_TABS} user={user} onSessionExpired={onSessionExpired} activeDestinationId="buyer.home.shift-feed" propertyId={user.propertyId ?? null} /> }],
+  ['buyer.home.today-shifts', { role: 'BUYER', render: ({ user, onSessionExpired }) => <LazyV4BuyerHomeOpsPanel allowedTabs={BATCH2_BUYER_HOME_TABS} user={user} onSessionExpired={onSessionExpired} activeDestinationId="buyer.home.today-shifts" propertyId={user.propertyId ?? null} /> }],
 ]);
 
 function renderLazyPanel(node: React.ReactNode, label: string) {
@@ -2358,7 +2386,16 @@ export function ProductShellView({
         )
       )
     : [];
-  const railItems = [...legacyRailItems, ...batch1RailItems];
+  const batch2RailItems: AppShellRailItem[] = standalone && user
+    ? getVisibleRailModules(user.role).flatMap((mod) =>
+        mod.destinations.flatMap((dest) =>
+          dest.legacyTabId === dest.id && BATCH2_MOUNTS.get(dest.id)?.role === user.role
+            ? [{ id: dest.id, label: dest.label, group: mod.group, icon: <ClipboardList className="h-4 w-4" /> }]
+            : []
+        )
+      )
+    : [];
+  const railItems = [...legacyRailItems, ...batch1RailItems, ...batch2RailItems];
 
   const pendingCatalog = useMemo(
     () => (standalone && user?.role === 'ADMIN' ? getPendingDestinations() : []),
@@ -2381,6 +2418,10 @@ export function ProductShellView({
 
   const batch1Mount = standalone && user && batch1RailItems.some((item) => item.id === effectiveNavId)
     ? BATCH1_MOUNTS.get(effectiveNavId)
+    : undefined;
+
+  const batch2Mount = standalone && user && batch2RailItems.some((item) => item.id === effectiveNavId)
+    ? BATCH2_MOUNTS.get(effectiveNavId)
     : undefined;
 
   const toShortDockLabel = (label: string) =>
@@ -3359,6 +3400,23 @@ export function ProductShellView({
               >
                 <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
                   {batch1Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
+                </Suspense>
+              </LazyDestinationErrorBoundary>
+            </div>
+          )}
+          {batch2Mount && batch2Mount.role === user.role && (
+            <div data-testid="batch2-live-destination" data-destination-id={effectiveNavId}
+              className="min-w-0 max-w-full overflow-x-auto [overflow-wrap:anywhere] [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] [&_form_div]:min-w-0 [&_input]:min-w-0 [&_input]:min-h-11 [&_select]:min-w-0 [&_select]:min-h-11 [&_textarea]:max-w-full [&_textarea]:min-w-0 [&_textarea]:min-h-11 [&_summary]:min-h-11 [&_input]:max-w-full [&_select]:max-w-full [&_[role=tab]]:max-w-full [&_[role=tab]]:whitespace-normal">
+              <LazyDestinationErrorBoundary
+                key={`${user.tenantId}:${user.sub}:${user.role}:${effectiveNavId}`}
+                resetKey={effectiveNavId}
+                onBack={() => handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role])}
+                backLabel={t('shell.error.backToOverview')}
+                fallbackMessage={t('shell.error.failedToLoad')}
+                hideErrorDetail
+              >
+                <Suspense fallback={<LoadingSkeleton rows={3} label={t('shell.loading.generic')} />}>
+                  {batch2Mount.render({ user, token, onCurrentSessionRevoked: handleCurrentSessionRevoked, onSessionExpired: handleBatch1SessionExpired })}
                 </Suspense>
               </LazyDestinationErrorBoundary>
             </div>
