@@ -240,9 +240,21 @@ const CATALOG_ENTRIES: readonly PublicCatalogDestination[] = Object.freeze([
       'Rapid pilot launch with sandbox QR gate and muster close verification',
     ],
     metadata: {
-      intakeRoute: '/api/v1/public/intake/demo',
+      // Honest live destination. The previously advertised `/intake/demo` path never existed on this
+      // server, so consumers of this catalogue were pointed at a dead route while the real anonymous
+      // intake stayed unadvertised. What the server actually answers (server/gm25/gm25PublicIntakeRoutes.ts
+      // GM25_PUBLIC_DEMO_ROUTE, mounted by server/index.ts) is a POST guarded by CSRF whose token is
+      // minted by GET /api/v1/public/csrf as a __Host- Cookie plus a JSON csrfToken; the intake handler
+      // also compares an `atithi_csrf` double-submit cookie when one is present. This is exactly the
+      // sequence src/components/gm25/Gm25PublicRoute.tsx performs. Pinned live by
+      // server/v4PendingPublicIntakeWiring.test.ts, which boots the server and calls the advertised route,
+      // so this metadata cannot rot back to a dead path or a fictional cookie name.
+      intakeRoute: '/api/v1/public/demo-requests',
+      intakeMethod: 'POST',
+      csrfBootstrapRoute: '/api/v1/public/csrf',
       requiresCsrf: true,
       csrfHeader: 'X-CSRF-Token',
+      csrfCookie: '__Host-ao_public_csrf',
       availableCities: PAN_INDIA_CITY_LIST,
     },
   },
