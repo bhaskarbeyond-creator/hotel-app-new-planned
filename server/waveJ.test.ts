@@ -74,7 +74,15 @@ async function issueProductToken(
   tenantId: string,
   role: ProductRole
 ): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
+  // [V4-CI-FLAKE] created_at must land inside the +/-1s window enforced by
+  // atithi_product_v1.guard_bearer_session_insert (db/migrations/033c_v4_08s5_s6_hardening.sql:202), which is
+  // measured against the DATABASE clock at INSERT execution time. Truncating to whole seconds silently spends
+  // up to 999ms of that 1000ms budget before the pool checkout even begins, so the insert races CI latency and
+  // intermittently dies with 42501 BEARER_SESSION_CREATED_AT_OUT_OF_WINDOW (postgres16 run #575, waveQ:388).
+  // Integer seconds stay correct for the JWT claims (RFC 7519 requires NumericDate); only the stamped creation
+  // instant changes, matching the product login path (server/productApi.ts uses new Date(nowMs)).
+  const nowMs = Date.now();
+  const now = Math.floor(nowMs / 1000);
   const jti = crypto.randomUUID();
   const token = signProductSessionToken(
     { sub, tenantId, role, aud: PRODUCT_TOKEN_AUDIENCE, typ: PRODUCT_TOKEN_TYPE, jti, iat: now, exp: now + 3600 },
@@ -88,7 +96,7 @@ async function issueProductToken(
     audience: PRODUCT_TOKEN_AUDIENCE,
     expiresAt: new Date((now + 3600) * 1000).toISOString(),
     revokedAt: null,
-    createdAt: new Date(now * 1000).toISOString(),
+    createdAt: new Date(nowMs).toISOString(),
   });
   return token;
 }
