@@ -564,8 +564,8 @@ export async function handlePendingAgencyRequest(
           }
           // Two static SQL texts selected by predicate instead of one interpolated clause fragment:
           // the keyset predicate now lives inside the SQL body, so the sql-template guard can prove the
-          // query is fully parameter-bound. The texts differ only by that single AND line; the params
-          // arrays are byte-identical to before (2 extra binds only when a cursor is present).
+          // query is fully parameter-bound. The texts differ ONLY by that single AND line, and the params
+          // arrays are unchanged (the 2 extra binds still appear only when a cursor is present).
           const sqlKeysetPair1NoCursor = `SELECT b.id,
                     b.tenant_id,
                     b.property_id,
@@ -626,7 +626,7 @@ export async function handlePendingAgencyRequest(
                      AND wsa2.agency_user_id = $2::uuid
                  )
                )
-               
+               AND (b.created_at, b.id) < ($4::timestamptz, $5::uuid)
              ORDER BY b.created_at DESC, b.id DESC
              LIMIT $3`;
           const q = await client.query(cursor ? sqlKeysetPair1Keyset : sqlKeysetPair1NoCursor,
@@ -658,8 +658,8 @@ export async function handlePendingAgencyRequest(
           }
           // Two static SQL texts selected by predicate instead of one interpolated clause fragment:
           // the keyset predicate now lives inside the SQL body, so the sql-template guard can prove the
-          // query is fully parameter-bound. The texts differ only by that single AND line; the params
-          // arrays are byte-identical to before (2 extra binds only when a cursor is present).
+          // query is fully parameter-bound. The texts differ ONLY by that single AND line, and the params
+          // arrays are unchanged (the 2 extra binds still appear only when a cursor is present).
           const sqlKeysetPair2NoCursor = `SELECT sa.id,
                     sa.tenant_id,
                     sa.shift_ref,
@@ -700,7 +700,7 @@ export async function handlePendingAgencyRequest(
                      AND wsa.agency_user_id = $2::uuid
                  )
                )
-               
+               AND (sa.created_at, sa.id) < ($4::timestamptz, $5::uuid)
              ORDER BY sa.created_at DESC, sa.id DESC
              LIMIT $3`;
           const q = await client.query(cursor ? sqlKeysetPair2Keyset : sqlKeysetPair2NoCursor,
@@ -729,8 +729,8 @@ export async function handlePendingAgencyRequest(
           }
           // Two static SQL texts selected by predicate instead of one interpolated clause fragment:
           // the keyset predicate now lives inside the SQL body, so the sql-template guard can prove the
-          // query is fully parameter-bound. The texts differ only by that single AND line; the params
-          // arrays are byte-identical to before (2 extra binds only when a cursor is present).
+          // query is fully parameter-bound. The texts differ ONLY by that single AND line, and the params
+          // arrays are unchanged (the 2 extra binds still appear only when a cursor is present).
           const sqlKeysetPair3NoCursor = `SELECT rr.id,
                     rr.tenant_id,
                     rr.booking_id,
@@ -769,7 +769,7 @@ export async function handlePendingAgencyRequest(
                  OR rr.submitted_by = $2::uuid
                  OR b.agency_tenant_id = $1::uuid
                )
-               
+               AND (rr.created_at, rr.id) < ($4::timestamptz, $5::uuid)
              ORDER BY rr.created_at DESC, rr.id DESC
              LIMIT $3`;
           const q = await client.query(cursor ? sqlKeysetPair3Keyset : sqlKeysetPair3NoCursor,
@@ -821,8 +821,8 @@ export async function handlePendingAgencyRequest(
           }
           // Two static SQL texts selected by predicate instead of one interpolated clause fragment:
           // the keyset predicate now lives inside the SQL body, so the sql-template guard can prove the
-          // query is fully parameter-bound. The texts differ only by that single AND line; the params
-          // arrays are byte-identical to before (2 extra binds only when a cursor is present).
+          // query is fully parameter-bound. The texts differ ONLY by that single AND line, and the params
+          // arrays are unchanged (the 2 extra binds still appear only when a cursor is present).
           const sqlKeysetPair4NoCursor = `SELECT d.id,
                     d.tenant_id,
                     d.agency_user_id,
@@ -867,7 +867,7 @@ export async function handlePendingAgencyRequest(
              WHERE d.tenant_id = $1::uuid
                AND ($2::uuid IS NULL OR d.agency_user_id = $2::uuid)
                AND d.doc_type = ANY($3::text[])
-               
+               AND (d.created_at, d.id) < ($5::timestamptz, $6::uuid)
              ORDER BY d.created_at DESC, d.id DESC
              LIMIT $4`;
           const q = await client.query(cursor ? sqlKeysetPair4Keyset : sqlKeysetPair4NoCursor,
@@ -888,8 +888,8 @@ export async function handlePendingAgencyRequest(
           }
           // Two static SQL texts selected by predicate instead of one interpolated clause fragment:
           // the keyset predicate now lives inside the SQL body, so the sql-template guard can prove the
-          // query is fully parameter-bound. The texts differ only by that single AND line; the params
-          // arrays are byte-identical to before (2 extra binds only when a cursor is present).
+          // query is fully parameter-bound. The texts differ ONLY by that single AND line, and the params
+          // arrays are unchanged (the 2 extra binds still appear only when a cursor is present).
           const sqlKeysetPair5NoCursor = `SELECT gi.id,
                     gi.tenant_id,
                     gi.booking_id,
@@ -922,7 +922,7 @@ export async function handlePendingAgencyRequest(
              FROM atithi_product_v1.gst_invoices gi
              WHERE gi.tenant_id = $1::uuid
                AND ($2::uuid IS NULL OR gi.org_user_id = $2::uuid)
-               
+               AND (gi.created_at, gi.id) < ($4::timestamptz, $5::uuid)
              ORDER BY gi.created_at DESC, gi.id DESC
              LIMIT $3`;
           const q = await client.query(cursor ? sqlKeysetPair5Keyset : sqlKeysetPair5NoCursor,
@@ -989,8 +989,8 @@ export async function handlePendingAgencyRequest(
           }
           // Two static SQL texts selected by predicate instead of one interpolated clause fragment:
           // the keyset predicate now lives inside the SQL body, so the sql-template guard can prove the
-          // query is fully parameter-bound. The texts differ only by that single AND line; the params
-          // arrays are byte-identical to before (2 extra binds only when a cursor is present).
+          // query is fully parameter-bound. The texts differ ONLY by that single AND line, and the params
+          // arrays are unchanged (the 2 extra binds still appear only when a cursor is present).
           const sqlKeysetPair6NoCursor = `SELECT d.id,
                     d.tenant_id,
                     d.agency_user_id,
@@ -1031,7 +1031,7 @@ export async function handlePendingAgencyRequest(
                LIMIT 1
              ) r ON TRUE
              WHERE d.tenant_id = $1::uuid
-               
+               AND (d.created_at, d.id) < ($3::timestamptz, $4::uuid)
              ORDER BY d.created_at DESC, d.id DESC
              LIMIT $2`;
           const q = await client.query(cursor ? sqlKeysetPair6Keyset : sqlKeysetPair6NoCursor,
