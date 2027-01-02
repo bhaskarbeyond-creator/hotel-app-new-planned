@@ -1,0 +1,476 @@
+{
+ "schema": "ATITHIOPS_V4_BATCH7_REPORTS_PG16_PROOF_V1",
+ "database": "PostgreSQL 16.16 (app_runtime, NOBYPASSRLS, non-superuser)",
+ "run": "2653D3",
+ "destinations": 3,
+ "proven": {
+  "pass": 3,
+  "fail": 0,
+  "vacuousIsolation": 0
+ },
+ "results": [
+  {
+   "destinationId": "buyer.disputes.patterns",
+   "surface": "BUYER",
+   "reportKey": "buyer.disputes.patterns",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET BUYER report -> 403 AGENCY role cannot access BUYER reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: BUYER"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "BUYER POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (BUYER, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (BUYER) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.reliability.metrics",
+   "surface": "AGENCY",
+   "reportKey": "agency.reliability.metrics",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET AGENCY report -> 403 BUYER role cannot access AGENCY reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: AGENCY"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "AGENCY POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (AGENCY, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (AGENCY) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.reliability.variance",
+   "surface": "AGENCY",
+   "reportKey": "agency.reliability.variance",
+   "verdict": "PASS",
+   "markerFoundA": true,
+   "markerFoundB": true,
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET AGENCY report -> 403 BUYER role cannot access AGENCY reports or exports"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST revisions without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C3_GET_METHOD_CHECK",
+     "pass": true,
+     "status": 404,
+     "detail": "authenticated POST with CSRF to GET-only analytics -> 404 (method not allowed)"
+    },
+    {
+     "id": "C4_ANALYTICS_ECHOES_REPORTKEY",
+     "pass": true,
+     "status": 200,
+     "detail": "own-tenant analytics -> 200; reportKey echoed: true; surface: AGENCY"
+    },
+    {
+     "id": "C4_COMPUTED_NONEMPTY_VISIBLE",
+     "pass": true,
+     "status": 200,
+     "detail": "VISIBLE computed buckets from seeded tenant-A rows: 2 (cohortBand/metricBand/spendBand non-null)"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B analytics -> 200; own VISIBLE rows: 2; tenant-A markers leaked: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar/PAN/email-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: reports surface (worker-fee rule applies to WORKER surfaces only)"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_CREATE",
+     "pass": true,
+     "status": 201,
+     "detail": "AGENCY POST revisions -> 201"
+    },
+    {
+     "id": "LIFECYCLE_REVISION_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET revisions (AGENCY, reportKey) contains created revision: true"
+    },
+    {
+     "id": "C3_JOB_POST_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST jobs without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "LIFECYCLE_JOB_CREATE_NONEMPTY",
+     "pass": true,
+     "status": 201,
+     "detail": "POST jobs -> 201; computed rowCount: 2"
+    },
+    {
+     "id": "LIFECYCLE_JOB_READBACK",
+     "pass": true,
+     "status": 200,
+     "detail": "GET jobs (AGENCY) contains created job: true"
+    },
+    {
+     "id": "LIFECYCLE_DOWNLOAD_CSV_HAS_OWN_ROWS",
+     "pass": true,
+     "status": 200,
+     "detail": "GET download (own job) -> 200; CSV carries tenant-A seeded roleTag: true"
+    },
+    {
+     "id": "C5_WRITE_RESULTS_CROSS_TENANT_404",
+     "pass": true,
+     "status": 404,
+     "detail": "tenant B sees A revision/job/schedule ids: 0; B download of A job -> 404 JOB_NOT_FOUND"
+    }
+   ]
+  }
+ ],
+ "lifecycles": [
+  {
+   "destinationId": "buyer.disputes.patterns",
+   "panel": "V4BuyerReportsPanel",
+   "revisionId": "c8f05f89-7478-46f6-acfd-5ea94fc806c9",
+   "jobId": "1d82ffa0-5dbc-46bb-acce-c90c145e5ceb",
+   "rowCount": 2,
+   "scheduleId": null,
+   "scheduleOk": null,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  },
+  {
+   "destinationId": "agency.reliability.metrics",
+   "panel": "V4AgencyReportsPanel",
+   "revisionId": "a0b7c750-3185-4677-b5e8-2da855221f14",
+   "jobId": "89f67bc6-c098-43c3-b6c5-58ae823a4f9d",
+   "rowCount": 2,
+   "scheduleId": null,
+   "scheduleOk": null,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  },
+  {
+   "destinationId": "agency.reliability.variance",
+   "panel": "V4AgencyReportsPanel",
+   "revisionId": "47382cbd-ee41-492a-b083-3f19376d91f3",
+   "jobId": "a8b67d5d-fdb9-4bdb-a1d3-aaa15cf7ee30",
+   "rowCount": 2,
+   "scheduleId": null,
+   "scheduleOk": null,
+   "crossTenantB": {
+    "revisionsStatus": 200,
+    "jobsStatus": 200,
+    "downloadStatus": 404
+   }
+  }
+ ],
+ "seeds": [
+  {
+   "tenant": "A",
+   "surface": "BUYER",
+   "sourceDomain": "DISPUTE_RATIO",
+   "status": 201,
+   "cohortSize": 10
+  },
+  {
+   "tenant": "A",
+   "surface": "BUYER",
+   "sourceDomain": "DISPUTE_RATIO",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "A",
+   "surface": "AGENCY",
+   "sourceDomain": "FILL_RATE",
+   "status": 201,
+   "cohortSize": 12
+  },
+  {
+   "tenant": "A",
+   "surface": "AGENCY",
+   "sourceDomain": "FILL_RATE",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "A",
+   "surface": "AGENCY",
+   "sourceDomain": "RELIABILITY_VARIANCE",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "A",
+   "surface": "AGENCY",
+   "sourceDomain": "RELIABILITY_VARIANCE",
+   "status": 201,
+   "cohortSize": 8
+  },
+  {
+   "tenant": "B",
+   "surface": "BUYER",
+   "sourceDomain": "DISPUTE_RATIO",
+   "status": 201,
+   "cohortSize": 10
+  },
+  {
+   "tenant": "B",
+   "surface": "BUYER",
+   "sourceDomain": "DISPUTE_RATIO",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "B",
+   "surface": "AGENCY",
+   "sourceDomain": "FILL_RATE",
+   "status": 201,
+   "cohortSize": 12
+  },
+  {
+   "tenant": "B",
+   "surface": "AGENCY",
+   "sourceDomain": "FILL_RATE",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "B",
+   "surface": "AGENCY",
+   "sourceDomain": "RELIABILITY_VARIANCE",
+   "status": 201,
+   "cohortSize": 9
+  },
+  {
+   "tenant": "B",
+   "surface": "AGENCY",
+   "sourceDomain": "RELIABILITY_VARIANCE",
+   "status": 201,
+   "cohortSize": 8
+  }
+ ],
+ "notes": {},
+ "productFinding": {
+  "id": "B7-F1",
+  "title": "containsCohortKeyPii rejects valid buyer property-tagged cohort keys",
+  "detail": "The digit-run rule in containsCohortKeyPii (server/v4ReportPrivacy.ts) fires on hyphens inside a random v4 property UUID embedded as prop:<uuid>. Measured ~38% rejection per UUID (2000 random UUIDs). The buyer ownership tag must carry the full hyphenated UUID, so the rejected buyer property cannot ingest scoped cohort rows. Not weakened here; needs a product fix that screens the structured prop/agency tag separately from free text.",
+  "measured": {
+   "samples": 2000,
+   "rejectedFullKey": 755,
+   "rejectedTrustTextOnly": 188
+  },
+  "screenerRejectedDraws": [
+   {
+    "tenantA": false,
+    "tenantB": false
+   },
+   {
+    "tenantA": true,
+    "tenantB": true
+   }
+  ]
+ }
+}

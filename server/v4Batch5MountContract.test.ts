@@ -37,8 +37,8 @@ const FIXTURE_REL = 'e2e/fixtures/v4ShellNav.ts';
 const PROOF_REL = 'engineering/blueprints/batch5-reports-proof.json';
 const API_REL = 'server/v4ReportsExportsApi.ts';
 const ROLE_ORDER: readonly AppSurface[] = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'PUBLIC'];
-const BATCH_COUNTS = { BATCH1_MOUNTS: 32, BATCH2_MOUNTS: 14, BATCH3_MOUNTS: 35, BATCH4_MOUNTS: 6, BATCH5_MOUNTS: 11, BATCH6_MOUNTS: 6 } as const;
-const PROMOTED_TOTAL = 104;
+const BATCH_COUNTS = { BATCH1_MOUNTS: 32, BATCH2_MOUNTS: 14, BATCH3_MOUNTS: 35, BATCH4_MOUNTS: 6, BATCH5_MOUNTS: 11, BATCH6_MOUNTS: 6, BATCH7_MOUNTS: 5 } as const;
+const PROMOTED_TOTAL = 109;
 const COMBINED_RAIL = { ADMIN: 26, BUYER: 36, AGENCY: 33, WORKER: 3, PUBLIC: 0 } as const;
 const EXPECTED_BY_ROLE: Record<string, number> = { ADMIN: 5, BUYER: 6, AGENCY: 0, WORKER: 0 };
 const REGION_REL = 'batch5-live-destination';
@@ -70,6 +70,7 @@ function parseMounts(name: string): MountEntry[] {
   return out;
 }
 
+const B7 = parseMounts('BATCH7_MOUNTS');
 const B6 = parseMounts('BATCH6_MOUNTS');
 const B5 = parseMounts('BATCH5_MOUNTS');
 const B4 = parseMounts('BATCH4_MOUNTS');
@@ -77,6 +78,7 @@ const B3 = parseMounts('BATCH3_MOUNTS');
 const B2 = parseMounts('BATCH2_MOUNTS');
 const B1 = parseMounts('BATCH1_MOUNTS');
 const IDS = {
+  BATCH7_MOUNTS: new Set(B7.map((m) => m.id)),
   BATCH6_MOUNTS: new Set(B6.map((m) => m.id)),
   BATCH5_MOUNTS: new Set(B5.map((m) => m.id)),
   BATCH4_MOUNTS: new Set(B4.map((m) => m.id)),
@@ -211,9 +213,9 @@ test('[V4-B5M-03] every Batch 5 row is WIRED + API_READY + UNVERIFIED, and the c
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, 'the manifest must still hold 288 destination rows');
-  assert.equal(census.get('WIRED'), 176, 'Batches 1-6 put WIRED at 176/288 = 61.11%');
+  assert.equal(census.get('WIRED'), 181, 'Batches 1-7 put WIRED at 181/288 = 62.85%');
   assert.equal(census.get('INTEGRATION_PENDING'), 21, 'INTEGRATION_PENDING must be 21');
-  assert.equal(census.get('NOT_AVAILABLE'), 65, 'NOT_AVAILABLE must be 65');
+  assert.equal(census.get('NOT_AVAILABLE'), 60, 'NOT_AVAILABLE must be 60');
   assert.equal(census.get('STATIC_LOCAL'), 26, 'STATIC_LOCAL must be 26');
   assert.equal(ROWS.filter((r) => r.verificationStatus === 'VERIFIED').length, 0, 'VERIFIED must remain 0');
 });

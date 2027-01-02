@@ -73,7 +73,7 @@ export type PendingDestinationId =
   | 'admin.access.audit-stream'
   | 'admin.access.mfa-policy'
   | 'admin.access.ip-rules'
-  // BUYER (13 pending)
+  // BUYER (12 pending)
   | 'buyer.invoices.fy-schedule'
   | 'buyer.invoices.gst-downloads'
   | 'buyer.invoices.purchase-orders'
@@ -83,11 +83,10 @@ export type PendingDestinationId =
   | 'buyer.disputes.sla-status'
   | 'buyer.disputes.outcomes'
   | 'buyer.disputes.appeals'
-  | 'buyer.disputes.patterns'
   | 'buyer.compliance.safety'
   | 'buyer.settings.integrations'
   | 'buyer.settings.sessions'
-  // AGENCY (13 pending)
+  // AGENCY (11 pending)
   | 'agency.crew.csv-import'
   | 'agency.vault.licences'
   | 'agency.vault.pf-esic'
@@ -97,16 +96,13 @@ export type PendingDestinationId =
   | 'agency.settlements.summary'
   | 'agency.settlements.invoices'
   | 'agency.settlements.holds'
-  | 'agency.reliability.metrics'
-  | 'agency.reliability.variance'
   | 'agency.reliability.actions'
   | 'agency.settings.sessions'
-  // WORKER (32 pending)
+  // WORKER (30 pending)
   | 'worker.shift.reporting'
   | 'worker.shift.captain'
   | 'worker.shift.checklist'
   | 'worker.shift.break-timer'
-  | 'worker.shift.summary'
   | 'worker.scan.tips'
   | 'worker.earnings.statements'
   | 'worker.earnings.overtime'
@@ -120,7 +116,6 @@ export type PendingDestinationId =
   | 'worker.schedule.offers'
   | 'worker.schedule.availability'
   | 'worker.schedule.past'
-  | 'worker.schedule.reminders'
   | 'worker.schedule.cancellation'
   | 'worker.appeals.rights'
   | 'worker.safety.emergency'
@@ -597,7 +592,7 @@ export const PENDING_BLUEPRINTS = {
   'admin.access.mfa-policy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.mfa-policy'),
   'admin.access.ip-rules': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.ip-rules'),
 
-  // ── BUYER (13 pending) ──
+  // ── BUYER (12 pending) ──
 
 
 
@@ -614,7 +609,6 @@ export const PENDING_BLUEPRINTS = {
   'buyer.disputes.sla-status': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.disputes.sla-status'),
   'buyer.disputes.outcomes': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.disputes.outcomes'),
   'buyer.disputes.appeals': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.disputes.appeals'),
-  'buyer.disputes.patterns': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.disputes.patterns'),
 
 
 
@@ -623,7 +617,7 @@ export const PENDING_BLUEPRINTS = {
   'buyer.settings.integrations': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.integrations'),
   'buyer.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.sessions'),
 
-  // ── AGENCY (13 pending) ──
+  // ── AGENCY (11 pending) ──
 
 
 
@@ -642,18 +636,15 @@ export const PENDING_BLUEPRINTS = {
   'agency.settlements.invoices': bp(COMMERCIAL_FINANCE_SPEC, 'agency.settlements.invoices'),
   'agency.settlements.holds': bp(PAYOUT_RAILS_GATED_SPEC, 'agency.settlements.holds'),
 
-  'agency.reliability.metrics': bp(ANALYTICS_INSIGHTS_SPEC, 'agency.reliability.metrics'),
-  'agency.reliability.variance': bp(ANALYTICS_INSIGHTS_SPEC, 'agency.reliability.variance'),
   'agency.reliability.actions': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.reliability.actions'),
 
   'agency.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'agency.settings.sessions'),
 
-  // ── WORKER (32 pending) ──
+  // ── WORKER (30 pending) ──
   'worker.shift.reporting': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.reporting'),
   'worker.shift.captain': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.captain'),
   'worker.shift.checklist': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.checklist'),
   'worker.shift.break-timer': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.shift.break-timer'),
-  'worker.shift.summary': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.shift.summary'),
 
   'worker.scan.tips': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.scan.tips'),
 
@@ -671,7 +662,6 @@ export const PENDING_BLUEPRINTS = {
   'worker.schedule.offers': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.offers'),
   'worker.schedule.availability': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.availability'),
   'worker.schedule.past': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.past'),
-  'worker.schedule.reminders': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.reminders'),
   'worker.schedule.cancellation': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.cancellation'),
 
   'worker.appeals.rights': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.rights'),
