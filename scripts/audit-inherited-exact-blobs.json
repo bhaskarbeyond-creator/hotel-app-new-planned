@@ -2,7 +2,7 @@
     "schemaVersion":  "1.0.0",
     "baseCommit":  "5e29188d7360c474ee6d28c586437440b611f923",
     "auditBranch":  "audit/v4-isolated-slices",
-    "note":  "Exact git blob SHAs refreshed after Batch 11 (admin.approvals.inbox, admin.approvals.history, worker.schedule.offers -\u003e WIRED 197/288 = 68.40%, NA 46, IP 19, VERIFIED=0). Also refreshes earlier-batch drift in frozen files. Batch 6-13 mount contracts added; Batch 1/2 PG16 proof markers made letter-encoded (deterministic vs the digit-stripping PII scanner). UI/UX polish refresh: StandbyReplacementsPanel reference-id pickers (human-readable selectors first, no prepopulated refs) + MobileBottomDock label wrap (no truncation at 375px) + the 5-locale feature dictionaries for the new picker copy. Only these edited files were re-hashed.",
+    "note":  "Exact git blob SHAs refreshed after Batch 11 (admin.approvals.inbox, admin.approvals.history, worker.schedule.offers -\u003e WIRED 197/288 = 68.40%, NA 46, IP 19, VERIFIED=0). Also refreshes earlier-batch drift in frozen files. Batch 6-13 mount contracts added; Batch 1/2 PG16 proof markers made letter-encoded (deterministic vs the digit-stripping PII scanner). UI/UX polish refresh: StandbyReplacementsPanel reference-id pickers (human-readable selectors first, no prepopulated refs) + MobileBottomDock label wrap (no truncation at 375px) + the 5-locale feature dictionaries for the new picker copy. Core-15 PG16 E2E repair refresh: e2e/verify-core15.pg16.spec.ts rewritten against the shipped roster/swap/QR/safety/session contracts (PUT /bookings/:id/assignments, strict swap propose/consent/apply without an idempotencyKey, POST /assignments/:id/clock, POST /safety/incidents, POST /safety/appeals, POST /auth/sessions/:sessionRef/revoke, data-nav-id rail navigation). Only these edited files were re-hashed.",
     "count":  1004,
     "blobs":  {
                   ".env.example":  "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
@@ -310,7 +310,7 @@
                   "e2e/v4SessionAndCsrfFlow.spec.ts":  "770bc91a762e5dfed881e8459a1d1814b64d3adf",
                   "e2e/v4WaveCRbacAndSecurityHeaders.spec.ts":  "fdc9f27ac2cb6beec21970730a07906ea01c7374",
                   "e2e/v4Wcag21AaLightMode.spec.ts":  "673dbbf44088e50b7d71bec33c071be08ea9fafd",
-                  "e2e/verify-core15.pg16.spec.ts":  "2ba6e0396aa8c51fe00bbb2b3bea580b19496b95",
+                  "e2e/verify-core15.pg16.spec.ts":  "b7e6b3e4f55eacb2ef1d38642c834d7fe338f379",
                   "engineering/blueprints/batch1-candidates.json":  "fb5ea934d01267a5d7b1c8a2b15e93a208af3964",
                   "engineering/blueprints/batch1-proof-results.json":  "6da59dd245f89fe66ba496e8759068b0d1ea42ef",
                   "engineering/blueprints/batch1-route-panel-map.ts":  "dbfc50dd355ae1bd415de57b4e04624df088fdf6",
