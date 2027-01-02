@@ -482,7 +482,7 @@ const BUYER_MODULES: readonly NavModule[] = [
     destinations: [
       wired('BUYER', 'buyer-disputes', 1, 'buyer.disputes.overview', 'Disputes', 'Raise and track attendance, billing, or service disputes.', 'disputes', { shortLabel: 'Disputes' }),
       planned('BUYER', 'buyer-disputes', 2, 'buyer.disputes.new-case', 'Open Dispute Case', 'Submit structured dispute with evidence hash metadata.'),
-      planned('BUYER', 'buyer-disputes', 3, 'buyer.disputes.sla-status', 'SLA Resolution Tracker', 'Live turnaround timers for open property disputes.'),
+      wired('BUYER', 'buyer-disputes', 3, 'buyer.disputes.sla-status', 'SLA Resolution Tracker', 'Live turnaround timers for open property disputes.', 'buyer.disputes.sla-status', { shortLabel: 'SLA' }),
       planned('BUYER', 'buyer-disputes', 4, 'buyer.disputes.outcomes', 'Resolved Outcomes', 'Historical rulings and approved adjustment splits.'),
       planned('BUYER', 'buyer-disputes', 5, 'buyer.disputes.appeals', 'Review Requests', 'Submit additional evidence on under-review cases.'),
       wired('BUYER', 'buyer-disputes', 6, 'buyer.disputes.patterns', 'Recurring Issues', 'Spot repeat causes across roles or venues.', 'buyer.disputes.patterns'),
