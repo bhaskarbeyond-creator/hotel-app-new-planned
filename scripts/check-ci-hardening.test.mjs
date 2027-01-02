@@ -26,7 +26,7 @@ test('[CI-HARDEN-01] root permissions, job timeouts, pinned postgres:16.16 image
 
   assert.match(verifyBlock, /^\s+timeout-minutes:\s*20$/m);
   assert.match(pgBlock, /^\s+timeout-minutes:\s*30$/m);
-  assert.match(e2eBlock, /^\s+timeout-minutes:\s*20$/m);
+  assert.match(e2eBlock, /^\s+timeout-minutes:\s*35$/m);
 
   // 3. Pinned postgres:16.16 image tag (never floating postgres:16)
   assert.match(pgBlock, /^\s+image:\s*postgres:16\.16$/m);
