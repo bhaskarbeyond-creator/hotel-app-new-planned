@@ -2,11 +2,11 @@
   "schemaVersion": "1.0.0",
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
-  "note": "Exact git blob SHAs refreshed after Batch 3 STUB->WIRED promotion (WIRED 118->153/288 = 53.13%, INTEGRATION_PENDING 32->27, NOT_AVAILABLE 112->82, VERIFIED=0, SSR 35/35) + v4HubRegistryManifestIndex buyer.leads.briefing-notes->WIRED_LIVE.",
-  "count": 914,
+  "note": "Exact git blob SHAs refreshed after merging Arena #4 95fc8f1 (Batch 4: 6/6 feasible PG16 proofs 16/16 PASS, GOVERNANCE_SETTING_DECIDE step-up fix, 11 canonical-panel table) + GATE-B exclude.",
+  "count": 916,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
-    ".github/workflows/ci.yml": "759dab58ce1ecbcf6e4e68c2fdbad42cc335b0d7",
+    ".github/workflows/ci.yml": "818dfbcdac93078d3f847de265efec392dc5a236",
     "db/migration-slices/035_v4_09a_finance_gst_tally.sql": "3d31cad566a14feb1d41904e05de1586fda2d6ef",
     "db/migration-slices/035c_v4_09a_closing_guards.sql": "1342d909fef3d58c481eb495e42a30df517da0ff",
     "db/migration-slices/036_v4_09b_reports_exports.sql": "c8de4f19bdd0d484d03c94593de68814fc9ec71f",
@@ -280,7 +280,7 @@
     "server/pilotGoldenPath.test.ts": "3ba11ba0237fabd589a951ec86fde2c4fb19132c",
     "server/pilotModules.test.ts": "1343442477f86806e55f82766be476aea31a88e3",
     "server/pilotOpsApi.ts": "65b78ea24ccc7cd54c31ddda4e8b7a4ec41bbe96",
-    "server/productApi.ts": "4217bfb2d3bd7d7bd2088c4782ba5606259b895d",
+    "server/productApi.ts": "c6afbf6d8dae9bd606c4465436f0a4f0c5d98167",
     "server/productLegacyMethodNotAllowed.test.ts": "081003b87a9929e8c8352de3044f3399dde2736c",
     "server/productPgRepository.ts": "3b65546d587f55e89e0b0433fc9717c5f96be6af",
     "server/razorpayPayments.ts": "5026f08f9183219d8ee8904f8db40c4e20ad4400",
@@ -918,6 +918,8 @@
     "server/v4Batch3WiredProof.pg16.test.ts": "4ea7c545526387a5292147c001540c53fb1643ec",
     "src/components/V4BuyerHomeOpsPanel.tsx": "a6519b6c7c6a9a3951f3989ebcdfd20c8996c53f",
     "src/components/V4ExtBuyerApprovalsPanel.tsx": "c424a1b81ba1d44935794ef28d4bf02089f528da",
-    "src/components/remaining038Client.ts": "333ecac6dc09561927c60a571cfb32a262cd157a"
+    "src/components/remaining038Client.ts": "333ecac6dc09561927c60a571cfb32a262cd157a",
+    "docs/BATCH4_SHELL_MOUNT_SPEC.md": "19cd2fc3fe3e77da4d238aed4315b90e98c84c5a",
+    "server/v4Batch4FinanceGovProof.pg16.test.ts": "856213f3cdcfe08807d6ebb3d24552496990b80a"
   }
 }
