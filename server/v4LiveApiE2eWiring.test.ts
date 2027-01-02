@@ -367,10 +367,10 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
     .filter((f) => f.endsWith('.spec.ts'))
     .map((f) => `e2e/${f}`)
     .sort();
-  // Batch 1 added e2e/v4Batch1WiredMount.spec.ts, so the whole-repo inventory is 33 files and every one of
-  // them must have an executor. Pinning the count is the point: a new spec that nobody runs would otherwise
-  // only show up as a missing entry in the uncovered list, and a deleted spec would vanish silently.
-  assert.equal(onDisk.length, 33, `expected the full 33-spec e2e inventory, found ${onDisk.length}`);
+  // Batch 1 and Batch 2 added their mount specs, so the whole-repo inventory is 34 files and every one of them
+  // must have an executor. Pinning the count is the point: a new spec that nobody runs would otherwise only
+  // show up as a missing entry in the uncovered list, and a deleted spec would vanish silently.
+  assert.equal(onDisk.length, 34, `expected the full 34-spec e2e inventory, found ${onDisk.length}`);
 
   // Files named literally by some RUN step: comments and echo text are excluded by CI_EXECUTABLE.
   const literal = new Set([...CI_EXECUTABLE.matchAll(/(e2e\/[A-Za-z0-9._-]+\.spec\.ts)/g)].map((m) => m[1]));
@@ -442,10 +442,35 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
     /npx playwright test e2e\/v4Batch1WiredMount\.spec\.ts\n/,
     'e2e/v4Batch1WiredMount.spec.ts must be invoked against built dist/, not merely mentioned',
   );
-  const devModeSteps = [...CI_EXECUTABLE.matchAll(/PW_SERVER_MODE: dev\n\s*run: ([^\n]+)/g)].map((m) => m[1]);
+  assert.match(
+    CI_EXECUTABLE,
+    /npx playwright test e2e\/v4Batch2WiredMount\.spec\.ts\n/,
+    'e2e/v4Batch2WiredMount.spec.ts must be invoked against built dist/, not merely mentioned',
+  );
+
+  // Which step a spec belongs to has to be read from the whole step, not from the line after `PW_SERVER_MODE:`,
+  // because a folded `run: >-` scalar puts each spec name on its own line. A single-line regex silently misses
+  // those, which is how a spec could be "proven dist-only" while actually running in /dev.
+  const stepBlocks = CI_EXECUTABLE.split(/\n(?=\s{6}- name: )/);
+  const devSteps = stepBlocks.filter((block) => /PW_SERVER_MODE:\s*dev/.test(block));
   assert.equal(
-    devModeSteps.some((line) => line.includes('v4Batch1WiredMount')),
-    false,
-    'the Batch 1 mount spec must not be moved into a /dev-workbench step',
+    devSteps.length,
+    3,
+    `the workflow must hold exactly the three known /dev-workbench steps (smoke+stress+mobile+a11y, mobile ` +
+      `viewport, 5-locale+19cat), found ${devSteps.length}: ${devSteps.map((b) => (b.match(/- name: (.*)/) ?? ['', '?'])[1]).join(' | ')}`,
+  );
+  for (const block of devSteps) {
+    for (const mountSpec of ['v4Batch1WiredMount', 'v4Batch2WiredMount']) {
+      assert.equal(
+        block.includes(`${mountSpec}.spec.ts`),
+        false,
+        `the ${mountSpec} mount spec must not be moved into a /dev-workbench step`,
+      );
+    }
+  }
+  assert.equal(
+    stepBlocks.filter((b) => /- name: Run Batch [12] shell mount click-through/.test(b) && !/npx playwright test e2e\/v4Batch[12]WiredMount\.spec\.ts/.test(b)).length,
+    0,
+    'each Batch mount step must actually invoke its spec',
   );
 });

@@ -47,6 +47,35 @@ function batch1MountBlock(): string {
 
 const BLOCK = batch1MountBlock();
 
+/**
+ * Batch 2 (`ad555d3`) added a second, structurally identical allowlist. Batch 1's assertions stay scoped to its
+ * own 32 ids, but they can no longer claim that BATCH1_MOUNTS is the WHOLE `legacyTabId === id` population, so
+ * the sibling map is parsed too and the two are pinned as a partition of it.
+ */
+function batch2MountBlock(): string {
+  const start = view.indexOf('const BATCH2_MOUNTS = new Map<string,');
+  assert.notEqual(start, -1, `${VIEW_REL} must declare BATCH2_MOUNTS`);
+  return view.slice(start, view.indexOf('\n]);', start) + 3);
+}
+
+const BLOCK2 = batch2MountBlock();
+
+function parseEntries(block: string): MountEntry[] {
+  const entryLines = block.split('\n').filter((line) => /^\s*\['[a-z0-9]/.test(line));
+  const out: MountEntry[] = [];
+  const unparsed: string[] = [];
+  for (const line of entryLines) {
+    const m = ENTRY_RE.exec(line);
+    if (!m) {
+      unparsed.push(line.trim().slice(0, 80));
+      continue;
+    }
+    out.push({ id: m[1], role: m[2], component: m[4], props: m[5].trim() });
+  }
+  assert.deepEqual(unparsed, [], 'every mount line must match the single-line mount shape');
+  return out;
+}
+
 type MountEntry = {
   id: string;
   role: string;
@@ -80,6 +109,8 @@ function parseMountEntries(): MountEntry[] {
 }
 
 const MOUNTS = parseMountEntries();
+const MOUNTS2 = parseEntries(BLOCK2);
+const BATCH2_IDS = new Set(MOUNTS2.map((m) => m.id));
 
 /** Manifest rows, taken from the same module the app imports. */
 type ManifestRow = {
@@ -136,18 +167,25 @@ function batch1RailIdsFor(role: AppSurface): string[] {
   return out;
 }
 
-test('[V4-B1M-01] BATCH1_MOUNTS holds exactly 32 unique destinations, matching the manifest 1:1', () => {
-  assert.equal(MOUNTS.length, 32, `expected 32 mounts, found ${MOUNTS.length}`);
+test('[V4-B1M-01] BATCH1_MOUNTS holds exactly 32 unique destinations and partitions the promoted rows', () => {
+  assert.equal(MOUNTS.length, 32, `expected 32 Batch 1 mounts, found ${MOUNTS.length}`);
   assert.equal(new Set(MOUNTS.map((m) => m.id)).size, 32, 'mount ids must be unique');
-  const manifestBatch1 = ROWS
-    .filter((r) => r.legacyTabId === r.id)
-    .map((r) => r.id)
-    .sort();
+
+  const promotedIds = ROWS.filter((r) => r.legacyTabId === r.id).map((r) => r.id);
+  // Batch 2 promoted 14 more rows on the same signature, so Batch 1's 32 must be a strict SUBSET of the
+  // promoted population, and the two maps must cover it exactly, disjointly.
+  assert.equal(promotedIds.length, 46, `promoted (legacyTabId === id) rows must total 46, found ${promotedIds.length}`);
+  assert.equal(MOUNTS2.length, 14, `expected 14 Batch 2 mounts, found ${MOUNTS2.length}`);
+  for (const mount of MOUNTS) {
+    assert.ok(promotedIds.includes(mount.id), `Batch 1 mount '${mount.id}' has no promoted manifest row`);
+  }
+  const overlap = MOUNTS.map((m) => m.id).filter((id) => BATCH2_IDS.has(id));
+  assert.deepEqual(overlap, [], 'a destination may be mounted by only one batch (Batch 2 would shadow Batch 1)');
   assert.deepEqual(
     MOUNTS.map((m) => m.id).sort(),
-    manifestBatch1,
-    'the mount map and the manifest rows that use their own destination id as legacyTabId must be the same set ' +
-      '(a mount with no row is unreachable; a row with no mount is a dead rail button)',
+    ROWS.filter((r) => r.legacyTabId === r.id && !BATCH2_IDS.has(r.id)).map((r) => r.id).sort(),
+    'Batch 1 must be exactly the promoted rows that Batch 2 does not cover ' +
+      '(a promoted row in neither map is a dead rail button)',
   );
 });
 
@@ -208,6 +246,11 @@ test('[V4-B1M-04] a wrong role never renders the tab (all 128 role x destination
   // e2e/v4Batch1WiredMount.spec.ts proves scoping by asserting a foreign role's tab is ABSENT, matching the
   // button by its accessible name. Two promoted destinations sharing a label would make that assertion fail for
   // the wrong reason, so label uniqueness across all 32 is part of the contract.
+  // No Batch 2 id may be counted by this Batch 1 predicate either: the maps are disjoint by construction and
+  // the rail concatenates both lists, so a shared id would render one tab that mounts the wrong panel.
+  for (const surface of ROLE_ORDER) {
+    for (const id of perRole.get(surface)!) assert.equal(BATCH2_IDS.has(id), false, `${id} claimed by both batches`);
+  }
   const labels = MOUNTS.map((m) => ROW_BY_ID.get(m.id)!.label);
   assert.equal(labels.length, 32);
   const dupes = labels.filter((l, i) => labels.indexOf(l) !== i);
@@ -307,7 +350,12 @@ test('[V4-B1M-08] the rail plumbing keeps Batch 1 ids reachable in the desktop r
     /const batch1RailItems: AppShellRailItem\[\] = standalone && user/,
     'batch1 rail items must stay gated on standalone + an authenticated user',
   );
-  assert.match(view, /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems\];/, 'batch1 items must join railItems');
+  // Batch 2 appended a third list, so this pins membership rather than the exact old tuple.
+  assert.match(
+    view,
+    /const railItems = \[\.\.\.legacyRailItems, \.\.\.batch1RailItems, \.\.\.batch2RailItems\];/,
+    'batch1 items must still join railItems, now ahead of the Batch 2 items',
+  );
   // Mount resolution must go through the rail set, never through a free-form nav id.
   assert.match(
     view,
@@ -350,12 +398,19 @@ test('[V4-B1M-10] manifest Batch 1 promotion counts are exactly 32 and the cohor
   const census = new Map<string, number>();
   for (const row of ROWS) census.set(row.deliveryStatus, (census.get(row.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288, `manifest must hold 288 destinations, found ${ROWS.length}`);
-  assert.equal(census.get('WIRED'), 104, 'Batch 1 promotion puts WIRED at 104/288');
-  assert.equal(census.get('NOT_AVAILABLE'), 123, 'NOT_AVAILABLE must fall to 123 after the promotion');
+  // Post Batch 2: WIRED 104 -> 118, INTEGRATION_PENDING 35 -> 32, NOT_AVAILABLE 123 -> 112.
+  assert.equal(census.get('WIRED'), 118, `WIRED must be 118/288 after Batch 1 + Batch 2, found ${census.get('WIRED')}`);
+  assert.equal(census.get('NOT_AVAILABLE'), 112, `NOT_AVAILABLE must be 112, found ${census.get('NOT_AVAILABLE')}`);
+  assert.equal(census.get('INTEGRATION_PENDING'), 32, 'INTEGRATION_PENDING must be 32');
   assert.equal(
     ROWS.filter((r) => r.deliveryStatus === 'WIRED' && r.legacyTabId === r.id).length,
+    46,
+    'the promoted signature (legacyTabId === id) covers 46 rows: Batch 1 32 + Batch 2 14',
+  );
+  assert.equal(
+    ROWS.filter((r) => r.legacyTabId === r.id && MOUNTS.some((m) => m.id === r.id)).length,
     32,
-    'exactly 32 WIRED rows use their own destination id as legacyTabId (the Batch 1 signature)',
+    'Batch 1 must still account for exactly its own 32 rows',
   );
   assert.equal(manifestReadsFresh(), true, 'manifest.ts must be the file under test');
 });

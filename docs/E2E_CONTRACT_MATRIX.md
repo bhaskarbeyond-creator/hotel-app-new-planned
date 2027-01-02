@@ -432,3 +432,110 @@ documented schemas, but the rail/mount/layout verdicts are the `e2e` job's to de
 red; §10 gets corrected, the assertions do not get relaxed. `v4Batch1WiredProof.pg16.test.ts` (Arena #4) also
 passes **41/41, 0 skips** here — after correcting my own exported `DATABASE_URL`, which named a role
 (`atithi_app`) that exists in neither local cluster; the local least-privilege role is `app_runtime`.
+
+---
+
+## 11. Batch 2 merge (`4cdb409`) and mount coverage for all 46 promoted destinations
+
+`arena/a038cbc4-hotel-app-new-planned` was merged onto `origin/audit/v4-isolated-slices@4cdb409`. One conflict
+was produced by the merge — `server/v4ManifestPromotionDryRun.test.ts`, where HEAD's explanatory comment for the
+`buildSyntheticCohort(notAvailableCount: number, wiredCount: number)` widening collided with `a185527`, which had
+independently reached the same signature. The signatures are identical, so only the comment was merged; nothing
+behavioural was dropped. `.github/workflows/ci.yml` auto-merged, and upstream's `?wave-c=` deep-link fix
+(`4cdb409`, CI #590 `waveCE2e 10/57`) survives intact in `src/views/ProductShellView.tsx:1482` — the dynamic
+`getWaveCContract` fallback is untouched.
+
+### 11.1 Census, measured from the merged manifest (not copied from the commit message)
+
+| Population | Value |
+| --- | --- |
+| Manifest destinations | **288** |
+| `WIRED` | **118** (was 104; Batch 1 32 + Batch 2 14 = 46 promoted) |
+| `INTEGRATION_PENDING` | **32** (was 35) |
+| `NOT_AVAILABLE` | **112** (was 123) |
+| `STATIC_LOCAL` | 26 |
+| `VERIFIED` | **0** — no destination claims a data proof it does not hold |
+| Rows with `legacyTabId === dest.id` (the promotion signature) | **46** |
+| …all of them `WIRED` + `API_READY` + `UNVERIFIED` | **46 / 46 / 46** |
+| Rail-visible promoted tabs per role | ADMIN **11**, BUYER **18**, AGENCY **14**, WORKER **3**, PUBLIC **0** |
+| Unique rail labels across the 46 | **46** (no duplicates) |
+| Frozen blob inventory | 914 (`49b777b`) |
+
+### 11.2 The two mount maps are a partition, and that is now enforced
+
+`BATCH1_MOUNTS` (32, ADMIN 7 / BUYER 12 / AGENCY 10 / WORKER 3) and `BATCH2_MOUNTS` (14, ADMIN 4 / BUYER 6 /
+AGENCY 4 / WORKER 0) are disjoint, and their union is exactly the 46 promoted rows — asserted in both directions
+in `[V4-B1M-01]`/`[V4-B2M-02]`, because the rail is `[...legacyRailItems, ...batch1RailItems, ...batch2RailItems]`
+and a shared id would render one tab whose mounted panel is chosen by lookup order. Batch 2 resolves to **4**
+distinct lazy panels (`V4AdminCommandPanel`, `V4AgencyHomeOpsPanel`, `V4ExtBuyerApprovalsPanel`,
+`V4BuyerHomeOpsPanel` — all in `src/components/`), each with **0** `dark:*` lines, `h-11` counts 5/7/16/4 and no
+sub-44px `h-6..h-10` control heights. The two `allowedTabs` constants (`BATCH2_BUYER_HOME_TABS` 4,
+`BATCH2_BUYER_APPROVAL_TABS` 2) are parsed and must list only promoted Batch 2 destinations, so a panel cannot
+expose a tab that was never proven. Batch 2's wrapper publishes `data-testid="batch2-live-destination"` +
+`data-destination-id`, and it is a sibling branch to Batch 1's, so at most one region can exist per render.
+
+### 11.3 New tests, and what each one actually proves
+
+* `server/v4Batch2MountContract.test.ts` — `[V4-B2M-01..10]`: the 14-map shape, the 32/14/46 partition, the
+  WIRED+API_READY+UNVERIFIED status of every Batch 2 row, role scoping executed through the real
+  `getVisibleRailModules()` (a wrong role yields zero tabs; PUBLIC yields zero), lazy-panel resolution with
+  `activeDestinationId`/`initialTab` destination-specificity and `allowedTabs` closure, panel dark-mode/44px
+  hygiene, the Batch 2 wrapper contract, 46-wide label uniqueness, and that
+  `e2e/v4Batch2WiredMount.spec.ts` enumerates all 14 ids **and** is invoked by an executable ci.yml `run:` step.
+* `e2e/v4Batch2WiredMount.spec.ts` — 15 tests × 2 projects = **30 collected**: role scoping per surface, every
+  Batch 2 destination mounting its exact panel (`data-destination-id` equality plus a per-destination marker),
+  WORKER seeing none of the 14, no blueprint fallback, zero horizontal overflow at 1280 **and** 375 measured from
+  `scrollWidth`, `>=44px` measured from `boundingBox()`, zero `pageerror`/console-error during a full walk, proof
+  that the intercepted API was really called (so an "empty state" read is not stub-silent), and unknown ids
+  producing no region.
+* `server/v4Batch1MountContract.test.ts` was **not** relaxed: it now asserts Batch 1's 32 as a strict subset of a
+  46-row population, cross-checks Batch 2's ids out of its own rail predicate, and re-pins the census to
+  WIRED 118 / NOT_AVAILABLE 112 / INTEGRATION_PENDING 32.
+* `server/v4LiveApiE2eWiring.test.ts` `[V4-LIVE-E2E-13]` re-pinned to **34/34 with `uncovered = []`**. Two real
+  gaps were closed while doing it: dev-mode detection used a single-line regex, which silently misses specs listed
+  inside a folded `run: >-` scalar (exactly the form upstream now uses for the `/dev` 5-locale + 19-cat step), so
+  steps are parsed as blocks; and `devModeSteps` is pinned to the three known `/dev` steps with a per-step ban on
+  both mount specs.
+
+### 11.4 Verification actually run in this sandbox
+
+| Gate | Result |
+| --- | --- |
+| `tsc --noEmit` (whole repo, post-merge) | rc **0** |
+| 9-file V4 cluster, `--test-concurrency=1`, with DB env | **68 tests / 68 pass / 0 fail / 0 skipped** |
+| Same cluster with no DB env | 68 / 67 pass / 0 fail / **1 skipped** (`[V4-BPM-T10-R5]`, needs live PG16) |
+| `check-pending-blueprints.mjs` | **170/170** pending parity, 118 wired excluded, VERIFIED=0 |
+| `check-ci-hardening.test.mjs` | 1 test / 1 pass / 0 fail |
+| `check-ci-workflow-integrity.mjs` | `Status: PASS` |
+| `v4Batch2WiredProof.pg16.test.ts` (upstream's, real PG16) | **23/23, 0 skips** |
+| `v4Batch1WiredProof.pg16.test.ts` (real PG16) | **41/41, 0 skips** |
+| `playwright --list e2e/v4Batch1WiredMount.spec.ts` | **18 tests** |
+| `playwright --list e2e/v4Batch2WiredMount.spec.ts` | **30 tests** |
+| `run-e2e-contract-suite.mjs --dry-run` | lists both batch mount specs (auto-globbed) |
+
+### 11.5 Guards proven by mutation, then reverted (checksum-verified)
+
+| Mutation | Verdict |
+| --- | --- |
+| Delete the Batch 2 `run:` step | `[V4-B2M-10]` **and** `[V4-LIVE-E2E-13]` fail |
+| Move Batch 2 into the folded `/dev` step | both fail: "must be invoked against built dist/, not merely mentioned" |
+| `/dev` step with a single-line Batch 2 invocation | both fail via the step-block dev check |
+| Drop one id from the spec's 14 | `[V4-B2M-10]` fails ("found 13") |
+| Double-mount a Batch 1 id inside `BATCH2_MOUNTS` | `[V4-B1M-01]`, `[V4-B2M-01]`, `[V4-B2M-02]`, `[V4-B2M-03]` all fail |
+
+`ci.yml` and `ProductShellView.tsx` were restored from post-patch backups and verified with `sha256sum -c`, and
+`engineering/blueprints/` was reset to the merged state after the PG16 proofs rewrote their run-id markers.
+
+### 11.6 What is still not proven, stated plainly
+
+Chromium still cannot be installed in this sandbox (`Download failure, code=1`), so **neither** mount spec has
+**ever executed** here; both are collection-verified only, and the rendered verdicts belong to the `e2e` job. A
+failure there stays red and this section gets corrected rather than the assertions relaxed. Both specs also prove
+the **shell** only: `vite.config.ts` declares no preview proxy for `/api`, so the session and every panel fetch are
+installed with `page.route()` — role scoping, code-split mounting, layout and crash-freedom are browser-proven by
+CI, endpoint correctness is not. The Batch 2 data claims come from `server/v4Batch2WiredProof.pg16.test.ts`, which
+runs in the `postgres16` job's GATE-A `app_runtime` pass (`ci.yml:748`) and is excluded from the GATE-B owner pass
+at `ci.yml:779` to avoid double-execution. Batch 3 stays outside this coverage: `engineering/blueprints/batch3-candidates.json` lists **35**
+candidates and `ProductShellView.tsx` declares **no** `BATCH3_MOUNTS` map at all, so no Batch 3 destination is
+claimed as wired-in-shell anywhere in this workstream — `server/v4Batch3WiredProof.pg16.test.ts` proves data,
+not mounting, and nothing here pretends otherwise.

@@ -1049,6 +1049,13 @@ jobs:
       - name: Run Batch 1 shell mount click-through (built dist/)
         run: npx playwright test e2e/v4Batch1WiredMount.spec.ts
 
+      # Same rule for the 14 Batch 2 destinations promoted by ad555d3 (WIRED 104 -> 118/288): BATCH2_MOUNTS
+      # reuses Batch 1's mount machinery but is its own allowlist, so a Batch 1 pass says nothing about it.
+      # Browser half: e2e/v4Batch2WiredMount.spec.ts. Static half: server/v4Batch2MountContract.test.ts.
+      # Neither has run in the authoring sandbox (no Chromium can be downloaded there).
+      - name: Run Batch 2 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch2WiredMount.spec.ts
+
       - name: Run dev-workbench (/dev) Playwright E2E & axe-core suite
         env:
           PW_SERVER_MODE: dev
@@ -1083,10 +1090,14 @@ jobs:
       - name: Report remaining deferred Playwright E2E specs honestly
         run: |
           echo "=== Deferred Playwright specs NOT run in this frontend-only e2e job ==="
-          echo "Batch 1: e2e/v4Batch1WiredMount.spec.ts RUNS in this job against built dist/ (both the"
-          echo "desktop and mobile projects), asserting all 32 promoted tabs, their role scoping, exact"
-          echo "data-destination-id mounts, >=44px targets and zero overflow at 1280 and 375. Its static half"
-          echo "is server/v4Batch1MountContract.test.ts; neither has run in the authoring sandbox (no Chromium)."
+          echo "Batch 1 + Batch 2 mount specs: e2e/v4Batch1WiredMount.spec.ts and"
+          echo "e2e/v4Batch2WiredMount.spec.ts RUN in this job against built dist/ (both projects), asserting"
+          echo "all 46 promoted tabs (32 + 14), their role scoping, exact data-destination-id mounts, >=44px"
+          echo "targets, zero overflow at 1280 and 375 and zero page/console errors. Static halves:"
+          echo "server/v4Batch1MountContract.test.ts and server/v4Batch2MountContract.test.ts. They prove the"
+          echo "SHELL only - the session is installed with page.route() because the preview declares no /api"
+          echo "proxy - so data claims stay with the PG16 proofs. Neither spec has run in the authoring"
+          echo "sandbox (no Chromium), so this job holds their first real verdict and a failure stays red."
           echo "PG16: all 3 *.pg16.spec.ts browser specs RUN in the postgres16 job (gm25 + waveC +"
           echo "waveCE2e via playwright.gm25.config.ts, verify-core15 via playwright.core15.config.ts,"
           echo "and neither config is invoked with file args, so its own testMatch decides the set."
