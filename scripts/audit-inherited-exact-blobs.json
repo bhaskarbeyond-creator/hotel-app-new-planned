@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
-  "note": "Exact git blob SHAs refreshed after Batch 2 STUB->WIRED promotion (WIRED 104->118/288 = 40.97%, INTEGRATION_PENDING 35->32, NOT_AVAILABLE 123->112, VERIFIED=0, SSR 14/14).",
+  "note": "Exact git blob SHAs refreshed after Batch 2 STUB->WIRED promotion (104->118/288 = 40.97%) + CI #590 ?wave-c= deep-link fix for promoted Wave C destinations.",
   "count": 914,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
@@ -816,7 +816,7 @@
     "src/ui/StatusPill.tsx": "a3afbb2b2b690ef67194011b05174875c9230a6a",
     "src/views/ExecutiveView.tsx": "57861f832be9e5246bde46503796af6a708ac916",
     "src/views/LandingPage.tsx": "b0fbc60e25565744fc6599427da87e62c8be7759",
-    "src/views/ProductShellView.tsx": "43c26e9056a4804bd574c272dea59765244e65a9",
+    "src/views/ProductShellView.tsx": "eae1e0791491a66ac5e6f16012d4a2ac415be569",
     "src/views/V4PublicDestinationPage.tsx": "a63a3463a761cefdc5e45a535e94510ceba189a3",
     "src/views/V4PublicLandingPage.tsx": "a727e044b333daff35250df48ae429e0b1653f4c",
     "docs/OBSERVABILITY_SLO_AND_ALERTING_SPEC.md": "f304c84556864fca150bca7eb3c9d4158fbf3487",

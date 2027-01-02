@@ -579,15 +579,32 @@ export function ProductShellView({
   );
   const [moreDrawerOpen, setMoreDrawerOpen] = useState(false);
   const [selectedPendingDest, setSelectedPendingDest] = useState<NavDestination | null>(null);
+  const [waveCDeepLinkId, setWaveCDeepLinkId] = useState<string | null>(null);
   useEffect(() => {
     if (!standalone || !user) return;
     const query = new URLSearchParams(window.location.search);
     const deepLink = query.get('wave-c');
     if (!deepLink) return;
-    const destination = getPendingDestinations(user.role).find(d => d.id === deepLink && (d.deliveryStatus === 'NOT_AVAILABLE' || d.deliveryStatus === 'STATIC_LOCAL'));
-    if (destination) setSelectedPendingDest(destination);
     query.delete('wave-c');
     window.history.replaceState(null, '', window.location.pathname + (query.size ? '?' + query.toString() : '') + window.location.hash);
+    const pendingDest = getPendingDestinations(user.role).find(d => d.id === deepLink && (d.deliveryStatus === 'NOT_AVAILABLE' || d.deliveryStatus === 'STATIC_LOCAL'));
+    if (pendingDest) {
+      setWaveCDeepLinkId(pendingDest.id);
+      setSelectedPendingDest(pendingDest);
+      return;
+    }
+    let cancelled = false;
+    import('../navigation/waveC/registry').then(({ getWaveCContract }) => {
+      if (cancelled) return;
+      const contract = getWaveCContract(deepLink);
+      if (!contract || contract.surface !== user.role) return;
+      const wiredDest = getVisibleRailModules(user.role).flatMap((m) => m.destinations).find((d) => d.id === deepLink);
+      if (wiredDest) {
+        setWaveCDeepLinkId(wiredDest.id);
+        setSelectedPendingDest(wiredDest);
+      }
+    }).catch(() => {});
+    return () => { cancelled = true; };
   }, [standalone, user]);
   const [comingSoonDrawerOpen, setComingSoonDrawerOpen] = useState(false);
   const [reportsSubTab, setReportsSubTab] = useState<'finance' | 'tally'>('finance');
@@ -1013,6 +1030,7 @@ export function ProductShellView({
       setSessionsDrawerOpen(false);
       setComingSoonDrawerOpen(false);
       setSelectedPendingDest(null);
+      setWaveCDeepLinkId(null);
       setNotifItems([]);
       setNotifUnread(0);
       setNotifError(null);
@@ -1452,8 +1470,16 @@ export function ProductShellView({
     setToast(`Signed in as ${meRes.data.displayName} (${meRes.data.role})`);
     if (standalone && onNavigate) {
       const requested = new URLSearchParams(window.location.search).get('wave-c');
-      const permitted = requested && getPendingDestinations(meRes.data.role).some(d=>d.id===requested && (d.deliveryStatus==='NOT_AVAILABLE'||d.deliveryStatus==='STATIC_LOCAL'));
-      onNavigate(ROLE_ROUTE[meRes.data.role] + (permitted ? '?wave-c='+encodeURIComponent(requested) : ''));
+      let permitted = Boolean(requested && getPendingDestinations(meRes.data.role).some(d => d.id === requested && (d.deliveryStatus === 'NOT_AVAILABLE' || d.deliveryStatus === 'STATIC_LOCAL')));
+      if (requested && !permitted) {
+        try {
+          const { getWaveCContract } = await import('../navigation/waveC/registry');
+          permitted = getWaveCContract(requested)?.surface === meRes.data.role;
+        } catch {
+          permitted = false;
+        }
+      }
+      onNavigate(ROLE_ROUTE[meRes.data.role] + (permitted && requested ? '?wave-c=' + encodeURIComponent(requested) : ''));
     }
     await loadBookings({ activeToken: COOKIE_SESSION_MARKER, opGen });
   };
@@ -2506,6 +2532,7 @@ export function ProductShellView({
     setComingSoonDrawerOpen(false);
     if (id !== 'roadmap-browser') {
       setSelectedPendingDest(null);
+      setWaveCDeepLinkId(null);
     }
     if (typeof document === 'undefined') return;
     if (id === 'create' || id === 'detail' || id === 'offline' || id === 'bookings') {
@@ -3348,9 +3375,10 @@ export function ProductShellView({
             const LazyUnifiedDestinationPanel = getLazyHubComponent(selectedPendingDest.id);
             const resetToOverview = () => {
               setSelectedPendingDest(null);
+              setWaveCDeepLinkId(null);
               handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role]);
             };
-            if (selectedPendingDest.surface === user.role && (selectedPendingDest.deliveryStatus === 'NOT_AVAILABLE' || selectedPendingDest.deliveryStatus === 'STATIC_LOCAL')) {
+            if (selectedPendingDest.surface === user.role && (selectedPendingDest.deliveryStatus === 'NOT_AVAILABLE' || selectedPendingDest.deliveryStatus === 'STATIC_LOCAL' || waveCDeepLinkId === selectedPendingDest.id)) {
               const resetKey = `${user.tenantId}:${user.sub}:${user.role}:wave-c:${selectedPendingDest.id}`;
               return <LazyDestinationErrorBoundary resetKey={resetKey} onBack={resetToOverview} backLabel={t('shell.error.backToOverview')} fallbackMessage={t('shell.error.failedToLoad')}><Suspense fallback={<div role="status">{t('shell.loading.generic')}</div>}><LazyWaveCDestinationRoute key={resetKey} navKey={'wave-c:'+selectedPendingDest.id} surface={user.role} onBack={resetToOverview} draftPrincipal={{tenantId:user.tenantId,userId:user.sub,role:user.role}} sessionsPanel={['buyer.settings.sessions','agency.settings.sessions','worker.account.devices'].includes(selectedPendingDest.id)?<LazyActiveSessionsPanel authToken={token} authUser={user} onCurrentSessionRevoked={handleCurrentSessionRevoked}/>:undefined}/></Suspense></LazyDestinationErrorBoundary>;
             }
@@ -3500,6 +3528,7 @@ export function ProductShellView({
                 destination={selectedPendingDest ?? pendingCatalog[0] ?? null}
                 onBackToOverview={() => {
                   setSelectedPendingDest(null);
+                  setWaveCDeepLinkId(null);
                   handleShellNavSelect('command-centre');
                 }}
                 pendingCatalog={pendingCatalog}
