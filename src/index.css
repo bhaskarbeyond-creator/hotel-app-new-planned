@@ -50,9 +50,13 @@
 }
 
 /* Indic scripts need extra vertical room for combining marks and fallback fonts. */
-html:is([lang="te"], [lang="hi"], [lang="ta"], [lang="kn"]) :where(h1, h2, h3, h4, p, label, button, a) {
+html:is([lang="te"], [lang="hi"], :lang(ta), :lang(kn)) :where(h1, h2, h3, h4, p, label, button, a) {
   line-height: 1.55;
   overflow-wrap: anywhere;
+}
+
+html:is(:lang(ta), :lang(kn)) :where(h1, h2, h3, h4, p, label, button, a) {
+  line-height: 1.6;
 }
 
 html[lang="ta"] { font-family: "Noto Sans Tamil", var(--ao-font-ui); }

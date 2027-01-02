@@ -326,7 +326,7 @@ export function V4AgencyCrewOpsPanel({
           <AlertTriangle className="h-5 w-5 text-[var(--ao-warn-fg)]" aria-hidden="true" />
           <h2 className="text-lg font-semibold">{copy.authTitle}</h2>
         </div>
-        <p className="text-sm text-[var(--ao-ink-muted)]">{copy.authBody}</p>
+        <p className="text-sm text-[var(--ao-muted)]">{copy.authBody}</p>
       </SurfaceCard>
     );
   }
@@ -349,7 +349,7 @@ export function V4AgencyCrewOpsPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h2 className="text-lg font-semibold text-[var(--ao-ink)]">{copy.title}</h2>
-          <p className="text-sm text-[var(--ao-ink-muted)]">{copy.subtitle}</p>
+          <p className="text-sm text-[var(--ao-muted)]">{copy.subtitle}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ZeroFeeTrustShield label={copy.zeroFeeLabel} compact />
@@ -411,13 +411,13 @@ export function V4AgencyCrewOpsPanel({
       )}
 
       {loading && !data ? (
-        <p className="text-sm text-[var(--ao-ink-muted)] py-6">{copy.loadingLabel}</p>
+        <p className="text-sm text-[var(--ao-muted)] py-6">{copy.loadingLabel}</p>
       ) : (
         <div className="space-y-4">
           {(activeTab === 'directory' || activeTab === 'attendance-log') && (
             <div className="space-y-3">
               {workers.length === 0 ? (
-                <p className="text-sm text-[var(--ao-ink-muted)] py-4">{copy.emptyCrew}</p>
+                <p className="text-sm text-[var(--ao-muted)] py-4">{copy.emptyCrew}</p>
               ) : (
                 <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
                   <table className="w-full text-left text-sm">
@@ -437,7 +437,7 @@ export function V4AgencyCrewOpsPanel({
                             <MaskedIdentifierChip label="Worker" maskedValue={w.workerId} />
                           </td>
                           <td className="px-3 py-2.5 ao-tabular font-semibold">{w.completedShifts}</td>
-                          <td className="px-3 py-2.5 text-xs text-[var(--ao-ink-muted)] ao-tabular">
+                          <td className="px-3 py-2.5 text-xs text-[var(--ao-muted)] ao-tabular">
                             ₹0 Fee · Direct Bank DBT
                           </td>
                           <td className="px-3 py-2.5">
@@ -474,7 +474,7 @@ export function V4AgencyCrewOpsPanel({
                     <span className="text-sm font-medium text-[var(--ao-ink)]">{ev.summaryText}</span>
                     <StatusPill tone="petrol" label={ev.eventKind} mono />
                   </div>
-                  <div className="text-xs text-[var(--ao-ink-muted)] ao-tabular">
+                  <div className="text-xs text-[var(--ao-muted)] ao-tabular">
                     {ev.targetRef} · {new Date(ev.createdAt).toLocaleString()}
                   </div>
                 </li>

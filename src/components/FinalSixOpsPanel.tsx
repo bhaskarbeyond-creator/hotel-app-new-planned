@@ -20,10 +20,11 @@ import {
   MessageSquare,
   RefreshCw,
   ShieldCheck,
-  Wallet,
+  Landmark,
 } from 'lucide-react';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
+import { formatExactInrFromPaiseBigInt as formatInr } from '../domain/v4WorkerEarningsZeroFee';
 import { Button, StatusPill, SurfaceCard, ZeroFeeTrustShield } from '../ui';
 import {
   FINAL_SIX_LIVE_BADGE,
@@ -70,15 +71,6 @@ const SCREEN_TABS: Array<{ id: FinalSixScreenId; label: string }> = [
   { id: 'L2', label: 'DPDP Privacy' },
   { id: 'I2', label: 'Razorpay Sandbox' },
 ];
-
-function formatInr(paise: number): string {
-  const rupees = Math.round(paise) / 100;
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 2,
-  }).format(rupees);
-}
 
 export default function FinalSixOpsPanel({
   authToken,
@@ -374,7 +366,7 @@ export default function FinalSixOpsPanel({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2 text-base font-semibold text-[var(--ao-ink)]">
-                    <Wallet className="h-4 w-4 text-[var(--ao-brass)] shrink-0" aria-hidden="true" />
+                    <Landmark className="h-4 w-4 text-[var(--ao-brass)] shrink-0" aria-hidden="true" />
                     <span className="font-display">Direct Bank Earnings</span>
                   </div>
                   <p className="text-xs text-[var(--ao-brass)] ao-tabular">
@@ -412,15 +404,15 @@ export default function FinalSixOpsPanel({
               {payoutRes.data && payoutRes.data.items.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                   <div className="p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] border border-[var(--ao-border)]">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">Direct Bank Gross</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">Direct Bank Gross (loaded records)</p>
                     <p className="font-display tracking-tight tabular-nums mt-0.5 text-lg font-semibold text-[var(--ao-ink)]">
-                      {formatInr(payoutRes.data.items.reduce((s, i) => s + i.grossAmountPaise, 0))}
+                      {formatInr(payoutRes.data.items.reduce((s, i) => s + BigInt(i.grossAmountPaise), 0n))}
                     </p>
                   </div>
                   <div className="p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] border border-[var(--ao-border)]">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">Shift Bonus</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">Shift Bonus (loaded records)</p>
                     <p className="font-display tracking-tight tabular-nums mt-0.5 text-lg font-semibold text-[var(--ao-brass)]">
-                      {formatInr(payoutRes.data.items.reduce((s, i) => s + (i.bonusPaise ?? 0), 0))}
+                      {formatInr(payoutRes.data.items.reduce((s, i) => s + BigInt(i.bonusPaise ?? 0), 0n))}
                     </p>
                   </div>
                   <div className="p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)]">
