@@ -1,0 +1,74 @@
+/* Phase 0 lazy stylesheet for the DEV workbench only.
+   Imported solely by DevWorkbenchView.tsx, which App.tsx loads through a
+   DEV-guarded lazy import, so this file never enters the production shell.
+   It re-emits, from the DEV-only sources listed below, the utilities that
+   the initial stylesheet no longer scans (see the Phase 0 entries in
+   .gitignore). The theme mapping mirrors src/index.css so generated
+   declarations are identical. Keep this source list in sync with the
+   DEV-only entries in .gitignore. */
+@import "tailwindcss" source(none);
+@source "./AgencyCsvImportPanel.tsx";
+@source "./CityReadinessPanel.tsx";
+@source "./DevWorkbenchView.tsx";
+@source "./PWAInstallButton.tsx";
+@source "./ScreenCatalogWorkbench.tsx";
+@source "./VenueGeofenceCard.tsx";
+@source "./archetypes/ApprovalQueuePage.tsx";
+@source "./archetypes/DataTablePage.tsx";
+@source "./archetypes/DetailWorkspacePage.tsx";
+@source "./archetypes/FieldMobileFlow.tsx";
+@source "./archetypes/FormFlowPage.tsx";
+@source "./archetypes/KpiDashboardPage.tsx";
+@source "./archetypes/index.ts";
+@source "./ui.tsx";
+@source "../data/policyPacks.ts";
+@source "../data/screenRegistry.ts";
+@source "../data/sqlSchema.ts";
+@source "../data/v122Specs.ts";
+@source "../data/v13AuditData.ts";
+@source "../domain/agencyCsvImport.ts";
+@source "../domain/attendance.ts";
+@source "../domain/commGuard.ts";
+@source "../domain/fraudGuard.ts";
+@source "../domain/ledger.ts";
+@source "../domain/ownerPlaybook.ts";
+@source "../domain/payoutOutbox.ts";
+@source "../domain/policyPack.ts";
+@source "../domain/promotions.ts";
+@source "../domain/rbac.ts";
+@source "../domain/testSuite.ts";
+@source "../domain/v13Engine.ts";
+@source "../domain/webVitalsReporter.ts";
+@source "../domain/wireframes.ts";
+@source "../domain/workerPassport.ts";
+@source "../domain/zeroPocketRiskGuard.ts";
+@source "../utils/zipPackager.ts";
+@source "../views/ArchitectureView.tsx";
+@source "../views/AuditView.tsx";
+@source "../views/CommercialView.tsx";
+@source "../views/EnterpriseHubView.tsx";
+@source "../views/ExecutiveView.tsx";
+@source "../views/PrototypeView.tsx";
+@source "../views/WireframesView.tsx";
+
+@theme inline {
+  --font-display: var(--ao-font-display);
+  --font-sans: var(--ao-font-ui);
+  --font-mono: var(--ao-font-mono);
+  --color-canvas: var(--ao-canvas);
+  --color-surface: var(--ao-surface);
+  --color-tonal: var(--ao-tonal);
+  --color-tonal-soft: var(--ao-tonal-soft);
+  --color-border-subtle: var(--ao-border);
+  --color-border-strong: var(--ao-border-strong);
+  --color-border-control: var(--ao-border-control);
+  --color-ink: var(--ao-ink);
+  --color-ink-soft: var(--ao-ink-soft);
+  --color-ink-muted: var(--ao-muted);
+  --color-petrol: var(--ao-petrol);
+  --color-petrol-dark: var(--ao-petrol-dark);
+  --color-petrol-tint: var(--ao-petrol-tint);
+  --color-brass: var(--ao-brass);
+  --color-brass-tint: var(--ao-brass-tint);
+  --color-brass-chart: var(--ao-brass-chart);
+}
