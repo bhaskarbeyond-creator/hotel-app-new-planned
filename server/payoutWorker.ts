@@ -541,13 +541,22 @@ export async function runPayoutDispatchCycle(
         // P0-01: Provider claimed SUCCEEDED with invalid UTR -> quarantine immediately (never RETRY_WAIT; money may have moved!)
         await quarantineJob(job, 'INVALID_PROVIDER_UTR_ON_SUCCEEDED');
       } else if (pgError?.code === '23505' && pgError.constraint === 'uq_payout_outbox_norm_utr') {
-        // CPO #006 P1: the fenced SUCCEEDED UPDATE can lose to the unique norm_utr index
-        // (db/migrations/001_atithi_v14.sql:646) when the provider reports a UTR that another
-        // payout already settled with. That conflict is permanent - rethrowing it left the row
-        // leased in DISPATCHING, so every lease reclaim repeated the same failing write forever.
-        // Quarantine it on the spot, exactly like the other ambiguous SUCCEEDED outcomes:
-        // DEAD_LETTER, never RETRY_WAIT, zero further dispatch attempts.
-        await quarantineJob(job, 'DUPLICATE_PROVIDER_UTR_ON_SUCCEEDED');
+        // CPO #006 P1 (revised by the ChatGPT Researcher VETO -> CPO #010): the fenced SUCCEEDED
+        // UPDATE can lose to the unique norm_utr index (db/migrations/001_atithi_v14.sql:646) when
+        // the provider reports a UTR another payout already settled with. Rethrowing it left the row
+        // leased in DISPATCHING, so every lease reclaim replayed the same permanently failing write.
+        // It must therefore be taken out of the lease loop on the spot - but NOT by quarantining to
+        // DEAD_LETTER: the provider has CONFIRMED this payout, and atithi_v14.guard_payout_outbox_update
+        // (db/migrations/001_atithi_v14.sql:689) makes SUCCEEDED/DEAD_LETTER immutable, while the
+        // settlement webhook only accepts `status NOT IN ('SUCCEEDED', 'DEAD_LETTER')`
+        // (server/webhooks.ts:285) - so a DEAD_LETTER here permanently blocks the authoritative
+        // payout.processed correction, the exact P0 funds defect 034e was written to remove.
+        // Park it non-terminal instead: transitionToPendingReconciliation releases the lease
+        // (lease_expires_at = NULL, claim_owner = NULL) so there is zero reclaim loop, it is never
+        // re-claimed (claimNextPayoutBatch only takes status IN ('PENDING','RETRY_WAIT'),
+        // server/pgRepositories.ts:303) so there is zero double-dispatch, and an authorized
+        // reconciliation/webhook can still resolve it cleanly.
+        await markPendingReconciliation(job, 'DUPLICATE_PROVIDER_UTR_PENDING_RECONCILIATION');
       } else {
         // Unrelated 23505s (and every other error) must still surface, never be swallowed here.
         throw err;

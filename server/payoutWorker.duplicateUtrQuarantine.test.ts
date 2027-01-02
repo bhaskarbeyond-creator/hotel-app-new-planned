@@ -1,6 +1,13 @@
 /**
- * [P1-PAYOUT-DUPUTR] CPO #006 P1 — `handleSucceeded` must quarantine a duplicate-UTR unique violation
- * instead of rethrowing it.
+ * [P1-PAYOUT-DUPUTR] CPO #006 P1 + CPO #010 correction — `handleSucceeded` must take a duplicate-UTR
+ * unique violation out of the lease loop WITHOUT making it immutable.
+ *
+ * CPO #006 routed it to DEAD_LETTER. The ChatGPT Researcher VETOed that: because 001_atithi_v14.sql:689
+ * freezes SUCCEEDED/DEAD_LETTER rows and server/webhooks.ts:285 only settles
+ * `status NOT IN ('SUCCEEDED','DEAD_LETTER')`, a provider-CONFIRMED payout parked in DEAD_LETTER can
+ * never receive its authoritative payout.processed correction. CPO #010 parks it in the non-terminal
+ * PENDING_RECONCILIATION instead (the same remedy 034e_payout_outbox_pending_reconciliation.sql chose
+ * for the provider-PENDING case), which still releases the lease and is still never re-claimed.
  *
  * Before the fix, the fenced SUCCEEDED write in `server/payoutWorker.ts` (`completePayoutClaim` ->
  * `UPDATE atithi_v14.payout_outbox SET status = 'SUCCEEDED' ... provider_utr = $4`) only special-cased the
@@ -9,7 +16,8 @@
  * row stayed leased in `DISPATCHING` and every lease reclaim replayed the same permanently failing write.
  *
  * These tests pin the narrow behaviour, in both directions:
- *  1. the named constraint quarantines immediately to `DEAD_LETTER` with zero retry dispatch;
+ *  1. the named constraint leaves the lease loop immediately, non-terminal (`PENDING_RECONCILIATION`),
+ *     with zero retry dispatch and zero DEAD_LETTER writes;
  *  2. an unrelated `23505` on a different constraint still rethrows out of `handleSucceeded` (no silent
  *     swallow) and is then recorded by the CPO #008 per-job isolation, so the row is neither stranded nor
  *     silently quarantined under the duplicate-UTR reason;
@@ -199,20 +207,33 @@ async function runOnce(succeedWrite: () => never | { rows: unknown[]; rowCount: 
 
 const throwing = (err: Error) => () => { throw err; };
 
-test('[P1-PAYOUT-DUPUTR-01] 23505 on uq_payout_outbox_norm_utr during the SUCCEEDED write quarantines to DEAD_LETTER with zero retry dispatch', async () => {
+/**
+ * CPO #010 (ChatGPT Researcher VETO on ffd057d): the duplicate UTR must leave the row NON-TERMINAL.
+ * `atithi_v14.guard_payout_outbox_update` (db/migrations/001_atithi_v14.sql:689) makes
+ * SUCCEEDED/DEAD_LETTER immutable except last_error, and the settlement webhook only accepts
+ * `status NOT IN ('SUCCEEDED', 'DEAD_LETTER')` (server/webhooks.ts:285) - so the original
+ * DEAD_LETTER routing permanently blocked the provider's authoritative correction, the same P0
+ * funds defect 034e_payout_outbox_pending_reconciliation.sql exists to remove.
+ * Everything the quarantine was for is still pinned here: lease released (zero reclaim loop),
+ * never re-claimed (claimNextPayoutBatch takes only PENDING/RETRY_WAIT), zero double-dispatch.
+ */
+test('[P1-PAYOUT-DUPUTR-01] 23505 on uq_payout_outbox_norm_utr during the SUCCEEDED write parks PENDING_RECONCILIATION with zero retry dispatch', async () => {
   const { row, queries, summary, counter } = await runOnce(throwing(pgUniqueViolation(DUP_CONSTRAINT)), 'idem-dup-utr-01', null);
 
-  assert.equal(row.status, 'DEAD_LETTER', 'a duplicate UTR is permanent: it must be quarantined, never left leased');
+  assert.equal(row.status, 'PENDING_RECONCILIATION', 'provider-confirmed payout must stay non-terminal and webhook-settleable, never left leased');
   assert.equal(counter.dispatch, 1, 'the payout must be dispatched exactly once (no redispatch after the conflict)');
-  assert.deepEqual(summary.ambiguousQuarantinedIds, [JOB_ID], 'the quarantine must be reported as an ambiguous-submission quarantine');
-  assert.deepEqual(summary.deadLetteredIds, [JOB_ID], 'the row must be dead-lettered in this same cycle');
+  assert.deepEqual(summary.pendingReconciliationIds, [JOB_ID], 'reported as a pending-reconciliation handoff');
+  assert.deepEqual(summary.ambiguousQuarantinedIds, [], 'CPO #010: it must NOT be counted as an ambiguous quarantine');
+  assert.deepEqual(summary.deadLetteredIds, [], 'CPO #010: zero DEAD_LETTER transitions (immutability would block the webhook)');
   assert.deepEqual(summary.retryWaitIds, [], 'a duplicate UTR must never enter RETRY_WAIT (money already moved)');
   assert.deepEqual(summary.succeededIds, [], 'the write failed, so the payout is not SUCCEEDED');
+  assert.deepEqual(summary.unexpectedJobFailureIds, [], 'the named branch still handles it, not the generic catcher');
   assert.equal(row.claim_owner, null, 'the lease owner must be released, so no reclaim replays the failing write');
-  assert.match(row.last_error ?? '', /SUBMISSION_UNKNOWN_QUARANTINED/);
-  assert.match(row.last_error ?? '', /DUPLICATE_PROVIDER_UTR_ON_SUCCEEDED/, 'the quarantine reason must name the duplicate UTR');
+  assert.match(row.last_error ?? '', /PROVIDER_PENDING_RECONCILIATION/);
+  assert.match(row.last_error ?? '', /DUPLICATE_PROVIDER_UTR_PENDING_RECONCILIATION/, 'the reason must name the duplicate UTR');
   assert.equal(queries.some((q) => q.sql.includes("SET status = 'RETRY_WAIT'")), false, 'no RETRY_WAIT write may be issued at all');
-  assert.equal(queries.filter((q) => q.sql.includes("SET status = 'DEAD_LETTER'")).length, 1, 'exactly one DEAD_LETTER transition');
+  assert.equal(queries.some((q) => q.sql.includes("SET status = 'DEAD_LETTER'")), false, 'no DEAD_LETTER write may be issued at all');
+  assert.equal(queries.filter((q) => q.sql.includes("SET status = 'PENDING_RECONCILIATION'")).length, 1, 'exactly one PENDING_RECONCILIATION transition');
   assert.equal(BigInt(row.amount_paise), AMOUNT_PAISE, 'BigInt paise amount must remain exact');
   assert.deepEqual(summary.unexpectedJobFailureIds, [], 'the named branch handled it, so the generic isolation catcher never fires');
   assert.deepEqual(summary.unrecoverableJobIds, []);
@@ -282,6 +303,14 @@ test('[P1-PAYOUT-DUPUTR-05] the schema still raises the constraint the worker no
   const workerSrc = fs.readFileSync(path.join(process.cwd(), 'server', 'payoutWorker.ts'), 'utf8');
   assert.ok(workerSrc.includes("pgError.constraint === '" + DUP_CONSTRAINT + "'"), 'the catch must match the constraint name exactly');
   assert.ok(workerSrc.includes("pgError?.code === '23505'"), 'the catch must be gated on code 23505');
-  assert.ok(workerSrc.includes("quarantineJob(job, 'DUPLICATE_PROVIDER_UTR_ON_SUCCEEDED')"), 'the narrow branch must quarantine, not rethrow');
+  assert.ok(workerSrc.includes("markPendingReconciliation(job, 'DUPLICATE_PROVIDER_UTR_PENDING_RECONCILIATION')"), 'the narrow branch must park PENDING_RECONCILIATION (CPO #010), never quarantine or rethrow');
+  assert.ok(!workerSrc.includes("quarantineJob(job, 'DUPLICATE_PROVIDER_UTR_ON_SUCCEEDED')"), 'the immutable DEAD_LETTER routing must be gone');
+  // CPO #010 load-bearing invariants, pinned where they live so they cannot silently regress:
+  const ddl001 = fs.readFileSync(path.join(process.cwd(), 'db', 'migrations', '001_atithi_v14.sql'), 'utf8');
+  assert.ok(ddl001.includes("Terminal payout_outbox rows (SUCCEEDED / DEAD_LETTER) are immutable"), 'the immutability trigger that motivated the veto must still exist');
+  const webhooksSrc = fs.readFileSync(path.join(process.cwd(), 'server', 'webhooks.ts'), 'utf8');
+  assert.ok(webhooksSrc.includes("status NOT IN ('SUCCEEDED', 'DEAD_LETTER')"), 'the webhook must keep accepting non-terminal rows for settlement');
+  const repoSrc = fs.readFileSync(path.join(process.cwd(), 'server', 'pgRepositories.ts'), 'utf8');
+  assert.ok(repoSrc.includes("WHERE status IN ('PENDING', 'RETRY_WAIT')"), 'claimNextPayoutBatch must never re-claim PENDING_RECONCILIATION (zero double-dispatch)');
   assert.equal(workerSrc.split('throw err;').length - 1, 1, 'handleSucceeded must keep exactly one rethrow for everything else');
 });
