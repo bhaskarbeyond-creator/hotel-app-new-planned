@@ -3,7 +3,7 @@
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
   "note": "Exact git blob SHAs refreshed after Batch 11 (admin.approvals.inbox, admin.approvals.history, worker.schedule.offers -> WIRED 197/288 = 68.40%, NA 46, IP 19, VERIFIED=0). Also refreshes earlier-batch drift in frozen files.",
-  "count": 992,
+  "count": 993,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
     ".github/workflows/ci.yml": "5847a87ff3f45b0dbebe24d6fb7c50965c3aa25e",
@@ -956,6 +956,7 @@
     "src/domain/domain.test.ts": "c2d9c3d93efe6866451e6467ad8f529bba4ad677",
     "src/domain/gm25/gm25WebhookIntakeContract.ts": "10394bd4a6f5703552bee929e02dc8268bbe915a",
     "src/domain/paymentProvider.ts": "dd0e1a92869e1731739915d86f1a25f208223a82",
+    "src/domain/productApiClient.ts": "a86fda4776020fb5ab7a86988beb8012f9f4bb61",
     "src/domain/strictPaiseInput.test.ts": "ca11b9475a8b2ad06f6731c03d3a11b6d7efbf4d",
     "src/domain/strictPaiseInput.ts": "8f7739abdcab2f70684460907ecfc6b5ed91331a",
     "src/domain/testSuite.ts": "5f28ab0d9cebf7b332079d648bbf665cb00cd6ce",
