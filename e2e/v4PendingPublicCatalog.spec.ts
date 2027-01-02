@@ -164,7 +164,10 @@ test('PII scanner self-check: a server correlation id passes, planted Aadhaar/PA
     ['planted mobile', `{"phone":"+91 6398745621"}`],
     ['planted db uri', `{"dsn":"postgres://u:p@10.0.0.1:5432/db"}`],
     ['planted bearer', `{"authz":"Bearer abcdefghijklmnop"}`],
-    ['planted jwt', '{"tok":"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnopqrstuvwxyz123456"}'],
+    // Same fragment-assembly rule as the PEM control below: the runtime string is a full 3-segment JWT (so the
+    // scanner-control assertion still exercises the real pattern), but no literal JWT-shaped segment sequence is
+    // written in source for scripts/check-secrets.mjs to flag.
+    ['planted jwt', `{"tok":"${['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0', 'abcdefghijklmnopqrstuvwxyz123456'].join('.')}"}`],
     // Assembled at runtime from fragments: [V4-E2E] test 04 forbids a quoted `-----BEGIN ... PRIVATE KEY-----`
     // literal anywhere in e2e/v4*.spec.ts, so the control must build it without ever writing the whole marker.
     ['planted pem', `{"k":"${PEM_HEADER}"}`],

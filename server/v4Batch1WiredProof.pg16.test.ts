@@ -67,6 +67,14 @@ const CANDIDATES: Candidate[] = (JSON.parse(
 ) as { candidates: Candidate[] }).candidates;
 
 const RUN = crypto.randomBytes(3).toString('hex');
+/**
+ * Letter-only encoding of RUN (hex char -> a-p, injective). The PII scanner strips every non-digit before its
+ * phone/Aadhaar checks, so a hex RUN inside a marker contributes up to 6 raw digits to the scanned digit string;
+ * `wc${RUN}${len}${sha4}` could reach 13 digits and hit the 10-digit phone / 12-digit patterns nondeterministically
+ * (~12% of runs). With RUN encoded as letters the marker carries at most len(<=2) + sha4(<=4) digits, plus the
+ * single digit in "BatchN proof" — provably below every digit-only threshold, for every RUN and every route.
+ */
+const RUN_LETTERS = [...RUN].map((c) => String.fromCharCode(97 + Number.parseInt(c, 16))).join('');
 const markerFor = (label: 'A' | 'B', rank: number) => `b1${label.toLowerCase()}${RUN}${String(rank).padStart(2, '0')}`;
 const sha256Hex = (s: string) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
@@ -272,7 +280,7 @@ test('Batch 1 backend proof: 32 candidates against live PostgreSQL 16 (app_runti
       for (const { name, probe } of writeRoutes) {
         await tw.test(`${name} (via ${probe.destinationId})`, async () => {
           const { role: routeRole } = resolveRoute(probe);
-          const marker = `wc${RUN}${name.length}${sha256Hex(name).slice(0, 4)}`;
+          const marker = `wc${RUN_LETTERS}${name.length}${sha256Hex(name).slice(0, 4)}`;
           const spec = seedSpec(probe, marker);
           const wrong: Role = spec.role === 'BUYER' ? 'AGENCY' : 'BUYER';
           const readUrl = resolveRoute(probe).url;
