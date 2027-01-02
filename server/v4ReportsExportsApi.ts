@@ -51,6 +51,8 @@ import {
 import {
   REPORT_K_ANONYMITY_MIN,
   REPORT_SUPPRESSION_MODE,
+  SCOPED_AGENCY_TAG_RE,
+  SCOPED_PROP_TAG_RE,
   bucketCohortCountBand,
   containsCohortKeyPii,
   containsReportPiiOrUnsafeText,
@@ -482,9 +484,6 @@ function extractOwnershipScopeFromBody(
     invalidScope: Boolean(urlScope?.invalidScope || invalidType || conflict),
   };
 }
-
-const SCOPED_PROP_TAG_RE = /(?:^|[_:])prop(?:erty)?[:_-]([0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:$|[_:])/i;
-const SCOPED_AGENCY_TAG_RE = /(?:^|[_:])agency[:_-]([0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:$|[_:])/i;
 
 function filterSourceEventsByOwnerScope<T extends { bucket_cohort_key: string }>(
   principal: ReportsPrincipal,

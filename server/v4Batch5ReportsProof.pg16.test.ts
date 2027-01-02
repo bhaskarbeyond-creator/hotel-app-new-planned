@@ -33,7 +33,8 @@ import {
 } from '../e2e/fixtures/core15.pg16';
 
 const ROOT = process.cwd();
-const RUN = crypto.randomBytes(3).toString('hex').toUpperCase();
+// Delimiters keep an all-digit random payload from joining adjacent sequence numbers.
+const RUN = `X${crypto.randomBytes(3).toString('hex').toUpperCase()}X`;
 const SECRET_KEYS = new Set(['password', 'passwordhash', 'password_hash', 'secret', 'secretbase32', 'apikey', 'api_key',
   'sessiontoken', 'refreshtoken', 'token', 'wallet', 'walletbalance', 'accountnumber', 'account_number', 'aadhaar', 'pan',
   'recoverycodes', 'enrollmenttoken']);
@@ -99,23 +100,7 @@ export function leakVerdict(bodyB: string, ownMarkerB: string, foreignMarkers: s
 test('Batch 5 reports proof: 11 chunk-C destinations (PG16, app_runtime, HTTP, real seeded cohorts)', async (t) => {
   const pool = createIsolatedPg16Pool();
   await assertPg16AppRuntimeAndForceRls(pool);
-  // PRODUCT FINDING (see deliverable): containsCohortKeyPii rejects ~38% of random property UUIDs embedded in a
-  // BUYER cohort key (digit-run rule). Each draw below is a fresh isolated tenant pair; a draw is used only if every
-  // key the suite will seed for both tenants passes the REAL screener. Rejected draws are counted and recorded.
-  const screenerRejectedDraws: Array<{ tenantA: boolean; tenantB: boolean }> = [];
-  let fixture: Awaited<ReturnType<typeof seedIsolatedCore15Tenants>> | null = null;
-  const keysAccepted = (runTag: string, propertyId: string) => {
-    for (let n = 1; n <= 40; n++) if (containsCohortKeyPii(`${runTag}${n}_prop:${propertyId}`)) return false;
-    return true;
-  };
-  for (let attempt = 0; attempt < 40 && !fixture; attempt++) {
-    const cand = await seedIsolatedCore15Tenants(pool);
-    const okA = keysAccepted(`C5A${RUN}`, cand.tenantA.propertyId);
-    const okB = keysAccepted(`C5B${RUN}`, cand.tenantB.propertyId);
-    screenerRejectedDraws.push({ tenantA: okA, tenantB: okB });
-    if (okA && okB) fixture = cand;
-  }
-  assert.ok(fixture, 'no fixture draw produced screener-accepted property UUIDs for both tenants in 40 attempts');
+  const fixture = await seedIsolatedCore15Tenants(pool);
   const server = createAtithiOpsServer({ nodeEnv: 'test', databaseUrl: process.env.DATABASE_URL });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
@@ -179,6 +164,13 @@ test('Batch 5 reports proof: 11 chunk-C destinations (PG16, app_runtime, HTTP, r
 
   try {
     await t.test('seed: real cohort rows written through POST /reports-exports/source-events (ADMIN, both tenants)', async () => {
+      const validPropertyId = crypto.randomUUID();
+      const validAgencyId = crypto.randomUUID();
+      assert.equal(containsCohortKeyPii(`C5A_prop:${validPropertyId}`), false, 'valid property UUID tag must be accepted');
+      assert.equal(containsCohortKeyPii(`C5A_agency:${validAgencyId}`), false, 'valid agency UUID tag must be accepted');
+      assert.equal(containsCohortKeyPii(`C5A_prop:not-a-uuid-9876543210`), true, 'malformed ownership tag must remain rejected');
+      assert.equal(containsCohortKeyPii(`C5A_prop:${validPropertyId}_9876543210`), true, 'surrounding phone text must remain rejected');
+      assert.equal(containsCohortKeyPii(`C5A_prop:${validPropertyId}@hotel.in`), true, 'surrounding email text must remain rejected');
       for (const label of ['A', 'B'] as const) {
         const seen = new Set<string>();
         let n = 0;
@@ -351,13 +343,6 @@ test('Batch 5 reports proof: 11 chunk-C destinations (PG16, app_runtime, HTTP, r
       lifecycles,
       seeds,
       notes: log,
-      productFinding: {
-        id: 'B5-F1',
-        title: 'containsCohortKeyPii rejects valid buyer property-tagged cohort keys',
-        detail: 'The digit-run rule in containsCohortKeyPii (server/v4ReportPrivacy.ts) fires on hyphens inside a random v4 property UUID embedded as prop:<uuid>. Measured ~38% rejection per UUID (2000 random UUIDs). The buyer ownership tag must carry the full hyphenated UUID, so the rejected buyer property cannot ingest scoped cohort rows. Not weakened here; needs a product fix that screens the structured prop/agency tag separately from free text.',
-        measured: { samples: 2000, rejectedFullKey: 755, rejectedTrustTextOnly: 188 },
-        screenerRejectedDraws,
-      },
     };
     fs.writeFileSync(path.join(ROOT, 'engineering/blueprints/batch5-reports-proof.json'), JSON.stringify(out, null, 1) + '\n');
     server.close();

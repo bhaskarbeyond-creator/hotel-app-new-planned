@@ -13,6 +13,29 @@
 
 import { containsTrustPiiOrExactGps } from './waveDApi';
 
+// Keep these grammar rules identical to the ownership scope filter in v4ReportsExportsApi.
+// A structured UUID is an ownership identifier, not a phone number; mask only that exact
+// value before applying the free-text PII checks below.
+const UUID_SOURCE = '[0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+export const SCOPED_PROP_TAG_RE = new RegExp(
+  `(?:^|[_:])prop(?:erty)?[:_-](${UUID_SOURCE})(?=$|[_:])`,
+  'i'
+);
+export const SCOPED_AGENCY_TAG_RE = new RegExp(
+  `(?:^|[_:])agency[:_-](${UUID_SOURCE})(?=$|[_:])`,
+  'i'
+);
+
+function maskOwnershipTags(key: string, tagRe: RegExp): string {
+  return key.replace(new RegExp(tagRe.source, 'gi'), (tag, id: string) =>
+    tag.replace(id, 'OWNERSHIP_ID')
+  );
+}
+
+function maskStructuredOwnershipTags(key: string): string {
+  return maskOwnershipTags(maskOwnershipTags(key, SCOPED_PROP_TAG_RE), SCOPED_AGENCY_TAG_RE);
+}
+
 export const REPORT_K_ANONYMITY_MIN = 5 as const;
 export const REPORT_SUPPRESSION_MODE = 'BAND_ONLY' as const;
 export const REPORT_UNKNOWN_TOKEN = 'UNKNOWN_NOT_REPORTED' as const;
@@ -72,12 +95,15 @@ export function containsReportPiiOrUnsafeText(value: string): boolean {
 export function containsCohortKeyPii(key: string): boolean {
   const trimmed = key.trim();
   if (!trimmed) return true;
-  if (containsReportPiiOrUnsafeText(trimmed)) return true;
-  if (trimmed.includes('@') || /(?:^|[_-])at(?:[_-]|$)/i.test(trimmed)) return true;
+  // Only syntactically valid, scope-recognized UUID tags are masked. Malformed tags,
+  // surrounding free text, emails, phone fragments, dot-names, and GPS remain screened.
+  const screened = maskStructuredOwnershipTags(trimmed);
+  if (containsReportPiiOrUnsafeText(screened)) return true;
+  if (screened.includes('@') || /(?:^|[_-])at(?:[_-]|$)/i.test(screened)) return true;
   // Reject 7+ digit sequences (plain or separator-delimited phone fragments)
-  if (/(?:\d[._-]?){7,}/.test(trimmed)) return true;
+  if (/(?:\d[._-]?){7,}/.test(screened)) return true;
   // Reject dot-delimited personal names or domains like `ravi.kumar` or `john.doe.9`
-  if (/[a-z]{1,24}\.[a-z]{2,24}/i.test(trimmed)) return true;
+  if (/[a-z]{1,24}\.[a-z]{2,24}/i.test(screened)) return true;
   return false;
 }
 

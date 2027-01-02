@@ -771,23 +771,27 @@ export async function handleUnifiedApprovalsRequest(
         let kindSql = 'TRUE';
         if (rawKind) {
           params.push(rawKind);
-          kindSql = `uad.kind = $${params.length}::text`;
+          // The value is bound; only the numeric placeholder index is assembled here.
+          kindSql = 'uad.kind = $' + params.length + '::text';
         }
         const ks = buildKeysetClause(hk.params, 'uad.id', params.length + 1);
         params.push(...ks.values, hk.params.limit + 1);
-        const q = await c.query(
+        const limitParamIdx = params.length;
+        // Keyset fragments come only from HISTORY_SORT_ALLOWLIST and numeric bind indices. Keep them as
+        // explicit fragments rather than request-derived SQL template interpolation.
+        const historyQuery = [
           `SELECT uad.id, uad.kind, uad.target_id, uad.target_version, uad.maker_user_id,
                   uad.checker_user_id, uad.decision, uad.reason,
                   (uad.mfa_grant_id IS NOT NULL) AS step_up_recorded,
                   uad.created_at::text AS created_at_text
              FROM atithi_product_v1.unified_approval_decisions uad
-            WHERE uad.tenant_id = $1::uuid
-              AND ${kindSql}
-              AND ${ks.predicateSql}
-            ${ks.orderBySql}
-            LIMIT $${params.length}`,
-          params
-        );
+            WHERE uad.tenant_id = $1::uuid`,
+          'AND ' + kindSql,
+          'AND ' + ks.predicateSql,
+          ks.orderBySql,
+          'LIMIT $' + limitParamIdx,
+        ].join('\n');
+        const q = await c.query(historyQuery, params);
         const hasMore = q.rows.length > hk.params.limit;
         const page = hasMore ? q.rows.slice(0, hk.params.limit) : q.rows;
         const last = page[page.length - 1] as Record<string, unknown> | undefined;

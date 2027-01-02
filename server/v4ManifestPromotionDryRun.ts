@@ -6,7 +6,7 @@
  *      `node:module`, `node:path`, `node:vm` only).
  *   2. Reads `src/navigation/manifest.ts` (or a caller-supplied destination list)
  *      in read-only dry-run mode — never mutates files on disk.
- *   3. Strictly verifies all 82 `NOT_AVAILABLE` entries have verified local PG16
+ *   3. Strictly verifies all 43 `NOT_AVAILABLE` entries have verified local PG16
  *      table bindings (`rlsVerified: true`) and ZERO fake `WIRED` or `VERIFIED`
  *      promotions in source metadata or target transitions.
  *   4. Fail-Closed Promotion Gate: emits a deterministic JSON diff preview for
@@ -15,7 +15,7 @@
  *        - `staticP0 === 0`
  *        - `staticP1 === 0`
  *        - `pg16Suites54 === true`
- *        - all 82 `NOT_AVAILABLE` entries have verified local PG16 bindings
+ *        - all 43 `NOT_AVAILABLE` entries have verified local PG16 bindings
  *        - zero fake `WIRED` / `VERIFIED` promotions detected
  *      Otherwise forces `verdict: 'HOLD'` with empty `transitions: []`.
  */
@@ -28,7 +28,7 @@ import vm from 'node:vm';
 
 export const PROMOTION_DRYRUN_SCHEMA_VERSION = '1' as const;
 export const PROMOTION_DRYRUN_DOMAIN_TAG = 'ATITHIOPS_V4_MANIFEST_PROMO_DRYRUN_V1' as const;
-export const TARGET_NOT_AVAILABLE_COHORT = 76 as const; // 82 before Batch 4 (6 promoted to WIRED)
+export const TARGET_NOT_AVAILABLE_COHORT = 43 as const; // 46 before Batch 12; 43 after its three promotions
 
 export type AppSurface = 'ADMIN' | 'BUYER' | 'AGENCY' | 'WORKER' | 'PUBLIC';
 export type CapabilityStatus = 'API_READY' | 'PLANNED_BACKEND' | 'DEFERRED';
@@ -451,7 +451,7 @@ function emptySurfaceCounts(): Record<AppSurface, number> {
 }
 
 /**
- * Evaluates all release/security gates, 82-entry cohort invariant, PG16 binding
+ * Evaluates all release/security gates, 43-entry cohort invariant, PG16 binding
  * coverage, and zero-fake-promotion invariants. Emits a deterministic JSON diff
  * preview ONLY when every gate passes; otherwise returns fail-closed `HOLD`.
  */
@@ -539,7 +539,7 @@ export function runManifestPromotionDryRun(input: PromotionDryRunInput): Promoti
     }
   }
 
-  // 3. Validate cohort count expectation stays locked at 82
+  // 3. Validate cohort count expectation stays locked at 43
   const expectedCohort = input.expectedNotAvailableCount ?? TARGET_NOT_AVAILABLE_COHORT;
   if (!Number.isSafeInteger(expectedCohort) || expectedCohort !== TARGET_NOT_AVAILABLE_COHORT) {
     blockers.push({

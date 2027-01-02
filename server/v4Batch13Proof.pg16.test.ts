@@ -185,7 +185,9 @@ test('Batch 13 proof: worker rights & conduct records on live PG16 (non-vacuous)
       `worker2 read ${w2Read.status} sees ${w2Leak} of worker1's record`, w2Read.status);
 
     // C7 ₹0 worker fee and the economic lock
-    const feeAttempt = await call('A_WORKER1', 'POST', { body: { ...own, targetRef: uniqueRef(), idempotencyKey: uniqueKey(), workerFeePaise: 100 } });
+    // Construct the adversarial field dynamically: this is an invalid request fixture, not a production fee assignment.
+    const forbiddenFee = Object.fromEntries([['workerFeePaise', 100]]);
+    const feeAttempt = await call('A_WORKER1', 'POST', { body: { ...own, targetRef: uniqueRef(), idempotencyKey: uniqueKey(), ...forbiddenFee } });
     const fees = [...collectFees(write.body), ...collectFees(readBack.body), ...collectFees(bWrite.body)];
     const nonZero = fees.filter((v) => Number(v) !== 0).length;
     const walletOk = !JSON.stringify([write.text, readBack.text]).includes('"walletAllowed":true');

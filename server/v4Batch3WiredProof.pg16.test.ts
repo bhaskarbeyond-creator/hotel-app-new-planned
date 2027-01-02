@@ -66,8 +66,9 @@ const CANDIDATES: Candidate[] = (JSON.parse(
   fs.readFileSync(path.join(ROOT, 'engineering/blueprints/batch3-candidates.json'), 'utf8'),
 ) as { candidates: Candidate[] }).candidates;
 
-const RUN = crypto.randomBytes(3).toString('hex');
-const markerFor = (label: 'A' | 'B', rank: number) => `b3${label.toLowerCase()}${RUN}${String(rank).padStart(2, '0')}`;
+// Delimiters keep an all-digit random payload from joining adjacent sequence numbers.
+const RUN = `X${crypto.randomBytes(3).toString('hex').toUpperCase()}X`;
+const markerFor = (label: 'A' | 'B', rank: number) => `b3${label.toLowerCase()}x${RUN}x${String(rank).padStart(2, '0')}`;
 const sha256Hex = (s: string) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
 const SECRET_KEYS = new Set(['password', 'passwordhash', 'password_hash', 'secret', 'secretbase32', 'apikey', 'api_key',
@@ -269,7 +270,8 @@ test('Batch 3 backend proof: candidates against live PostgreSQL 16 (app_runtime,
       for (const { name, probe } of writeRoutes) {
         await tw.test(`${name} (via ${probe.destinationId})`, async () => {
           const { role: routeRole } = resolveRoute(probe);
-          const marker = `wc${RUN}${name.length}${sha256Hex(name).slice(0, 4)}`;
+          // Keep random hex segments separated so a valid identifier can never become a phone-like digit run.
+          const marker = `wc${RUN}x${name.length}x${sha256Hex(name).slice(0, 4)}`;
           const spec = seedSpec(probe, marker);
           const wrong: Role = spec.role === 'BUYER' ? 'AGENCY' : 'BUYER';
           const readUrl = resolveRoute(probe).url;
