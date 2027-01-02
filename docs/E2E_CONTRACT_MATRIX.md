@@ -539,3 +539,116 @@ at `ci.yml:779` to avoid double-execution. Batch 3 stays outside this coverage: 
 candidates and `ProductShellView.tsx` declares **no** `BATCH3_MOUNTS` map at all, so no Batch 3 destination is
 claimed as wired-in-shell anywhere in this workstream — `server/v4Batch3WiredProof.pg16.test.ts` proves data,
 not mounting, and nothing here pretends otherwise.
+
+---
+
+## 12. Batch 3 merge (`492b4af`) and mount coverage for all 81 promoted destinations
+
+`arena/a038cbc4-hotel-app-new-planned@742873` was merged onto `origin/audit/v4-isolated-slices@492b4af` as
+merge commit `8b0efc1` (parents `a742873` + `492b4af`, **zero conflicts** — both sides edited
+`.github/workflows/ci.yml` and `server/v4ManifestPromotionDryRun.test.ts`, in disjoint regions). Turn 7's
+coverage survived the merge intact: both Batch 1/Batch 2 contract tests and browser specs, both `built dist/`
+RUN steps, the block-parsed `/dev` attribution (`stepBlocks`), and upstream's requirements are all present —
+`?wave-c=` deep-link routing plus `f7f1f42`'s non-silent catch in `src/views/ProductShellView.tsx` (`:1538`),
+`server/v4Batch4FinanceGovProof.pg16.test.ts` in the GATE-B exclude list (`ci.yml:781`), and `f3892c2`'s
+`verify-core15.pg16.spec.ts` `fill()` fix.
+
+### 12.1 Census, measured from the merged manifest
+
+| Population | Value |
+| --- | --- |
+| Manifest destinations | **288** |
+| `WIRED` | **153** = 53.13% (Batch 1 32 + Batch 2 14 + Batch 3 35) |
+| `INTEGRATION_PENDING` | **27** |
+| `NOT_AVAILABLE` | **82** |
+| `STATIC_LOCAL` | 26 (untouched) |
+| `VERIFIED` | **0** |
+| Rows with `legacyTabId === dest.id` | **81**, all `WIRED` + `API_READY` + `UNVERIFIED` |
+| Promoted tabs per role on the rail | ADMIN **17**, BUYER **30**, AGENCY **31**, WORKER **3**, PUBLIC **0** |
+| Total visible rail per role | ADMIN **40**, BUYER **47**, AGENCY **54**, WORKER 12, PUBLIC 0 |
+| Unique rail labels across the 81 | **81** (no duplicates) |
+| Frozen blob inventory | **916** (`scripts/audit-inherited-exact-blobs.json`, upstream `492b4af`; untouched here) |
+
+### 12.2 What Batch 3 changed structurally, and why new guards were needed
+
+`BATCH3_MOUNTS` declares **35** single-line mounts (ADMIN 6, BUYER 12, AGENCY 17, WORKER 0) resolving to **15**
+distinct lazy panels — and **6 of them are components Batch 1 or Batch 2 already mounts**
+(`LazyV4ExtAdminWorkforcePanel`, `LazyV4AgencyOnboardingOpsPanel`, `LazyV4AgencySettingsOpsPanel`,
+`LazyV4ExtBuyerRelationsPanel`, `LazyV4ExtBuyerApprovalsPanel`, `LazyV4BuyerHomeOpsPanel`). Two consequences
+that earlier batches never had to face:
+
+1. **Cross-batch `allowedTabs` widening is legitimate, blanket batch-scoped closure is not.** Upstream extended
+   `BATCH2_BUYER_APPROVAL_TABS` with Batch 3's `break-rules` / `early-release` / `headcount-edits` (and
+   `BATCH3_BUYER_HOME_TABS` with `buyer.home.quick-rebook`) because one panel now serves tabs promoted by two
+   batches. `[V4-B2M-06]` therefore no longer demands "tabs belong to Batch 2"; it demands the stronger, correct
+   invariant — **every allowed tab is a promoted, mounted destination somewhere**, so no panel can expose an
+   unproven tab. `[V4-B3M-06]` enforces it in both directions for Batch 3's 13 allowlisted mounts.
+2. **Three allowlists keyed identically.** The rail is
+   `[...legacyRailItems, ...batch1RailItems, ...batch2RailItems, ...batch3RailItems]`, so `[V4-B1M-01]`,
+   `[V4-B2M-01/02]` and `[V4-B3M-01/02]` all pin that 32 + 14 + 35 = 81 is a *disjoint union* equal to the
+   promoted population. A duplicated id is caught by 8 tests at once (proved by mutation below).
+
+Batch 3's own wrapper publishes `data-testid="batch3-live-destination"` + `data-destination-id`, sits in a
+sibling branch beside Batch 1/2's, and repeats the overflow/44px class contract (`[V4-B3M-08]`); `[V4-B3M-07]`
+and the spec's `expectRegion` both refuse any sibling region coexisting with a Batch 3 mount.
+
+### 12.3 New tests
+
+* `server/v4Batch3MountContract.test.ts` — `[V4-B3M-01..10]`: the 35-map shape and 81-partition, per-row
+  WIRED/API_READY/UNVERIFIED and the 153/27/82/26/0 census, role split 6/12/17/0 with `mount.role === row.surface`,
+  role scoping executed through the real `getVisibleRailModules()` (each id visible to exactly one role, PUBLIC 0,
+  combined 17/30/31/3 = 81), lazy-panel resolution with the two legal session styles (`token` +
+  `onCurrentSessionRevoked`, or `user` + `onSessionExpired`) and destination-specific `activeDestinationId` /
+  `initialTab`, allowlist closure, 15-panel count with 6 cross-batch shares, zero `dark:*` + `h-11` per panel,
+  the wrapper contract, 81-wide label uniqueness, and the executable ci.yml requirement.
+* `e2e/v4Batch3WiredMount.spec.ts` — 15 tests × 2 projects = **30 collected**: exact `data-destination-id`
+  mounts for all 35, per-role scoping with real manifest labels, WORKER seeing none of the 35, zero sibling or
+  blueprint fallbacks, zero horizontal overflow at **1280 and 375** (`scrollWidth`), `>=44px` via
+  `boundingBox()`, zero `pageerror`/console error across the full walk, an intercepted-call check so empty
+  states cannot be stub-silent, and unknown ids producing no region.
+* `ci.yml`: `Run Batch 3 shell mount click-through (built dist/)` as an executable RUN step, and the deferred-spec
+  echo corrected to the 81-destination reality.
+* `[V4-LIVE-E2E-13]`: re-pinned **35/35 with `uncovered = []`**, the three `/dev` steps still pinned per block,
+  all three mount specs banned from them, and the mount-step count pinned to 3 with each step required to invoke
+  its own spec.
+* Batch 1 and Batch 2 tests were **not** relaxed; they were re-derived for the 81-row world (32-subset, 14-subset,
+  census 153/82/27, rail concat with the fourth list, `BATCH3_MOUNTS` parsed in both files).
+
+### 12.4 Verification actually run in this sandbox
+
+| Gate | Result |
+| --- | --- |
+| `tsc --noEmit` (whole repo, post-merge) | **0 errors** |
+| 12-file V4 cluster, `--test-concurrency=1`, with DB env | **86 tests / 86 pass / 0 fail / 0 skipped** |
+| `v4Batch3WiredProof` + `v4Batch4FinanceGovProof` (real PG16) | **62/62, 0 skips** |
+| `check-pending-blueprints.mjs` | **135/135** pending parity, 153 wired excluded, VERIFIED=0 |
+| `check-ci-hardening.test.mjs` | 1 / 1 pass / 0 fail |
+| `check-ci-workflow-integrity.mjs` | `Status: PASS` |
+| `check-all-slices-reconciliation`, `check-not-available-promotion-ready`, `check-wave-c-contracts` | rc **0 / 0**, Wave C `PASS` |
+| `playwright --list` | Batch 1 **18**, Batch 2 **30**, Batch 3 **30** tests |
+| `run-e2e-contract-suite.mjs --dry-run` | lists the Batch 3 spec (auto-globbed) |
+
+### 12.5 Guards proven by mutation, then reverted (sha256-verified)
+
+| Mutation | Verdict |
+| --- | --- |
+| Delete the Batch 3 `run:` step | `[V4-B3M-10]` **and** `[V4-LIVE-E2E-13]` fail |
+| Fold Batch 3 into the `/dev` 5-locale + 19-cat step | both fail (block parsing sees the folded line) |
+| Drop one id from the spec's 35 | `[V4-B3M-10]` fails ("found 34") |
+| Mount `agency.crew.directory` in `BATCH2_MOUNTS` as well | **8 tests** fail across `[V4-B1M-01]`, `[V4-B2M-01/02/04/05]`, `[V4-B3M-01/02/05]` |
+
+`ci.yml`, `ProductShellView.tsx` and the spec were restored from post-patch backups and verified with
+`sha256sum -c`; `engineering/blueprints/batch{3,4}-*-proof-results.json` run-id churn from running the PG16
+proofs was reverted, so no forbidden path is in this commit.
+
+### 12.6 What is still not proven
+
+Chromium cannot be installed here (`Download failure, code=1`), so **no** mount spec has ever executed — all
+three are collection-verified only and the `e2e` job holds their first real verdict. All three prove the
+**shell** only, because `vite.config.ts` declares no `/api` preview proxy: the session and every panel fetch come
+from `page.route()`. Data correctness for the 81 stays with `server/v4Batch{1,2,3}WiredProof.pg16.test.ts`, which
+run in the `postgres16` job's GATE-A `app_runtime` pass (`ci.yml:748`) and are excluded from the GATE-B owner
+pass (`ci.yml:778-781`, including `v4Batch4FinanceGovProof`). Batch 4's 6 finance/governance destinations are
+proven at the data layer by `95fc8f1`/`b4b488b` but declare **no** `BATCH4_MOUNTS` map in
+`src/views/ProductShellView.tsx`, so they are deliberately absent from this shell coverage — claiming them would
+be exactly the kind of unearned green this matrix exists to prevent.

@@ -1057,6 +1057,13 @@ jobs:
       - name: Run Batch 2 shell mount click-through (built dist/)
         run: npx playwright test e2e/v4Batch2WiredMount.spec.ts
 
+      # Batch 3 (f2392a1) promoted 35 more destinations on the same signature (WIRED 118 -> 153/288 = 53.13%),
+      # and 6 of its 15 panels are components Batch 1/2 already mount, so a Batch 1+2 pass says nothing about it.
+      # Browser half: e2e/v4Batch3WiredMount.spec.ts. Static half: server/v4Batch3MountContract.test.ts.
+      # Neither has run in the authoring sandbox (no Chromium can be downloaded there).
+      - name: Run Batch 3 shell mount click-through (built dist/)
+        run: npx playwright test e2e/v4Batch3WiredMount.spec.ts
+
       - name: Run dev-workbench (/dev) Playwright E2E & axe-core suite
         env:
           PW_SERVER_MODE: dev
@@ -1091,11 +1098,12 @@ jobs:
       - name: Report remaining deferred Playwright E2E specs honestly
         run: |
           echo "=== Deferred Playwright specs NOT run in this frontend-only e2e job ==="
-          echo "Batch 1 + Batch 2 mount specs: e2e/v4Batch1WiredMount.spec.ts and"
-          echo "e2e/v4Batch2WiredMount.spec.ts RUN in this job against built dist/ (both projects), asserting"
-          echo "all 46 promoted tabs (32 + 14), their role scoping, exact data-destination-id mounts, >=44px"
-          echo "targets, zero overflow at 1280 and 375 and zero page/console errors. Static halves:"
-          echo "server/v4Batch1MountContract.test.ts and server/v4Batch2MountContract.test.ts. They prove the"
+          echo "Batch 1 + Batch 2 + Batch 3 mount specs: e2e/v4Batch1WiredMount.spec.ts,"
+          echo "e2e/v4Batch2WiredMount.spec.ts and e2e/v4Batch3WiredMount.spec.ts RUN in this job against built"
+          echo "dist/ (both projects), asserting all 81 promoted tabs (32 + 14 + 35), their role scoping, exact"
+          echo "data-destination-id mounts, >=44px targets, zero overflow at 1280 and 375 and zero page/console"
+          echo "errors. Static halves: server/v4Batch1MountContract.test.ts,"
+          echo "server/v4Batch2MountContract.test.ts and server/v4Batch3MountContract.test.ts. They prove the"
           echo "SHELL only - the session is installed with page.route() because the preview declares no /api"
           echo "proxy - so data claims stay with the PG16 proofs. Neither spec has run in the authoring"
           echo "sandbox (no Chromium), so this job holds their first real verdict and a failure stays red."

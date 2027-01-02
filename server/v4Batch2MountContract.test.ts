@@ -2,6 +2,8 @@
  * [V4-B2M] Batch 2 shell-mount contract — the 14 destinations promoted by `ad555d3`.
  *
  * Batch 2 added `BATCH2_MOUNTS` to `src/views/ProductShellView.tsx` and flipped 14 more manifest rows
+ * (Batch 3's `BATCH3_MOUNTS` added 35 more on the same signature, so the population this file partitions
+ * against is 81, not 46; Batch 2's own 14 are unchanged)
  * `planned -> wired` (WIRED 104 -> 118 of 288, INTEGRATION_PENDING 35 -> 32, NOT_AVAILABLE 123 -> 112,
  * VERIFIED still 0). It reuses Batch 1's mount machinery, which means it inherits Batch 1's failure modes and
  * adds one of its own: two maps that both key off `legacyTabId === dest.id`. If a destination ever appears in
@@ -29,7 +31,8 @@ const ROLE_ORDER: readonly AppSurface[] = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER',
 const EXPECTED_BY_ROLE: Record<string, number> = { ADMIN: 4, BUYER: 6, AGENCY: 4, WORKER: 0 };
 const BATCH1_TOTAL = 32;
 const BATCH2_TOTAL = 14;
-const PROMOTED_TOTAL = BATCH1_TOTAL + BATCH2_TOTAL;
+const BATCH3_TOTAL = 35;
+const PROMOTED_TOTAL = BATCH1_TOTAL + BATCH2_TOTAL + BATCH3_TOTAL;
 
 const view = fs.readFileSync(path.join(ROOT, VIEW_REL), 'utf8');
 
@@ -64,8 +67,12 @@ function parseMounts(name: string): MountEntry[] {
 
 const B2 = parseMounts('BATCH2_MOUNTS');
 const B1 = parseMounts('BATCH1_MOUNTS');
+const B3 = parseMounts('BATCH3_MOUNTS');
 const B1_IDS = new Set(B1.map((m) => m.id));
 const B2_IDS = new Set(B2.map((m) => m.id));
+const B3_IDS = new Set(B3.map((m) => m.id));
+/** A shared panel's allowedTabs must expose only PROVEN destinations, which in general spans all batches. */
+const MOUNTED_IDS = new Set([...B1_IDS, ...B2_IDS, ...B3_IDS]);
 
 type Row = {
   id: string;
@@ -115,27 +122,27 @@ test('[V4-B2M-01] BATCH2_MOUNTS holds exactly 14 unique destinations, disjoint f
   assert.equal(B2.length, BATCH2_TOTAL, `expected ${BATCH2_TOTAL} Batch 2 mounts, found ${B2.length}`);
   assert.equal(B2_IDS.size, BATCH2_TOTAL, 'Batch 2 ids must be unique');
   assert.deepEqual(
-    B2.map((m) => m.id).filter((id) => B1_IDS.has(id)),
+    B2.map((m) => m.id).filter((id) => B1_IDS.has(id) || B3_IDS.has(id)),
     [],
-    'a destination may not be mounted by both batches: the rail would render one tab for two mount maps',
+    'a destination may not be mounted by two batches: the rail would render one tab for two mount maps',
   );
   assert.equal(B1.length, BATCH1_TOTAL, 'Batch 1 must still declare its own 32 mounts');
+  assert.equal(B3.length, BATCH3_TOTAL, 'Batch 3 must still declare its own 35 mounts');
 });
 
-test('[V4-B2M-02] the two maps partition the 46 promoted rows exactly, with no orphan in either direction', () => {
+test('[V4-B2M-02] the three maps partition the 81 promoted rows exactly, with no orphan in either direction', () => {
   assert.equal(PROMOTED.length, PROMOTED_TOTAL, `promoted rows (legacyTabId === id) must total ${PROMOTED_TOTAL}`);
-  const union = new Set([...B1_IDS, ...B2_IDS]);
-  assert.equal(union.size, PROMOTED_TOTAL, 'BATCH1_MOUNTS + BATCH2_MOUNTS must cover 46 distinct ids');
+  assert.equal(MOUNTED_IDS.size, PROMOTED_TOTAL, 'BATCH1+2+3_MOUNTS must cover 81 distinct ids');
   assert.deepEqual(
     PROMOTED.map((r) => r.id).sort(),
-    [...union].sort(),
+    [...MOUNTED_IDS].sort(),
     'every promoted row needs a mount and every mount needs a promoted row (a row with no mount is a dead button, ' +
       'a mount with no row is unreachable)',
   );
   assert.deepEqual(
     B2.map((m) => m.id).sort(),
-    PROMOTED.filter((r) => !B1_IDS.has(r.id)).map((r) => r.id).sort(),
-    'Batch 2 must be exactly the promoted rows Batch 1 does not own',
+    PROMOTED.filter((r) => !B1_IDS.has(r.id) && !B3_IDS.has(r.id)).map((r) => r.id).sort(),
+    'Batch 2 must be exactly the promoted rows neither Batch 1 nor Batch 3 owns',
   );
 });
 
@@ -152,9 +159,9 @@ test('[V4-B2M-03] every Batch 2 row is WIRED + API_READY + UNVERIFIED', () => {
   const census = new Map<string, number>();
   for (const r of ROWS) census.set(r.deliveryStatus, (census.get(r.deliveryStatus) ?? 0) + 1);
   assert.equal(ROWS.length, 288);
-  assert.equal(census.get('WIRED'), 118, 'Batch 1 + Batch 2 put WIRED at 118/288');
-  assert.equal(census.get('NOT_AVAILABLE'), 112, 'NOT_AVAILABLE must fall to 112');
-  assert.equal(census.get('INTEGRATION_PENDING'), 32, 'INTEGRATION_PENDING must fall to 32');
+  assert.equal(census.get('WIRED'), 153, 'Batches 1-3 put WIRED at 153/288');
+  assert.equal(census.get('NOT_AVAILABLE'), 82, 'NOT_AVAILABLE must fall to 82');
+  assert.equal(census.get('INTEGRATION_PENDING'), 27, 'INTEGRATION_PENDING must fall to 27');
 });
 
 test('[V4-B2M-04] Batch 2 role scoping is ADMIN 4 / BUYER 6 / AGENCY 4 / WORKER 0, and the mount role is the surface', () => {
@@ -248,10 +255,13 @@ test('[V4-B2M-06] every Batch 2 mount resolves to a real lazy panel, never a fal
           `${other.id} shares ${mount.component} but is missing from ${allowed[1]}`,
         );
       }
+      // A panel can legitimately serve several batches (Batch 3 reuses LazyV4ExtBuyerApprovalsPanel and
+      // widened BATCH2_BUYER_APPROVAL_TABS with its three approval tabs), so the honest invariant is that every
+      // allowed tab is a PROVEN, mounted destination somewhere — never a tab that no batch ever proved.
       assert.equal(
-        values.every((v) => B2.some((m) => m.id === v || m.id.endsWith(`.${v}`))),
+        values.every((v) => MOUNTED_IDS.has(v) || PROMOTED.some((r) => r.id === v || r.id.endsWith(`.${v}`))),
         true,
-        `${allowed[1]} may only list promoted Batch 2 destinations, found ${values.join(', ')}`,
+        `${allowed[1]} may only list promoted destinations, found ${values.join(', ')}`,
       );
     }
 
@@ -313,7 +323,7 @@ test('[V4-B2M-08] the Batch 2 render wrapper is destination-scoped and keeps its
   }
 });
 
-test('[V4-B2M-09] rail labels stay pairwise unique across all 46 promoted destinations', () => {
+test('[V4-B2M-09] rail labels stay pairwise unique across all 81 promoted destinations', () => {
   // e2e/v4Batch2WiredMount.spec.ts and e2e/v4Batch1WiredMount.spec.ts both prove scoping by asserting a
   // foreign label is ABSENT, matching by accessible name. A label shared between batches would make that read
   // as a scoping failure when it is a naming collision, so uniqueness is asserted across the whole 46.
