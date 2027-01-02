@@ -1,0 +1,1578 @@
+{
+ "schema": "ATITHIOPS_V4_BATCH1_PG16_PROOF_V1",
+ "database": "PostgreSQL 16 (app_runtime, NOBYPASSRLS, non-superuser)",
+ "candidates": 32,
+ "pass": 32,
+ "vacuousIsolation": 24,
+ "fail": 0,
+ "results": [
+  {
+   "destinationId": "admin.disputes.arbitration",
+   "role": "ADMIN",
+   "url": "/api/v1/final-ops/admin/disputes",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on ADMIN surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: ADMIN surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.disputes.evidence-hashes",
+   "role": "ADMIN",
+   "url": "/api/v1/final-ops/admin/disputes",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on ADMIN surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: ADMIN surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.disputes.recovery-ledger",
+   "role": "ADMIN",
+   "url": "/api/v1/final-ops/admin/disputes",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on ADMIN surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: ADMIN surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.team-leads.escalations",
+   "role": "ADMIN",
+   "url": "/api/v1/ext-038/records?domainKey=ADMIN_WORKFORCE&destinationId=admin.team-leads.escalations",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on ADMIN surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: ADMIN surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.disputes.appeals",
+   "role": "AGENCY",
+   "url": "/api/v1/ext-038/records?domainKey=AGENCY_RELIABILITY&destinationId=agency.disputes.appeals",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.disputes.evidence",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/settings",
+   "rowsTenantA": -1,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.disputes.history",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/settings",
+   "rowsTenantA": -1,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.disputes.sla",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/settings",
+   "rowsTenantA": -1,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.disputes.splits",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/settings",
+   "rowsTenantA": -1,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.appeals.evidence",
+   "role": "WORKER",
+   "url": "/api/v1/ext-038/records?domainKey=WORKER_RIGHTS&destinationId=worker.appeals.evidence",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on WORKER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "WORKER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B WORKER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "1 fee-like numeric field(s) checked; non-zero: 0"
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.appeals.resolved",
+   "role": "WORKER",
+   "url": "/api/v1/ext-038/records?domainKey=WORKER_RIGHTS&destinationId=worker.appeals.resolved",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on WORKER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "WORKER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B WORKER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "1 fee-like numeric field(s) checked; non-zero: 0"
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.appeals.sla",
+   "role": "WORKER",
+   "url": "/api/v1/ext-038/records?domainKey=WORKER_RIGHTS&destinationId=worker.appeals.sla",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on WORKER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "WORKER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B WORKER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "1 fee-like numeric field(s) checked; non-zero: 0"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.tenants.provisioning",
+   "role": "ADMIN",
+   "url": "/api/v1/ext-038/records?domainKey=ADMIN_PLATFORM&destinationId=admin.tenants.provisioning",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on ADMIN surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: ADMIN surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.tenants.quotas",
+   "role": "ADMIN",
+   "url": "/api/v1/ext-038/records?domainKey=ADMIN_PLATFORM&destinationId=admin.tenants.quotas",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on ADMIN surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: ADMIN surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.tenants.rollouts",
+   "role": "ADMIN",
+   "url": "/api/v1/ext-038/records?domainKey=ADMIN_PLATFORM&destinationId=admin.tenants.rollouts",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on ADMIN surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "ADMIN GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B ADMIN GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: ADMIN surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.onboarding.service-cities",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/onboarding",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settings.notifications",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/settings",
+   "rowsTenantA": -1,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settings.profile",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/settings",
+   "rowsTenantA": -1,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settings.team",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/settings",
+   "rowsTenantA": -1,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settings.templates",
+   "role": "AGENCY",
+   "url": "/api/v1/final-ops/agency/settings",
+   "rowsTenantA": -1,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "BUYER GET on AGENCY surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "AGENCY GET own tenant -> 200 JSON object; rows=-1"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B AGENCY GET -> 200; tenant-A identifiers in body: 0"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: AGENCY surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.agencies.preferences",
+   "role": "BUYER",
+   "url": "/api/v1/ext-038/records?domainKey=BUYER_RELATIONS&destinationId=buyer.agencies.preferences",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.agencies.restrictions",
+   "role": "BUYER",
+   "url": "/api/v1/ext-038/records?domainKey=BUYER_RELATIONS&destinationId=buyer.agencies.restrictions",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.settings.approvals",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/settings",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.settings.notifications",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/settings",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.settings.profile",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/settings",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.settings.team",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/settings",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.venues.assets",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/venues",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.venues.check-in-rules",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/venues",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.venues.map",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/venues",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.venues.multi-property",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/venues",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.venues.walkthrough",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/venues",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.venues.zones",
+   "role": "BUYER",
+   "url": "/api/v1/final-ops/buyer/venues",
+   "rowsTenantA": 0,
+   "verdict": "PASS",
+   "checks": [
+    {
+     "id": "C1_UNAUTH_401",
+     "pass": true,
+     "status": 401,
+     "detail": "unauthenticated GET -> 401"
+    },
+    {
+     "id": "C2_WRONG_ROLE_403",
+     "pass": true,
+     "status": 403,
+     "detail": "AGENCY GET on BUYER surface -> 403"
+    },
+    {
+     "id": "C3_MUTATION_NO_CSRF_403",
+     "pass": true,
+     "status": 403,
+     "detail": "POST without X-CSRF-Token -> 403"
+    },
+    {
+     "id": "C4_VALID_ROLE_200_SHAPE",
+     "pass": true,
+     "status": 200,
+     "detail": "BUYER GET own tenant -> 200 JSON object; rows=0"
+    },
+    {
+     "id": "C5_CROSS_TENANT_ISOLATED",
+     "pass": true,
+     "status": 200,
+     "detail": "tenant B BUYER GET -> 200; tenant-A identifiers in body: 0 [VACUOUS: tenant A has 0 rows, leak check proves nothing]"
+    },
+    {
+     "id": "C6_NO_SECRET_OR_PII_LEAK",
+     "pass": true,
+     "detail": "no secret keys, aadhaar- or PAN-shaped values"
+    },
+    {
+     "id": "C7_WORKER_FEE_ZERO",
+     "pass": true,
+     "detail": "N/A: BUYER surface (worker fee rule applies to WORKER only)"
+    }
+   ]
+  }
+ ]
+}
