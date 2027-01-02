@@ -324,6 +324,13 @@ jobs:
           GRANT USAGE ON SCHEMA atithi_product_v1 TO app_runtime;
           GRANT EXECUTE ON FUNCTION atithi_product_v1.lookup_user_for_login(TEXT) TO app_runtime;
           GRANT EXECUTE ON FUNCTION atithi_product_v1.lookup_cookie_session_by_digest(TEXT) TO app_runtime;
+          -- 033c:80 added lookup_session_user_role(UUID, UUID) (033c:96 REVOKEs it from PUBLIC and
+          -- 033c:178 calls it from the cookie_sessions trigger), but this grant list was never updated,
+          -- so every app_runtime session write died with 42501 "permission denied for function
+          -- lookup_session_user_role". Surfaced by server/standbyCalloutsApi.test.ts, which was not
+          -- executed by any job before. Same least-privilege shape as the two lookups above: EXECUTE
+          -- only, on a SECURITY DEFINER function whose own body is tenant-scoped.
+          GRANT EXECUTE ON FUNCTION atithi_product_v1.lookup_session_user_role(UUID, UUID) TO app_runtime;
           GRANT EXECUTE ON FUNCTION atithi_product_v1.require_tenant_id() TO app_runtime;
           -- User control needs row locks and active/role updates only; no table-wide UPDATE.
           GRANT SELECT, INSERT ON atithi_product_v1.users TO app_runtime;
@@ -483,6 +490,11 @@ jobs:
           # 034b (venue zone polygon geometry): explicit double-apply, idempotent by design (see 034b header).
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/034b_venue_zone_geometry.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/034b_venue_zone_geometry.sql
+          # 034c (shift-close referential integrity): explicit double-apply. Glob-registered too by the
+          # 034-prefix loop below, but named here because it adds a money-visible FK whose re-application
+          # must stay a no-op (see the header of db/migrations/034c_finance_shift_close_integrity.sql).
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/034c_finance_shift_close_integrity.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/034c_finance_shift_close_integrity.sql
           for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql db/migrations/033m_wave_c_e2e_tables.sql db/migrations/033n_wave_c_batch2_tables.sql db/migrations/033o_wave_c_batch3_tables.sql db/migrations/033p_session_pair_revocation.sql db/migrations/033q_booking_quota_and_mask.sql db/migrations/033r_wave_c_fk_indexes_and_user_control.sql db/migrations/033s_symmetric_session_revocation.sql db/migrations/033u_stub_gap_pack_a.sql db/migrations/033v_stub_gap_pack_b.sql db/migrations/033aa_sgpb_cross_org_checker.sql db/migrations/033ab_wave_c_agency_cross_org_checker.sql; do
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
@@ -615,7 +627,8 @@ jobs:
             server/fkIndexes033e.test.ts \
             server/v4HubSafetyGate.test.ts \
             server/v4HubIndexWiring.test.ts \
-            server/v4HubRegistryManifestIndex.test.ts; do
+            server/v4HubRegistryManifestIndex.test.ts \
+            server/v4ShiftCloseIntegrity.pg16.test.ts; do
             if [ ! -f "$suite" ]; then
               echo "MISSING SUITE: $suite"
               if [ "${GITHUB_REF_NAME:-}" = "main" ] || [[ "${GITHUB_REF_NAME:-}" == audit/* ]]; then
@@ -656,7 +669,8 @@ jobs:
             server/waveCCanonicalEffectsBApi.pg16.test.ts \
             server/symmetricSessionRevocation.pg16.test.ts \
             server/v4PendingAgencyApi.pg16.test.ts \
-            server/packB3Hardening.test.ts; do
+            server/packB3Hardening.test.ts \
+            server/v4ShiftCloseIntegrity.pg16.test.ts; do
             if [ ! -f "$suite" ]; then
               echo "FAIL: required owner suite missing: $suite"
               exit 1
@@ -672,6 +686,69 @@ jobs:
               exit 1
             fi
           done
+      # Previously these suites existed in the tree but were referenced by NOTHING: not ci.yml, not
+      # package.json, not scripts/, and not imported by any other suite (measured against the session base
+      # 3391043: 14 of the 72 non-v4 server suites were never named anywhere). The V4 contract gate only
+      # discovers server/v4*.test.ts, so they were silently dead weight — green-looking, never executed.
+      # Wiring them here (fail-closed, zero-skip, same convention as the owner step above) turns them into
+      # real coverage, and it immediately paid for itself: see the OPEN DEFECT note below.
+      #
+      # OPEN DEFECT (deliberately NOT wired yet — reported, not hidden): server/standbyCalloutsApi.test.ts
+      # was also unexecuted. Running it against a cluster built by this job's own env steps revealed TWO
+      # least-privilege gaps in the app_runtime grant list above:
+      #   1. FIXED HERE: 42501 "permission denied for function lookup_session_user_role" — 033c:80 added it
+      #      and 033c:178 calls it from the cookie_sessions trigger, but the runtime grant list never caught
+      #      up. Grant added in the block above; the denial is gone.
+      #   2. STILL OPEN: batch create (POST /api/v1/standby-callouts/batches) answers 403 error=ACCESS_DENIED,
+      #      which server/index.ts:545 maps from SQLSTATE 42501 — i.e. a second object is still not granted
+      #      to app_runtime. Reproduce: build the env from this job's steps, then
+      #      DATABASE_URL=<app_runtime DSN> npx tsx --test server/standbyCalloutsApi.test.ts
+      #      -> "Batch create: NO_CODE / ACCESS_DENIED / 403 !== 201".
+      # Wiring a suite that fails would turn a real security finding into a suppressed one, so the suite
+      # stays out of the list until gap 2 is closed; the assertion message above was improved (it now prints
+      # the response code/error) so the defect stays reproducible with one command.
+      - name: Run previously-unreferenced server suites (zero-skip)
+        env:
+          MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
+        run: |
+          set -euo pipefail
+          for suite in \
+            server/externalAdapters.test.ts \
+            server/fullChain033de.pg16.test.ts \
+            server/hospitalityDomainRules.test.ts \
+            server/m3DistinctWorkerGuard.test.ts \
+            server/maintenanceIdempotencyGuard.test.ts \
+            server/productLegacyMethodNotAllowed.test.ts \
+            server/stubGapPackBVenueGeometry.test.ts \
+            server/waveCAllowHeader.test.ts \
+            server/waveCBatch2Api.queuePaging.test.ts \
+            server/waveCBatch2Api.test.ts \
+            server/waveCRuntimeWiringT12.test.ts \
+            server/waveCRuntimeWiringT13.test.ts; do
+            if [ ! -f "$suite" ]; then
+              echo "FAIL: required suite missing: $suite"
+              exit 1
+            fi
+            log="/tmp/pg-step8-unreferenced-$(basename "$suite" .ts).log"
+            echo "=== running $suite ==="
+            npx tsx --test "$suite" 2>&1 | tee "$log"
+          done
+          for f in /tmp/pg-step8-unreferenced-*.log; do
+            if grep -qE '^# (skipped|todo) [1-9]' "$f"; then
+              echo "FAIL: silent skip/todo detected in newly-wired suite: $f"
+              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" | cat
+              exit 1
+            fi
+            if ! grep -qE '^# pass [1-9]' "$f"; then
+              echo "FAIL: newly-wired suite reported no passing tests: $f"
+              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" | cat
+              exit 1
+            fi
+            if [ -f scripts/check-silent-skips.mjs ]; then
+              node scripts/check-silent-skips.mjs < "$f"
+            fi
+          done
+
       - name: Print postgres16 step-8 test log tails on failure
         if: failure()
         run: |
