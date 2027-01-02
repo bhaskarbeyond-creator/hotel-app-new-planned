@@ -7,6 +7,15 @@
    declarations are identical. Keep this source list in sync with the
    DEV-only entries in .gitignore. */
 @import "tailwindcss" source(none);
+/* The shell itself must be part of this list even though src/index.css also scans it:
+   both stylesheets emit into the SAME global @layer utilities, and this lazy sheet is injected
+   AFTER the initial one, so any utility it re-emits shadows the initial sheet's copy. Without
+   App.tsx here, devWorkbench.css emits a bare `.hidden` (used by workbench components) that beat
+   index.css's `@media (width >= 48rem) { .md\:flex { display: flex } }` on <nav data-testid="primary-nav">,
+   collapsing the desktop workbench nav to display:none (and its `.flex` shadowed the toggle's
+   `md:hidden`). Re-emitting App.tsx's own utilities in this sheet restores Tailwind's intra-sheet
+   ordering for the shell. */
+@source "../App.tsx";
 @source "./AgencyCsvImportPanel.tsx";
 @source "./CityReadinessPanel.tsx";
 @source "./DevWorkbenchView.tsx";
