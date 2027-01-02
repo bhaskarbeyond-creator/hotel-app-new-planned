@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4000';
+const UI_BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173';
+const API_BASE_URL = process.env.E2E_API_BASE_URL ?? 'http://127.0.0.1:4000';
 
-test.use({ baseURL: BASE_URL });
+test.use({ baseURL: UI_BASE_URL });
 
 const HTML_STACK_RE = /<!DOCTYPE\s+html|<html\b|at\s+[A-Za-z0-9_.$]+\s+\(.*:\d+:\d+\)|SQLSTATE/i;
 
@@ -11,7 +12,7 @@ test.describe('V4 Error Envelopes, Cache-Control & Offline Recovery Sanity', () 
     request,
   }) => {
     // 1. Unknown non-v1 API path -> clean 404 JSON envelope
-    const res404 = await request.get('/api/unknown-v4-route-probe');
+    const res404 = await request.get(`${API_BASE_URL}/api/unknown-v4-route-probe`);
     expect([404, 401]).toContain(res404.status());
     const headers404 = res404.headers();
     expect(headers404['content-type'] ?? '').toContain('application/json');
@@ -22,7 +23,7 @@ test.describe('V4 Error Envelopes, Cache-Control & Offline Recovery Sanity', () 
     expect(typeof json404.error === 'string' || typeof json404.code === 'string').toBe(true);
 
     // 2. Protected route unauthenticated -> clean 401 JSON envelope + no-store
-    const res401 = await request.get('/api/v1/approvals/queue');
+    const res401 = await request.get(`${API_BASE_URL}/api/v1/approvals/queue`);
     expect(res401.status()).toBe(401);
     const headers401 = res401.headers();
     expect(headers401['content-type'] ?? '').toContain('application/json');
@@ -32,7 +33,7 @@ test.describe('V4 Error Envelopes, Cache-Control & Offline Recovery Sanity', () 
     expect(() => JSON.parse(body401)).not.toThrow();
 
     // 3. Disallowed HTTP method on health/read-only endpoints -> clean 404/405/401 JSON envelope
-    const resMethod = await request.delete('/api/health');
+    const resMethod = await request.delete(`${API_BASE_URL}/api/health`);
     expect([401, 404, 405]).toContain(resMethod.status());
     expect(resMethod.headers()['content-type'] ?? '').toContain('application/json');
     expect(resMethod.headers()['cache-control'] ?? '').toContain('no-store');
@@ -44,7 +45,7 @@ test.describe('V4 Error Envelopes, Cache-Control & Offline Recovery Sanity', () 
   test('Public routes (/, /login, /dev) handle context.setOffline(true -> false) recovery with zero uncaught crashes or console errors', async ({
     browser,
   }) => {
-    const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
+    const context = await browser.newContext({ baseURL: UI_BASE_URL, viewport: { width: 375, height: 812 } });
     const page = await context.newPage();
 
     const pageErrors: string[] = [];

@@ -473,7 +473,8 @@ export function inspectGithubActionsMatrix(
         const urlPassword = urlUserinfo?.[1];
         const isAllowedDummy =
           (urlPassword !== undefined
-            ? SAFE_TEST_DUMMY_PASSWORD_VALUES.has(urlPassword)
+            ? SAFE_TEST_DUMMY_PASSWORD_VALUES.has(urlPassword) ||
+              /^\$\{\{\s*(?:env|secrets)\.[A-Za-z0-9_]+\s*\}\}$/.test(urlPassword)
             : SAFE_TEST_DUMMY_PASSWORD_VALUES.has(val)) ||
           /^\$\{\{/.test(val) ||
           val.length === 0;
