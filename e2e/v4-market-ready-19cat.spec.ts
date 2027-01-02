@@ -260,14 +260,17 @@ test.describe('AtithiOps V4 Market-Ready 19-Category Suite', () => {
     expect(rootRes?.status()).toBe(200);
     await expect(page.getByTestId('landing-hero-role-buyer')).toBeVisible();
 
-    // Production preview routes /dev as public fallback with zero workbench chrome
+    // Production preview routes /dev as public fallback with zero workbench chrome; dev server intentionally serves /dev.
     await page.goto('/dev');
-    await expect(page.getByTestId('primary-nav')).toHaveCount(0);
-
-    const leakedRequests = requestedUrls.filter((u) =>
-      /DevWorkbench|sqlSchema|zipPackager|ArchitectureView/i.test(u)
-    );
-    expect(leakedRequests, 'Zero dev workbench chunks requested in production').toEqual([]);
+    if (process.env.PW_SERVER_MODE === 'dev') {
+      await expect(page.getByTestId('primary-nav')).toBeVisible();
+    } else {
+      await expect(page.getByTestId('primary-nav')).toHaveCount(0);
+      const leakedRequests = requestedUrls.filter((u) =>
+        /DevWorkbench|sqlSchema|zipPackager|ArchitectureView/i.test(u)
+      );
+      expect(leakedRequests, 'Zero dev workbench chunks requested in production').toEqual([]);
+    }
     expect(pageErrors, `Uncaught pageerrors: ${pageErrors.join(' | ')}`).toEqual([]);
     expect(consoleErrors, `Console errors: ${consoleErrors.join(' | ')}`).toEqual([]);
   });

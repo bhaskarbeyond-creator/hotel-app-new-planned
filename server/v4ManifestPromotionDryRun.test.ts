@@ -33,7 +33,7 @@ const SYNTH_CATALOG: readonly LiveCatalogTable[] = [
 
 const SURFACES: readonly AppSurface[] = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'PUBLIC'];
 
-function buildSyntheticCohort(notAvailableCount = TARGET_NOT_AVAILABLE_COHORT, wiredCount = 288 - notAvailableCount): {
+function buildSyntheticCohort(notAvailableCount: number = TARGET_NOT_AVAILABLE_COHORT, wiredCount: number = 288 - notAvailableCount): {
   entries: ManifestEntryInput[];
   bindings: Pg16BindingRecord[];
 } {
