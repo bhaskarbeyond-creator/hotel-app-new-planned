@@ -576,6 +576,11 @@ test('[PACK-W58-02] Recovery idempotency: duplicate keys, bounded retry-budget b
       recordedDelaysSec.push(Number(params[5]));
       return { rowCount: 1, rows: [{ id: PAYOUT_ID_1 }] };
     }
+    // Pending-reconciliation update captures diagnostic error (non-terminal; webhook can settle forward)
+    if (sqlText.includes("SET status = 'PENDING_RECONCILIATION'")) {
+      deadLetterDiag = String(params[4] ?? '');
+      return { rowCount: 1, rows: [{ id: PAYOUT_ID_1 }] };
+    }
     // Dead-letter update captures diagnostic error
     if (sqlText.includes("SET status = 'DEAD_LETTER'")) {
       deadLetterDiag = String(params[4] ?? '');
@@ -643,9 +648,10 @@ test('[PACK-W58-02] Recovery idempotency: duplicate keys, bounded retry-budget b
       lookupTimeoutMs: 100,
     }
   );
-  assert.deepEqual(timeoutSummary.ambiguousQuarantinedIds, [PAYOUT_ID_1]);
+  assert.deepEqual(timeoutSummary.pendingReconciliationIds, [PAYOUT_ID_1]);
+  assert.deepEqual(timeoutSummary.ambiguousQuarantinedIds, []);
   assert.deepEqual(timeoutSummary.retryWaitIds, []);
-  assert.ok(deadLetterDiag.includes(SUBMISSION_UNKNOWN_MARKER));
+  assert.ok(deadLetterDiag.includes('PROVIDER_PENDING_RECONCILIATION'));
 
   // Reject invalid backoff/timeout configurations synchronously (fail-closed against unbounded loops)
   await assert.rejects(

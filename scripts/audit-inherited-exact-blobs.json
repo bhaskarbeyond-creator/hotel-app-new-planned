@@ -3,7 +3,7 @@
     "baseCommit":  "5e29188d7360c474ee6d28c586437440b611f923",
     "auditBranch":  "audit/v4-isolated-slices",
     "note":  "Exact git blob SHAs refreshed after Batch 11 (admin.approvals.inbox, admin.approvals.history, worker.schedule.offers -\u003e WIRED 197/288 = 68.40%, NA 46, IP 19, VERIFIED=0). Also refreshes earlier-batch drift in frozen files. Batch 6-13 mount contracts added; Batch 1/2 PG16 proof markers made letter-encoded (deterministic vs the digit-stripping PII scanner). UI/UX polish refresh: StandbyReplacementsPanel reference-id pickers (human-readable selectors first, no prepopulated refs) + MobileBottomDock label wrap (no truncation at 375px) + the 5-locale feature dictionaries for the new picker copy. Only these edited files were re-hashed.",
-    "count":  1031,
+    "count":  1033,
     "blobs":  {
                   ".env.example":  "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
                   ".github/workflows/ci.yml":  "5847a87ff3f45b0dbebe24d6fb7c50965c3aa25e",
@@ -393,7 +393,6 @@
                   "server/opsEngine.test.ts":  "74e23d11f6ebe8fec0550a8f0d9c4452d54708eb",
                   "server/opsEngineApi.ts":  "5672693822f60535bd922794dab4072987185d91",
                   "server/packB3Hardening.test.ts":  "62bd17acd6bb1079b94c6d37dbb1dcc6e16e61ab",
-                  "server/payoutWorker.ts":  "09d17903db336e54b73020f3f82d2c7cdb93aa5f",
                   "server/pg.integration.test.ts":  "ffc2e308bf9e768dcefc2e7eb839dec5a6afd8e9",
                   "server/pgRepositories.ts":  "6f917b45a4806f2b400483b3c653ef1636ac3f1f",
                   "server/pilotGoldenPath.test.ts":  "3ba11ba0237fabd589a951ec86fde2c4fb19132c",
@@ -555,7 +554,6 @@
                   "server/v4EnvStartupGuard.ts":  "d0c196c9f3f419da236c096dc52e17f006f78a70",
                   "server/v4EpfoEsicStatutoryCalc.test.ts":  "50b6f5e44876249610b49b7928ef5a16e3e75a56",
                   "server/v4EpfoEsicStatutoryCalc.ts":  "d277130a83fb019b24a3049b9e790badbe207010",
-                  "server/v4ErrorRecoveryContract.test.ts":  "72d949c99781a608d34e6d1056a82887bb06eb14",
                   "server/v4ErrorRecoveryContract.ts":  "d96eeb6c4f841932fc1f2d6e5fc4637be6221530",
                   "server/v4ExactInrFormat.test.ts":  "977583432288069e563cf6f2fa87735bf33c91d1",
                   "server/v4ExternalAdapters.test.ts":  "be51e39382ee600d000f552cc0b1293adf199497",
@@ -1035,6 +1033,10 @@
                   "e2e/verify-core15.pg16.spec.ts":  "b7e6b3e4f55eacb2ef1d38642c834d7fe338f379",
                   "docs/DLT_RAZORPAYX_TICKET_FILLIN.md":  null,
                   "docs/CA_DPDP_VAPT_SIGNOFF_1PAGER.md":  "ad4af32a3865139483c458eab384bd84e5c0bb50",
-                  "docs/FIELD_QA_5LOCALE_ANDROID_3G_SCRIPT.md":  "ad4af32a3865139483c458eab384bd84e5c0bb50"
+                  "docs/FIELD_QA_5LOCALE_ANDROID_3G_SCRIPT.md":  "ad4af32a3865139483c458eab384bd84e5c0bb50",
+                  "db/migrations/034e_payout_outbox_pending_reconciliation.sql":  "2552147a6c483fe8d7b3d2db057ab85b18c4bd3f",
+                  "server/payoutWorker.ts":  "825798bdf3fd56e1a38c045ae4614e27dfcae522",
+                  "server/payoutWorker.pendingReconciliation.test.ts":  "1d7605b3d4f13d32145cd5b029b2b4c8fff7c381",
+                  "server/v4ErrorRecoveryContract.test.ts":  "6693d3a22c68b76323c79666d3b4d7d2221bffda"
               }
 }

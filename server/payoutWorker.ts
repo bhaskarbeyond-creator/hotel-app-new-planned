@@ -52,6 +52,8 @@ export type PayoutLookupOutcome =
   | { status: 'FAILED'; error: string }
   | { status: 'PENDING' };
 
+const PENDING_RECONCILIATION_MARKER = '[PROVIDER_PENDING_RECONCILIATION]';
+
 export interface PayoutProviderAdapter {
   readonly name: string;
   /**
@@ -131,6 +133,7 @@ export interface PayoutDispatchCycleSummary {
   succeededIds: string[];
   retryWaitIds: string[];
   failedPermanentIds: string[];
+  pendingReconciliationIds: string[];
   ambiguousQuarantinedIds: string[];
   notDispatchedIds: string[];
   staleRejectedIds: string[];
@@ -328,6 +331,34 @@ async function releaseClaimNotDispatched(
   });
 }
 
+async function transitionToPendingReconciliation(
+  pool: QueryablePool,
+  tenantId: string,
+  job: PayoutJob,
+  workerId: string,
+  diag: string
+): Promise<boolean> {
+  return withTenantTx(pool, { tenantId }, async (client) => {
+    const res = await client.query<{ id: string }>(
+      `UPDATE atithi_v14.payout_outbox
+       SET status = 'PENDING_RECONCILIATION',
+           lease_expires_at = NULL,
+           claim_owner = NULL,
+           last_error = ${appendLastErrorSql()}
+       WHERE tenant_id = $1
+         AND id = $2::uuid
+         AND status = 'DISPATCHING'
+         AND claim_generation = $3
+         AND claim_owner = $4
+         AND lease_expires_at IS NOT NULL
+         AND lease_expires_at > NOW()
+       RETURNING id`,
+      [tenantId, job.id, job.claimGeneration, workerId, diag]
+    );
+    return (res.rowCount ?? 0) > 0;
+  });
+}
+
 async function transitionToDeadLetter(
   pool: QueryablePool,
   tenantId: string,
@@ -420,6 +451,7 @@ export async function runPayoutDispatchCycle(
     succeededIds: [],
     retryWaitIds: [],
     failedPermanentIds: [],
+    pendingReconciliationIds: [],
     ambiguousQuarantinedIds: [],
     notDispatchedIds: [],
     staleRejectedIds: [],
@@ -459,9 +491,20 @@ export async function runPayoutDispatchCycle(
   const succeededIds: string[] = [];
   const retryWaitIds: string[] = [];
   const failedPermanentIds: string[] = [];
+  const pendingReconciliationIds: string[] = [];
   const ambiguousQuarantinedIds: string[] = [];
   const notDispatchedIds: string[] = [];
   const staleRejectedIds: string[] = [];
+
+  const markPendingReconciliation = async (job: PayoutJob, reason: string): Promise<void> => {
+    const diag = sanitizeDiagnosticError(`${PENDING_RECONCILIATION_MARKER} ${reason}`);
+    const updated = await transitionToPendingReconciliation(pool, normalizedTenantId, job, cleanWorkerId, diag);
+    if (updated) {
+      pendingReconciliationIds.push(job.id);
+    } else {
+      staleRejectedIds.push(job.id);
+    }
+  };
 
   const quarantineJob = async (job: PayoutJob, reason: string): Promise<void> => {
     const quarantineDiag = sanitizeDiagnosticError(`${SUBMISSION_UNKNOWN_MARKER} ${reason}`);
@@ -517,10 +560,12 @@ export async function runPayoutDispatchCycle(
           await quarantineJob(job, 'PRE_DISPATCH_LOOKUP_NOT_FOUND_NO_PROVIDER_IDEMPOTENCY');
           continue;
         }
-      } else if (preLookup === 'LOOKUP_TIMEOUT' || preLookup === 'LOOKUP_ERROR' || preLookup.status === 'PENDING') {
-        const label =
-          preLookup === 'LOOKUP_TIMEOUT' || preLookup === 'LOOKUP_ERROR' ? preLookup : 'PENDING';
-        await quarantineJob(job, `PRE_DISPATCH_LOOKUP_${label}`);
+      } else if (preLookup === 'LOOKUP_TIMEOUT' || preLookup === 'LOOKUP_ERROR') {
+        await quarantineJob(job, `PRE_DISPATCH_LOOKUP_${preLookup}`);
+        continue;
+      } else if (preLookup.status === 'PENDING') {
+        // Provider accepted the payout and reports processing/pending: keep non-terminal so real webhooks can settle it.
+        await markPendingReconciliation(job, 'PRE_DISPATCH_LOOKUP_PENDING');
         continue;
       } else if (preLookup.status === 'SUCCEEDED') {
         await handleSucceeded(job, preLookup.providerUtr);
@@ -588,10 +633,12 @@ export async function runPayoutDispatchCycle(
             continue;
           }
           outcome = { status: 'RETRYABLE_FAILURE', error: `CONFIRMED_NOT_FOUND_AFTER_${initialDiag}` };
-        } else if (lookup === 'LOOKUP_TIMEOUT' || lookup === 'LOOKUP_ERROR' || lookup.status === 'PENDING') {
-          const lookupLabel =
-            lookup === 'LOOKUP_TIMEOUT' || lookup === 'LOOKUP_ERROR' ? lookup : 'PENDING';
-          await quarantineJob(job, `${initialDiag} (lookup=${lookupLabel})`);
+        } else if (lookup === 'LOOKUP_TIMEOUT' || lookup === 'LOOKUP_ERROR') {
+          await quarantineJob(job, `${initialDiag} (lookup=${lookup})`);
+          continue;
+        } else if (lookup.status === 'PENDING') {
+          // Provider accepted the payout and reports processing/pending: keep non-terminal so real webhooks can settle it.
+          await markPendingReconciliation(job, `${initialDiag} (lookup=PENDING)`);
           continue;
         } else if (lookup.status === 'SUCCEEDED') {
           outcome = { status: 'SUCCEEDED', providerUtr: lookup.providerUtr };
@@ -660,6 +707,7 @@ export async function runPayoutDispatchCycle(
     succeededIds,
     retryWaitIds,
     failedPermanentIds,
+    pendingReconciliationIds,
     ambiguousQuarantinedIds,
     notDispatchedIds,
     staleRejectedIds,
