@@ -67,12 +67,12 @@ impossible without accounts this repo does not have — `.env.example` ships eve
 | `public.overview.cities` | `/api/v1/public/catalog/public.overview.cities` | n/a (corridor data is in-code) | same |
 | `public.overview.zero-fee` | `/api/v1/public/catalog/public.overview.zero-fee` | n/a | same |
 | `public.hotels.overview` | `/api/v1/public/catalog/public.hotels.overview` | n/a | same |
-| `public.hotels.demo` | `/api/v1/public/catalog/public.hotels.demo` (+ `POST /api/v1/public/demo-requests` writer) | ❌ writer has no PG16 suite | **durable-write proof for the demo writer** (same gap class as support, see §3) |
+| `public.hotels.demo` | `/api/v1/public/catalog/public.hotels.demo` + `POST /api/v1/public/demo-requests` | ✅ **closed in the follow-up commit** — `server/publicIntakePg16.test.ts` D1-D10 | was: durable-write proof for the demo writer (now proven) |
 | `public.agencies.overview` | `/api/v1/public/catalog/public.agencies.overview` | n/a | promotion evidence ref only |
 | `public.security.architecture` | `/api/v1/public/catalog/public.security.architecture` | n/a | same |
 | `public.security.audit` | `/api/v1/public/catalog/public.security.audit` | n/a | same |
 | `public.pricing.overview` | `/api/v1/public/catalog/public.pricing.overview` | n/a | same |
-| `public.access.support` | `POST /api/v1/public/support-tickets` | ✅ **closed by this commit** — `server/publicIntakePg16.test.ts` (10 PG16 tests) | was: zero PG16 coverage of the public intake write path |
+| `public.access.support` | `POST /api/v1/public/support-tickets` | ✅ `server/publicIntakePg16.test.ts` P1-P10 | promotion evidence ref only |
 
 The 9 catalog rows need no PG16 at all: `server/v4PendingPublicApi.ts` serves an in-code allowlist
 `Map` (zero SQL by design), proven offline by `server/v4PendingPublicApi.test.ts` and in Chromium by
@@ -81,10 +81,11 @@ asserted.
 
 ## 3. Work closed in this commit (real, not cosmetic)
 
-1. **`server/publicIntakePg16.test.ts` (new, 10 tests)** — the durable-persistence gap for
+1. **`server/publicIntakePg16.test.ts` (new, 20 tests: P1-P10 support + D1-D10 demo)** — the durable-persistence gap for
    `public.access.support`. Before this file, `grep -rn "public/support-tickets" server/*.pg16.test.ts`
    returned nothing: the intake had only in-memory-repository tests
-   (`server/v4Gm25ExpressMount.test.ts`) and a browser spec. It now proves against real PG16: one
+   (`server/v4Gm25ExpressMount.test.ts`) and a browser spec; `grep -rn "demo-requests" server/*.pg16.test.ts`
+   also returned nothing. It now proves against real PG16: two
    durable row; masked `reporter_email_masked` (and that the DDL `CHECK` actually rejects an unmasked
    value); hashed rate-limit bucket key with no raw IP/email; **write-once intake** — `app_runtime`
    cannot read the pre-tenant row back under any tenant context (`pretenant_intake` is INSERT-only);
@@ -149,3 +150,59 @@ boundary. Neither fix weakens an assertion: with the production patch reverted, 
   sequence) and each was corrected **toward** the real behaviour, with the gap recorded in §4.
 - The 10 `INTEGRATION_PENDING`-adjacent rows already counted as `WIRED` (`worker.schedule.offers`,
   `buyer.approvals.pending-reports`, `admin.approvals.inbox`, etc.) were left untouched.
+
+
+## 6. Promotion attempt: the 12 code-blocked rows are blocked by the repo's own anti-fabrication gates
+
+A trial promotion was executed **in the working tree** (all 12 rows switched from `planned(...)` to
+`wired(...)`, `verificationStatus` left `UNVERIFIED`, `VERIFIED` still `0 / 288`) and the full
+contract/inventory battery was run against a **live PostgreSQL 16.16** server. Three independent
+gates failed, and all three exist precisely to catch an unauthorized or fabricated `WIRED`:
+
+| Gate | Verbatim failure |
+|---|---|
+| `scripts/check-wave-c-contracts.mjs:16` | `AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: actual: 214, expected: 202` (hardcoded census `{WIRED: 202, INTEGRATION_PENDING: 19, STATIC_LOCAL: 24, NOT_AVAILABLE: 43}`) |
+| `server/v4PromotionReadiness.test.ts` [V4-PROMO-01] *"...with zero fake WIRED promotions on live workspace"* (+ [V4-PROMO-02] CLI strict) | `Expected values to be strictly equal: 214 !== 202` |
+| `server/v4IntegrationPendingMatrix.test.ts` (both tests) | `expected: 'INTEGRATION_PENDING'` / `actual: 'WIRED'` — the matrix enumerates the cohort and pins each id's label |
+
+`scripts/print-hub-truth.mjs` moved as expected (`wired 202 -> 214`, `integrationPending 19 -> 7`,
+`verified 0`, `stub 86 -> 74`), which confirms the change itself was mechanically consistent.
+
+**Why I did not promote.** Making those three gates green would require editing their hardcoded
+censuses (`202`/`19`) and their per-id label expectations. That is exactly the "weaken the gate to
+fit the claim" move this audit exists to prevent, and the instruction was explicit: stop before
+weakening and report the blocker. A legitimate promotion additionally needs two things this repo
+does not yet have for these rows:
+
+1. **`legacyTabId`**: `createWiredDestination` requires it (`src/navigation/manifest.ts:118-121`) and
+   `GM25_CATALOG` supplies only `path` (`gm25Catalog.ts:28-37`), so every value would have to be
+   invented — the trial used the destination id, which is fabrication, not evidence.
+2. **Honest `capabilityStatus`**: `createWiredDestination` hardcodes `capabilityStatus: 'API_READY'`.
+   That is true for 3 rows (`public.access.support`, `public.hotels.demo`, `worker.earnings.*` have
+   mounted routes) and **false for the 7 remaining static-copy catalog rows**, which have no API by
+   design. Declaring them `API_READY` to reach `WIRED` would be a fake claim.
+
+Recommended (not performed) path: the owner refreshes the three censuses *in the same commit* as an
+evidenced promotion, and `planned()` gains an explicit opt-out of the structural rule at
+`manifest.ts:176` so `INTEGRATION_PENDING` stops being derived from catalog membership.
+
+## 7. Measured corrections to this document (live PG16, `7e93817`)
+
+Running `server/publicIntakePg16.test.ts` for the first time produced three measurements that
+contradicted the assumptions written into it earlier — recorded here rather than quietly fixed:
+
+- The rate-limit bucket key is **not** salt-prefixed. `buildPublicIntakeRateLimitKey`
+  (`src/domain/gm25/gm25PublicIntakeContract.ts:224-242`) stores
+  `rl:gm25:<destination>:<window>:<24-hex>` where the tail is
+  `HMAC-SHA256(key=bucketSalt, "destination|window|ip|email")` and the window is
+  `floor(nowMs / 900000)` (15 min). Observed row:
+  `rl:gm25:public.contact.support:1998783:5e6c24e28c27574b62fd7a95`, `created_at_ms=1798904900171`.
+  The per-run filter is therefore computed-HMAC matching, which is stronger than a prefix guess and
+  also pins the salted-hash contract at rest (asserted in `D2`).
+- Demo reference ids are prefixed **`demo_`**, not `dem_`.
+- Email masking is **two-sided**: `banquet.bookings@marriott.example` -> `b***@m***.example`
+  (local part *and* domain masked), not just the local part.
+- Scope note: `publicHotelsDemoIntakeSchema` has **no phone field**, so the demo route's "masked
+  phone" invariant is proven negatively — a raw Indian mobile in `venueName`/`shiftFocus` is refused
+  before any write (`D6`) and cannot appear at rest (`D2`). No phone column was invented to make a
+  prettier assertion.
