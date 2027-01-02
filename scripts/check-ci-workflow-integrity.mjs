@@ -5,7 +5,11 @@
  * Pure zero-dependency Node ESM validator checking `.github/workflows/ci.yml` for:
  *   1. Valid YAML indentation and zero tab characters (`\t`).
  *   2. Required CI jobs (`verify`, `postgres16`, `e2e`) present with `runs-on` & `steps`.
- *   3. Every referenced `db/migrations/*.sql` file exists on disk (exact filename match).
+ *   3. Every referenced `db/migrations/*.sql` file exists on disk (exact filename match), and disk
+ *      migrations that CI applies through a `for prefix in 0NN ...; do files=(db/migrations/${prefix}*.sql)`
+ *      glob are counted as wired instead of being reported as unwired. Without that expansion the report
+ *      claimed `db/migrations/034_v4_08h3_settings_governance.sql` was never applied, while a fresh database
+ *      built from the CI sequence contains both of its tables (verified against postgres:16).
  *   4. Every referenced `server/*.test.ts` file exists on disk (exact filename match).
  *   5. Zero hardcoded secret literals (API keys, PATs, JWTs, PEMs, non-CI credentials).
  *
@@ -321,6 +325,13 @@ export function inspectReferencedFiles(yamlText, rootDir) {
   const migrationRefs = new Map();
   /** @type {Map<string, number[]>} */
   const serverTestRefs = new Map();
+  // Migration prefixes applied through a shell glob rather than a literal path, e.g.
+  //   for prefix in 034 035 036 037 038; do
+  //     files=(db/migrations/${prefix}*.sql db/migration-slices/${prefix}*.sql)
+  // Recorded only when the loop actually expands `db/migrations/${prefix}*`, so a comment that merely
+  // mentions prefixes cannot mark anything as wired.
+  /** @type {Map<string, number[]>} */
+  const globPrefixes = new Map();
 
   for (let i = 0; i < lines.length; i += 1) {
     const lineNo = i + 1;
@@ -333,6 +344,18 @@ export function inspectReferencedFiles(yamlText, rootDir) {
       const list = migrationRefs.get(ref) ?? [];
       list.push(lineNo);
       migrationRefs.set(ref, list);
+    }
+
+    const prefixLoop = /for\s+prefix\s+in\s+([0-9A-Za-z ]+);?\s*do/.exec(line);
+    if (prefixLoop) {
+      const window = lines.slice(i, Math.min(lines.length, i + 12)).join('\n');
+      if (/db\/migrations\/\$\{?prefix\}?\*/.test(window)) {
+        for (const prefix of prefixLoop[1].trim().split(/\s+/)) {
+          const list = globPrefixes.get(prefix) ?? [];
+          list.push(lineNo);
+          globPrefixes.set(prefix, list);
+        }
+      }
     }
 
     serverTestRe.lastIndex = 0;
@@ -386,7 +409,16 @@ export function inspectReferencedFiles(yamlText, rootDir) {
         .map((e) => `db/migrations/${e.name}`)
         .sort()
     : [];
-  const unreferencedMigrationsOnDisk = diskMigrations.filter((p) => !migrationRefs.has(p));
+  /** Paths reached only through a prefix glob (they are applied by CI, just not named literally). */
+  const globCoveredOnDisk = diskMigrations.filter(
+    (p) =>
+      !migrationRefs.has(p) &&
+      [...globPrefixes.keys()].some((prefix) => p.slice('db/migrations/'.length).startsWith(prefix))
+  );
+  const globCoveredSet = new Set(globCoveredOnDisk);
+  const unreferencedMigrationsOnDisk = diskMigrations.filter(
+    (p) => !migrationRefs.has(p) && !globCoveredSet.has(p)
+  );
 
   const diskServerTests = [];
   const walkServerTests = (dir) => {
@@ -411,6 +443,8 @@ export function inspectReferencedFiles(yamlText, rootDir) {
       present: presentMigrations,
       missing: missingMigrations,
       unreferencedOnDisk: unreferencedMigrationsOnDisk,
+      globCoveredOnDisk,
+      globPrefixes: [...globPrefixes.keys()].sort(),
     },
     serverTests: {
       ok: missingServerTests.length === 0,
@@ -507,7 +541,15 @@ export function runCiWorkflowIntegrityCheck(rootDir, options = {}) {
       checks: {
         yamlStructure: { ok: false, totalLines: 0, tabLines: [], oddIndentLines: [], indentJumpErrors: [], hasJobsSection: false, blockers: [blocker] },
         jobs: { ok: false, requiredJobs: [...requiredJobs], foundJobs: [], missingJobs: [...requiredJobs], blockers: [blocker] },
-        migrations: { ok: false, referencedCount: 0, present: [], missing: [], unreferencedOnDisk: [] },
+        migrations: {
+        ok: false,
+        referencedCount: 0,
+        present: [],
+        missing: [],
+        unreferencedOnDisk: [],
+        globCoveredOnDisk: [],
+        globPrefixes: [],
+      },
         serverTests: { ok: false, referencedCount: 0, present: [], missing: [], unreferencedOnDisk: [] },
         secrets: { ok: true, findings: [], blockers: [] },
       },
@@ -593,6 +635,13 @@ function formatReport(report) {
   if (report.checks.migrations.unreferencedOnDisk.length > 0) {
     lines.push(
       `   [info] Disk migrations not yet wired in ci.yml (${report.checks.migrations.unreferencedOnDisk.length}): ${report.checks.migrations.unreferencedOnDisk.join(', ')}`
+    );
+  }
+  // Emitted even when nothing is unwired, so a migration that is applied only through a prefix glob cannot
+  // silently disappear from the coverage story: this line is where 034_v4_08h3_settings_governance.sql shows up.
+  if ((report.checks.migrations.globCoveredOnDisk ?? []).length > 0) {
+    lines.push(
+      `   [info] Disk migrations wired via CI prefix glob (${report.checks.migrations.globCoveredOnDisk.length}): ${report.checks.migrations.globCoveredOnDisk.join(', ')} [prefixes: ${report.checks.migrations.globPrefixes.join(', ')}]`
     );
   }
   if (report.blockers.length > 0) {
