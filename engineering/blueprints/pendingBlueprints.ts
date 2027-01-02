@@ -85,7 +85,6 @@ export type PendingDestinationId =
   | 'buyer.disputes.appeals'
   | 'buyer.compliance.safety'
   | 'buyer.settings.integrations'
-  | 'buyer.settings.sessions'
   // AGENCY (11 pending)
   | 'agency.crew.csv-import'
   | 'agency.vault.licences'
@@ -97,7 +96,6 @@ export type PendingDestinationId =
   | 'agency.settlements.invoices'
   | 'agency.settlements.holds'
   | 'agency.reliability.actions'
-  | 'agency.settings.sessions'
   // WORKER (30 pending)
   | 'worker.shift.reporting'
   | 'worker.scan.tips'
@@ -118,7 +116,6 @@ export type PendingDestinationId =
   | 'worker.safety.check-in'
   | 'worker.safety.training'
   | 'worker.account.data-copy'
-  | 'worker.account.devices'
   | 'worker.account.help'
   // PUBLIC (33 pending — note total 52+56+57+42+33 = 240)
   | 'public.overview.home'
@@ -606,7 +603,6 @@ export const PENDING_BLUEPRINTS = {
   'buyer.compliance.safety': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.compliance.safety'),
 
   'buyer.settings.integrations': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.integrations'),
-  'buyer.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.sessions'),
 
   // ── AGENCY (11 pending) ──
 
@@ -629,7 +625,6 @@ export const PENDING_BLUEPRINTS = {
 
   'agency.reliability.actions': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.reliability.actions'),
 
-  'agency.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'agency.settings.sessions'),
 
   // ── WORKER (30 pending) ──
   'worker.shift.reporting': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.reporting'),
@@ -658,7 +653,6 @@ export const PENDING_BLUEPRINTS = {
   'worker.safety.training': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.safety.training'),
 
   'worker.account.data-copy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'worker.account.data-copy'),
-  'worker.account.devices': bp(VENUES_SETTINGS_TENANTS_SPEC, 'worker.account.devices'),
   'worker.account.help': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.account.help'),
 
   // ── PUBLIC (33 pending) ──

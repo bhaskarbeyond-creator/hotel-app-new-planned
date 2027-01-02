@@ -576,7 +576,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.disputes.appeals': entry('buyer-disputes', 'APPROVAL_REQUIRED'),
   'buyer.compliance.safety': entry('buyer-compliance', 'APPROVAL_REQUIRED'),
   'buyer.settings.integrations': entry('buyer-settings', 'COMING_SOON'),
-  'buyer.settings.sessions': entry('buyer-settings', 'COMING_SOON'),
 
   // AGENCY (46)
   'agency.crew.csv-import': destEntry('agency.crew.csv-import', 'COMING_SOON'),
@@ -589,7 +588,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'agency.settlements.invoices': entry('agency-settlements', 'APPROVAL_REQUIRED'),
   'agency.settlements.holds': entry('agency-settlements', 'APPROVAL_REQUIRED'),
   'agency.reliability.actions': entry('agency-reliability', 'COMING_SOON'),
-  'agency.settings.sessions': entry('agency-settings', 'COMING_SOON'),
 
   // WORKER (38)
   'worker.shift.reporting': entry('worker-shift', 'COMING_SOON'),
@@ -611,7 +609,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'worker.safety.check-in': entry('worker-safety', 'COMING_SOON'),
   'worker.safety.training': entry('worker-safety', 'COMING_SOON'),
   'worker.account.data-copy': entry('worker-account', 'COMING_SOON'),
-  'worker.account.devices': entry('worker-account', 'COMING_SOON'),
   'worker.account.help': entry('worker-account', 'COMING_SOON'),
 
   // PUBLIC (33)

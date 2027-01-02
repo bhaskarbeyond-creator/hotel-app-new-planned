@@ -614,7 +614,6 @@ export function createPgProductRepository(
           last_seen_at: Date | string;
           idle_expires_at: Date | string;
           absolute_expires_at: Date | string;
-          display_name: string;
         }>(
           `SELECT
              cs.session_digest,
@@ -623,8 +622,7 @@ export function createPgProductRepository(
              cs.created_at,
              cs.last_seen_at,
              cs.idle_expires_at,
-             cs.absolute_expires_at,
-             u.display_name
+             cs.absolute_expires_at
            FROM atithi_product_v1.cookie_sessions cs
            JOIN atithi_product_v1.users u
              ON u.tenant_id = cs.tenant_id AND u.id = cs.user_id
@@ -651,7 +649,6 @@ export function createPgProductRepository(
           return {
             sessionRef: deriveSessionRefHandle(digest),
             userId: String(row.user_id),
-            displayName: String(row.display_name),
             role: String(row.role) as ProductRole,
             createdAt: toIso(row.created_at) ?? '',
             lastSeenAt: toIso(row.last_seen_at) ?? '',

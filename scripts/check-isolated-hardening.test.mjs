@@ -191,13 +191,13 @@ test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24
   assert.equal(bySlice['037_batch3'].uniqueCount, 27);
 
   // Canonical catalogs now cover the previous 33 uncovered IDs without promoting delivery status.
-  assert.equal(bySlice.Base.uniqueCount,92); // WIRED 190 - Batches 1-3 cohort 81 - H.2 17 = 92 (Batches 4-8 rows stay in Base raw and lose to their slice owners)
+  assert.equal(bySlice.Base.uniqueCount,95); // WIRED 193 - Batches 1-3 cohort 81 - H.2 17 = 95 (Batches 4-8 rows stay in Base raw and lose to their slice owners)
   assert.equal(bySlice['H.2'].uniqueCount,17);
   assert.equal(bySlice['034_'].uniqueCount,5);
   assert.equal(realReport.missingSlices.length,0);
   assert.equal(realReport.coveredUniqueCount,288);
   assert.equal(realReport.uncoveredCount,0);
-  assert.equal(bySlice['WaveC-catalog'].uniqueCount+bySlice['GM25-catalog'].uniqueCount,28);
+  assert.equal(bySlice['WaveC-catalog'].uniqueCount+bySlice['GM25-catalog'].uniqueCount,25); // 28 before Batch 9 (3 session rows now WIRED in Base)
   const scorecard = realReport.resolvedOverlaps.find(r=>r.id==='buyer.agencies.scorecards');
   assert.equal(scorecard.winner,'036_');
   assert.ok(scorecard.losers.includes('037_batch1'));
