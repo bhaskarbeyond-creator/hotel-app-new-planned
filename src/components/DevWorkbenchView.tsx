@@ -7,6 +7,8 @@ import { Download } from 'lucide-react';
 import type { ZipBuildSummary } from '../utils/zipPackager';
 import { useI18n } from '../i18n';
 import type { ClientSessionUser } from '../domain/productApiClient';
+// Phase 0: DEV-only utilities live in this lazy stylesheet (see .gitignore).
+import './devWorkbench.css';
 
 const ExecutiveView = lazy(() =>
   import('../views/ExecutiveView').then((m) => ({ default: m.ExecutiveView }))

@@ -3,7 +3,7 @@
  *
  * Touch/mouse canvas component designed for `React.lazy(...)` import so `signature_pad`
  * never inflates the initial entry JS bundle.
- * - Proportionally scales drawn stroke points on container resize (`ResizeObserver`) and DPR change (`matchMedia`) (A-11, P1-05)
+ * - Proportionally scales drawn stroke points on container size change (`ResizeObserver`) and DPR change (`matchMedia`) (A-11, P1-05)
  * - Keeps canvas mounted with CSS `hidden` when toggling to typed attestation so strokes are never lost (A-12)
  * - Monotonic `captureGenRef` guards `finally` + unmount/disabled cancellation resets `capturing = false` cleanly (A-10, P1-06)
  * - Honest disclaimer requiring caller to bind to authenticated session & server timestamp (P2-07)

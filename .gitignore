@@ -14,3 +14,78 @@ deploy/staging/*.env
 
 # HTML report emitted by playwright.core15.config.ts (now executed by the postgres16 job).
 playwright-report-core15/
+
+# Phase 0 CSS budget relief (docs/PHASE0_CSS_BUDGET_AUDIT.md): Tailwind v4
+# honors .gitignore when walking the directory roots declared in
+# src/index.css (@source "../src" and @source "../ui-kit", kept intact per
+# PACK-W161), so the already-tracked files listed below are skipped by the
+# initial stylesheet scan. They remain tracked and fully importable; the
+# DEV-only utilities are emitted by src/components/devWorkbench.css, whose
+# explicit per-file @source entries are not directory-walk filtered.
+# Keep the DEV-only list below in sync with that stylesheet. Entries are
+# explicit paths (no globs) so future untracked files are never hidden.
+# Note: ignore-aware search tools may skip these tracked paths unless run
+# with their no-ignore option.
+# Non-runtime test sources (not rendered by the app shell):
+src/domain/decimalShift.test.ts
+src/domain/domain.test.ts
+src/domain/strictPaiseInput.test.ts
+src/domain/v13MeetsTargetExact.test.ts
+src/domain/waveCBindingsClient.receipt.test.ts
+src/domain/waveCLocaleDraftPreserver.test.ts
+src/domain/waveCUxPolish.test.ts
+src/domain/waveIWorkerFeeSchema.test.ts
+src/i18n/localeLoader.test.ts
+src/navigation/gm25Registry.test.ts
+src/navigation/manifest.test.ts
+src/navigation/mobileReachabilityAllRoles.test.ts
+src/navigation/v4VerificationCoverageAudit.test.ts
+src/navigation/waveC/waveC.test.ts
+src/navigation/workerMobileSheet.test.ts
+src/ui/v3Primitives.test.ts
+# Non-runtime ui-kit preview page (self-contained; see ui-kit/preview/index.html):
+ui-kit/preview/index.html
+# DEV-only workbench sources (audit section 5.2; lazy stylesheet above):
+src/components/AgencyCsvImportPanel.tsx
+src/components/CityReadinessPanel.tsx
+src/components/DevWorkbenchView.tsx
+src/components/PWAInstallButton.tsx
+src/components/ScreenCatalogWorkbench.tsx
+src/components/VenueGeofenceCard.tsx
+src/components/archetypes/ApprovalQueuePage.tsx
+src/components/archetypes/DataTablePage.tsx
+src/components/archetypes/DetailWorkspacePage.tsx
+src/components/archetypes/FieldMobileFlow.tsx
+src/components/archetypes/FormFlowPage.tsx
+src/components/archetypes/KpiDashboardPage.tsx
+src/components/archetypes/index.ts
+src/components/ui.tsx
+src/data/policyPacks.ts
+src/data/screenRegistry.ts
+src/data/sqlSchema.ts
+src/data/v122Specs.ts
+src/data/v13AuditData.ts
+src/domain/agencyCsvImport.ts
+src/domain/attendance.ts
+src/domain/commGuard.ts
+src/domain/fraudGuard.ts
+src/domain/ledger.ts
+src/domain/ownerPlaybook.ts
+src/domain/payoutOutbox.ts
+src/domain/policyPack.ts
+src/domain/promotions.ts
+src/domain/rbac.ts
+src/domain/testSuite.ts
+src/domain/v13Engine.ts
+src/domain/webVitalsReporter.ts
+src/domain/wireframes.ts
+src/domain/workerPassport.ts
+src/domain/zeroPocketRiskGuard.ts
+src/utils/zipPackager.ts
+src/views/ArchitectureView.tsx
+src/views/AuditView.tsx
+src/views/CommercialView.tsx
+src/views/EnterpriseHubView.tsx
+src/views/ExecutiveView.tsx
+src/views/PrototypeView.tsx
+src/views/WireframesView.tsx
