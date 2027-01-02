@@ -43,7 +43,7 @@
     "db/migrations/033z_webhook_egress_guard.sql": "a123a01216e370826f77464e50230a37a82a3ebb",
     "db/migrations/034_v4_08h3_settings_governance.sql": "dd6bf060351a179f32add882226ac12433f1e1a8",
     "db/migrations/034b_venue_zone_geometry.sql": "0475abe8913471bfa290ab34c8dd3bedef581244",
-    "db/migrations/034c_finance_shift_close_integrity.sql": "a781ffa132536a6075089472e920a63eaf8fc2a4",
+    "db/migrations/034c_finance_shift_close_integrity.sql": "69a43af5e2a740b27d8133cba598900f450f6ea7",
     "db/rollback.sql": "a55185b1a424ba5df0de3d0202ff2543c0b418a8",
     "docs/A11Y_STATIC_REMEDIATION_GUIDE.md": "65d8c82a8fdd498edabe0b0d19c3979cf85b6654",
     "docs/ACCESSIBILITY_AND_MOBILE_AUDIT.md": "85c39423f3f8c5ec61f6374a421c5d0c8d4d8901",

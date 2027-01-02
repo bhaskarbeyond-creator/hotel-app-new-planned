@@ -121,8 +121,7 @@ END $$;
 -- 3. Supporting index for the referencing column pair
 -- ---------------------------------------------------------------------------
 CREATE INDEX IF NOT EXISTS idx_worker_payout_trackers_tenant_shift_close
-  ON atithi_product_v1.worker_payout_trackers (tenant_id, shift_close_id)
-  WHERE shift_close_id IS NOT NULL;
+  ON atithi_product_v1.worker_payout_trackers (tenant_id, shift_close_id);
 
 -- ---------------------------------------------------------------------------
 -- 4. The foreign key itself: RESTRICT both ways, NOT VALID + VALIDATE (double-apply safe)
