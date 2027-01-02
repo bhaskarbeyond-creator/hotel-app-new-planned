@@ -17,15 +17,22 @@ const EXPECTED_V4_SPECS = [
   'e2e/v4-market-ready-19cat.spec.ts',
   'e2e/v4AdminSurfaceContract.spec.ts',
   'e2e/v4AgencyWorkerSurfaceContract.spec.ts',
-  // discoverV4Specs() matches every e2e/v4*.spec.ts, so the Batch 1-5 shell-mount click-through suites are
-  // part of this inventory (sorted). They were missing from the list when they landed, which made suiteCount
-  // and the deepEqual below fail against disk (24 pinned vs 29 discovered today). Keep this list derived from the
+  // discoverV4Specs() matches every e2e/v4*.spec.ts, so the Batch 1-13 shell-mount click-through suites are
+  // part of this inventory (ASCII-sorted: 10..13 before 1W, then 2..9). Keep this list derived from the
   // sorted directory listing whenever a v4 spec is added or removed.
+  'e2e/v4Batch10WiredMount.spec.ts',
+  'e2e/v4Batch11WiredMount.spec.ts',
+  'e2e/v4Batch12WiredMount.spec.ts',
+  'e2e/v4Batch13WiredMount.spec.ts',
   'e2e/v4Batch1WiredMount.spec.ts',
   'e2e/v4Batch2WiredMount.spec.ts',
   'e2e/v4Batch3WiredMount.spec.ts',
   'e2e/v4Batch4WiredMount.spec.ts',
   'e2e/v4Batch5WiredMount.spec.ts',
+  'e2e/v4Batch6WiredMount.spec.ts',
+  'e2e/v4Batch7WiredMount.spec.ts',
+  'e2e/v4Batch8WiredMount.spec.ts',
+  'e2e/v4Batch9WiredMount.spec.ts',
   'e2e/v4BuyerSurfaceContract.spec.ts',
   'e2e/v4CoreRenderBudgets.spec.ts',
   'e2e/v4ErrorHandlingAndOfflineState.spec.ts',

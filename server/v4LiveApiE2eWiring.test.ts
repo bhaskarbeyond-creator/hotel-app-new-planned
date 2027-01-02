@@ -367,10 +367,10 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
     .filter((f) => f.endsWith('.spec.ts'))
     .map((f) => `e2e/${f}`)
     .sort();
-  // Batch 1-3 added their mount specs, then Batch 4 and Batch 5 added theirs, so the whole-repo inventory is 37
+  // Batch 1-3 added their mount specs, then Batch 4-5, then Batch 6-13 added theirs, so the whole-repo inventory is 45
   // files and every one of them must have an executor. Pinning the count is the point: a new spec that nobody runs would otherwise
   // only show up as a missing entry in the uncovered list, and a deleted spec would vanish silently.
-  assert.equal(onDisk.length, 37, `expected the full 37-spec e2e inventory, found ${onDisk.length}`);
+  assert.equal(onDisk.length, 45, `expected the full 45-spec e2e inventory, found ${onDisk.length}`);
 
   // Files named literally by some RUN step: comments and echo text are excluded by CI_EXECUTABLE.
   const literal = new Set([...CI_EXECUTABLE.matchAll(/(e2e\/[A-Za-z0-9._-]+\.spec\.ts)/g)].map((m) => m[1]));
