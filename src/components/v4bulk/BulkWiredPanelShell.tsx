@@ -131,7 +131,7 @@ export function BulkWiredPanelShell<Row extends object>({
       {summary && summary.length > 0 ? (
         <div className="flex flex-wrap gap-3">
           {summary.map((item) => (
-            <div key={item.label} className="min-w-[9rem] flex-1">
+            <div key={item.label} className="min-w-44 flex-1">
               <PaymentSummaryCell label={item.label} value={item.value} tone={item.tone} />
             </div>
           ))}

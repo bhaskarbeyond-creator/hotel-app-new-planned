@@ -99,10 +99,10 @@ export function BulkWorkerEarningsHistoryPanel({
 
       {metric ? (
         <div className="flex flex-wrap gap-3">
-          <div className="min-w-[9rem] flex-1">
+          <div className="min-w-44 flex-1">
             <PaymentSummaryCell label={t('workerHistory.band')} value={metric.band} tone={bandTone} />
           </div>
-          <div className="min-w-[9rem] flex-1">
+          <div className="min-w-44 flex-1">
             <PaymentSummaryCell
               label={t('workerHistory.asOf')}
               value={metric.asOf.slice(0, 10)}
