@@ -33,14 +33,14 @@ test('[V4-PROMO-01] Reconciles exact 288/288 manifest totals with zero fake WIRE
   // Exact 288/288 manifest parity
   assert.equal(report.manifestTotals.totalDestinations, 288);
   assert.equal(report.manifestTotals.reconciledSum, 288);
-  assert.equal(report.manifestTotals.wiredCount, 194);
-  assert.equal(report.manifestTotals.notAvailableCount, 47);
+  assert.equal(report.manifestTotals.wiredCount, 197);
+  assert.equal(report.manifestTotals.notAvailableCount, 46);
   assert.equal(report.manifestTotals.verifiedCount, 0);
   // Manifest carries four delivery statuses; the exact breakdown must cover all 288.
   assert.deepEqual(report.reconciliation288.statusCounts, {
-    WIRED: 194,
-    NOT_AVAILABLE: 47,
-    INTEGRATION_PENDING: 21,
+    WIRED: 197,
+    NOT_AVAILABLE: 46,
+    INTEGRATION_PENDING: 19,
     STATIC_LOCAL: 26,
   });
   assert.equal(
@@ -86,8 +86,8 @@ test('[V4-PROMO-01] Reconciles exact 288/288 manifest totals with zero fake WIRE
   assert.equal(apiByPath.get('server/v4ReportsExportsApi.ts')?.tablesVerified, true);
   assert.equal(apiByPath.get('server/v4FinalWorkerOpsApi.ts')?.tablesVerified, true);
 
-  // Strict closed-enum statuses across all 47 NOT_AVAILABLE destinations
-  assert.equal(report.destinations.length, 47);
+  // Strict closed-enum statuses across all 46 NOT_AVAILABLE destinations
+  assert.equal(report.destinations.length, 46);
   const statusCounts: Record<
     'READY_FOR_INTEGRATION_PENDING' | 'EXTERNAL_CREDENTIAL_GATED' | 'STATIC_LOCAL' | 'MISSING_EVIDENCE',
     number
@@ -118,7 +118,7 @@ test('[V4-PROMO-01] Reconciles exact 288/288 manifest totals with zero fake WIRE
       statusCounts.EXTERNAL_CREDENTIAL_GATED +
       statusCounts.STATIC_LOCAL +
       statusCounts.MISSING_EVIDENCE,
-    47
+    46
   );
   // Batch 7 promoted all 5 READY rows (3 report panels + 2 worker sections, each with a PG16 proof); none remain.
   assert.equal(statusCounts.READY_FOR_INTEGRATION_PENDING, 0);
@@ -138,7 +138,7 @@ test('[V4-PROMO-02] CLI outputs single valid JSON object and respects --strict e
     typeof evaluateNotAvailablePromotionReadiness
   >;
   assert.equal(parsed.manifestTotals.totalDestinations, 288);
-  assert.equal(parsed.destinations.length, 47);
+  assert.equal(parsed.destinations.length, 46);
   assert.equal(parsed.policy.zeroFakeWiredEnforced, true);
 
   const strictRes = spawnSync(process.execPath, [SCRIPT_PATH, '--strict', '--compact'], {

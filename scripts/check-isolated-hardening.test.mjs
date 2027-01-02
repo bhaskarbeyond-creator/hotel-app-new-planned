@@ -191,13 +191,13 @@ test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24
   assert.equal(bySlice['037_batch3'].uniqueCount, 27);
 
   // Canonical catalogs now cover the previous 33 uncovered IDs without promoting delivery status.
-  assert.equal(bySlice.Base.uniqueCount,96); // Base raw = every WIRED manifest row (194) minus Batches 1-3 cohort, H.2 and the 037_batch3 owner claims; Batch 10 adds worker.schedule.past (WIRED 194)
+  assert.equal(bySlice.Base.uniqueCount,99); // Base raw = every WIRED manifest row (197) minus Batches 1-3 cohort, H.2 and the 037_batch3 owner claims; Batch 11 adds admin.approvals.inbox, admin.approvals.history and worker.schedule.offers (no hub winner rule) -> 99
   assert.equal(bySlice['H.2'].uniqueCount,17);
   assert.equal(bySlice['034_'].uniqueCount,5);
   assert.equal(realReport.missingSlices.length,0);
   assert.equal(realReport.coveredUniqueCount,288);
   assert.equal(realReport.uncoveredCount,0);
-  assert.equal(bySlice['WaveC-catalog'].uniqueCount+bySlice['GM25-catalog'].uniqueCount,25); // 28 before Batch 9 (3 session rows now WIRED in Base)
+  assert.equal(bySlice['WaveC-catalog'].uniqueCount+bySlice['GM25-catalog'].uniqueCount,22); // 25 before Batch 11 (admin.approvals.inbox, worker.schedule.offers and admin.approvals.history now WIRED); 28 before Batch 9
   const scorecard = realReport.resolvedOverlaps.find(r=>r.id==='buyer.agencies.scorecards');
   assert.equal(scorecard.winner,'036_');
   assert.ok(scorecard.losers.includes('037_batch1'));

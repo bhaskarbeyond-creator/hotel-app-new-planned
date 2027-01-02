@@ -1,0 +1,205 @@
+{
+  "schema": "ATITHIOPS_V4_BATCH11_PG16_PROOF_V1",
+  "results": [
+    {
+      "destinationId": "admin.approvals.inbox",
+      "role": "ADMIN",
+      "verdict": "PASS",
+      "summary": {
+        "pass": 10,
+        "fail": 0,
+        "na": 1,
+        "skips": 0,
+        "vacuous": 0
+      },
+      "checks": [
+        {
+          "id": "C1-unauth-401",
+          "pass": true,
+          "detail": "unauthenticated queue GET returns 401"
+        },
+        {
+          "id": "C2-wrong-role-403",
+          "pass": true,
+          "status": 403,
+          "detail": "BUYER decide on DISPUTE_RESOLUTION returns 403"
+        },
+        {
+          "id": "C3-csrf-403",
+          "pass": true,
+          "status": 403,
+          "detail": "decide without X-CSRF-Token returns 403"
+        },
+        {
+          "id": "C4-own-tenant-listed",
+          "pass": true,
+          "status": 200,
+          "detail": "tenant A admin queue lists own dispute=true (requiresMfaStepUp=true, canDecide=true)"
+        },
+        {
+          "id": "S1-step-up-missing-403",
+          "pass": true,
+          "status": 403,
+          "detail": "decide without X-MFA-Step-Up returns 403; row status OPEN v1"
+        },
+        {
+          "id": "S2-step-up-valid-200",
+          "pass": true,
+          "status": 200,
+          "detail": "step-up 200; decide 200; row status CLOSED v2"
+        },
+        {
+          "id": "M1-maker-checker-self-403",
+          "pass": true,
+          "status": 403,
+          "detail": "self decide returns 403"
+        },
+        {
+          "id": "V1-stale-version-409",
+          "pass": true,
+          "status": 409,
+          "detail": "stale expectedRowVersion returns 409"
+        },
+        {
+          "id": "C5-cross-tenant-zero-leak",
+          "pass": true,
+          "status": 404,
+          "detail": "tenant B queue lists own dispute=true, leak A->B=false, cross decide=404"
+        },
+        {
+          "id": "C6-zero-pii",
+          "pass": true,
+          "detail": "pii keys=0 leaked seeded values=0"
+        },
+        {
+          "id": "C7-no-worker-fee-surface",
+          "pass": null,
+          "detail": "N/A: approvals inbox carries no worker fee field; not counted as a pass"
+        }
+      ]
+    },
+    {
+      "destinationId": "admin.approvals.history",
+      "role": "ADMIN",
+      "verdict": "PASS",
+      "summary": {
+        "pass": 6,
+        "fail": 0,
+        "na": 2,
+        "skips": 0,
+        "vacuous": 0
+      },
+      "checks": [
+        {
+          "id": "C1-unauth-401",
+          "pass": true,
+          "detail": "unauthenticated history GET returns 401"
+        },
+        {
+          "id": "C2-wrong-role-403",
+          "pass": true,
+          "status": 403,
+          "detail": "BUYER history GET returns 403"
+        },
+        {
+          "id": "C3-csrf-na",
+          "pass": null,
+          "detail": "N/A: read-only ledger, no state-changing route; not counted as a pass"
+        },
+        {
+          "id": "C4-own-tenant-decision-listed",
+          "pass": true,
+          "status": 200,
+          "detail": "tenant A ledger lists own decision=true (checker matches=true, step-up recorded=true)"
+        },
+        {
+          "id": "C5-cross-tenant-zero-leak",
+          "pass": true,
+          "status": 200,
+          "detail": "tenant B ledger leak of A decision=false, B items=0"
+        },
+        {
+          "id": "C6-zero-pii",
+          "pass": true,
+          "detail": "pii keys=0 leaked seeded values=0"
+        },
+        {
+          "id": "C7-no-worker-fee-surface",
+          "pass": null,
+          "detail": "N/A: ledger carries no worker fee field; not counted as a pass"
+        },
+        {
+          "id": "P1-limit-clamped-and-validated",
+          "pass": true,
+          "status": 200,
+          "detail": "limit=5000 returns 1 item(s) (<=100); limit=abc returns 400"
+        }
+      ]
+    },
+    {
+      "destinationId": "worker.schedule.offers",
+      "role": "WORKER",
+      "verdict": "PASS",
+      "summary": {
+        "pass": 9,
+        "fail": 0,
+        "na": 0,
+        "skips": 0,
+        "vacuous": 0
+      },
+      "checks": [
+        {
+          "id": "C1-unauth-401",
+          "pass": true,
+          "detail": "unauthenticated offers GET returns 401"
+        },
+        {
+          "id": "C2-wrong-role-403",
+          "pass": true,
+          "status": 403,
+          "detail": "ADMIN offers/mine GET returns 403"
+        },
+        {
+          "id": "C3-csrf-403",
+          "pass": true,
+          "status": 403,
+          "detail": "respond without X-CSRF-Token returns 403"
+        },
+        {
+          "id": "C4-own-tenant-listed",
+          "pass": true,
+          "status": 200,
+          "detail": "worker1 (tenant A) lists own offer=true canRespond=true"
+        },
+        {
+          "id": "C5a-same-tenant-other-worker-zero-leak",
+          "pass": true,
+          "status": 403,
+          "detail": "worker2 (same tenant) sees worker1 offer=false; respond to it returns 403"
+        },
+        {
+          "id": "C5-cross-tenant-zero-leak",
+          "pass": true,
+          "status": 404,
+          "detail": "tenant B worker lists own offer=true, leak A->B=false, cross respond=404"
+        },
+        {
+          "id": "W1-respond-accept-200-and-closed",
+          "pass": true,
+          "status": 200,
+          "detail": "accept returns 200 status=OFFER_ACCEPTED; after canRespond=false"
+        },
+        {
+          "id": "C6-zero-pii",
+          "pass": true,
+          "detail": "pii keys=0 leaked seeded values=0"
+        },
+        {
+          "id": "C7-zero-worker-fee",
+          "pass": true,
+          "detail": "workerFeePaise present=3 nonzero=0"
+        }
+      ]
+    }
+  ]
+}

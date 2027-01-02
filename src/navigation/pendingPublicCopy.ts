@@ -542,9 +542,7 @@ function destEntry(
 
 export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntry>> = {
   // ADMIN (47)
-  'admin.approvals.inbox': destEntry('admin.approvals.inbox', 'APPROVAL_REQUIRED'),
   'admin.approvals.payout-releases': entry('admin-approvals', 'APPROVAL_REQUIRED'),
-  'admin.approvals.history': destEntry('admin.approvals.history', 'APPROVAL_REQUIRED'),
   'admin.finance.payout-batches': entry('admin-finance', 'APPROVAL_REQUIRED'),
   'admin.finance.dead-letter': entry('admin-finance', 'APPROVAL_REQUIRED'),
   'admin.finance.credit-notes': entry('admin-finance', 'APPROVAL_REQUIRED'),
@@ -600,7 +598,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'worker.trust.conduct': entry('worker-trust', 'COMING_SOON'),
   'worker.trust.documents': entry('worker-trust', 'COMING_SOON'),
   'worker.trust.support': entry('worker-trust', 'COMING_SOON'),
-  'worker.schedule.offers': destEntry('worker.schedule.offers', 'COMING_SOON'),
   'worker.appeals.rights': entry('worker-appeals', 'APPROVAL_REQUIRED'),
   'worker.safety.emergency': entry('worker-safety', 'COMING_SOON'),
   'worker.safety.guidelines': entry('worker-safety', 'COMING_SOON'),
