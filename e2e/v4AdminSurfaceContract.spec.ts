@@ -184,8 +184,14 @@ const SQL_OR_INTERNAL_LEAK_PATTERNS: readonly RegExp[] = [
  */
 const CONTRACTED_DATASTORE_MODE_FIELD = /"persistenceMode"\s*:\s*"(?:memory|postgres)"/g;
 
+const UUID_V4_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
 function redactContractedFields(body: string): string {
   return body.replace(CONTRACTED_DATASTORE_MODE_FIELD, '"persistenceMode":"<contracted>"');
+}
+
+function redactUuids(body: string): string {
+  return body.replace(UUID_V4_RE, '<uuid>');
 }
 
 const PII_OR_SECRET_PATTERNS: readonly RegExp[] = [
@@ -227,8 +233,9 @@ async function assertCleanJsonResponse(
   for (const re of SQL_OR_INTERNAL_LEAK_PATTERNS) {
     expect(redactContractedFields(body), `${label}: SQL/schema leak matched ${re}`).not.toMatch(re);
   }
+  const piiScanBody = redactUuids(body);
   for (const re of PII_OR_SECRET_PATTERNS) {
-    expect(body, `${label}: PII/secret leak matched ${re}`).not.toMatch(re);
+    expect(piiScanBody, `${label}: PII/secret leak matched ${re}`).not.toMatch(re);
   }
 
   const parsed = JSON.parse(body) as unknown;

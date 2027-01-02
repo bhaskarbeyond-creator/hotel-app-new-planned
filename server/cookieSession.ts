@@ -14,6 +14,7 @@
 
 import crypto from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
+import { auditSetCookieHeader } from './v4CookieSecurityGuard';
 
 export const SESSION_COOKIE_NAME = '__Host-ao_session' as const;
 export const RAW_COOKIE_TOKEN_BYTES = 32;
@@ -94,12 +95,27 @@ export function buildSessionSetCookieHeader(
       ? maxAgeSec
       : ABSOLUTE_SESSION_LIFETIME_SEC;
   // Strictly NO Domain attribute on __Host- cookies
-  return `${SESSION_COOKIE_NAME}=${rawToken}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${safeMaxAge}`;
+  const header = `${SESSION_COOKIE_NAME}=${rawToken}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${safeMaxAge}`;
+  assertCookieHeaderAudited(header);
+  return header;
 }
 
 export function buildClearSessionCookieHeader(): string {
   // Strictly NO Domain attribute on __Host- cookies
-  return `${SESSION_COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
+  const header = `${SESSION_COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
+  assertCookieHeaderAudited(header);
+  return header;
+}
+
+/**
+ * Fail-closed gate: every Set-Cookie header this module emits must pass the v4 cookie
+ * hygiene audit (`__Host-` prefix, HttpOnly, Secure, SameSite, Path=/, no Domain, bounded Max-Age).
+ */
+function assertCookieHeaderAudited(header: string): void {
+  const audit = auditSetCookieHeader(header, { isProd: true });
+  if (!audit.ok) {
+    throw new Error(`SESSION_COOKIE_AUDIT_FAILED:${audit.violations.map((v) => v.code).join(',')}`);
+  }
 }
 
 export function extractSessionCookieFromRequest(req: IncomingMessage): string | null {

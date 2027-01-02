@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 
 /**
  * [V4-E2E-LIVE] Live-API Playwright project: the specs that require a REAL `server/index.ts` process on
@@ -113,7 +113,16 @@ export default defineConfig({
       testMatch: basenames(LIVE_API_UI_DEPENDENT_SPECS),
       // The UI-origin baseURL is what makes `page.goto('/')` resolve to the preview build instead of
       // 404-ing against the API server.
-      use: { ...devices['Desktop Chrome'], baseURL: UI_ORIGIN },
+      //
+      // Deliberately NO device preset. These five specs passed CI #582 running under a project whose `use`
+      // block was just a baseURL, i.e. Playwright's default Chromium viewport (1280x720). `devices['Desktop
+      // Chrome']` happens to also be 1280x720, but it additionally sets `isMobile`, `hasTouch`,
+      // `deviceScaleFactor` and a `Browser.channel`, and this sandbox cannot download a browser binary to
+      // re-measure the result (see docs/E2E_CONTRACT_MATRIX.md §5). Specs that care about viewport already set
+      // it themselves — `v4MobileViewportTouchTargets` and `v4ErrorHandlingAndOfflineState` pass explicit
+      // viewports to `browser.newContext`, `v4CoreRenderBudgets` calls `page.setViewportSize` — so a preset
+      // would add risk without adding coverage.
+      use: { baseURL: UI_ORIGIN },
       // dist/ must exist. `npm run preview` fails without a build, and a missing build would otherwise show
       // up as five navigation errors rather than one clear prerequisite failure.
       dependencies: [],

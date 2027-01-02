@@ -243,3 +243,51 @@ shared module grows cursor logic -> 06; the e2e two-code tolerance returns -> 05
 clamping switched to rejecting made 3b fail (`1 failed / 4 passed`); the WORKER ceiling raised to 500 made 3b
 fail with `must echo the ceiling, got data.limit=101` and 3 worker unit tests fail; renaming the code caught
 by the worker unit test.
+
+---
+
+## 8. Turn-4 merge onto `origin/audit/v4-isolated-slices` (`9635185`)
+
+Merged upstream (which carries `6727a74` / CI #582 and `381965e`, the Step 12 browser-backed fixes) and
+re-applied only the non-conflicting parts of my `94f178a`.
+
+**What was taken from upstream, untouched:**
+
+- All five browser-backed specs (`v4CoreRenderBudgets`, `v4ErrorHandlingAndOfflineState`,
+  `v4MobileViewportTouchTargets`, `v4PanIndiaComplianceAndZeroFee`, `v4SessionAndCsrfFlow`) are **byte-identical
+  to `9635185`** (`git diff 9635185 -- <file>` empty for each). Upstream had independently converged on the same
+  fix I made in `94f178a` — `UI_BASE_URL = E2E_BASE_URL ?? :4173` plus `browser.newContext({ baseURL: UI_BASE_URL })`
+  — and theirs is the version that passed CI #582, so theirs wins.
+- The `live-api-e2e` browser-backed step's step-level `E2E_BASE_URL` / `E2E_API_BASE_URL` pins, and the whole
+  GATE-A / GATE-B printer block (`grep -c GATE-A` = 6, `GATE-B` = 4, identical to upstream).
+- `docs/V4_MODULE_WIRING_STATUS.md` from upstream, then regenerated: **145 = WIRED_CORE_ROUTER 49 + GUARD_CLI 14
+  + STANDALONE_LIBRARY 82** ("unchanged" on regeneration, so the census and the classifier agree).
+
+**What was re-applied from `94f178a`:** the `chromium` project, `--project=api` / `--project=chromium` step
+flags, API-first origin resolution in the 10 API-only specs, the `v4PendingAuthFailClosed` resolver reorder, the
+`:3000` fallback removal, and the two formerly-deferred specs now running in the `e2e` job.
+
+**One deliberate change from my original `94f178a`:** the chromium project now sets **only** `baseURL`, no
+`...devices['Desktop Chrome']`. Those five specs are green under Playwright's default Chromium options, and this
+sandbox cannot download a browser to re-measure a viewport/touch change
+(`npx playwright install chromium` → `Error: Download failure, code=1`; `cdn.playwright.dev` is outside the
+allowed egress). Guard `[V4-LIVE-E2E-09]` now asserts the *absence* of a device preset, so the reason cannot be
+forgotten or silently undone.
+
+**Contradiction found in upstream while merging** (fixed here, not caused here): upstream's
+`docs/E2E_CONTRACT_MATRIX.md:142` was headed "Two formerly deferred specs are now executed", while upstream's
+`.github/workflows/ci.yml:1053-1054` still printed `echo "Pending internal dist-vs-dev test split:
+v4-market-ready-19cat."` and `echo "Pending ta/kn main-shell i18n wire: v4FiveLocaleParity."` and invoked
+neither file in any step. The docs described work that had not landed in CI. This merge supplies the step, so the
+heading is now true.
+
+**Deferred-spec count after this merge: 0.** Verified mechanically, not by reading echoes: parsing every
+`- name:`/`run:` block in `ci.yml` yields 25 `e2e/v4*.spec.ts` + `e2e/remaining038.spec.ts` paths, including all
+17 config specs (12 browserless + 5 browser-backed) plus `v4FiveLocaleParity` and `v4-market-ready-19cat`; and
+every spec in `playwright.live.config.ts`'s `LIVE_API_SPECS` appears in some step ("live-config specs not
+executed in ci.yml: NONE").
+
+Post-merge measurements: live API-only Playwright suite **49 passed / 0 failed / 0 skipped** against the merged
+server code; `v4LiveApiE2eWiring` 12/12; `v4GateCiSplitGuard` + `v4CiWorkflowIntegrity` in the same run (24/24);
+`v4BlueprintReuseMappingGuard` 5/5 with 0 skips; `check-ci-hardening` 1/1;
+`check-ci-workflow-integrity.mjs` PASS; `npx tsc --noEmit` clean.

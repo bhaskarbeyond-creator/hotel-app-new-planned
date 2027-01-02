@@ -50,7 +50,14 @@ test.describe('Public Pages: Light Mode, WCAG 2.1 AA, ₹0 Worker Fee & i18n', (
       ).length;
 
       const rootWrapper = bodyEl.firstElementChild ?? bodyEl;
-      const bg = window.getComputedStyle(rootWrapper).backgroundColor;
+      let bg = 'rgba(0, 0, 0, 0)';
+      for (const el of [rootWrapper, bodyEl, htmlEl]) {
+        const candidate = window.getComputedStyle(el).backgroundColor;
+        if (candidate && candidate !== 'transparent' && !/^rgba\(\s*\d+,\s*\d+,\s*\d+,\s*0(?:\.0+)?\s*\)$/.test(candidate)) {
+          bg = candidate;
+          break;
+        }
+      }
       const match = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
       const rgbSum = match ? Number(match[1]) + Number(match[2]) + Number(match[3]) : -1;
 
@@ -130,7 +137,9 @@ test.describe('Public Pages: Light Mode, WCAG 2.1 AA, ₹0 Worker Fee & i18n', (
       { code: 'kn', buttonRegex: /Kannada/i, required: false },
     ];
 
-    const scope = isMobile ? page : page.getByTestId('global-lang-toggle');
+    const globalToggle = page.getByTestId('global-lang-toggle');
+    const hasGlobalToggle = (await globalToggle.count()) > 0;
+    const scope = isMobile ? page : hasGlobalToggle ? globalToggle : page;
     if (isMobile) {
       await mobileMenu.click();
     }
@@ -170,24 +179,26 @@ test.describe('Public Catalog API: Pan-India Multi-City Coverage & ₹0 Worker F
 
     const body = (await res.json()) as {
       ok: boolean;
-      workerFeeGuarantee: { amountInr: number; amountPaise: string; nonNegotiable: boolean };
-      panIndiaCities: Array<{ code: string; region: string }>;
-      destinations: Array<{ slug: string; panIndiaCoverage: boolean; singleCityLocked: boolean }>;
+      data: {
+        workerFeeGuarantee: { amountInr: number; amountPaise: string; permanentGuarantee: boolean };
+        panIndiaCities: Array<{ code: string; corridor: string }>;
+        destinations: Array<{ slug: string; panIndiaCoverage: boolean; singleCityLocked: boolean }>;
+      };
     };
 
     expect(body.ok).toBe(true);
-    expect(body.workerFeeGuarantee.amountInr).toBe(0);
-    expect(body.workerFeeGuarantee.amountPaise).toBe('0');
-    expect(body.workerFeeGuarantee.nonNegotiable).toBe(true);
+    expect(body.data.workerFeeGuarantee.amountInr).toBe(0);
+    expect(body.data.workerFeeGuarantee.amountPaise).toBe('0');
+    expect(body.data.workerFeeGuarantee.permanentGuarantee).toBe(true);
 
-    expect(body.panIndiaCities.length).toBeGreaterThanOrEqual(16);
-    const regions = new Set(body.panIndiaCities.map((c) => c.region));
+    expect(body.data.panIndiaCities.length).toBeGreaterThanOrEqual(16);
+    const corridors = new Set(body.data.panIndiaCities.map((c) => c.corridor));
     for (const corridor of ['NORTH', 'WEST', 'SOUTH', 'EAST']) {
-      expect(regions.has(corridor), `Missing Pan-India corridor ${corridor}`).toBe(true);
+      expect(corridors.has(corridor), `Missing Pan-India corridor ${corridor}`).toBe(true);
     }
 
-    expect(body.destinations.length).toBe(9);
-    for (const dest of body.destinations) {
+    expect(body.data.destinations.length).toBe(9);
+    for (const dest of body.data.destinations) {
       expect(dest.panIndiaCoverage).toBe(true);
       expect(dest.singleCityLocked).toBe(false);
     }
@@ -204,17 +215,17 @@ test.describe('Public Catalog API: Pan-India Multi-City Coverage & ₹0 Worker F
     assertSafePublicApiHeaders(citiesRes, 'GET public.overview.cities');
     const citiesPayload = (await citiesRes.json()) as {
       ok: boolean;
-      destination: {
+      data: {
         panIndiaCoverage: boolean;
         singleCityLocked: boolean;
         metadata: { cities: Array<{ code: string }> };
       };
     };
     expect(citiesPayload.ok).toBe(true);
-    expect(citiesPayload.destination.panIndiaCoverage).toBe(true);
-    expect(citiesPayload.destination.singleCityLocked).toBe(false);
-    const codes = new Set(citiesPayload.destination.metadata.cities.map((c) => c.code));
-    for (const requiredCity of ['DEL_NCR', 'MUM', 'BLR', 'HYD', 'CCU', 'VIZ']) {
+    expect(citiesPayload.data.panIndiaCoverage).toBe(true);
+    expect(citiesPayload.data.singleCityLocked).toBe(false);
+    const codes = new Set(citiesPayload.data.metadata.cities.map((c) => c.code));
+    for (const requiredCity of ['DELHI_NCR', 'MUMBAI', 'BENGALURU', 'HYDERABAD', 'KOLKATA', 'VISAKHAPATNAM']) {
       expect(codes.has(requiredCity), `Missing expected city code ${requiredCity}`).toBe(true);
     }
 
@@ -226,16 +237,16 @@ test.describe('Public Catalog API: Pan-India Multi-City Coverage & ₹0 Worker F
     assertSafePublicApiHeaders(zeroFeeRes, 'GET public.overview.zero-fee');
     const zeroFeePayload = (await zeroFeeRes.json()) as {
       ok: boolean;
-      destination: {
+      data: {
         workerFeeGuarantee: { amountInr: number; amountPaise: string };
         metadata: { workerFeeInr: number; workerFeePaise: string; workerWalletDisabled: boolean };
       };
     };
     expect(zeroFeePayload.ok).toBe(true);
-    expect(zeroFeePayload.destination.workerFeeGuarantee.amountInr).toBe(0);
-    expect(zeroFeePayload.destination.workerFeeGuarantee.amountPaise).toBe('0');
-    expect(zeroFeePayload.destination.metadata.workerFeeInr).toBe(0);
-    expect(zeroFeePayload.destination.metadata.workerFeePaise).toBe('0');
-    expect(zeroFeePayload.destination.metadata.workerWalletDisabled).toBe(true);
+    expect(zeroFeePayload.data.workerFeeGuarantee.amountInr).toBe(0);
+    expect(zeroFeePayload.data.workerFeeGuarantee.amountPaise).toBe('0');
+    expect(zeroFeePayload.data.metadata.workerFeeInr).toBe(0);
+    expect(zeroFeePayload.data.metadata.workerFeePaise).toBe('0');
+    expect(zeroFeePayload.data.metadata.workerWalletDisabled).toBe(true);
   });
 });

@@ -1,0 +1,4939 @@
+{
+ "schema": "ATITHIOPS_V4_PG16_NOT_AVAILABLE_BINDING_EVIDENCE_V2",
+ "generatedBy": "engineering/blueprints/regen-pg16-evidence.ts",
+ "liveDatabase": {
+  "engine": "PostgreSQL",
+  "version": "16.16",
+  "migrationOrder": "CI order (.github/workflows/ci.yml) plus 034-038 prefix loop over db/migrations and db/migration-slices"
+ },
+ "method": "Per bound table: schema-qualified pg_class lookup in the live catalog (relforcerowsecurity). createdIn is a static CREATE TABLE scan of the migration files. provenLive requires every bound table to exist with FORCE RLS.",
+ "summary": {
+  "notAvailable": 155,
+  "provenLive": 77,
+  "blockedByMissingOrNonForcedTable": 78
+ },
+ "destinations": [
+  {
+   "destinationId": "admin.command.city-board",
+   "citedMigration": "db/migrations/004_v14_29_product_v1.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.command.sla-timers",
+   "citedMigration": "db/migrations/004_v14_29_product_v1.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.command.broadcasts",
+   "citedMigration": "db/migrations/004_v14_29_product_v1.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.command.handover",
+   "citedMigration": "db/migrations/004_v14_29_product_v1.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.approvals.rate-cards",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.approvals.credit-limits",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.approvals.payout-releases",
+   "citedMigration": "db/migrations/001_atithi_v14.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.webhook_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.approvals.waivers",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.approvals.history",
+   "citedMigration": "db/migrations/004_v14_29_product_v1.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.finance.payout-batches",
+   "citedMigration": "db/migrations/001_atithi_v14.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.webhook_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.finance.dead-letter",
+   "citedMigration": "db/migrations/001_atithi_v14.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.webhook_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.finance.credit-notes",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.finance.tds-register",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.finance.month-close",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.reports.fill-rate",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.reports.attendance-sla",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.reports.dispute-ratios",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.reports.scheduled-exports",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.reports.board-pack",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.team-leads.briefings",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.team-leads.escalations",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.disputes.arbitration",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.disputes.evidence-hashes",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.disputes.recovery-ledger",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.disputes.preventive-actions",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.compliance.retention",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.compliance.grievance-log",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.compliance.certifications",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.governance.rbac-matrix",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.governance.rls-register",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.governance.change-log",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.governance.risk-register",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.governance.board-evidence",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.adapters.webhooks",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_v14.webhook_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.adapters.messaging",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_v14.webhook_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.adapters.payments",
+   "citedMigration": "db/migrations/001_atithi_v14.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.webhook_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.adapters.api-clients",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_v14.webhook_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.tenants.provisioning",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.tenants.rollouts",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.tenants.quotas",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.tenants.maintenance",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.access.invitations",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.access.audit-stream",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.access.mfa-policy",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "admin.access.ip-rules",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.home.alerts",
+   "citedMigration": "db/migrations/004_v14_29_product_v1.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.home.quick-rebook",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.home.contacts",
+   "citedMigration": "db/migrations/004_v14_29_product_v1.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.bookings.templates",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.bookings.drafts",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.bookings.quotes",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.gate.uniform-check",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.approvals.early-release",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.approvals.break-rules",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.approvals.headcount-edits",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.approvals.history",
+   "citedMigration": "db/migrations/004_v14_29_product_v1.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.venues.map",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.venues.zones",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.venues.check-in-rules",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.venues.walkthrough",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.venues.multi-property",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.venues.assets",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.leads.briefing-notes",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.invoices.fy-schedule",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.invoices.gst-downloads",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.invoices.purchase-orders",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.invoices.credit-notes",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.disputes.new-case",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.disputes.sla-status",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.disputes.outcomes",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.disputes.appeals",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.disputes.patterns",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.spend",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.role-mix",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.overtime",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.fill-speed",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.exports",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.agencies.scorecards",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.agencies.preferences",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.agencies.agreements",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.agencies.restrictions",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.compliance.safety",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.settings.profile",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.settings.team",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.settings.approvals",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.settings.notifications",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.settings.integrations",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "buyer.settings.sessions",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.home.urgent-fill",
+   "citedMigration": "db/migrations/004_v14_29_product_v1.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.home.check-in-live",
+   "citedMigration": "db/migrations/004_v14_29_product_v1.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.home.notifications",
+   "citedMigration": "db/migrations/004_v14_29_product_v1.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.home.handover",
+   "citedMigration": "db/migrations/004_v14_29_product_v1.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.jobs.open-bids",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.jobs.history",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.crew.csv-import",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.crew.directory",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.crew.skills",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.crew.availability",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.crew.attendance-log",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.crew.training",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.leads.checklists",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.leads.communications",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.vault.gst",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.vault.audits",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.onboarding.kyb",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.onboarding.bank",
+   "citedMigration": "db/migrations/001_atithi_v14.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.webhook_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.onboarding.agreements",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.onboarding.service-cities",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.onboarding.go-live",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.disputes.evidence",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.disputes.appeals",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.disputes.sla",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.disputes.splits",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.disputes.history",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settlements.invoices",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settlements.holds",
+   "citedMigration": "db/migrations/001_atithi_v14.sql",
+   "citedMigrationOnDisk": true,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.webhook_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settlements.tds",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settlements.exports",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.reliability.metrics",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.reliability.variance",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.attendance_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.reliability.actions",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.agency_standby_pool",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.standby_claims",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_swap_requests",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/028_v4_08e3_standby_replacements.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settings.profile",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settings.team",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settings.notifications",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settings.templates",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settings.privacy",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "agency.settings.sessions",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.shift.captain",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.shift.checklist",
+   "citedMigration": "db/migrations/031_v4_08f2_dispatch_gate.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.bookings",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.qr_grants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.shift.break-timer",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.shift.summary",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.earnings.overtime",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.earnings.history",
+   "citedMigration": "db/migrations/033_v4_08g1_commercial_ledgers.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_v14.ledger_entries",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.shift_quotes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/007_v14_53_wave_c.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.shift_closes",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_v14.payout_outbox",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.trust.badges",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.trust.documents",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.trust.support",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.schedule.availability",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.schedule.past",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.schedule.reminders",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.schedule.cancellation",
+   "citedMigration": "db/migrations/032_v4_08f3_crew_schedules.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.workers",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.assignments",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.worker_availability",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.appeals.resolved",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.appeals.evidence",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.appeals.sla",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.safety.emergency",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.safety.check-in",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.safety.training",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.account.language",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.account.profile",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.account.notifications",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.account.data-copy",
+   "citedMigration": "db/migrations/038_v4_09c_dpdp_governance.sql",
+   "citedMigrationOnDisk": false,
+   "provenLive": false,
+   "tables": [
+    {
+     "table": "atithi_product_v1.dpdp_consents",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/005_v14_51_pilot_ops.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.compliance_reviews",
+     "liveExists": false,
+     "liveForcedRls": false,
+     "createdIn": []
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.account.devices",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.venue_geofence_configs",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/014_v14_66_wave_o_onboarding.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.users",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "worker.account.help",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_product_v1.disputes",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    },
+    {
+     "table": "atithi_v14.shift_messages",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/001_atithi_v14.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "public.agencies.apply",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_v14.tenants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "public.access.invite",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_v14.tenants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  },
+  {
+   "destinationId": "public.access.status",
+   "citedMigration": null,
+   "citedMigrationOnDisk": false,
+   "provenLive": true,
+   "tables": [
+    {
+     "table": "atithi_v14.tenants",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": []
+    },
+    {
+     "table": "atithi_product_v1.audit_events",
+     "liveExists": true,
+     "liveForcedRls": true,
+     "createdIn": [
+      "db/migrations/004_v14_29_product_v1.sql"
+     ]
+    }
+   ]
+  }
+ ]
+}

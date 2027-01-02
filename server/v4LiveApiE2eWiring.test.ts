@@ -30,6 +30,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
+
+/**
+ * Drop comments before scanning source text.
+ *
+ * This is not cosmetic: a guard that forbids `devices[...]` in the chromium project failed because the comment
+ * explaining WHY the preset is absent contained the very string. Any "this must not come back" check has to be
+ * blind to the prose that documents it, or the documentation becomes a test failure.
+ */
+const stripComments = (src: string): string =>
+  src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 const read = (rel: string): string => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const CI = read('.github/workflows/ci.yml');
@@ -221,11 +231,25 @@ test('[V4-LIVE-E2E-09] config declares a real api + chromium split, not just pro
 
   // The chromium project is the one that must carry the UI origin; a browser project pointing at :4000
   // reproduces the exact bug this guard exists to prevent (server/index.ts serves no SPA).
-  const chromiumBlock = CONFIG.slice(CONFIG.indexOf("name: 'chromium'"));
+  const chromiumBlock = stripComments(CONFIG.slice(CONFIG.indexOf("name: 'chromium'")));
   assert.match(chromiumBlock, /baseURL:\s*UI_ORIGIN/, 'chromium project must navigate the preview origin');
   assert.match(CONFIG, /const UI_ORIGIN = 'http:\/\/127\.0\.0\.1:4173'/, 'UI origin must be the vite preview port');
   assert.match(CONFIG, /const API_ORIGIN = 'http:\/\/127\.0\.0\.1:4000'/, 'API origin must be the live server port');
-  assert.match(chromiumBlock, /devices\['Desktop Chrome'\]/, 'chromium project must use a real device preset');
+  // No device preset, on purpose, and pinned so nobody adds one casually: these five specs are green in CI
+  // #582 under a project whose only `use` value was a baseURL, i.e. Playwright's default Chromium viewport.
+  // `devices['Desktop Chrome']` sets isMobile/hasTouch/deviceScaleFactor/channel too, and this sandbox cannot
+  // download a Chromium binary to re-measure the effect (cdn.playwright.dev is outside the allowed egress), so
+  // an unverifiable behavioural change to a green half is not acceptable. Specs that need a viewport set one
+  // themselves (`browser.newContext({ viewport })`, `page.setViewportSize`).
+  assert.ok(
+    !/devices\[/.test(chromiumBlock),
+    'chromium project must stay on Playwright default browser options (only its baseURL is pinned) until a ' +
+      'runner with Chromium can re-measure the browser-backed half'
+  );
+  assert.ok(
+    !/\bdevices\b/.test(stripComments(CONFIG.split('projects:')[0])),
+    'the unused `devices` import must be removed, not left as a hint that a preset is coming'
+  );
 
   // Classification must be derived from the spec text, never a hand-maintained list.
   assert.match(CONFIG, /LIVE_API_SPECS\.filter\(\(f\) => specNeedsBrowser\(f\)\)/, 'UI list must be derived');
@@ -256,6 +280,14 @@ test('[V4-LIVE-E2E-10] live job gives the UI and API origins distinct values', (
   const browserStep = /--project=chromium --reporter=line/.test(body);
   assert.ok(browserlessStep, 'browserless step must select --project=api');
   assert.ok(browserStep, 'browser-backed step must select --project=chromium');
+
+  // The browser-backed step also carries step-level E2E_* values (kept from the CI #582 green run). They must
+  // agree with the job-level pair: two mechanisms setting the same variable to different origins is precisely
+  // the defect this file guards, and a step-level override would silently win over any future job-level fix.
+  const stepEnv = /env:\n\s+E2E_BASE_URL:\s*(\S+)\n\s+E2E_API_BASE_URL:\s*(\S+)/.exec(body);
+  assert.ok(stepEnv, 'the browser-backed step is expected to keep its step-level origin pins');
+  assert.equal(stepEnv[1], ui[1], 'step-level E2E_BASE_URL must match the job-level UI origin');
+  assert.equal(stepEnv[2], api[1], 'step-level E2E_API_BASE_URL must match the job-level API origin');
 });
 
 /**

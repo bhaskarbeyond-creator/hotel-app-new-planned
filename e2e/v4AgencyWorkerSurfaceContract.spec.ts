@@ -88,6 +88,12 @@ const STACK_OR_SQL_PATTERNS: readonly RegExp[] = [
   /\b(?:SELECT\s+.+\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b/i,
 ];
 
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+function redactUuids(body: string): string {
+  return body.replace(UUID_RE, '<uuid>');
+}
+
 const RAW_PII_PATTERNS: readonly RegExp[] = [
   /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
   /\+?91[\s-]?[6-9]\d{9}\b/,
@@ -148,8 +154,12 @@ async function assertCleanJsonContract(
   const text = await response.text();
   expect(text.length, `${label}: empty response body`).toBeGreaterThan(0);
 
-  for (const re of [...STACK_OR_SQL_PATTERNS, ...RAW_PII_PATTERNS]) {
+  const piiScanText = redactUuids(text);
+  for (const re of STACK_OR_SQL_PATTERNS) {
     expect(text, `${label}: sensitive leak matched ${re}`).not.toMatch(re);
+  }
+  for (const re of RAW_PII_PATTERNS) {
+    expect(piiScanText, `${label}: sensitive leak matched ${re}`).not.toMatch(re);
   }
 
   const parsed = JSON.parse(text) as unknown;
