@@ -1,0 +1,1610 @@
+{
+ "schema": "ATITHIOPS_V4_BATCH3_CANDIDATES_V1",
+ "generatedBy": "engineering/blueprints/regen-batch3-candidates.ts",
+ "criteria": {
+  "a": "every bound table exists in the live PostgreSQL catalog with FORCE ROW LEVEL SECURITY",
+  "b": "declared endpoint dispatched by a url.startsWith / url === route in server/index.ts",
+  "c": "declared panel resolves to a non-stub .tsx that exports the panel symbol (panelNamesDestination recorded, not required)",
+  "d": "no external-credential dependency; disjoint from batch1-candidates.json and batch2-candidates.json",
+  "f": "a real write route accepts the destination and the read endpoint is that route family (seedRouteFor)",
+  "e": "recorded: evidenceProvenLive from pg16-not-available-binding-evidence.json (cross-check of the live catalog)"
+ },
+ "counts": {
+  "considered": 144,
+  "accepted": 35,
+  "acceptedPanelNamesDestination": 35,
+  "rejected": 109,
+  "rejectedByReason": {
+   "NO_DECLARED_ENDPOINT": 65,
+   "NO_DECLARED_PANEL": 28,
+   "NO_REAL_SEED_WRITE_ROUTE": 98,
+   "EXTERNAL_CREDENTIAL_DEPENDENCY": 13,
+   "PANEL_EXPORT_MISSING": 11,
+   "NOT_LIVE_FORCE_RLS": 14,
+   "EVIDENCE_NOT_PROVEN_LIVE": 6
+  }
+ },
+ "candidates": [
+  {
+   "destinationId": "agency.dispatch.board",
+   "evidenceProvenLive": false,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "not-in-evidence (INTEGRATION_PENDING)",
+   "surface": "AGENCY",
+   "moduleId": "agency-dispatch",
+   "label": "Dispatch Board",
+   "currentDeliveryStatus": "INTEGRATION_PENDING",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/dispatch",
+   "panel": "V4AgencyDispatchOpsPanel",
+   "panelFile": "src/components/V4AgencyDispatchOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 1
+  },
+  {
+   "destinationId": "agency.dispatch.reports",
+   "evidenceProvenLive": false,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "not-in-evidence (INTEGRATION_PENDING)",
+   "surface": "AGENCY",
+   "moduleId": "agency-dispatch",
+   "label": "Submit Shift Report",
+   "currentDeliveryStatus": "INTEGRATION_PENDING",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/dispatch",
+   "panel": "V4AgencyDispatchOpsPanel",
+   "panelFile": "src/components/V4AgencyDispatchOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 2
+  },
+  {
+   "destinationId": "agency.dispatch.transport",
+   "evidenceProvenLive": false,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "not-in-evidence (INTEGRATION_PENDING)",
+   "surface": "AGENCY",
+   "moduleId": "agency-dispatch",
+   "label": "Reporting Logistics",
+   "currentDeliveryStatus": "INTEGRATION_PENDING",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/dispatch",
+   "panel": "V4AgencyDispatchOpsPanel",
+   "panelFile": "src/components/V4AgencyDispatchOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 3
+  },
+  {
+   "destinationId": "buyer.gate.checkouts",
+   "evidenceProvenLive": false,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "not-in-evidence (INTEGRATION_PENDING)",
+   "surface": "BUYER",
+   "moduleId": "buyer-gate",
+   "label": "Checkout Queue",
+   "currentDeliveryStatus": "INTEGRATION_PENDING",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtBuyerGatePanel",
+   "panelFile": "src/components/V4ExtBuyerGatePanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038",
+   "rank": 4
+  },
+  {
+   "destinationId": "buyer.gate.supervisor-pad",
+   "evidenceProvenLive": false,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "not-in-evidence (INTEGRATION_PENDING)",
+   "surface": "BUYER",
+   "moduleId": "buyer-gate",
+   "label": "Supervisor Sign-Off",
+   "currentDeliveryStatus": "INTEGRATION_PENDING",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtBuyerGatePanel",
+   "panelFile": "src/components/V4ExtBuyerGatePanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038",
+   "rank": 5
+  },
+  {
+   "destinationId": "admin.team-leads.briefings",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "ADMIN",
+   "moduleId": "admin-workforce",
+   "label": "Briefing Checklists",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtAdminWorkforcePanel",
+   "panelFile": "src/components/V4ExtAdminWorkforcePanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038",
+   "rank": 6
+  },
+  {
+   "destinationId": "agency.jobs.open-bids",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-jobs",
+   "label": "Open Shift Bids",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/jobs",
+   "panel": "V4AgencyJobsOpsPanel",
+   "panelFile": "src/components/V4AgencyJobsOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 7
+  },
+  {
+   "destinationId": "agency.leads.checklists",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-leads",
+   "label": "Pre-Shift Checklists",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/captain",
+   "panel": "V4AgencyCaptainOpsPanel",
+   "panelFile": "src/components/V4AgencyCaptainOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 8
+  },
+  {
+   "destinationId": "agency.leads.communications",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-leads",
+   "label": "Briefing Notices",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/captain",
+   "panel": "V4AgencyCaptainOpsPanel",
+   "panelFile": "src/components/V4AgencyCaptainOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 9
+  },
+  {
+   "destinationId": "buyer.approvals.break-rules",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "BUYER",
+   "moduleId": "buyer-approvals",
+   "label": "Meal Break Exceptions",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtBuyerApprovalsPanel",
+   "panelFile": "src/components/V4ExtBuyerApprovalsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038",
+   "rank": 10
+  },
+  {
+   "destinationId": "buyer.approvals.early-release",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "BUYER",
+   "moduleId": "buyer-approvals",
+   "label": "Early Release Approvals",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtBuyerApprovalsPanel",
+   "panelFile": "src/components/V4ExtBuyerApprovalsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038",
+   "rank": 11
+  },
+  {
+   "destinationId": "buyer.approvals.headcount-edits",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "BUYER",
+   "moduleId": "buyer-approvals",
+   "label": "Headcount Amendments",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtBuyerApprovalsPanel",
+   "panelFile": "src/components/V4ExtBuyerApprovalsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038",
+   "rank": 12
+  },
+  {
+   "destinationId": "buyer.bookings.drafts",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/buyer/commercial-terms",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "BUYER",
+   "moduleId": "buyer-bookings",
+   "label": "Saved Drafts",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/buyer/bookings",
+   "panel": "V4BuyerBookingOpsPanel",
+   "panelFile": "src/components/V4BuyerBookingOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch1",
+   "rank": 13
+  },
+  {
+   "destinationId": "buyer.bookings.templates",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/buyer/commercial-terms",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "BUYER",
+   "moduleId": "buyer-bookings",
+   "label": "Event Templates",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/buyer/bookings",
+   "panel": "V4BuyerBookingOpsPanel",
+   "panelFile": "src/components/V4BuyerBookingOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch1",
+   "rank": 14
+  },
+  {
+   "destinationId": "buyer.gate.uniform-check",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "BUYER",
+   "moduleId": "buyer-gate",
+   "label": "Grooming Check",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtBuyerGatePanel",
+   "panelFile": "src/components/V4ExtBuyerGatePanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038",
+   "rank": 15
+  },
+  {
+   "destinationId": "buyer.home.quick-rebook",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/buyer/access-events",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "BUYER",
+   "moduleId": "buyer-home",
+   "label": "Quick Rebook",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/buyer/home",
+   "panel": "V4BuyerHomeOpsPanel",
+   "panelFile": "src/components/V4BuyerHomeOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch1",
+   "rank": 16
+  },
+  {
+   "destinationId": "buyer.leads.briefing-notes",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "BUYER",
+   "moduleId": "buyer-leads",
+   "label": "Event Briefing Notes",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_product_v1.bookings",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.qr_grants",
+    "atithi_product_v1.finance_shift_closes"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtBuyerRelationsPanel",
+   "panelFile": "src/components/V4ExtBuyerRelationsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038+batch1",
+   "rank": 17
+  },
+  {
+   "destinationId": "admin.approvals.credit-limits",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "ADMIN",
+   "moduleId": "admin-approvals",
+   "label": "Credit Limit Reviews",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_v14.journal_entries",
+    "atithi_v14.journal_lines",
+    "atithi_product_v1.shift_quotes",
+    "atithi_product_v1.finance_shift_closes",
+    "atithi_v14.payout_outbox"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtAdminApprovalsPanel",
+   "panelFile": "src/components/V4ExtAdminApprovalsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038",
+   "rank": 18
+  },
+  {
+   "destinationId": "admin.approvals.rate-cards",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "ADMIN",
+   "moduleId": "admin-approvals",
+   "label": "Rate Card Approvals",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_v14.journal_entries",
+    "atithi_v14.journal_lines",
+    "atithi_product_v1.shift_quotes",
+    "atithi_product_v1.finance_shift_closes",
+    "atithi_v14.payout_outbox"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtAdminApprovalsPanel",
+   "panelFile": "src/components/V4ExtAdminApprovalsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038",
+   "rank": 19
+  },
+  {
+   "destinationId": "admin.approvals.waivers",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "ADMIN",
+   "moduleId": "admin-approvals",
+   "label": "Fee Waiver Queue",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_v14.journal_entries",
+    "atithi_v14.journal_lines",
+    "atithi_product_v1.shift_quotes",
+    "atithi_product_v1.finance_shift_closes",
+    "atithi_v14.payout_outbox"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtAdminApprovalsPanel",
+   "panelFile": "src/components/V4ExtAdminApprovalsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038",
+   "rank": 20
+  },
+  {
+   "destinationId": "agency.vault.gst",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-vault",
+   "label": "GST Compliance",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_v14.journal_entries",
+    "atithi_v14.journal_lines",
+    "atithi_product_v1.shift_quotes",
+    "atithi_product_v1.finance_shift_closes",
+    "atithi_v14.payout_outbox"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtAgencyCompliancePanel",
+   "panelFile": "src/components/V4ExtAgencyCompliancePanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038",
+   "rank": 21
+  },
+  {
+   "destinationId": "buyer.agencies.agreements",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "BUYER",
+   "moduleId": "buyer-agencies",
+   "label": "Rate Agreements",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_v14.journal_entries",
+    "atithi_v14.journal_lines",
+    "atithi_product_v1.shift_quotes",
+    "atithi_product_v1.finance_shift_closes",
+    "atithi_v14.payout_outbox"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtBuyerRelationsPanel",
+   "panelFile": "src/components/V4ExtBuyerRelationsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038+batch1",
+   "rank": 22
+  },
+  {
+   "destinationId": "buyer.bookings.quotes",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/buyer/commercial-terms",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "BUYER",
+   "moduleId": "buyer-bookings",
+   "label": "Quote Comparison",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P0",
+   "pg16Tables": [
+    "atithi_v14.journal_entries",
+    "atithi_v14.journal_lines",
+    "atithi_product_v1.shift_quotes",
+    "atithi_product_v1.finance_shift_closes",
+    "atithi_v14.payout_outbox"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/buyer/bookings",
+   "panel": "V4BuyerBookingOpsPanel",
+   "panelFile": "src/components/V4BuyerBookingOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch1",
+   "rank": 23
+  },
+  {
+   "destinationId": "agency.crew.attendance-log",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-crew",
+   "label": "Attendance History",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P1",
+   "pg16Tables": [
+    "atithi_product_v1.workers",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.worker_availability_events"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/crew",
+   "panel": "V4AgencyCrewOpsPanel",
+   "panelFile": "src/components/V4AgencyCrewOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 24
+  },
+  {
+   "destinationId": "agency.crew.availability",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-crew",
+   "label": "Availability Grid",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P1",
+   "pg16Tables": [
+    "atithi_product_v1.workers",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.worker_availability_events"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/crew",
+   "panel": "V4AgencyCrewOpsPanel",
+   "panelFile": "src/components/V4AgencyCrewOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 25
+  },
+  {
+   "destinationId": "agency.crew.directory",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-crew",
+   "label": "Crew Directory",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P1",
+   "pg16Tables": [
+    "atithi_product_v1.workers",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.worker_availability_events"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/crew",
+   "panel": "V4AgencyCrewOpsPanel",
+   "panelFile": "src/components/V4AgencyCrewOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 26
+  },
+  {
+   "destinationId": "agency.crew.skills",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-crew",
+   "label": "Role Skill Tags",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P1",
+   "pg16Tables": [
+    "atithi_product_v1.workers",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.worker_availability_events"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/crew",
+   "panel": "V4AgencyCrewOpsPanel",
+   "panelFile": "src/components/V4AgencyCrewOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 27
+  },
+  {
+   "destinationId": "agency.crew.training",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-crew",
+   "label": "Grooming & Safety",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P1",
+   "pg16Tables": [
+    "atithi_product_v1.workers",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.worker_availability_events"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/crew",
+   "panel": "V4AgencyCrewOpsPanel",
+   "panelFile": "src/components/V4AgencyCrewOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 28
+  },
+  {
+   "destinationId": "agency.jobs.history",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-jobs",
+   "label": "Completed Shifts",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "P1",
+   "pg16Tables": [
+    "atithi_product_v1.workers",
+    "atithi_product_v1.assignments",
+    "atithi_product_v1.worker_availability_events"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/jobs",
+   "panel": "V4AgencyJobsOpsPanel",
+   "panelFile": "src/components/V4AgencyJobsOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 29
+  },
+  {
+   "destinationId": "agency.settings.privacy",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-settings",
+   "label": "Data Handling",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "EXTERNAL_LEGAL_GATED",
+   "pg16Tables": [
+    "atithi_product_v1.dpdp_consents",
+    "atithi_product_v1.audit_events"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/settings",
+   "panel": "V4AgencySettingsOpsPanel",
+   "panelFile": "src/components/V4AgencySettingsOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 30
+  },
+  {
+   "destinationId": "admin.compliance.certifications",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "ADMIN",
+   "moduleId": "admin-compliance",
+   "label": "Readiness Checklist",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "EXTERNAL_LEGAL_GATED",
+   "pg16Tables": [
+    "atithi_product_v1.dpdp_consents",
+    "atithi_product_v1.audit_events",
+    "atithi_product_v1.wave_c_ceb_certification_reviews"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtAdminCompliancePanel",
+   "panelFile": "src/components/V4ExtAdminCompliancePanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038",
+   "rank": 31
+  },
+  {
+   "destinationId": "agency.onboarding.agreements",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-onboarding",
+   "label": "Platform Terms",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "EXTERNAL_LEGAL_GATED",
+   "pg16Tables": [
+    "atithi_product_v1.dpdp_consents",
+    "atithi_product_v1.audit_events",
+    "atithi_product_v1.wave_c_ceb_signed_agreements"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/onboarding",
+   "panel": "V4AgencyOnboardingOpsPanel",
+   "panelFile": "src/components/V4AgencyOnboardingOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 32
+  },
+  {
+   "destinationId": "agency.onboarding.kyb",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-onboarding",
+   "label": "Business Verification",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "EXTERNAL_LEGAL_GATED",
+   "pg16Tables": [
+    "atithi_product_v1.dpdp_consents",
+    "atithi_product_v1.audit_events",
+    "atithi_product_v1.wave_c_kyb_requests"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtAgencyCompliancePanel",
+   "panelFile": "src/components/V4ExtAgencyCompliancePanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038",
+   "rank": 33
+  },
+  {
+   "destinationId": "agency.vault.audits",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/final-ops/agency/events",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "AGENCY",
+   "moduleId": "agency-vault",
+   "label": "Audit Findings",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "EXTERNAL_LEGAL_GATED",
+   "pg16Tables": [
+    "atithi_product_v1.dpdp_consents",
+    "atithi_product_v1.audit_events",
+    "atithi_product_v1.agency_compliance_doc_reviews"
+   ],
+   "apiEndpoint": "/api/v1/final-ops/agency/onboarding",
+   "panel": "V4AgencyOnboardingOpsPanel",
+   "panelFile": "src/components/V4AgencyOnboardingOpsPanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "batch2",
+   "rank": 34
+  },
+  {
+   "destinationId": "admin.compliance.grievance-log",
+   "evidenceProvenLive": true,
+   "seedRoute": "/api/v1/ext-038/records",
+   "evidenceSource": "pg16-not-available-binding-evidence.json",
+   "surface": "ADMIN",
+   "moduleId": "admin-compliance",
+   "label": "Grievance Officer Log",
+   "currentDeliveryStatus": "NOT_AVAILABLE",
+   "blueprintPriority": "EXTERNAL_LEGAL_GATED",
+   "pg16Tables": [
+    "atithi_product_v1.dpdp_consents",
+    "atithi_product_v1.audit_events",
+    "atithi_product_v1.grievance_events",
+    "atithi_product_v1.worker_grievances"
+   ],
+   "apiEndpoint": "/api/v1/ext-038/records",
+   "panel": "V4ExtAdminCompliancePanel",
+   "panelFile": "src/components/V4ExtAdminCompliancePanel.tsx",
+   "panelNamesDestination": true,
+   "declaredIn": "ext038+batch1",
+   "rank": 35
+  }
+ ],
+ "rejected": [
+  {
+   "destinationId": "admin.approvals.inbox",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "admin.approvals.payout-releases",
+   "reasons": [
+    "EXTERNAL_CREDENTIAL_DEPENDENCY:razorpay"
+   ]
+  },
+  {
+   "destinationId": "admin.approvals.history",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "admin.finance.payout-batches",
+   "reasons": [
+    "EXTERNAL_CREDENTIAL_DEPENDENCY:razorpay"
+   ]
+  },
+  {
+   "destinationId": "admin.finance.dead-letter",
+   "reasons": [
+    "EXTERNAL_CREDENTIAL_DEPENDENCY:razorpay"
+   ]
+  },
+  {
+   "destinationId": "admin.finance.credit-notes",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/credit-notes"
+   ]
+  },
+  {
+   "destinationId": "admin.finance.tds-register",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/tds"
+   ]
+  },
+  {
+   "destinationId": "admin.finance.month-close",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/periods"
+   ]
+  },
+  {
+   "destinationId": "admin.reports.fill-rate",
+   "reasons": [
+    "PANEL_EXPORT_MISSING:V4AdminReportingPanel",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/admin/reports"
+   ]
+  },
+  {
+   "destinationId": "admin.reports.attendance-sla",
+   "reasons": [
+    "PANEL_EXPORT_MISSING:V4AdminReportingPanel",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/admin/reports"
+   ]
+  },
+  {
+   "destinationId": "admin.reports.dispute-ratios",
+   "reasons": [
+    "PANEL_EXPORT_MISSING:V4AdminReportingPanel",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/admin/reports"
+   ]
+  },
+  {
+   "destinationId": "admin.reports.scheduled-exports",
+   "reasons": [
+    "PANEL_EXPORT_MISSING:V4AdminReportingPanel",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/admin/reports"
+   ]
+  },
+  {
+   "destinationId": "admin.reports.board-pack",
+   "reasons": [
+    "PANEL_EXPORT_MISSING:V4AdminReportingPanel",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/admin/reports"
+   ]
+  },
+  {
+   "destinationId": "admin.disputes.preventive-actions",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "admin.compliance.retention",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews",
+    "EVIDENCE_NOT_PROVEN_LIVE"
+   ]
+  },
+  {
+   "destinationId": "admin.compliance.vendor-docs",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews"
+   ]
+  },
+  {
+   "destinationId": "admin.governance.rbac-matrix",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews",
+    "EVIDENCE_NOT_PROVEN_LIVE",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/governance-settings/rbac"
+   ]
+  },
+  {
+   "destinationId": "admin.governance.rls-register",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews",
+    "EVIDENCE_NOT_PROVEN_LIVE",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/governance-settings/evidence"
+   ]
+  },
+  {
+   "destinationId": "admin.governance.change-log",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/governance-settings/audit"
+   ]
+  },
+  {
+   "destinationId": "admin.governance.risk-register",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews",
+    "EVIDENCE_NOT_PROVEN_LIVE",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/governance-settings/risks"
+   ]
+  },
+  {
+   "destinationId": "admin.governance.board-evidence",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/governance-settings/evidence"
+   ]
+  },
+  {
+   "destinationId": "admin.adapters.webhooks",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "EXTERNAL_CREDENTIAL_DEPENDENCY:dlt",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "admin.adapters.messaging",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "EXTERNAL_CREDENTIAL_DEPENDENCY:dlt",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "admin.adapters.payments",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "EXTERNAL_CREDENTIAL_DEPENDENCY:razorpay",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "admin.adapters.api-clients",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "EXTERNAL_CREDENTIAL_DEPENDENCY:dlt",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "admin.tenants.maintenance",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "admin.access.invitations",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "admin.access.audit-stream",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "admin.access.mfa-policy",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "admin.access.ip-rules",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews",
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "EVIDENCE_NOT_PROVEN_LIVE",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "buyer.invoices.fy-schedule",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/invoices"
+   ]
+  },
+  {
+   "destinationId": "buyer.invoices.gst-downloads",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/exports/generate"
+   ]
+  },
+  {
+   "destinationId": "buyer.invoices.purchase-orders",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "buyer.invoices.credit-notes",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/credit-notes"
+   ]
+  },
+  {
+   "destinationId": "buyer.invoices.payment-status",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "EXTERNAL_CREDENTIAL_DEPENDENCY:razorpay",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "buyer.disputes.new-case",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "buyer.disputes.sla-status",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "buyer.disputes.outcomes",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "buyer.disputes.appeals",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "buyer.disputes.patterns",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.spend",
+   "reasons": [
+    "PANEL_EXPORT_MISSING:V4BuyerAnalyticsPanel",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/buyer/analytics"
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.role-mix",
+   "reasons": [
+    "PANEL_EXPORT_MISSING:V4BuyerAnalyticsPanel",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/buyer/analytics"
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.overtime",
+   "reasons": [
+    "PANEL_EXPORT_MISSING:V4BuyerAnalyticsPanel",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/buyer/analytics"
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.fill-speed",
+   "reasons": [
+    "PANEL_EXPORT_MISSING:V4BuyerAnalyticsPanel",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/buyer/analytics"
+   ]
+  },
+  {
+   "destinationId": "buyer.analytics.exports",
+   "reasons": [
+    "PANEL_EXPORT_MISSING:V4BuyerAnalyticsPanel",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/buyer/analytics"
+   ]
+  },
+  {
+   "destinationId": "buyer.agencies.scorecards",
+   "reasons": [
+    "PANEL_EXPORT_MISSING:V4BuyerPartnerOpsPanel",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/buyer/partners"
+   ]
+  },
+  {
+   "destinationId": "buyer.compliance.records",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/buyer/compliance"
+   ]
+  },
+  {
+   "destinationId": "buyer.compliance.safety",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "buyer.compliance.muster-archive",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/buyer/compliance"
+   ]
+  },
+  {
+   "destinationId": "buyer.settings.integrations",
+   "reasons": [
+    "EXTERNAL_CREDENTIAL_DEPENDENCY:manual-third-party-integration-settings",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/final-ops/buyer/settings"
+   ]
+  },
+  {
+   "destinationId": "buyer.settings.sessions",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "agency.crew.csv-import",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "agency.vault.licences",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews"
+   ]
+  },
+  {
+   "destinationId": "agency.vault.pf-esic",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews"
+   ]
+  },
+  {
+   "destinationId": "agency.vault.insurance",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews"
+   ]
+  },
+  {
+   "destinationId": "agency.onboarding.bank",
+   "reasons": [
+    "EXTERNAL_CREDENTIAL_DEPENDENCY:razorpay"
+   ]
+  },
+  {
+   "destinationId": "agency.onboarding.go-live",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews",
+    "EVIDENCE_NOT_PROVEN_LIVE"
+   ]
+  },
+  {
+   "destinationId": "agency.settlements.summary",
+   "reasons": [
+    "EXTERNAL_CREDENTIAL_DEPENDENCY:razorpay"
+   ]
+  },
+  {
+   "destinationId": "agency.settlements.invoices",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/invoices"
+   ]
+  },
+  {
+   "destinationId": "agency.settlements.holds",
+   "reasons": [
+    "EXTERNAL_CREDENTIAL_DEPENDENCY:razorpay",
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/holds"
+   ]
+  },
+  {
+   "destinationId": "agency.settlements.tds",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/tds"
+   ]
+  },
+  {
+   "destinationId": "agency.settlements.exports",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/exports/generate"
+   ]
+  },
+  {
+   "destinationId": "agency.reliability.metrics",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "agency.reliability.variance",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "agency.reliability.actions",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "agency.settings.sessions",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.shift.captain",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.shift.checklist",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.shift.break-timer",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.shift.summary",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.scan.offline-queue",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.scan.receipts",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.scan.fallback",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.scan.history",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.earnings.statements",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/worker-statements"
+   ]
+  },
+  {
+   "destinationId": "worker.earnings.overtime",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/worker-statements"
+   ]
+  },
+  {
+   "destinationId": "worker.earnings.zero-fee",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/worker-statements"
+   ]
+  },
+  {
+   "destinationId": "worker.earnings.status",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "EXTERNAL_CREDENTIAL_DEPENDENCY:razorpay",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.earnings.history",
+   "reasons": [
+    "NO_REAL_SEED_WRITE_ROUTE:/api/v1/finance-controls/worker-statements"
+   ]
+  },
+  {
+   "destinationId": "worker.trust.badges",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.trust.documents",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.trust.support",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.schedule.offers",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.schedule.availability",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.schedule.past",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.schedule.reminders",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.schedule.cancellation",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.safety.emergency",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.safety.check-in",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.safety.training",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.account.language",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.account.profile",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.account.notifications",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.account.data-copy",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.account.devices",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_DECLARED_PANEL",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "worker.account.help",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "public.overview.home",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "public.overview.cities",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "public.overview.zero-fee",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "public.hotels.overview",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "public.hotels.demo",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "public.agencies.overview",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "public.agencies.apply",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "public.security.architecture",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews",
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "public.security.audit",
+   "reasons": [
+    "NOT_LIVE_FORCE_RLS:atithi_product_v1.compliance_reviews",
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "public.pricing.overview",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "public.access.invite",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "public.access.support",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  },
+  {
+   "destinationId": "public.access.status",
+   "reasons": [
+    "NO_DECLARED_ENDPOINT",
+    "NO_REAL_SEED_WRITE_ROUTE:no-endpoint"
+   ]
+  }
+ ]
+}
