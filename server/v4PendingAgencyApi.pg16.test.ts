@@ -161,19 +161,24 @@ async function seed(pool: ReturnType<typeof createPgPool>): Promise<Fixture> {
       [fx.tenantA, fx.bookingOtherAgency, fx.buyerA, uuid()]
     );
 
+    // shift_ref carries the BOOKING id as text, which is what the real writer stores and the real
+    // reader joins on (server/pilotOpsApi.ts:1008 inserts a validated booking id,
+    // server/pilotOpsApi.ts:895,919,942 join `b.id::text = sa.shift_ref`). Free-text labels such as
+    // 'SHIFT-1' are not producible by the API, and the tightened transport join scopes an alert to the
+    // agency that actually holds a live assignment on THAT booking.
     for (const [i, alertId] of fx.alerts.entries()) {
       await c.query(
         `INSERT INTO atithi_product_v1.shift_alerts
            (tenant_id, id, worker_user_id, created_by_user_id, shift_ref, alert_type, eta_minutes, status)
          VALUES ($1,$2,$3,$4,$5,'RUNNING_LATE',$6,'OPEN')`,
-        [fx.tenantA, alertId, fx.workerA, fx.workerA, `SHIFT-${i + 1}`, 15 + i]
+        [fx.tenantA, alertId, fx.workerA, fx.workerA, fx.bookings[i], 15 + i]
       );
     }
     await c.query(
       `INSERT INTO atithi_product_v1.shift_alerts
          (tenant_id, id, worker_user_id, created_by_user_id, shift_ref, alert_type, status)
-       VALUES ($1,$2,$3,$3,'SHIFT-OTHER','CANNOT_MAKE_IT','OPEN')`,
-      [fx.tenantA, fx.alertOther, fx.adminA]
+       VALUES ($1,$2,$3,$3,$4,'CANNOT_MAKE_IT','OPEN')`,
+      [fx.tenantA, fx.alertOther, fx.adminA, fx.bookingOtherAgency]
     );
 
     // CPO #007: a second agency user inside the SAME tenant submits revision 2 on bookings[0].
@@ -551,4 +556,181 @@ test('[PENDING-AGENCY-PG16-12] AGENCY report_revisions are actor-scoped: no same
   assert.equal(crossTenant.status, 200, JSON.stringify(crossTenant.body));
   const ctIds = itemsOf(crossTenant).map((i) => i.id);
   assert.equal(ctIds.length, 0, 'a tenant B agency actor must read zero tenant A revisions');
+});
+
+/**
+ * 0309c59 HOLD closure - the dispatch BOARD was still tenant-scoped rather than actor-scoped.
+ *
+ * `agency.dispatch.reports` lost `OR b.agency_tenant_id = $1::uuid` in 0309c59, but the same disjunct
+ * survived in both board texts (sqlKeysetPair1NoCursor / sqlKeysetPair1Keyset). It is not redundant:
+ * `b.tenant_id = $1::uuid` is already required, and bookings in this deployment carry
+ * agency_tenant_id = the tenant id, so the disjunct was TRUE for essentially every in-scope row and
+ * voided the per-actor `$2` binding. Result inside one tenant: Agency User A read the bookings staffed by
+ * Agency User B (title, role_code, headcount, starts_at/ends_at, property_id, allocated_count) and vice
+ * versa - a competitor inside the same tenant. Post-fix an agency principal sees a booking only when it
+ * holds a worker_shift_assignment on it, which is what the `$2::uuid IS NULL` branch (ADMIN) reserved.
+ * Seeded here rather than in seed() so the earlier tests' fixtures stay untouched. Pre-fix the two
+ * colleague guards below fail - that is the falsification record.
+ */
+test('[PENDING-AGENCY-PG16-13] AGENCY dispatch board is actor-scoped: a same-tenant colleague booking never leaks, ADMIN stays tenant-wide', { skip: SKIP }, async () => {
+  const workerOther = uuid();
+  const bookingAssignedOther = uuid();
+  const bookingUnassigned = uuid();
+
+  await withTenantTx(owner!, { tenantId: f.tenantA }, async (c) => {
+    await seedUser(c as never, f.tenantA, workerOther, 'WORKER', 'worker-other');
+    // A booking staffed by the OTHER agency user, still carrying agency_tenant_id = tenantA.
+    await c.query(
+      `INSERT INTO atithi_product_v1.bookings
+         (tenant_id, id, buyer_user_id, agency_tenant_id, property_id, title, role_code, headcount,
+          starts_at, ends_at, status, created_at)
+       VALUES ($1,$2,$3,$1,$4,'Colleague agency booking','HOUSEKEEPING',4,
+               '2027-03-02T09:00:00Z','2027-03-02T17:00:00Z','ALLOCATED', now() - interval '30 minutes')`,
+      [f.tenantA, bookingAssignedOther, f.buyerA, uuid()]
+    );
+    await c.query(
+      `INSERT INTO atithi_product_v1.worker_shift_assignments
+         (id, tenant_id, booking_id, agency_user_id, worker_user_id, shift_start, shift_end, status)
+       VALUES ($1,$2,$3,$4,$5,'2027-03-02T09:00:00Z','2027-03-02T17:00:00Z','CONFIRMED')`,
+      [uuid(), f.tenantA, bookingAssignedOther, f.agencyOther, workerOther]
+    );
+    // A booking that belongs to this tenant's agency book but that no agency user staffs yet.
+    await c.query(
+      `INSERT INTO atithi_product_v1.bookings
+         (tenant_id, id, buyer_user_id, agency_tenant_id, property_id, title, role_code, headcount,
+          starts_at, ends_at, status, created_at)
+       VALUES ($1,$2,$3,$1,$4,'Unstaffed agency booking','CHEF',2,
+               '2027-03-03T09:00:00Z','2027-03-03T12:00:00Z','OPEN', now() - interval '20 minutes')`,
+      [f.tenantA, bookingUnassigned, f.buyerA, uuid()]
+    );
+  });
+
+  const own = await call(agencyPrincipal(), ROUTES.board.path + '?limit=50');
+  assert.equal(own.status, 200, JSON.stringify(own.body));
+  const ownIds = itemsOf(own).map((i) => i.id);
+  for (const b of f.bookings) {
+    assert.equal(ownIds.includes(b), true, 'agencyA keeps the bookings it actually staffs');
+  }
+  assert.equal(ownIds.includes(bookingAssignedOther), false, 'CPO HOLD leak guard: agencyA must not see agencyOther staffing');
+  assert.equal(ownIds.includes(bookingUnassigned), false, 'no assignment means no board row for agencyA');
+
+  const other = await call(otherAgencyPrincipal(), ROUTES.board.path + '?limit=50');
+  assert.equal(other.status, 200, JSON.stringify(other.body));
+  const otherIds = itemsOf(other).map((i) => i.id);
+  assert.equal(otherIds.includes(bookingAssignedOther), true, 'agencyOther sees the booking it staffs');
+  for (const b of f.bookings) {
+    assert.equal(otherIds.includes(b), false, 'CPO HOLD leak guard: agencyOther must not see agencyA bookings');
+  }
+  assert.equal(otherIds.includes(bookingUnassigned), false);
+
+  const admin = await call(adminPrincipal(), ROUTES.board.path + '?limit=50');
+  assert.equal(admin.status, 200, JSON.stringify(admin.body));
+  const adminIds = itemsOf(admin).map((i) => i.id);
+  for (const b of [...f.bookings, bookingAssignedOther, bookingUnassigned]) {
+    assert.equal(adminIds.includes(b), true, 'ADMIN ($2 IS NULL) keeps tenant-wide dispatch visibility');
+  }
+
+  const crossTenant = await call(agencyBPrincipal(), ROUTES.board.path + '?limit=50');
+  assert.equal(crossTenant.status, 200, JSON.stringify(crossTenant.body));
+  for (const b of [...f.bookings, bookingAssignedOther, bookingUnassigned]) {
+    assert.equal(itemsOf(crossTenant).map((i) => i.id).includes(b), false, 'no tenant A booking reaches a tenant B agency actor');
+  }
+});
+
+/**
+ * 0309c59 HOLD closure - the dispatch TRANSPORT leaked shift_alerts across agencies through a shared
+ * worker.
+ *
+ * The EXISTS only matched (tenant, worker_user_id, agency_user_id), so any agency employing a worker ANYWHERE
+ * in the tenant could read every alert raised on that worker - including alerts about a booking that agency
+ * never staffed, and alerts whose only assignment for that agency was already CANCELLED/RELEASED.
+ * Seeded values honour the live CHECK constraints: worker_shift_assignments.status IN
+ * ('ACTIVE','CONFIRMED','RELEASED','CANCELLED') and shift_alerts.alert_type IN
+ * ('RUNNING_LATE','CANNOT_MAKE_IT','SOS_STANDBY') - i.e. these are producible rows, not fixture-only states. `shift_ref` is the
+ * booking id as text by contract (server/pilotOpsApi.ts:1008 inserts a validated booking id; the reader
+ * joins `b.id::text = sa.shift_ref` at :895,919,942), so the join now additionally requires
+ * wsa.booking_id::text = sa.shift_ref and wsa.status IN ('ACTIVE','CONFIRMED'). A worker shared by two
+ * agencies therefore leaks nothing in either direction, while ADMIN ($2 IS NULL) still reads the whole
+ * tenant. Pre-fix the two cross-agency guards and the closed-assignment guard fail.
+ */
+test('[PENDING-AGENCY-PG16-14] shift_alerts for a worker shared by two agencies are scoped to the alert booking and to live assignments only', { skip: SKIP }, async () => {
+  const workerShared = uuid();
+  const bookingClosed = uuid();
+  const alertAa = uuid();
+  const alertBb = uuid();
+  const alertCc = uuid();
+
+  await withTenantTx(owner!, { tenantId: f.tenantA }, async (c) => {
+    await seedUser(c as never, f.tenantA, workerShared, 'WORKER', 'worker-shared');
+    // Same worker, three different bookings, three different agencies / lifecycles. Distinct days keep
+    // excl_worker_no_overlapping_shift satisfied.
+    await c.query(
+      `INSERT INTO atithi_product_v1.worker_shift_assignments
+         (id, tenant_id, booking_id, agency_user_id, worker_user_id, shift_start, shift_end, status)
+       VALUES ($1,$2,$3,$4,$5,'2027-04-01T09:00:00Z','2027-04-01T17:00:00Z','CONFIRMED')`,
+      [uuid(), f.tenantA, f.bookings[0], f.agencyA, workerShared]
+    );
+    await c.query(
+      `INSERT INTO atithi_product_v1.worker_shift_assignments
+         (id, tenant_id, booking_id, agency_user_id, worker_user_id, shift_start, shift_end, status)
+       VALUES ($1,$2,$3,$4,$5,'2027-04-05T09:00:00Z','2027-04-05T17:00:00Z','ACTIVE')`,
+      [uuid(), f.tenantA, f.bookings[1], f.agencyOther, workerShared]
+    );
+    await c.query(
+      `INSERT INTO atithi_product_v1.bookings
+         (tenant_id, id, buyer_user_id, agency_tenant_id, property_id, title, role_code, headcount,
+          starts_at, ends_at, status, created_at)
+       VALUES ($1,$2,$3,$1,$4,'Closed assignment booking','WAITER',3,
+               '2027-04-09T09:00:00Z','2027-04-09T17:00:00Z','CLOSED', now() - interval '15 minutes')`,
+      [f.tenantA, bookingClosed, f.buyerA, uuid()]
+    );
+    await c.query(
+      // worker_shift_assignments_status_check allows only ACTIVE | CONFIRMED | RELEASED | CANCELLED,
+      // so the non-live lifecycle state under test is CANCELLED (neither ACTIVE nor CONFIRMED).
+      `INSERT INTO atithi_product_v1.worker_shift_assignments
+         (id, tenant_id, booking_id, agency_user_id, worker_user_id, shift_start, shift_end, status)
+       VALUES ($1,$2,$3,$4,$5,'2027-04-09T09:00:00Z','2027-04-09T17:00:00Z','CANCELLED')`,
+      [uuid(), f.tenantA, bookingClosed, f.agencyA, workerShared]
+    );
+
+    for (const [id, ref, actor, type] of [
+      [alertAa, f.bookings[0], f.agencyA, 'RUNNING_LATE'],
+      [alertBb, f.bookings[1], f.agencyOther, 'SOS_STANDBY'],
+      [alertCc, bookingClosed, f.agencyA, 'CANNOT_MAKE_IT'],
+    ] as [string, string, string, string][]) {
+      await c.query(
+        `INSERT INTO atithi_product_v1.shift_alerts
+           (tenant_id, id, worker_user_id, created_by_user_id, shift_ref, alert_type, eta_minutes, status)
+         VALUES ($1,$2,$3,$4,$5,$6,12,'OPEN')`,
+        [f.tenantA, id, workerShared, actor, ref, type]
+      );
+    }
+  });
+
+  const a = await call(agencyPrincipal(), ROUTES.transport.path + '?limit=50');
+  assert.equal(a.status, 200, JSON.stringify(a.body));
+  const aIds = itemsOf(a).map((i) => i.id);
+  assert.equal(aIds.includes(alertAa), true, 'agencyA keeps the alert on the booking it staffs');
+  assert.equal(aIds.includes(alertBb), false, 'CPO HOLD leak guard: another agency alert on a shared worker must not leak');
+  assert.equal(aIds.includes(alertCc), false, 'a CANCELLED assignment is not a live dispatch relationship');
+
+  const b = await call(otherAgencyPrincipal(), ROUTES.transport.path + '?limit=50');
+  assert.equal(b.status, 200, JSON.stringify(b.body));
+  const bIds = itemsOf(b).map((i) => i.id);
+  assert.equal(bIds.includes(alertBb), true, 'agencyOther keeps its own booking alert');
+  assert.equal(bIds.includes(alertAa), false, 'CPO HOLD leak guard: agencyA alert must not reach agencyOther');
+  assert.equal(bIds.includes(alertCc), false);
+
+  const admin = await call(adminPrincipal(), ROUTES.transport.path + '?limit=50');
+  assert.equal(admin.status, 200, JSON.stringify(admin.body));
+  const adminIds = itemsOf(admin).map((i) => i.id);
+  for (const id of [alertAa, alertBb, alertCc]) {
+    assert.equal(adminIds.includes(id), true, 'ADMIN ($2 IS NULL) keeps tenant-wide transport visibility');
+  }
+
+  const crossTenant = await call(agencyBPrincipal(), ROUTES.transport.path + '?limit=50');
+  assert.equal(crossTenant.status, 200, JSON.stringify(crossTenant.body));
+  for (const id of [alertAa, alertBb, alertCc]) {
+    assert.equal(itemsOf(crossTenant).map((i) => i.id).includes(id), false, 'no tenant A alert reaches a tenant B agency actor');
+  }
 });
