@@ -1,0 +1,270 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+
+/**
+ * Viewport-aware shell navigation helpers shared by the four `[V4-B*E]` mount specs.
+ *
+ * WHY THIS EXISTS. CI #597 ran `e2e/v4Batch1WiredMount.spec.ts` in real Chromium: the `[desktop]` project passed
+ * 100% on its first execution, while the `[mobile]` project failed, because the specs asserted the desktop
+ * sidebar `<nav>` unconditionally. That sidebar is wrapped in `hidden lg:flex`
+ * (`src/views/ProductShellView.tsx:3229-3230`), i.e. `display:none` below Tailwind's 1024px breakpoint, so on the
+ * mobile project (Pixel 5, 393px) the element exists but is hidden and `toBeVisible()` can never pass. The shell
+ * is NOT broken on mobile - it deliberately switches affordances:
+ *
+ *   desktop  ->  <aside aria-label="Live workspace navigation"><nav aria-label=…>`   (AppShellRail, all items)
+ *   mobile   ->  <nav aria-label="Mobile live workspace navigation">                  (MobileBottomDock, 4 taps)
+ *                + a "More" button (id `__more__`) that opens
+ *                <div role="dialog" aria-label="More workspace sections">             (the overflow grid)
+ *
+ * Mobile reachability is not universal, and that is a shipped contract rather than a defect:
+ * `getMobileDockItems('WORKER')` returns four primary items and **no** `isMore` entry, so
+ * `hasOverflowDockItems` is false and the More drawer never renders for WORKER
+ * (`src/views/ProductShellView.tsx:2590-2593`). WORKER destinations are therefore only reachable on mobile via
+ * the deep link, which is why `hasMoreDrawer()` is part of this API instead of every spec assuming a drawer.
+ *
+ * Nothing here weakens an assertion: the same exact-label tab lookup, the same `data-destination-id` mount check,
+ * the same >=44px measurement and the same overflow measurement run on both viewports - only the container they
+ * are performed in changes. Labels come from the real manifest (`src/navigation/manifest.ts`) and the real dock
+ * spec (`getMobileDockItems`), so the expected reachability partition is computed, not hardcoded.
+ */
+
+export const RAIL = 'nav[aria-label="Live workspace navigation"]';
+export const DOCK = 'nav[aria-label="Mobile live workspace navigation"]';
+export const MORE_DIALOG = 'div[role="dialog"][aria-label="More workspace sections"]';
+export const MORE_LABEL = 'More';
+/** Tailwind `lg` - below this width the desktop sidebar is `hidden`. */
+export const SIDEBAR_BREAKPOINT_PX = 1024;
+
+export type NavMode = 'desktop-rail' | 'mobile-drawer';
+
+type DockItem = { targetNavId: string; label: string; isMore?: boolean };
+
+let dockCache: Map<string, DockItem[]> | null = null;
+
+async function dockItemsFor(role: string): Promise<DockItem[]> {
+  if (!dockCache) {
+    const selectors = await import('../../src/navigation/selectors.ts');
+    const map = new Map<string, DockItem[]>();
+    for (const surface of ['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'PUBLIC']) {
+      map.set(surface, (selectors.getMobileDockItems(surface as never) ?? []) as unknown as DockItem[]);
+    }
+    dockCache = map;
+  }
+  return dockCache.get(role) ?? [];
+}
+
+/** Detect from the *current* viewport, because the specs set 1280 / 375 inside individual tests. */
+export async function navMode(page: Page): Promise<NavMode> {
+  const size = page.viewportSize();
+  const width = size?.width ?? (await page.evaluate(() => window.innerWidth));
+  return width < SIDEBAR_BREAKPOINT_PX ? 'mobile-drawer' : 'desktop-rail';
+}
+
+/** True when the role's dock exposes the overflow affordance (WORKER's does not). */
+export async function hasMoreDrawer(role: string): Promise<boolean> {
+  const items = await dockItemsFor(role);
+  return items.some((item) => item.isMore);
+}
+
+/** Dock-primary target ids for a role, with the labels the dock actually renders. */
+export async function dockPrimaryTargets(role: string): Promise<Map<string, string>> {
+  const items = await dockItemsFor(role);
+  const out = new Map<string, string>();
+  for (const item of items) {
+    if (item.isMore) continue;
+    out.set(item.targetNavId, item.label);
+  }
+  return out;
+}
+
+/**
+ * Assert the shell rendered the navigation affordance this viewport is supposed to have, and that the desktop
+ * sidebar is genuinely hidden on mobile rather than merely empty (the distinction matters: a `toBeVisible()`
+ * failure on `hidden lg:flex` markup is a viewport mismatch, while a count of 1 means the rail rendered and
+ * something else is wrong).
+ */
+export async function expectNavSurface(page: Page, role: string): Promise<NavMode> {
+  const mode = await navMode(page);
+  if (mode === 'desktop-rail') {
+    await expect(page.locator(RAIL), `${role}: desktop sidebar nav must be visible above 1024px`).toBeVisible();
+  } else {
+    await expect(page.locator(DOCK), `${role}: mobile dock must be visible below 1024px`).toBeVisible();
+    await expect(page.locator(RAIL).first(), `${role}: sidebar exists but must not be visible on mobile`).toBeHidden();
+  }
+  return mode;
+}
+
+async function openDrawerIfNeeded(page: Page): Promise<void> {
+  const dialog = page.locator(MORE_DIALOG);
+  if (await dialog.isVisible().catch(() => false)) return;
+  const more = page.locator(DOCK).getByRole('button', { name: MORE_LABEL, exact: true });
+  await expect(more, 'the dock must expose a More button when the role has overflow items').toBeVisible();
+  await more.click();
+  await expect(dialog, 'More must open the overflow drawer').toBeVisible();
+  // The drawer's own caption is the proof we opened the product's overflow surface rather than any dialog the
+  // shell might render. It is a span (ProductShellView.tsx:4911), not a heading, so it cannot be asserted by role.
+  await expect(
+    dialog.getByText('More Sections', { exact: true }),
+    'the drawer must render the shell.more.title caption'
+  ).toBeVisible();
+}
+
+/** Close the drawer through its own close control, which is also an asserted affordance. */
+export async function closeDrawer(page: Page): Promise<void> {
+  const dialog = page.locator(MORE_DIALOG);
+  if (!(await dialog.isVisible().catch(() => false))) return;
+  const close = dialog.getByRole('button', { name: 'Close more menu', exact: true });
+  await expect(close, 'the drawer must expose shell.more.close as a button').toBeVisible();
+  const box = await close.boundingBox();
+  expect(box, 'the drawer close control must have a measurable box').not.toBeNull();
+  // shell.more.close renders `min-h-11 min-w-11` (ProductShellView.tsx:4918) = 44px, the same bar as the panels.
+  expect(box!.height, `drawer close control is ${Math.round(box!.height)}px tall`).toBeGreaterThanOrEqual(43.5);
+  expect(box!.width, `drawer close control is ${Math.round(box!.width)}px wide`).toBeGreaterThanOrEqual(43.5);
+  await close.click();
+  await expect(dialog, 'the drawer must collapse when closed').toHaveCount(0);
+}
+
+/**
+ * The tab control for a destination label, resolved for the current viewport:
+ *  - desktop: the sidebar `<nav>` button, exact label;
+ *  - mobile: the dock button if the destination is a dock-primary target (dock labels differ from rail labels,
+ *    so the caller passes both), otherwise the button inside the More drawer, which renders the manifest label.
+ */
+export async function tabFor(page: Page, role: string, manifestLabel: string, dockLabel?: string): Promise<Locator> {
+  const mode = await navMode(page);
+  if (mode === 'desktop-rail') {
+    return page.locator(RAIL).getByRole('button', { name: manifestLabel, exact: true });
+  }
+  if (dockLabel) {
+    const dockTab = page.locator(DOCK).getByRole('button', { name: dockLabel, exact: true });
+    if ((await dockTab.count()) > 0) return dockTab;
+  }
+  await openDrawerIfNeeded(page);
+  return page.locator(MORE_DIALOG).getByRole('button', { name: manifestLabel, exact: true });
+}
+
+/**
+ * Verify every promoted tab is reachable for `role` at the current viewport, then leave the drawer closed.
+ * Also asserts the strict-scoping half: no foreign-role label may appear in the surface the user can open.
+ */
+export async function expectTabsReachable(
+  page: Page,
+  role: string,
+  tabs: Array<{ id: string; label: string }>,
+  foreignLabels: string[]
+): Promise<void> {
+  const mode = await expectNavSurface(page, role);
+  const primary = mode === 'mobile-drawer' ? await dockPrimaryTargets(role) : new Map<string, string>();
+  const drawerExists = mode === 'mobile-drawer' ? await hasMoreDrawer(role) : true;
+  for (const tab of tabs) {
+    if (mode === 'mobile-drawer' && !drawerExists && !primary.has(tab.id)) {
+      // Shipped WORKER contract: getMobileDockItems('WORKER') has no isMore entry, so hasOverflowDockItems is
+      // false and the drawer cannot render. Asserting presence here would be inventing a affordance the product
+      // deliberately does not have; asserting absence is the real contract, and the mount itself is still proven
+      // through the deep link by the click-through test.
+      await expect(
+        page.locator(DOCK).getByRole('button', { name: tab.label, exact: true }),
+        `${role}/${tab.id}: no dock tap affordance is expected without a More entry`
+      ).toHaveCount(0);
+      await expect(page.locator(MORE_DIALOG)).toHaveCount(0);
+      continue;
+    }
+    const locator = await tabFor(page, role, tab.label, primary.get(tab.id));
+    await expect(locator, `${role}/${tab.id}: tab must be reachable on ${mode}`).toBeVisible();
+  }
+  for (const label of foreignLabels) {
+    await expect(
+      page.locator(RAIL).getByRole('button', { name: label, exact: true }),
+      `${label} must never render in the desktop rail for ${role}`
+    ).toHaveCount(0);
+    if (mode === 'mobile-drawer' && (await hasMoreDrawer(role))) {
+      await openDrawerIfNeeded(page);
+      await expect(
+        page.locator(MORE_DIALOG).getByRole('button', { name: label, exact: true }),
+        `${label} must never render in the ${role} More drawer`
+      ).toHaveCount(0);
+      await closeDrawer(page);
+    }
+  }
+}
+
+/**
+ * Click a destination through the real affordance for this viewport, returning BOTH the control the user tapped
+ * and the mounted destination region. The tab is returned deliberately: the 44px rule belongs on the affordance a
+ * thumb has to hit, and a helper that hands back only the region invites callers to measure the panel instead —
+ * which silently stops testing touch targets at all.
+ *
+ * Returns null when the role ships no affordance for this destination at this viewport (the WORKER dock has no
+ * More entry), leaving that case to an explicit absence assertion in the caller.
+ */
+export async function clickTabAndMount(
+  page: Page,
+  role: string,
+  destination: { id: string; label: string },
+  regionSelector: string
+): Promise<{ tab: Locator; tabBox: { height: number; width: number }; region: Locator; mode: NavMode } | null> {
+  const mode = await navMode(page);
+  const primary = mode === 'mobile-drawer' ? await dockPrimaryTargets(role) : new Map<string, string>();
+  if (mode === 'mobile-drawer' && !(await hasMoreDrawer(role)) && !primary.has(destination.id)) {
+    return null;
+  }
+  const tab = await tabFor(page, role, destination.label, primary.get(destination.id));
+  await expect(tab, `${role}/${destination.id}: tab must be reachable on ${mode}`).toBeVisible();
+  // Measured BEFORE the tap. On mobile the drawer unmounts as soon as an item is tapped, so measuring afterwards
+  // would either fail on a detached node or silently skip the touch-target rule for the whole drawer walk.
+  const box = await tab.boundingBox();
+  expect(box, `${role}/${destination.id}: the ${mode} tab must have a measurable box`).not.toBeNull();
+  await tab.click();
+  const region = page.locator(regionSelector).first();
+  await expect(region, `${role}/${destination.id}: region must mount after tapping its tab`).toBeVisible();
+  await expect(region).toHaveAttribute('data-destination-id', destination.id);
+  return { tab, tabBox: box!, region, mode };
+}
+
+/**
+ * Walk every promoted destination for `role` through the More drawer at the current (mobile) viewport:
+ * assert the tab is listed, tap it, and confirm the exact destination mounted and the document did not overflow.
+ * Returns the number of destinations actually tapped so a caller can assert the walk was not vacuous.
+ *
+ * Roles whose dock has no `More` entry (WORKER today) are skipped deliberately rather than silently: the shell
+ * renders no drawer for them, so their mobile mount is proven by deep link elsewhere and this function reports 0.
+ */
+export async function tapThroughDrawer(
+  page: Page,
+  role: string,
+  tabs: Array<{ id: string; label: string }>,
+  regionSelector: string,
+  onMounted?: (region: Locator, destination: { id: string; label: string }) => Promise<void>
+): Promise<number> {
+  await expectNavSurface(page, role);
+  if (!(await hasMoreDrawer(role))) return 0;
+
+  const dock = page.locator(DOCK);
+  const more = dock.getByRole('button', { name: MORE_LABEL, exact: true });
+  await expect(more, `${role}: dock must offer More for a role with overflow destinations`).toBeVisible();
+
+  let tapped = 0;
+  for (const destination of tabs) {
+    await expect(page.locator(MORE_DIALOG), `${role}: drawer must be closed before each tap`).toHaveCount(0);
+    await more.click();
+    const dialog = page.locator(MORE_DIALOG);
+    await expect(dialog, `${role}: More must open the overflow drawer`).toBeVisible();
+    const tab = dialog.getByRole('button', { name: destination.label, exact: true });
+    await expect(tab, `${role}/${destination.id}: promoted tab must be listed in the drawer`).toBeVisible();
+    const box = await tab.boundingBox();
+    expect(box, `${role}/${destination.id}: drawer tab must be measurable`).not.toBeNull();
+    expect(box!.height, `${role}/${destination.id}: drawer tab height`).toBeGreaterThanOrEqual(43.5);
+    await tab.click();
+    await expect(dialog, `${role}: drawer must collapse after a tap`).toHaveCount(0);
+
+    const region = page.locator(`${regionSelector}[data-destination-id="${destination.id}"]`).first();
+    await expect(region, `${role}/${destination.id}: tapping its drawer tab must mount exactly this destination`).toBeVisible();
+    await expect(region).toHaveAttribute('data-destination-id', destination.id);
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(scrollWidth, `${role}/${destination.id}: drawer navigation must not overflow the viewport`).toBeLessThanOrEqual(
+      (await page.viewportSize())?.width ?? 375
+    );
+    if (onMounted) await onMounted(region, destination);
+    tapped += 1;
+  }
+  return tapped;
+}

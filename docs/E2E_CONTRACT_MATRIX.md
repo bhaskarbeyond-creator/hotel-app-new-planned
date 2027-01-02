@@ -748,3 +748,60 @@ script is not referenced anywhere in `ci.yml`. Fixing it would mean editing `src
 Still unrunnable here, stated plainly: Chromium cannot be installed in this sandbox, so
 `verify-core15.pg16.spec.ts` has **never been executed** in this session. The root cause is proven by rendered
 markup rather than by a passing browser run, and CI's `postgres16` job holds the actual verdict for Step 17.
+
+## 14. Batch 4 merge (`b3812a1`), and why the `[mobile]` project can no longer assert the sidebar
+
+CI #597 was the first run where the mount-contract approach met a real browser. `[desktop]` passed Batch 1 at
+100%; all 8 `[mobile]` failures had one cause, and it was not a product bug. The desktop sidebar is wrapped in
+`hidden lg:flex` (`src/views/ProductShellView.tsx:3229-3230`), so below the Tailwind `lg` breakpoint (1024px) the
+`nav[aria-label="Live workspace navigation"]` element exists but is never visible, and `toBeVisible()` can only
+fail. Below 1024px the product ships a different affordance: `nav[aria-label="Mobile live workspace navigation"]`
+(`MobileBottomDock`, `:4976`) holding four primaries plus a `More` button that opens
+`div[role="dialog"][aria-label="More workspace sections"]` (`:4904-4970`).
+
+`e2e/fixtures/v4ShellNav.ts` now encodes that contract once, and all four mount specs use it. It resolves the dock
+through the real selector — `await import('../../src/navigation/selectors.ts')` → `getMobileDockItems(role)` —
+rather than restating dock vocabulary, because the dock labels are *not* the manifest labels (ADMIN renders
+`Command / Bookings / QR Gate / Finance`, AGENCY renders `Home / Jobs / Leads / QR Gate` for the same destinations).
+The fixture asserts, rather than assumes: the sidebar must be present-and-hidden on mobile, the drawer must render
+the `shell.more.title` caption (`More Sections`, a span at `:4911`, so it cannot be asserted by role), the close
+control `Close more menu` must itself measure ≥43.5px, and the drawer must actually collapse after a tap.
+
+Two deliberate limits, stated instead of papered over:
+
+* `getMobileDockItems('WORKER')` returns four primaries and **no** `isMore` entry, so `hasOverflowDockItems` is
+  false and no drawer renders. Asserting a drawer for WORKER would assert a feature the product removes, so
+  `hasMoreDrawer(role)` gates the walk and the specs assert absence (`toHaveCount(0)`) instead.
+* `clickTabAndMount` measures the tab **before** the click and hands the box back. On mobile the drawer unmounts on
+  tap, so measuring afterwards either throws on a detached node or silently skips the 44px rule; and the helper
+  returns `{ tab, tabBox, region }` rather than just the region, because a region-sized box passes regardless of
+  how small the control is. That was a real weakening in the first draft of this change and is pinned against
+  regression by `[V4-B4M-10]`.
+
+Batch 4 (`669b677`) adds the finance/governance cohort: 6 destinations (4 ADMIN, 2 AGENCY), `WIRED` 153 → **159 of
+288 = 55.21%**, promoted `87 = 32 + 14 + 35 + 6`. It differs structurally from Batches 1-3: `admin.governance.change-log`
+mounts `LazyGovernanceEvidencePanel` with `initialTab="audit"` and `admin.governance.board-evidence` with
+`initialTab="evidence"` (`ProductShellView.tsx:360-366`), so the tab strings are panel state, not the last id
+segment. Destination-specificity is therefore enforced as *tab ∈ the panel's declared union* plus a unique
+`(panel, tab)` pair, and `B4-06` asserts the two destinations render different text — the only way to notice a
+mis-set `initialTab` without reading panel source. Batch 4's lazies are also the named-export form
+(`import('..').then((m) => ({ default: m.X }))`), which `[V4-B4M-06]` resolves statically to catch an export rename
+that would only throw when the chunk loads.
+
+Gates after this change, all measured locally (Chromium still cannot be installed in this sandbox, so the browser
+specs are collection-verified here and executed in CI):
+
+| Gate | Result |
+| --- | --- |
+| `npx tsc --noEmit` | 0 errors |
+| mount contracts `[V4-B1M/B2M/B3M/B4M]` + wiring + CI integrity + security cluster, `--test-concurrency=1` | **106 pass, 0 fail, 1 skipped** (`[V4-BPM-T10-R5]`, needs a live PG16; runs in CI's `postgres16` job) |
+| `playwright --list` on the 4 mount specs | **108 tests** (20 + 32 + 32 + 24) across `[desktop]` + `[mobile]` |
+| `scripts/check-pending-blueprints.mjs` | **129/129** pending parity, 159 wired excluded, VERIFIED=0 |
+| `scripts/check-ui-rollout-gates.mjs` | PASS, `touchTargetViolations = 0` |
+| `scripts/check-ci-workflow-integrity.mjs` / `check-ci-hardening.test.mjs` | PASS / 1/1 |
+| `[V4-LIVE-E2E-13]` | **36/36, `uncovered = []`**, 4 Batch mount steps, each actually invoking its spec |
+
+One pre-existing red found and fixed on the way: `server/v4E2eSuiteManifest.test.ts` pinned `suiteCount` to 24
+while `discoverV4Specs()` matches every `e2e/v4*.spec.ts` and had been returning 27 since the Batch 1-3 mount specs
+landed (28 with Batch 4). GATE-A auto-discovers `server/v4*.test.ts`, so that list is now derived from the sorted
+directory listing instead of a stale hand-count.

@@ -367,10 +367,10 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
     .filter((f) => f.endsWith('.spec.ts'))
     .map((f) => `e2e/${f}`)
     .sort();
-  // Batch 1, Batch 2 and Batch 3 added their mount specs, so the whole-repo inventory is 35 files and every one
-  // of them must have an executor. Pinning the count is the point: a new spec that nobody runs would otherwise
+  // Batch 1-3 added their mount specs and Batch 4 added its own, so the whole-repo inventory is 36 files and
+  // every one of them must have an executor. Pinning the count is the point: a new spec that nobody runs would otherwise
   // only show up as a missing entry in the uncovered list, and a deleted spec would vanish silently.
-  assert.equal(onDisk.length, 35, `expected the full 35-spec e2e inventory, found ${onDisk.length}`);
+  assert.equal(onDisk.length, 36, `expected the full 36-spec e2e inventory, found ${onDisk.length}`);
 
   // Files named literally by some RUN step: comments and echo text are excluded by CI_EXECUTABLE.
   const literal = new Set([...CI_EXECUTABLE.matchAll(/(e2e\/[A-Za-z0-9._-]+\.spec\.ts)/g)].map((m) => m[1]));
@@ -452,6 +452,11 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
     /npx playwright test e2e\/v4Batch3WiredMount\.spec\.ts\n/,
     'e2e/v4Batch3WiredMount.spec.ts must be invoked against built dist/, not merely mentioned',
   );
+  assert.match(
+    CI_EXECUTABLE,
+    /npx playwright test e2e\/v4Batch4WiredMount\.spec\.ts\n/,
+    'e2e/v4Batch4WiredMount.spec.ts must be invoked against built dist/, not merely mentioned',
+  );
 
   // Which step a spec belongs to has to be read from the whole step, not from the line after `PW_SERVER_MODE:`,
   // because a folded `run: >-` scalar puts each spec name on its own line. A single-line regex silently misses
@@ -465,7 +470,7 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
       `viewport, 5-locale+19cat), found ${devSteps.length}: ${devSteps.map((b) => (b.match(/- name: (.*)/) ?? ['', '?'])[1]).join(' | ')}`,
   );
   for (const block of devSteps) {
-    for (const mountSpec of ['v4Batch1WiredMount', 'v4Batch2WiredMount', 'v4Batch3WiredMount']) {
+    for (const mountSpec of ['v4Batch1WiredMount', 'v4Batch2WiredMount', 'v4Batch3WiredMount', 'v4Batch4WiredMount']) {
       assert.equal(
         block.includes(`${mountSpec}.spec.ts`),
         false,
@@ -475,14 +480,14 @@ test('[V4-LIVE-E2E-13] spec inventory is computed from ci.yml, and NO spec on di
   }
   assert.equal(
     stepBlocks.filter(
-      (b) => /- name: Run Batch [123] shell mount click-through/.test(b) && !/npx playwright test e2e\/v4Batch[123]WiredMount\.spec\.ts/.test(b),
+      (b) => /- name: Run Batch [1234] shell mount click-through/.test(b) && !/npx playwright test e2e\/v4Batch[1234]WiredMount\.spec\.ts/.test(b),
     ).length,
     0,
     'each Batch mount step must actually invoke its spec',
   );
   assert.equal(
-    stepBlocks.filter((b) => /- name: Run Batch [123] shell mount click-through/.test(b)).length,
-    3,
-    'all three Batch mount steps must exist (32 + 14 + 35 = 81 promoted destinations need executors)',
+    stepBlocks.filter((b) => /- name: Run Batch [1234] shell mount click-through/.test(b)).length,
+    4,
+    'all four Batch mount steps must exist (32 + 14 + 35 + 6 = 87 promoted destinations need executors)',
   );
 });

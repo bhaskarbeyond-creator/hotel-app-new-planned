@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { hasMoreDrawer, tapThroughDrawer } from './fixtures/v4ShellNav';
 
 /**
  * [V4-B3E] Batch 3 shell-mount click-through in a real browser: the 35 destinations promoted by `f2392a1`
@@ -409,5 +410,38 @@ test.describe('Batch 3 shell mounts in a real browser (role scoping, no overflow
       await enterShell(page, 'ADMIN', bogus);
       await expect(page.locator(BATCH3_REGION)).toHaveCount(0, { timeout: 3_000 });
     }
+  });
+
+  /**
+   * CI #597 lesson applied to this batch: below 1024px the desktop sidebar is `hidden lg:flex`, so the promoted
+   * tabs are only reachable through the bottom dock and its More drawer. This walks EVERY destination of this
+   * batch that way at 375px - tab listed, >=44px, tap, exact data-destination-id mount, no overflow.
+   */
+  test('B3-16 mobile 375px: every destination is reachable and mounts through the More drawer', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'desktop project asserts the sidebar rail instead');
+    await page.setViewportSize({ width: 375, height: 812 });
+    const roles: Record<string, Role> = { admin: 'ADMIN', buyer: 'BUYER', agency: 'AGENCY' };
+    let total = 0;
+    for (const role of ['ADMIN', 'BUYER', 'AGENCY'] as Role[]) {
+      await installSession(page, role);
+      await page.goto(ROUTE_BY_ROLE[role], { waitUntil: 'domcontentloaded' });
+      const tabs = BATCH3_IDS.filter((id) => id.startsWith(role.toLowerCase() + '.')).map((id) => ({
+        id,
+        label: LABELS.get(id) ?? id,
+      }));
+      expect(tabs.length, role + ' Batch 3 count').toBeGreaterThan(0);
+      total += await tapThroughDrawer(page, role, tabs, BATCH3_REGION, async (region, destination) => {
+        await expectPanelLoaded(page);
+        await expectDestinationIdentity(page, destination.id);
+      });
+    }
+    // WORKER carries no destinations in this batch, and its dock deliberately has no More entry.
+    await installSession(page, 'WORKER');
+    await page.goto(ROUTE_BY_ROLE.WORKER, { waitUntil: 'domcontentloaded' });
+    expect(await hasMoreDrawer('WORKER'), 'WORKER ships no More drawer by contract').toBe(false);
+    await expect(page.locator(BATCH3_REGION)).toHaveCount(0);
+    expect(total, 'the drawer walk must not be vacuous').toBeGreaterThanOrEqual(14);
   });
 });

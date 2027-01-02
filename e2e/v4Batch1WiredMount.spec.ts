@@ -82,7 +82,18 @@ const ROUTE_BY_ROLE: Record<Role, string> = {
 /** Expected per-role tab counts from the promotion itself (also pinned in the contract test). */
 const COUNT_BY_ROLE: Record<Role, number> = { ADMIN: 7, BUYER: 12, AGENCY: 10, WORKER: 3 };
 
-const RAIL = 'nav[aria-label="Live workspace navigation"]';
+import {
+  DOCK,
+  MORE_DIALOG,
+  RAIL as SHARED_RAIL,
+  closeDrawer,
+  clickTabAndMount,
+  expectNavSurface,
+  expectTabsReachable,
+  hasMoreDrawer,
+} from './fixtures/v4ShellNav';
+
+const RAIL = SHARED_RAIL;
 const BATCH1_REGION = '[data-testid="batch1-live-destination"]';
 /** `src/i18n/en.ts:403-404` — the LazyDestinationErrorBoundary's own copy. */
 const BACK_TO_OVERVIEW = 'Back to overview';
@@ -177,12 +188,20 @@ async function expectTouchTarget(button: Locator, label: string): Promise<void> 
   expect(box!.width, `rail button '${label}' width`).toBeGreaterThanOrEqual(24);
 }
 
-async function openShellAs(page: Page, role: Role): Promise<Locator> {
+/**
+ * Open the shell as `role` and assert the navigation surface THIS viewport is supposed to have.
+ *
+ * CI #597 evidence: the `[desktop]` project passed every Batch 1 test in real Chromium on its first run, while
+ * the `[mobile]` project failed - because the desktop sidebar is `hidden lg:flex`
+ * (`src/views/ProductShellView.tsx:3229-3230`), so below 1024px it is present but not visible and a rail
+ * `toBeVisible()` can never pass. Mobile is not broken; it uses `MobileBottomDock` plus a More drawer. Both
+ * surfaces are now asserted through `e2e/fixtures/v4ShellNav.ts`, with identical exact-label tab resolution,
+ * mount, touch-target and overflow checks on each viewport.
+ */
+async function openShellAs(page: Page, role: Role): Promise<void> {
   await installSession(page, role);
   await page.goto(ROUTE_BY_ROLE[role], { waitUntil: 'domcontentloaded' });
-  const rail = page.locator(RAIL);
-  await expect(rail, `${role} rail must render once the session probe is accepted`).toBeVisible();
-  return rail;
+  await expectNavSurface(page, role);
 }
 
 test.describe('Batch 1 WIRED destinations mount in the real shell', () => {
@@ -213,24 +232,16 @@ test.describe('Batch 1 WIRED destinations mount in the real shell', () => {
       page,
     }) => {
       const { consoleErrors, pageErrors } = attachFailureCollectors(page);
-      const rail = await openShellAs(page, role);
+      await openShellAs(page, role);
 
       const mine = batch1RowsFor(role);
       expect(mine.length, `${role} promoted count`).toBe(COUNT_BY_ROLE[role]);
 
-      for (const { label } of mine) {
-        await expect(rail.getByRole('button', { name: label, exact: true })).toBeVisible();
-      }
-
-      // The strict-scoping half: every other role's promoted label must be absent from THIS rail.
+      // Replaces the old rail-only loop: resolves each tab through the sidebar on desktop and through the dock
+      // / More drawer on mobile, and checks the foreign-role labels are absent from whichever surface opened.
       const foreign = ROLES.filter((other) => other !== role).flatMap((other) => batch1RowsFor(other));
       expect(foreign.length).toBe(32 - COUNT_BY_ROLE[role]);
-      for (const { id, label } of foreign) {
-        await expect(
-          rail.getByRole('button', { name: label, exact: true }),
-          `${label} (${id}) must never render for ${role}`,
-        ).toHaveCount(0);
-      }
+      await expectTabsReachable(page, role, mine, foreign.map((row) => row.label));
 
       expect(pageErrors, `page errors as ${role}: ${pageErrors.join(' | ')}`).toEqual([]);
       expect(consoleErrors, `console errors as ${role}: ${consoleErrors.join(' | ')}`).toEqual([]);
@@ -245,14 +256,20 @@ test.describe('Batch 1 WIRED destinations mount in the real shell', () => {
       // Both projects do real work: `desktop` measures the 1280 rail layout, `mobile` measures 375 directly.
       const desktop = testInfo.project.name === 'mobile' ? { width: 375, height: 812 } : { width: 1280, height: 900 };
       await page.setViewportSize(desktop);
-      const rail = await openShellAs(page, role);
+      await openShellAs(page, role);
       const mine = batch1RowsFor(role);
 
       for (const { id, label } of mine) {
-        const tab = rail.getByRole('button', { name: label, exact: true });
-        await expect(tab, `${role}/${id}: tab must exist`).toBeVisible();
-        await expectTouchTarget(tab, `${role}/${label}`);
-        await tab.click();
+        // Click through the affordance this viewport actually offers. On the drawer-less WORKER mobile surface the
+        // destination is reached by deep link instead, which the goto above already did; the mount assertions
+        // below run either way, so nothing about the panel verification is skipped.
+        const tapped = await clickTabAndMount(page, role, { id, label }, BATCH1_REGION);
+        if (tapped) {
+          // Measured on the tab the user actually tapped (rail button on desktop, dock or drawer button on
+          // mobile), never on the mounted panel: a panel-sized box would pass no matter how small the control is.
+          expect(tapped.tabBox.height, `${role}/${label} [${tapped.mode}] tab height`).toBeGreaterThanOrEqual(43.5);
+          expect(tapped.tabBox.width, `${role}/${label} [${tapped.mode}] tab width`).toBeGreaterThanOrEqual(24);
+        }
 
         // Exact resolution: the destination id itself must appear on the mount region. This div is the ELSE
         // branch of the generic LazyPendingDestinationBlueprint fallback, so its presence rules out the fallback.
@@ -313,4 +330,78 @@ test.describe('Batch 1 WIRED destinations mount in the real shell', () => {
       expect(consoleErrors, `${role} console errors: ${consoleErrors.join(' | ')}`).toEqual([]);
     });
   }
+
+  /**
+   * The 375px counterpart to the sidebar assertions above, and the test that CI #596/#597 needed: at mobile
+   * widths the promoted tabs must be reachable through the shell's real mobile affordances - the bottom dock
+   * plus its More drawer (`role="dialog"`), not the `hidden lg:flex` sidebar.
+   */
+  test('mobile 375px: the More drawer exposes every promoted tab for the roles that ship one', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'desktop project asserts the sidebar rail instead');
+    await page.setViewportSize({ width: 375, height: 812 });
+    const { consoleErrors, pageErrors } = attachFailureCollectors(page);
+
+    for (const role of ROLES) {
+      await installSession(page, role);
+      await page.goto(ROUTE_BY_ROLE[role], { waitUntil: 'domcontentloaded' });
+      const dock = page.locator(DOCK);
+      await expect(dock, `${role}: mobile dock must be visible at 375px`).toBeVisible();
+      await expect(page.locator(RAIL).first(), `${role}: sidebar must stay hidden at 375px`).toBeHidden();
+
+      const more = dock.getByRole('button', { name: 'More', exact: true });
+      if (!(await hasMoreDrawer(role))) {
+        // Shipped WORKER dock contract (also pinned in src/navigation/manifest.test.ts): four primaries and no
+        // More entry, so no drawer. Asserting a drawer here would be asserting a feature the product removes.
+        await expect(more, `${role}: dock must not offer More`).toHaveCount(0);
+        await expect(page.locator(MORE_DIALOG)).toHaveCount(0);
+        continue;
+      }
+
+      await expect(more, `${role}: dock must offer More`).toBeVisible();
+      await expectTouchTarget(more, `${role}/More`);
+      await more.click();
+
+      const dialog = page.locator(MORE_DIALOG);
+      await expect(dialog, `${role}: More must open the overflow drawer`).toBeVisible();
+      await expect(dialog.getByText('More Sections', { exact: true })).toBeVisible();
+
+      const mine = batch1RowsFor(role);
+      for (const { id, label } of mine) {
+        const tab = dialog.getByRole('button', { name: label, exact: true });
+        await expect(tab, `${role}/${id}: promoted tab must be listed in the drawer`).toBeVisible();
+        await expectTouchTarget(tab, `${role}/drawer/${label}`);
+      }
+
+      // Foreign-role copy must not leak into the drawer either, using the same exact-name rule as the rail.
+      for (const other of ROLES.filter((x) => x !== role)) {
+        for (const { label } of batch1RowsFor(other)) {
+          await expect(
+            dialog.getByRole('button', { name: label, exact: true }),
+            `${label} must not appear in the ${role} drawer`
+          ).toHaveCount(0);
+        }
+      }
+
+      // Tapping a drawer tab must navigate AND collapse the drawer (handleShellNavSelect closes it).
+      const first = mine[0];
+      await dialog.getByRole('button', { name: first.label, exact: true }).click();
+      await expect(page.locator(MORE_DIALOG)).toHaveCount(0);
+      await expect(
+        page.locator(`${BATCH1_REGION}[data-destination-id="${first.id}"]`),
+        `${role}/${first.id}: drawer tap must mount the exact destination`
+      ).toBeVisible();
+      const narrow = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(narrow, `${role}: drawer navigation must not introduce 375px overflow`).toBeLessThanOrEqual(375);
+
+      // Re-open and close through the drawer's own control, so the close affordance is exercised too.
+      await more.click();
+      await expect(dialog).toBeVisible();
+      await closeDrawer(page);
+    }
+
+    expect(pageErrors, `page errors: ${pageErrors.join(' | ')}`).toEqual([]);
+    expect(consoleErrors, `console errors: ${consoleErrors.join(' | ')}`).toEqual([]);
+  });
 });

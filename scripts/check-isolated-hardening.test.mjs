@@ -187,7 +187,7 @@ test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24
   assert.equal(bySlice['037_batch3'].uniqueCount, 27);
 
   // Canonical catalogs now cover the previous 33 uncovered IDs without promoting delivery status.
-  assert.equal(bySlice.Base.uniqueCount,61); // 55 + Batch 4 (6 manifest rows promoted to WIRED)
+  assert.equal(bySlice.Base.uniqueCount,72); // 55 + Batch 4 (6) + Batch 5 (11) manifest rows promoted to WIRED
   assert.equal(bySlice['H.2'].uniqueCount,17);
   assert.equal(bySlice['034_'].uniqueCount,5);
   assert.equal(realReport.missingSlices.length,0);
